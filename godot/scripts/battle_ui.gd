@@ -17,6 +17,7 @@ var sel_voice := "follow"
 var lbl := {}
 var groups := {}
 var cmd_bar: Control
+var tomb_btn: Button
 var pause_menu: Control
 var pause_rows := {}
 var pause_tabs: TabContainer
@@ -83,7 +84,7 @@ func _build_menu() -> void:
 	lbl["sub"] = _label("", 16, Color(0.7, 0.78, 0.85))
 	vb.add_child(lbl["sub"])
 	vb.add_child(Control.new())
-	_group(vb, "mode", [["script", ""], ["free", ""]], sel_mode)
+	_group(vb, "mode", [["script", ""], ["free", ""], ["clash", ""]], sel_mode)
 	_group(vb, "role", [["pilot", ""], ["commander", ""]], sel_role)
 	_group(vb, "lang", LANGS, sel_lang)
 	_group(vb, "voice", VOICES, sel_voice)
@@ -142,7 +143,7 @@ func _pick(key: String, id: String) -> void:
 func _refresh_text() -> void:
 	lbl["title"].text = S("title")
 	lbl["sub"].text = S("sub")
-	lbl["hint"].text = S("hintScript") if sel_mode == "script" else S("hintFree")
+	lbl["hint"].text = S("hintScript") if sel_mode == "script" else (S("hintClash") if sel_mode == "clash" else S("hintFree"))
 	(lbl["go"] as Button).text = S("go")
 	lbl["legal"].text = str(S("legal")).replace("<br/>", "\n") + "\nGodot build %d" % battle.BUILD
 	lbl["keys"].text = "Mouse steer · W/S throttle · Q/E roll · A/D/R/F strafe · Shift boost · X stop · LMB laser · RMB missile · T lock · C focus · G charge · V camera · Esc pause"
@@ -154,6 +155,7 @@ func _refresh_text() -> void:
 	g["gfx"]["title"].text = "GRAPHICS"
 	g["mode"]["btns"]["script"].text = S("script")
 	g["mode"]["btns"]["free"].text = S("free")
+	g["mode"]["btns"]["clash"].text = S("clash")
 	g["role"]["btns"]["pilot"].text = S("pilot")
 	g["role"]["btns"]["commander"].text = str(S("commander"))
 	g["voice"]["btns"]["follow"].text = S("voiceFollow")
@@ -271,6 +273,30 @@ func show_end() -> void:
 	tw2.tween_interval(1.2 + lines.size() * 3.3 + 2.0)
 	tw2.tween_property(btn, "modulate:a", 1.0, 1.0)
 	tw2.tween_callback(func(): Input.mouse_mode = Input.MOUSE_MODE_VISIBLE)
+
+# 會戰模式結算（勝／敗）：大字＋重新開始按鈕
+func show_result(text: String, win: bool) -> void:
+	for c in end_box.get_children():
+		c.queue_free()
+	var vp := get_viewport_rect().size
+	end_box.custom_minimum_size = Vector2(vp.x * 0.7, 0)
+	end_box.size = Vector2(vp.x * 0.7, 10)
+	end_box.position = Vector2(vp.x * 0.15, vp.y * 0.3)
+	end_box.visible = true
+	var l := _label(text, 34, Color(0.55, 1.0, 0.8) if win else Color(1.0, 0.4, 0.45))
+	end_box.add_child(l)
+	var info := _label("KILLS %d" % battle.kills, 18, Color(0.85, 0.92, 1.0))
+	end_box.add_child(info)
+	var btn := Button.new()
+	btn.text = "↺  " + str(S("go"))
+	btn.custom_minimum_size = Vector2(240, 44)
+	btn.pressed.connect(func(): get_tree().reload_current_scene())
+	var hb := HBoxContainer.new()
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.add_child(btn)
+	end_box.add_child(hb)
+	end_box.mouse_filter = Control.MOUSE_FILTER_PASS
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 # ───────────── ESC 選單（暫停＋設定）─────────────
 # 每列：[設定鍵, 顯示名稱, 類型, 參數]；類型 enum＝下拉選單（參數＝選項）、bool＝開關、slider＝滑桿（參數＝[最小, 最大, 間距, 顯示格式]）
@@ -484,7 +510,7 @@ func _build_cmd_bar() -> void:
 	hb.add_theme_constant_override("separation", 8)
 	cmd_bar.add_child(hb)
 	var specs := [["Select all [1]", func(): battle.select_group(1)], ["Fighters [2]", func(): battle.select_group(2)], ["Capital ships [3]", func(): battle.select_group(3)],
-		["Charge [C]", func(): battle.order_charge()], ["Hold [X]", func(): battle.order_hold()], ["Focus Irontomb [T]", func(): battle.order_tomb()], ["Pilot [Tab]", func(): battle.set_role("pilot"); refresh_role()]]
+		["Charge [C]", func(): battle.order_charge()], ["Hold [X]", func(): battle.order_hold()], ["Focus Irontomb [T]", func(): battle.order_tomb()], ["Focus sel [F]", func(): battle.focus_selection()], ["Flagship [Home]", func(): battle.focus_flagship()], ["Pilot [Tab]", func(): battle.set_role("pilot"); refresh_role()]]
 	for sp in specs:
 		var b := Button.new()
 		b.text = sp[0]
@@ -492,12 +518,16 @@ func _build_cmd_bar() -> void:
 		b.add_theme_font_size_override("font_size", 14)
 		b.pressed.connect(sp[1])
 		hb.add_child(b)
+		if str(sp[0]).begins_with("Focus Irontomb"):
+			tomb_btn = b
 	add_child(cmd_bar)
 
 func refresh_role() -> void:
 	cmd_bar.visible = battle.role == "commander" and battle.hud_on
 
 func _layout_cmd_bar() -> void:
+	if tomb_btn != null:
+		tomb_btn.visible = battle.tomb_on
 	var vp := get_viewport_rect().size
 	var sz := cmd_bar.get_combined_minimum_size()
 	cmd_bar.size = sz

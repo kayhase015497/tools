@@ -5,11 +5,13 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 33   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 34   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
 const ARENA_R := 15000.0
+func aura() -> float:   # 鐵墓禁區半徑（會戰模式為 0）
+	return TOMB_AURA if tomb_on else 0.0
 const SIDE_AZ := 1.0
 # 鐵墓命中球（模型座標，乘 TOMB_SCALE_W 為世界尺寸）：[x, y, z, 半徑]
 const TOMB_PARTS := [[0, 86, 0, 22], [0, 40, 0, 22], [-34, 86, 0, 14], [34, 86, 0, 14], [-46, 86, 0, 12], [46, 86, 0, 12], [-105, 86, 0, 14], [105, 86, 0, 14], [-47, 10, 0, 10], [47, 10, 0, 10], [0, 14, 0, 30], [0, -45, 0, 24], [0, -100, 0, 12]]
@@ -206,6 +208,20 @@ var doom := 0
 var impacted := false
 var whiteout_done := false
 var ended := false
+# ── 會戰模式（clash）：沒有鐵墓的艦隊對決，有勝負 ──
+var tomb_on := true            # false＝會戰模式：鐵墓／莫比烏斯環隱藏，禁區與命中判定停用
+var tomb_root: Node3D = null
+var tomb_light: OmniLight3D = null
+var result := ""               # ""／"win"／"lose"
+var clash_t := 0.0
+const CLASH_WAVES := 8
+# ── 指揮官 3D 操作 ──
+var ctrl_groups := {}          # 編隊 1..9 → Array[BShip]
+var cmd_hover := Vector2(-1, -1)
+var last_click_ms := 0
+var last_click_pos := Vector2.ZERO
+var last_group_ms := 0
+var last_group_n := 0
 var wave_r := 0.0
 var tick_idx := 0
 var obj_on := false
@@ -490,7 +506,18 @@ func order_move(pos: Vector3) -> void:
 	var us := orderable()
 	if us.is_empty() or not control:
 		return
-	issue_order(us, {"type": "move", "pos": pos})
+	var n := us.size()
+	var rsum := 0.0
+	for u in us:
+		rsum += u.rad
+	var spacing := clampf(rsum / n * 2.4, 140.0, 650.0)
+	var ga := 2.399963
+	for i in range(n):   # 向日葵式陣形：避免全部疊在同一點
+		var rd := spacing * sqrt(float(i)) * 0.9 if n > 1 else 0.0
+		var off := Vector3(cos(i * ga) * rd, sin(i * 1.7) * rd * 0.25, sin(i * ga) * rd)
+		var u: BShip = us[i]
+		u.order = {"type": "move", "pos": pos + off}
+		u.mt = 0.0
 	cmd_mark(pos, Color(0.55, 0.9, 1.0))
 	sfx_play("lock_acquired", null, -6.0)
 
@@ -517,6 +544,8 @@ func order_focus(tg: BShip) -> void:
 	sfx_play("lock_acquired", null, -6.0)
 
 func order_tomb() -> void:
+	if not tomb_on:
+		return
 	var us := orderable()
 	if us.is_empty() or not control:
 		return
@@ -552,6 +581,98 @@ func pick_enemy(m: Vector2) -> BShip:
 			best = e
 	return best
 
+func pick_ally(m: Vector2) -> BShip:
+	var best: BShip = null
+	var bd := 1e9
+	for a in allies:
+		if a.dead or a.kind == "awacs" or cam.is_position_behind(a.pos):
+			continue
+		var d := cam.unproject_position(a.pos).distance_to(m)
+		var rad := maxf(_screen_radius(a) * 1.15, 14.0)
+		if d < rad and d - rad < bd:
+			bd = d - rad
+			best = a
+	return best
+
+func _select_click(m: Vector2) -> void:   # 左鍵點選：單擊選取、Shift 加選、雙擊選取畫面內同型艦
+	var shift := Input.is_key_pressed(KEY_SHIFT)
+	var ms := Time.get_ticks_msec()
+	var dbl: bool = ms - last_click_ms < 350 and m.distance_to(last_click_pos) < 10.0
+	last_click_ms = ms
+	last_click_pos = m
+	var a := pick_ally(m)
+	if a == null:
+		if not shift and pick_enemy(m) == null:
+			selected.clear()
+		return
+	if dbl:
+		var vp := get_viewport().get_visible_rect()
+		if not shift:
+			selected.clear()
+		for u in allies:
+			if u.dead or u.kind != a.kind or cam.is_position_behind(u.pos) or selected.has(u):
+				continue
+			if vp.has_point(cam.unproject_position(u.pos)):
+				selected.append(u)
+	elif shift:
+		if selected.has(a):
+			selected.erase(a)
+		else:
+			selected.append(a)
+	else:
+		selected = [a]
+
+func sel_centroid() -> Variant:
+	var us := orderable()
+	if us.is_empty():
+		return null
+	var c := Vector3.ZERO
+	for u in us:
+		c += u.pos
+	return c / float(us.size())
+
+func focus_selection() -> void:   # F：鏡頭與指令平面移到選取單位
+	var c = sel_centroid()
+	if c == null:
+		return
+	var cv: Vector3 = c
+	var far := 0.0
+	for u in selected:
+		far = maxf(far, u.pos.distance_to(cv))
+	cct["tx"] = cv.x
+	cct["ty"] = cv.y
+	cct["tz"] = cv.z
+	cct["dist"] = clampf(far * 2.4 + 1800.0, 1500.0, 22000.0)
+
+func focus_flagship() -> void:   # Home：回到旗艦（黑塔空間站）
+	for a in allies:
+		if a.kind == "hss" and not a.dead:
+			cct["tx"] = a.pos.x
+			cct["ty"] = a.pos.y
+			cct["tz"] = a.pos.z
+			cct["dist"] = 6500.0
+			return
+
+func group_key(n: int, assign: bool) -> void:   # Ctrl+數字＝設定編隊；數字＝叫出（連按兩次＝鏡頭飛過去）
+	if assign:
+		var us := orderable()
+		if us.is_empty():
+			return
+		ctrl_groups[n] = us.duplicate()
+		note("GROUP %d SET (%d)" % [n, us.size()])
+		return
+	var g: Array = ctrl_groups.get(n, []).filter(func(u): return not u.dead)
+	if not g.is_empty():
+		ctrl_groups[n] = g
+		selected = g.duplicate()
+		var ms := Time.get_ticks_msec()
+		if last_group_n == n and ms - last_group_ms < 400:
+			focus_selection()
+		last_group_n = n
+		last_group_ms = ms
+	elif n <= 3:
+		select_group(n)
+
 func tomb_under(m: Vector2) -> bool:
 	for i in range(TOMB_PARTS.size()):
 		var wp := _tomb_part_pos(i)
@@ -576,7 +697,7 @@ func ground_point(m: Vector2) -> Variant:
 	var g := o + d * t
 	var from_tomb := g - TOMB_POS
 	from_tomb.y = 0.0
-	if from_tomb.length() < TOMB_AURA + 200.0:   # 不能下令進入鐵墓禁區
+	if tomb_on and from_tomb.length() < TOMB_AURA + 200.0:   # 不能下令進入鐵墓禁區
 		g = TOMB_POS + from_tomb.normalized() * (TOMB_AURA + 200.0) + Vector3(0, y0 - TOMB_POS.y, 0)
 	return g
 
@@ -598,6 +719,9 @@ func _commander_move(dt: float) -> void:   # WASD 平移、軌道鏡頭平滑
 	var az_ := (1.0 if Input.is_key_pressed(KEY_W) else 0.0) - (1.0 if Input.is_key_pressed(KEY_S) else 0.0)
 	cct["tx"] += (rgt.x * ax + fwd.x * az_) * sp
 	cct["tz"] += (rgt.y * ax + fwd.y * az_) * sp
+	var ay := (1.0 if Input.is_key_pressed(KEY_E) else 0.0) - (1.0 if Input.is_key_pressed(KEY_Q) else 0.0)   # Q/E：指令平面（與鏡頭焦點）升降
+	if ay != 0.0:
+		cct["ty"] = clampf(float(cct["ty"]) + ay * maxf(float(cct["dist"]) * 0.45, 250.0) * dt * (2.5 if Input.is_key_pressed(KEY_SHIFT) else 1.0), -9000.0, 14000.0)
 	var k := 1.0 - exp(-dt * 9.0)
 	for key in cc.keys():
 		cc[key] += (cct[key] - cc[key]) * k
@@ -614,11 +738,22 @@ func _unhandled_input(e: InputEvent) -> void:
 			cct["dist"] = clampf(float(cct["dist"]) / 1.15, 400.0, 45000.0)
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
 			cct["dist"] = clampf(float(cct["dist"]) * 1.15, 400.0, 45000.0)
-		elif mb.button_index == MOUSE_BUTTON_RIGHT:
-			drag["on"] = mb.pressed
-			drag["rot"] = mb.pressed
-			drag["x1"] = mb.position.x
-			drag["y1"] = mb.position.y
+		elif mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE:
+			# 右鍵：點擊＝下令（移動／集火），拖曳＝旋轉鏡頭；中鍵拖曳＝旋轉
+			if mb.pressed:
+				drag["on"] = true
+				drag["rot"] = true
+				drag["moved"] = false
+				drag["x0"] = mb.position.x
+				drag["y0"] = mb.position.y
+				drag["x1"] = mb.position.x
+				drag["y1"] = mb.position.y
+			else:
+				if drag["on"] and drag["rot"] and not drag["moved"] and mb.button_index == MOUSE_BUTTON_RIGHT:
+					_cmd_click(mb.position)
+				drag["on"] = false
+				drag["rot"] = false
+				drag["moved"] = false
 		elif mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
 				if mini_rect.has_point(mb.position):   # 小地圖：點哪裡鏡頭就移到哪
@@ -637,17 +772,21 @@ func _unhandled_input(e: InputEvent) -> void:
 					var r := Rect2(Vector2(minf(drag["x0"], drag["x1"]), minf(drag["y0"], drag["y1"])), Vector2(absf(drag["x1"] - drag["x0"]), absf(drag["y1"] - drag["y0"])))
 					box_select(r, Input.is_key_pressed(KEY_SHIFT))
 				else:
-					_cmd_click(mb.position)
+					_select_click(mb.position)
 				drag["on"] = false
 				drag["moved"] = false
 			elif not mb.pressed:
 				drag["on"] = false
 	elif e is InputEventMouseMotion:
 		var mm := e as InputEventMouseMotion
+		cmd_hover = mm.position
 		if drag["on"]:
 			if drag["rot"]:
-				cct["az"] = float(cct["az"]) - (mm.position.x - float(drag["x1"])) * 0.005
-				cct["pol"] = clampf(float(cct["pol"]) - (mm.position.y - float(drag["y1"])) * 0.004, 0.12, 1.52)
+				if absf(mm.position.x - float(drag["x0"])) + absf(mm.position.y - float(drag["y0"])) > 6.0:
+					drag["moved"] = true
+				if drag["moved"]:
+					cct["az"] = float(cct["az"]) - (mm.position.x - float(drag["x1"])) * 0.005
+					cct["pol"] = clampf(float(cct["pol"]) - (mm.position.y - float(drag["y1"])) * 0.004, 0.12, 1.52)
 			else:
 				if absf(mm.position.x - float(drag["x0"])) + absf(mm.position.y - float(drag["y0"])) > 6.0:
 					drag["moved"] = true
@@ -661,7 +800,7 @@ func _cmd_click(m: Vector2) -> void:
 	if e != null:
 		order_focus(e)
 		return
-	if tomb_under(m):
+	if tomb_on and tomb_under(m):
 		order_tomb()
 		return
 	var g = ground_point(m)
@@ -686,6 +825,14 @@ func start_game(mode_: String, lang_: String, voice_: String, role_: String = "p
 	started = true
 	enemy_hp = 0.8 if game_mode == "script" else 1.0
 	enemy_dmg = 0.75 if game_mode == "script" else 1.0
+	tomb_on = game_mode != "clash"
+	if tomb_root != null:
+		tomb_root.visible = tomb_on
+	if tomb_light != null:
+		tomb_light.visible = tomb_on
+	if mobius != null:
+		mobius.visible = tomb_on
+	result = ""
 	_init_world()
 	if game_mode == "script":
 		next_wave = data["T"]["REVEAL"] + 14.0
@@ -702,6 +849,11 @@ func start_game(mode_: String, lang_: String, voice_: String, role_: String = "p
 		set_role("commander")
 	if "--cockpit" in OS.get_cmdline_user_args():
 		cam_mode = 1
+	if "--rts-demo" in OS.get_cmdline_user_args():   # 測試用：選取主力艦並下一道移動令，檢查 3D 指揮輔助線
+		select_group(3)
+		control = true
+		var cp_: Vector3 = Vector3(float(cct["tx"]), float(cct["ty"]) + 900.0, float(cct["tz"]) - 2500.0)
+		order_move(cp_)
 	if "--pause-demo" in OS.get_cmdline_user_args():   # 測試用：直接顯示 ESC 選單
 		bpaused = true
 		ui.show_pause(true)
@@ -828,6 +980,7 @@ func _tomb_skin(node: Node) -> void:   # Build 25：鐵墓外殼改用 tomb_hull
 func _make_tomb_b() -> void:
 	var ps := load("res://assets/models/irontomb.glb") as PackedScene
 	var root := ps.instantiate() as Node3D
+	tomb_root = root
 	add_child(root)
 	var aabb := _merged_aabb(root)
 	var s := (248.0 * TOMB_SCALE_W) / maxf(aabb.size.y, 0.001)
@@ -843,6 +996,7 @@ func _make_tomb_b() -> void:
 	l.omni_attenuation = 1.6
 	l.shadow_enabled = false
 	add_child(l)
+	tomb_light = l
 
 func _load_fleets() -> void:
 	for kind in KMODEL.keys():
@@ -1382,6 +1536,10 @@ func _init_world() -> void:
 	next_wave = gt + 28.0
 	if game_mode == "free":
 		say("Welcome aboard. The fleet is engaging the Antimatter Legion.", "歡迎上艦。艦隊正與反物質軍團交火。")
+	elif game_mode == "clash":
+		_spawn_wave()
+		next_wave = gt + 40.0
+		say("Fleet clash — destroy the Antimatter Legion fleet. Protect the HSS.", "艦隊會戰——殲滅反物質軍團艦隊，保護黑塔空間站。")
 
 func _seize(s: BShip) -> void:
 	pl = {"ship": s, "orig": s, "pos": s.pos, "vel": fwd_of(s) * 60.0, "w": Vector3.ZERO, "thr": 0.45, "boost": false, "energy": 100.0, "heat": 100.0,
@@ -1485,6 +1643,51 @@ func _void_tick(dt: float) -> void:
 			void_q.remove_at(i)
 		else:
 			i += 1
+
+# 會戰模式：定時增派敵軍（共 CLASH_WAVES 波），敵軍全滅即勝；黑塔空間站陷落即敗
+func _clash_tick(dt: float) -> void:
+	if result != "":
+		return
+	clash_t += dt
+	if "--clash-win-demo" in OS.get_cmdline_user_args() and clash_t > 2.0:   # 測試用：直接清空敵軍，驗證勝利流程
+		wave = CLASH_WAVES
+		void_q.clear()
+		for e_ in enemies:
+			e_.dead = true
+	if wave < CLASH_WAVES and gt >= next_wave:
+		next_wave = gt + 42.0
+		_spawn_wave()
+		if wave == CLASH_WAVES:
+			say("Final Legion wave inbound!", "反物質軍團最後一波來襲！", true)
+	var hss_alive := false
+	for a in allies:
+		if a.kind == "hss" and not a.dead:
+			hss_alive = true
+			break
+	if "--clash-lose-demo" in OS.get_cmdline_user_args() and clash_t > 2.0:
+		for a_ in allies:
+			if a_.kind == "hss":
+				a_.dead = true
+		hss_alive = false
+	if not hss_alive and clash_t > 3.0:
+		_end_clash("lose")
+	elif wave >= CLASH_WAVES and enemies.is_empty() and void_q.is_empty():
+		_end_clash("win")
+
+func _end_clash(r: String) -> void:
+	result = r
+	ended = true
+	var key := "winClash" if r == "win" else "loseClash"
+	var tx: String = str(tr_(key))
+	say(tx, tx, r == "lose")
+	ui.show_result(tx, r == "win")
+	if role == "pilot":
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+func obj_text() -> String:
+	if game_mode == "clash":
+		return str(tr_("objClash"))
+	return str(tr_("objText"))
 
 func _spot(r: float, spread: float, az: float) -> Array:
 	var a := az + rr(-spread, spread)
@@ -1814,6 +2017,8 @@ func _tomb_part_pos(i: int) -> Vector3:
 	return TOMB_POS + Vector3(P[0], P[1], P[2]) * TOMB_SCALE_W
 
 func _tomb_hit(a: Vector3, b: Vector3) -> bool:
+	if not tomb_on:
+		return false
 	var d := b - a
 	var l2 := maxf(d.length_squared(), 0.0001)
 	for i in range(TOMB_PARTS.size()):
@@ -2120,13 +2325,13 @@ func ai_fighter(s: BShip, dt: float) -> void:
 			s.mode = 0
 			s.mt = 0.0
 		if s.side == 0:
-			exclude(s, TOMB_AURA - 300.0)
+			exclude(s, aura() - 300.0)
 		return
 	var aim := lead_point(s.pos, tg, 760.0 if big else 1300.0)
 	var err := turn_toward(s, aim, dt, float(d["turn"]))
 	move_fwd(s, spd * 0.9 if dist < 260.0 else spd, dt)
 	if s.side == 0:
-		exclude(s, TOMB_AURA - 300.0)
+		exclude(s, aura() - 300.0)
 	if err < 0.1 and dist < (1100.0 if big else 900.0):
 		fighter_fire(s, tg, dt)
 		if gt - s.pursued > 14.0:
@@ -2192,7 +2397,7 @@ func ai_capital(s: BShip, dt: float) -> void:
 				var dv := tg.pos - s.pos
 				var dist := maxf(dv.length(), 0.001)
 				var engage := float(d["range"]) * (0.4 if o["type"] == "charge" else 0.6) + tg.rad * 0.5
-				if o["type"] == "tomb" and (s.pos - TOMB_POS).length() < TOMB_AURA + s.rad * 0.5 + 60.0:
+				if o["type"] == "tomb" and (s.pos - TOMB_POS).length() < aura() + s.rad * 0.5 + 60.0:
 					sp = 0.0
 				elif dist > engage:
 					want = dv / dist + Vector3(-dv.z, 0, dv.x) / dist * lat / dist
@@ -2231,7 +2436,7 @@ func ai_capital(s: BShip, dt: float) -> void:
 		s.vel += (want * sp - s.vel) * kk
 		s.pos += s.vel * dt
 		s.p *= 0.99
-		exclude(s, TOMB_AURA + s.rad * 0.5)
+		exclude(s, aura() + s.rad * 0.5)
 	else:   # 反物質軍團：朝最近的聯軍大艦推進，接近後減速
 		if s.mt <= 0.0:
 			s.tgt = nearest(s.pos, allies, 14000.0, func(e): return e.d["hp"] > 1000.0)
@@ -2268,7 +2473,7 @@ func ai_capital(s: BShip, dt: float) -> void:
 					tg3 = s.aw_tgt
 				else:
 					tg3 = random_target(s.pos, foes, range_, is_big)
-				if tg3 == null and s.side == 0:
+				if tg3 == null and s.side == 0 and tomb_on:
 					var tt2 := _tomb_target(s.pos)
 					if s.pos.distance_to(tt2.pos) < range_:
 						tg3 = tt2
@@ -2660,7 +2865,7 @@ func _step_player(dt: float) -> void:
 	if from_tomb.length() > ARENA_R:
 		vel -= from_tomb.normalized() * 140.0 * dt
 		P["msg"] = "LEAVING BATTLE AREA · TURN BACK"
-	elif from_tomb.length() < TOMB_AURA:
+	elif tomb_on and from_tomb.length() < TOMB_AURA:
 		vel += from_tomb.normalized() * 220.0 * dt
 		P["msg"] = "IRONTOMB EXCLUSION ZONE · TURN BACK"
 	else:
@@ -2884,6 +3089,8 @@ func _process(delta: float) -> void:
 			next_wave = gt + maxf(12.0, 18.0 - wave * 0.5)
 			_spawn_wave()
 		_doom_step(dt)
+	elif game_mode == "clash":
+		_clash_tick(dt)
 	elif gt >= next_wave:
 		next_wave = gt + maxf(13.0, 32.0 - wave * 1.8)
 		_spawn_wave()
@@ -3282,16 +3489,18 @@ func _input(e: InputEvent) -> void:
 				if started and not ended and not bpaused:
 					set_role("commander" if role == "pilot" else "pilot")
 					ui.refresh_role()
-			KEY_1:
-				if role == "commander": select_group(1)
-			KEY_2:
-				if role == "commander": select_group(2)
-			KEY_3:
-				if role == "commander": select_group(3)
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
+				if role == "commander":
+					group_key(int((e as InputEventKey).keycode) - KEY_0, (e as InputEventKey).ctrl_pressed or (e as InputEventKey).meta_pressed)
+			KEY_F:
+				if role == "commander": focus_selection()
+			KEY_HOME:
+				if role == "commander": focus_flagship()
 			KEY_X:
 				if role == "commander": order_hold()
 			KEY_V:
-				cam_mode = 1 - cam_mode
+				if role == "pilot":
+					cam_mode = 1 - cam_mode
 			KEY_Z:
 				pl["assist"] = not pl["assist"]
 			KEY_I:

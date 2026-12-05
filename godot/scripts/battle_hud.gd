@@ -206,6 +206,7 @@ func _draw_commander() -> void:
 		draw_rect(Rect2(vp.x - 330, 58, 320, 8), Color(0, 0, 0, 0.5))
 		draw_rect(Rect2(vp.x - 330, 58, 320.0 * bf, 8), Color(1.0, 0.3, 0.4))
 	_txt(Vector2(vp.x - 520, 22), "GODOT build %d   FPS %d   SHIPS %d   LEGION %d   KILLS %d   SELECTED %d" % [battle.BUILD, Engine.get_frames_per_second(), battle.allies.size(), battle.enemies.size(), battle.kills, battle.selected.size()], 14, Color(0.7, 0.95, 0.9, 0.9), HORIZONTAL_ALIGNMENT_RIGHT, 510.0)
+	_draw_cmd_3d(cam, vp)
 	# 選取環
 	for u in battle.selected:
 		if u.dead or cam.is_position_behind(u.pos):
@@ -252,9 +253,8 @@ func _draw_commander() -> void:
 	var wx1: float = battle.MINI_X1
 	var wz0: float = battle.MINI_Z0
 	var wz1: float = battle.MINI_Z1
-	var tomb_p := mr.position + Vector2((battle.TOMB_POS.x - wx0) / (wx1 - wx0) * ms, (battle.TOMB_POS.z - wz0) / (wz1 - wz0) * ms)
-	draw_circle(tomb_p, 7.0, Color(1.0, 0.3, 0.4, 0.8))
-	draw_arc(tomb_p, battle.TOMB_AURA / (wx1 - wx0) * ms, 0, TAU, 32, Color(1.0, 0.3, 0.4, 0.4), 1.0)
+	if battle.tomb_on:
+		_draw_tomb_mini(mr, ms)
 	for list in [battle.allies, battle.enemies]:
 		for u in list:
 			if u.dead:
@@ -269,8 +269,107 @@ func _draw_commander() -> void:
 			draw_rect(Rect2(p - Vector2(1.5, 1.5) * (2.0 if bg else 1.0), Vector2(3, 3) * (2.0 if bg else 1.0)), col)
 	var cpos := mr.position + Vector2((float(battle.cc["tx"]) - wx0) / (wx1 - wx0) * ms, (float(battle.cc["tz"]) - wz0) / (wz1 - wz0) * ms)
 	draw_rect(Rect2(cpos - Vector2(6, 6), Vector2(12, 12)), Color(1.0, 0.85, 0.3), false, 1.5)
-	_txt(Vector2(vp.x * 0.5 - 520, vp.y - 98), "LMB drag: box select   LMB click: move / focus enemy / Irontomb   RMB drag: rotate   Wheel: zoom   WASD: pan (Shift fast)   Tab: pilot", 12, Color(0.6, 0.8, 0.8, 0.8), HORIZONTAL_ALIGNMENT_CENTER, 1040.0)
+	_txt(Vector2(270, vp.y - 98), "LMB select·box·dbl-click type   RMB click: move/focus   RMB drag: rotate   Wheel: zoom   WASD: pan   Q/E: plane height   F: focus   Ctrl+1-9: groups   Tab: pilot", 12, Color(0.6, 0.8, 0.8, 0.8), HORIZONTAL_ALIGNMENT_LEFT, vp.x - 290.0)
 	_draw_feed(true)
+
+func _draw_tomb_mini(mr: Rect2, ms: float) -> void:
+	var wx0: float = battle.MINI_X0
+	var wx1: float = battle.MINI_X1
+	var wz0: float = battle.MINI_Z0
+	var wz1: float = battle.MINI_Z1
+	var tp := mr.position + Vector2((battle.TOMB_POS.x - wx0) / (wx1 - wx0) * ms, (battle.TOMB_POS.z - wz0) / (wz1 - wz0) * ms)
+	draw_circle(tp, 7.0, Color(1.0, 0.3, 0.4, 0.8))
+	draw_arc(tp, battle.TOMB_AURA / (wx1 - wx0) * ms, 0, TAU, 32, Color(1.0, 0.3, 0.4, 0.4), 1.0)
+
+# 3D 指揮輔助：指令平面格線（Q/E 升降）、選取單位的垂直落線（看高低）、移動目標線、游標落點＋高度讀數、選取統計
+func _draw_cmd_3d(cam: Camera3D, vp: Vector2) -> void:
+	var cc: Dictionary = battle.cc
+	var ty: float = cc["ty"]
+	var dist: float = cc["dist"]
+	var step := 500.0
+	for st in [100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0]:
+		step = st
+		if st * 8.0 >= dist * 0.7:
+			break
+	var cx: float = roundf(float(cc["tx"]) / step) * step
+	var cz: float = roundf(float(cc["tz"]) / step) * step
+	var N := 8
+	for i in range(-N, N + 1):
+		var fade := 1.0 - absf(float(i)) / float(N + 1)
+		var col := Color(0.4, 0.85, 1.0, 0.10 + 0.22 * fade)
+		if i == 0:
+			col.a = 0.4
+		var a := Vector3(cx + i * step, ty, cz - N * step)
+		var b := Vector3(cx + i * step, ty, cz + N * step)
+		_line3(cam, a, b, col)
+		var a2 := Vector3(cx - N * step, ty, cz + i * step)
+		var b2 := Vector3(cx + N * step, ty, cz + i * step)
+		_line3(cam, a2, b2, col)
+	_txt(Vector2(vp.x * 0.5 - 150, 78), "ORDER PLANE  ALT %+d   [Q/E]" % int(ty), 13, Color(0.5, 0.9, 1.0, 0.9), HORIZONTAL_ALIGNMENT_CENTER, 300.0)
+	# 選取單位：垂直落線＋移動目標線
+	var n := 0
+	for u in battle.selected:
+		if u.dead:
+			continue
+		n += 1
+		if n > 160:
+			break
+		var up: bool = u.pos.y > ty
+		if battle.selected.size() <= 60 or u.d["hp"] > 1000.0:   # 人多時只給大艦畫落線，避免畫面變蜘蛛網
+			_line3(cam, u.pos, Vector3(u.pos.x, ty, u.pos.z), Color(0.35, 1.0, 0.75, 0.25) if up else Color(1.0, 0.7, 0.3, 0.25))
+		if battle.selected.size() <= 20 and not u.order.is_empty() and u.order.get("type", "") == "move":
+			_line3(cam, u.pos, u.order["pos"], Color(0.55, 0.9, 1.0, 0.35))
+	var oc = battle.sel_centroid()
+	if oc != null and battle.selected.size() > 20:   # 大編隊：只畫一條「編隊中心→目標」
+		for u in battle.selected:
+			if not u.dead and not u.order.is_empty() and u.order.get("type", "") == "move":
+				_line3(cam, oc, u.order["pos"], Color(0.55, 0.9, 1.0, 0.6))
+				break
+	# 游標：落點環＋高度讀數；懸停敵艦時顯示集火括號
+	var mp: Vector2 = battle.cmd_hover
+	if mp.x >= 0.0 and not battle.selected.is_empty() and not battle.mini_rect.has_point(mp):
+		var e = battle.pick_enemy(mp)
+		if e != null:
+			if not cam.is_position_behind(e.pos):
+				var sp := cam.unproject_position(e.pos)
+				var r: float = maxf(battle._screen_radius(e) * 1.25, 16.0)
+				draw_arc(sp, r, 0, TAU, 28, Color(1.0, 0.35, 0.43, 0.9), 2.0)
+				_txt(sp + Vector2(-60, -r - 6), "FOCUS FIRE", 11, Color(1.0, 0.5, 0.55), HORIZONTAL_ALIGNMENT_CENTER, 120.0)
+		else:
+			var g = battle.ground_point(mp)
+			if g != null:
+				var gv: Vector3 = g
+				var pts := PackedVector2Array()
+				var rr := maxf(step * 0.35, 120.0)
+				var ok := true
+				for k in range(25):
+					var ang := k * TAU / 24.0
+					var w := gv + Vector3(cos(ang) * rr, 0, sin(ang) * rr)
+					if cam.is_position_behind(w):
+						ok = false
+						break
+					pts.append(cam.unproject_position(w))
+				if ok:
+					draw_polyline(pts, Color(0.6, 1.0, 0.9, 0.9), 1.6)
+				if not cam.is_position_behind(gv):
+					var gp := cam.unproject_position(gv)
+					draw_circle(gp, 2.5, Color(0.6, 1.0, 0.9))
+					_txt(gp + Vector2(10, -8), "MOVE  ALT %+d" % int(gv.y), 11, Color(0.6, 1.0, 0.9), HORIZONTAL_ALIGNMENT_LEFT, 200.0)
+	# 選取統計
+	var cnt := {}
+	for u in battle.selected:
+		if not u.dead:
+			var kk: String = u.kind
+			cnt[kk] = int(cnt.get(kk, 0)) + 1
+	var line := "SELECTED %d" % battle.selected.size()
+	for k in cnt.keys():
+		line += "   %s×%d" % [str(k).to_upper(), cnt[k]]
+	_txt(Vector2(20, vp.y - 290), line, 12, Color(0.4, 1.0, 0.8, 0.95), HORIZONTAL_ALIGNMENT_LEFT, 700.0)
+
+func _line3(cam: Camera3D, a: Vector3, b: Vector3, col: Color) -> void:
+	if cam.is_position_behind(a) or cam.is_position_behind(b):
+		return
+	draw_line(cam.unproject_position(a), cam.unproject_position(b), col, 1.0)
 
 # ───────────── 左右資訊流（對照網頁版 #b-left / #b-radio：色條＋漸層底＋滑入／淡出）─────────────
 const FEED_CYAN := Color("8fe6ff")
@@ -311,7 +410,7 @@ func _draw_feed(commander: bool) -> void:
 	var now: float = battle.gt
 	# 任務目標（金色左色條）
 	if battle.obj_on:
-		var otxt: String = str(battle.tr_("objText"))
+		var otxt: String = battle.obj_text()
 		var oh := 11.0 * k + 6.0 + _wrap_h(otxt, _mono_b, int(17 * k), lw - 14.0) + 8.0
 		_grad(Rect2(x, y, lw, oh), Color(0.16, 0.12, 0.03, 0.75), true)
 		draw_rect(Rect2(x, y, 3, oh), FEED_GOLD)
