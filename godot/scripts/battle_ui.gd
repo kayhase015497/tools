@@ -85,7 +85,7 @@ func _build_menu() -> void:
 	vb.add_child(lbl["sub"])
 	vb.add_child(Control.new())
 	_group(vb, "mode", [["script", ""], ["free", ""], ["clash", ""]], sel_mode)
-	_group(vb, "role", [["pilot", ""], ["commander", ""]], sel_role)
+	_group(vb, "role", [["pilot", ""], ["commander", ""], ["gunner", ""]], sel_role)
 	_group(vb, "lang", LANGS, sel_lang)
 	_group(vb, "voice", VOICES, sel_voice)
 	_group(vb, "gfx", [["0", "High"], ["1", "Balanced"], ["2", "Low"]], "1")
@@ -158,6 +158,7 @@ func _refresh_text() -> void:
 	g["mode"]["btns"]["clash"].text = S("clash")
 	g["role"]["btns"]["pilot"].text = S("pilot")
 	g["role"]["btns"]["commander"].text = str(S("commander"))
+	g["role"]["btns"]["gunner"].text = str(S("gunner"))
 	g["voice"]["btns"]["follow"].text = S("voiceFollow")
 	g["voice"]["btns"]["off"].text = S("voiceOff")
 	for o in VOICES:

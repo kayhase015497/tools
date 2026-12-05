@@ -38,6 +38,10 @@ func _draw_all() -> void:
 		if battle.hud_on:
 			_draw_commander()
 		return
+	if battle.role == "gunner":
+		if battle.hud_on:
+			_draw_gunner()
+		return
 	if battle.pl.is_empty() or not battle.hud_on:
 		return
 	var vp := size
@@ -271,6 +275,77 @@ func _draw_commander() -> void:
 	draw_rect(Rect2(cpos - Vector2(6, 6), Vector2(12, 12)), Color(1.0, 0.85, 0.3), false, 1.5)
 	_txt(Vector2(270, vp.y - 98), "LMB select·box·dbl-click type   RMB click: move/focus   RMB drag: rotate   Wheel: zoom   WASD: pan   Q/E: plane height   F: focus   Ctrl+1-9: groups   Tab: pilot", 12, Color(0.6, 0.8, 0.8, 0.8), HORIZONTAL_ALIGNMENT_LEFT, vp.x - 290.0)
 	_draw_feed(true)
+
+# 砲手 HUD：準星、目標括號、艦體／護盾、武器冷卻
+func _draw_gunner() -> void:
+	var vp := size
+	var c := vp * 0.5
+	var cam: Camera3D = battle.cam
+	var sh = battle.gun_ship
+	if sh == null:
+		return
+	var cy := Color(0.45, 0.95, 1.0)
+	var zoom: float = 62.0 / battle.gun_fov
+	draw_arc(c, 26.0, 0, TAU, 36, Color(cy, 0.7), 1.5)
+	for sgn in [-1.0, 1.0]:
+		draw_line(c + Vector2(sgn * 44.0, 0), c + Vector2(sgn * 14.0, 0), Color(cy, 0.8), 1.5)
+		draw_line(c + Vector2(0, sgn * 44.0), c + Vector2(0, sgn * 14.0), Color(cy, 0.8), 1.5)
+	draw_circle(c, 1.8, cy)
+	_txt(c + Vector2(34, 40), "x%.1f" % zoom, 11, Color(cy, 0.7), HORIZONTAL_ALIGNMENT_LEFT, 80.0)
+	_txt(Vector2(vp.x - 520, 22), "GODOT build %d   FPS %d   LEGION %d   KILLS %d" % [battle.BUILD, Engine.get_frames_per_second(), battle.enemies.size(), battle.kills], 14, Color(0.7, 0.95, 0.9, 0.9), HORIZONTAL_ALIGNMENT_RIGHT, 510.0)
+	# 其他敵艦小標記
+	var n := 0
+	for e in battle.enemies:
+		if e.dead or cam.is_position_behind(e.pos) or e == battle.gun_tgt:
+			continue
+		var sp := cam.unproject_position(e.pos)
+		if not Rect2(Vector2.ZERO, vp).has_point(sp):
+			continue
+		n += 1
+		if n > 90:
+			break
+		var big: bool = e.d["hp"] > 1000.0
+		var r := 9.0 if big else 4.0
+		draw_rect(Rect2(sp - Vector2(r, r), Vector2(r, r) * 2.0), Color(COL_E, 0.55), false, 1.0)
+	# 鎖定目標
+	var t = battle.gun_tgt
+	if t != null and not t.dead and not cam.is_position_behind(t.pos):
+		var tp := cam.unproject_position(t.pos)
+		var dist := cam.global_position.distance_to(t.pos)
+		var rad := clampf(t.rad / maxf(dist, 1.0) * vp.y * 0.5 / tan(deg_to_rad(cam.fov * 0.5)), 18.0, 200.0)
+		var L := rad * 0.35
+		for sx in [-1.0, 1.0]:
+			for sy in [-1.0, 1.0]:
+				var corner := tp + Vector2(sx * rad, sy * rad)
+				draw_line(corner, corner - Vector2(sx * L, 0), Color(1.0, 0.4, 0.45), 2.0)
+				draw_line(corner, corner - Vector2(0, sy * L), Color(1.0, 0.4, 0.45), 2.0)
+		_txt(tp + Vector2(-100, -rad - 22), "%s   %.1f km" % [str(t.d["name"]).to_upper(), dist / 1000.0], 12, Color(1.0, 0.55, 0.6), HORIZONTAL_ALIGNMENT_CENTER, 200.0)
+		draw_rect(Rect2(tp + Vector2(-40, -rad - 8), Vector2(80, 4)), Color(0, 0, 0, 0.5))
+		draw_rect(Rect2(tp + Vector2(-40, -rad - 8), Vector2(80.0 * clampf(t.hp / t.hp_max, 0.0, 1.0), 4)), Color(1.0, 0.35, 0.4))
+	# 本艦狀態與武器（左下）
+	var x := 28.0
+	var y := vp.y - 190.0
+	_txt(Vector2(x, y), "%s   [Q/E] SWITCH SHIP" % str(sh.d["name"]).to_upper(), 15, Color(cy, 0.95), HORIZONTAL_ALIGNMENT_LEFT, 500.0)
+	y += 12.0
+	draw_rect(Rect2(x, y, 320, 9), Color(0, 0, 0, 0.5))
+	draw_rect(Rect2(x, y, 320.0 * clampf(sh.hp / sh.hp_max, 0.0, 1.0), 9), Color(0.4, 1.0, 0.55))
+	if sh.sh_max > 0.0:
+		draw_rect(Rect2(x, y + 12, 320, 6), Color(0, 0, 0, 0.5))
+		draw_rect(Rect2(x, y + 12, 320.0 * clampf(sh.sh / sh.sh_max, 0.0, 1.0), 6), COL_A)
+	y += 36.0
+	var d: Dictionary = sh.d
+	var bcd_max: float = float(d["beam"]["cd"]) * 0.7 if d.has("beam") else 1.0
+	var mcd_max: float = float(d["msl"].get("cd", 5.0)) * 0.8 if d.has("msl") else 4.8
+	var rows := [["BEAM  [LMB]", 1.0 - clampf(battle.gun_bcd / bcd_max, 0.0, 1.0) if d.has("beam") else 0.0, Color(1.0, 0.8, 0.4)],
+		["CANNON [LMB]", 1.0 - clampf(battle.gun_pcd / 0.1, 0.0, 1.0), Color(0.5, 0.9, 1.0)],
+		["MISSILE [RMB]", 1.0 - clampf(battle.gun_mcd / mcd_max, 0.0, 1.0), Color(1.0, 0.55, 0.45)]]
+	for r in rows:
+		_txt(Vector2(x, y), str(r[0]), 12, Color(0.75, 0.9, 0.95, 0.9), HORIZONTAL_ALIGNMENT_LEFT, 150.0)
+		draw_rect(Rect2(x + 130, y - 10, 190, 8), Color(0, 0, 0, 0.5))
+		draw_rect(Rect2(x + 130, y - 10, 190.0 * float(r[1]), 8), r[2])
+		y += 22.0
+	_txt(Vector2(vp.x * 0.5 - 450, vp.y - 24), "Mouse: aim   LMB: beams + cannons   RMB: missiles   Wheel: zoom   Q/E: switch ship   Tab: pilot   Esc: pause", 12, Color(0.6, 0.8, 0.8, 0.8), HORIZONTAL_ALIGNMENT_CENTER, 900.0)
+	_draw_feed(false)
 
 func _draw_tomb_mini(mr: Rect2, ms: float) -> void:
 	var wx0: float = battle.MINI_X0
