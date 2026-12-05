@@ -187,3 +187,7 @@ D3D12 是顯示卡的「溝通方式」（API），不是畫質。Godot 用 D3D1
 - IPC 戰機（網頁版 `ifgt`）：`ipc_fighter.glb`，橘紅引擎光；開局編隊跟著同陣營巡洋艦（IPC 巡洋艦→IPC 戰機、仙舟巡洋艦→星槎），增援時星槎／IPC 戰機各一批；所有戰機判斷改用 `is_fg(kind)`。
 - `materials.json`：`ipc_fighter.emission_energy` 0.5 → 0（推導發光圖把整機照成純白）。
 - 沙盒重置後重新安裝 Godot／lavapipe；GitHub 改用 `gh api` REST（GitHub MCP 已停用）。
+
+### Build 33 — 黑洞閃現（移植網頁 voidIn）
+- 敵方波次（含鯨/飛艇）出場前先在座標上開黑洞：暗核球 + 吸積環 + 向內收縮粒子（`scripts/void_fx.gd`，8 槽池），延遲後敵艦從中湧出並閃光、音效。
+- 測試旗標 `--void-demo`；雲端無 GPU，亮度已壓低兩輪，實機需確認不過曝。

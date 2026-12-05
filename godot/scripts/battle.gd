@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 32   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 33   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -132,6 +132,7 @@ var next_reinf := 25.0
 var next_launch := 6.0
 var reinf_n := 0
 var vls_demo_done := false
+var void_demo_done := false
 var mobius: Node3D = null   # 翁法羅斯的莫比烏斯環
 var awacs_pending := 0.0   # IPC SID 被擊毀後，這個時間點會有新的一艘上線
 var last_alloc := -9.0
@@ -258,6 +259,8 @@ func _ready() -> void:
 	fxe = load("res://scripts/fx_extra.gd").new()
 	fxe.battle = self
 	add_child(fxe)
+	void_fx = VoidFx.new()
+	add_child(void_fx)
 	_make_pools()
 	_make_cam_hud()
 	_make_cockpit()
@@ -1434,16 +1437,54 @@ func _spawn_wave() -> void:
 			break
 		var q := _spot(rr(3300, 4000), 0.9, az)
 		var k := rr(0.8, 1.5)
-		var s := mk_ship("whale", q[0], q[1], k)
-		s.hp = s.d["hp"] * k * enemy_hp
-		s.hp_max = s.hp
+		var qp: Vector3 = q[0]
+		_void_in(qp, true, func():
+			var s2 := mk_ship("whale", qp, q[1], k)
+			s2.hp = s2.d["hp"] * k * enemy_hp
+			s2.hp_max = s2.hp)
 	for i in range(n_f):
 		if live_f + i >= 140 * S:
 			break
 		var q2 := _spot(rr(3000, 4200), 1.1, az)
-		mk_fighter("fly", q2[0], q2[1])
+		var q2p: Vector3 = q2[0]
+		_void_in(q2p, false, func(): mk_fighter("fly", q2p, q2[1]))
 	if revealed or game_mode == "free":
 		say("Antimatter Legion wave %d emerging from the Irontomb" % w, "反物質軍團第 %d 波自鐵墓外圍湧出" % w, true)
+
+# 黑洞閃現（Build 33）：先在虛空撕開漩渦，延遲後才真正生成艦艇。大型艦完整特效（VoidFx 池），戰機只有紫色閃光＋錯開的出現時間（避免同一幀生成上百艘）
+var void_q: Array = []
+var void_fx: VoidFx
+
+func _void_in(pos: Vector3, big: bool, make: Callable) -> void:
+	if not started or void_fx == null:   # 開局編成（尚未開始）直接生成
+		make.call()
+		return
+	var t1: float = 0.95 if big else rr(0.6, 1.5)
+	if big:
+		void_fx.big(pos, 1500.0, t1)
+		_flash(pos, 600.0, t1, Color(0.4, 0.15, 0.75))
+		sfx_play("lance", pos, -14.0, 0.5, 4000.0)
+	else:
+		_flash(pos, 110.0, t1, Color(0.35, 0.15, 0.6))
+	void_q.append({"t": gt + t1, "pos": pos, "big": big, "make": make})
+
+func _void_tick(dt: float) -> void:
+	if void_fx != null:
+		void_fx.update(dt)
+	var i := 0
+	while i < void_q.size():
+		var e: Dictionary = void_q[i]
+		if gt >= float(e["t"]):
+			(e["make"] as Callable).call()
+			if bool(e["big"]):
+				_flash(e["pos"], 1300.0, 0.4, Color(0.7, 0.55, 0.9))
+				fxe.heat_ring(e["pos"], 1500.0)
+				sfx_play("explosion_med", e["pos"], -6.0, 0.2, 3000.0)
+			else:
+				_flash(e["pos"], 220.0, 0.25, Color(0.6, 0.5, 0.8))
+			void_q.remove_at(i)
+		else:
+			i += 1
 
 func _spot(r: float, spread: float, az: float) -> Array:
 	var a := az + rr(-spread, spread)
@@ -2930,6 +2971,7 @@ func _process(delta: float) -> void:
 		var ca0: float = float(opt["post_ca"])
 		post_mat.set_shader_parameter("ca", ca0 + (hurt_k * 1.4 if ca0 > 0.0 else 0.0))
 	fxe.update(dt)
+	_void_tick(dt)
 	_pf("render", t0)
 	_update_doom_visuals(dt)
 	_update_cam(dt)
@@ -3135,6 +3177,14 @@ func _render_shots() -> void:
 
 func _update_cam(dt: float) -> void:
 	if not started or (lookdev != null and lookdev.cam_locked):
+		return
+	if "--void-demo" in OS.get_cmdline_user_args():   # 測試用：立刻召喚一波，鏡頭看向鐵墓前方的黑洞閃現
+		if not void_demo_done and gt > 0.4:
+			void_demo_done = true
+			_spawn_wave()
+		cam.global_position = TOMB_POS + Vector3(0, 700, 6200)
+		cam.look_at(TOMB_POS + Vector3(0, 0, 3700), Vector3.UP)
+		cam.fov = 70.0
 		return
 	if "--tomb-demo" in OS.get_cmdline_user_args():   # 測試用：近看鐵墓上半身
 		cam.global_position = TOMB_POS + Vector3(2600, 5200, 5200)
