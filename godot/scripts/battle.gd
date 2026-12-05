@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 34   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 35   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -447,8 +447,14 @@ func _governor(dt_real: float) -> void:
 func set_role(r: String) -> void:
 	if r == role and not pl.is_empty():
 		return
+	var selected_prev: Array = selected.duplicate()
 	selected.clear()
-	if r == "commander":
+	var keep_sel: Array = []
+	if r == "gunner":
+		for u in selected_prev:
+			keep_sel.append(u)
+	gun_ship = null
+	if r == "commander" or r == "gunner":
 		var ps = pl.get("ship") if not pl.is_empty() else null
 		if ps != null and not ps.dead and ps.is_player:   # 離開座艙：戰機交給 AI 當僚機
 			var f: Vector3 = Basis(ps.q).z
@@ -460,6 +466,20 @@ func set_role(r: String) -> void:
 			ps.order = {}
 			ps.mt = 0.0
 			ps.mode = 0
+		if r == "gunner":
+			role = "gunner"
+			cam_mode = 0
+			if cockpit != null:
+				cockpit.visible = false
+			var gs: BShip = _gun_pick(keep_sel)
+			if gs == null:   # 沒有可操作的主力艦：退回指揮官
+				role = "pilot"
+				set_role("commander")
+				return
+			_gun_man(gs)
+			if not ("--demo-cam" in OS.get_cmdline_user_args()):
+				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			return
 		role = "commander"
 		var o = pl.get("orig") if not pl.is_empty() else null
 		var c: Vector3 = (o as BShip).pos if (o != null and not o.dead) else ring_pos(7400.0, 0.25, 0.05)
@@ -484,6 +504,140 @@ func set_role(r: String) -> void:
 			_spawn_player(true)
 		if not ("--demo-cam" in OS.get_cmdline_user_args()):
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+# ───────────── 砲手模式（Build 35）：坐進主力艦，只操作艦炮與飛彈，艦體由 AI 航行 ─────────────
+var gun_ship: BShip = null
+var gun_h := 0.0
+var gun_p := 0.0
+var gun_fov := 62.0
+var gun_tgt: BShip = null
+var gun_bcd := 0.0     # 光束砲冷卻
+var gun_mcd := 0.0     # 飛彈冷卻
+var gun_pcd := 0.0     # 脈衝砲冷卻
+var gun_pn := 0
+var gun_cam_p := Vector3.ZERO
+var gun_dir := Vector3.FORWARD
+
+func gun_candidates() -> Array:
+	var out: Array = []
+	for a in allies:
+		if not a.dead and a.d["cls"] != "fgt" and a.kind != "awacs" and (a.d.has("beam") or a.d.has("msl")):
+			out.append(a)
+	return out
+
+func _gun_pick(pref: Array) -> BShip:
+	for u in pref:
+		if not u.dead and u.d["cls"] != "fgt" and u.kind != "awacs" and (u.d.has("beam") or u.d.has("msl")):
+			return u
+	var cands := gun_candidates()
+	if cands.is_empty():
+		return null
+	var ref := cam.global_position
+	var best: BShip = null
+	var bd := 1e18
+	for a in cands:
+		var dd: float = a.pos.distance_squared_to(ref) - (4.0e7 if a.kind == "cruis" or a.kind == "ipc" else 0.0)
+		if dd < bd:
+			bd = dd
+			best = a
+	return best
+
+func _gun_man(sh: BShip) -> void:
+	gun_ship = sh
+	gun_tgt = null
+	var e := nearest(sh.pos, enemies, 20000.0)
+	var dir := (e.pos - sh.pos).normalized() if e != null else fwd_of(sh)
+	gun_h = atan2(dir.x, dir.z)
+	gun_p = asin(clampf(dir.y, -1.0, 1.0))
+	gun_bcd = 0.0
+	gun_mcd = 0.0
+	note("MANNING " + sh.cs)
+	sfx_play("lock_acquired", null, -4.0)
+
+func gun_cycle(step: int) -> void:
+	var c := gun_candidates()
+	if c.size() < 1:
+		return
+	var i := c.find(gun_ship)
+	i = (i + step + c.size()) % c.size() if i >= 0 else 0
+	_gun_man(c[i])
+
+func _gun_tick(dt: float) -> void:
+	if gun_ship == null or gun_ship.dead:
+		var c := gun_candidates()
+		if c.is_empty():
+			set_role("commander")
+			ui.refresh_role()
+			return
+		_gun_man(_gun_pick([]))
+	var sh := gun_ship
+	var d := sh.d
+	var sens := 0.0022 * mouse_sens * (gun_fov / 62.0)
+	if not bpaused and control:
+		gun_h -= mouse_dx * sens
+		gun_p = clampf(gun_p - mouse_dy * sens, -1.45, 1.45)
+	mouse_dx = 0.0
+	mouse_dy = 0.0
+	gun_dir = Vector3(sin(gun_h) * cos(gun_p), sin(gun_p), cos(gun_h) * cos(gun_p))
+	gun_cam_p = sh.pos - gun_dir * sh.rad * 2.6 + Vector3.UP * sh.rad * 0.85
+	# 準星下的敵艦（角度容差隨目標大小）
+	var best: BShip = null
+	var bs := 1e9
+	for e in enemies:
+		if e.dead:
+			continue
+		var v: Vector3 = e.pos - gun_cam_p
+		var dist := maxf(v.length(), 1.0)
+		var ang := acos(clampf(gun_dir.dot(v / dist), -1.0, 1.0))
+		var tol := maxf(0.03 * (gun_fov / 62.0), atan(e.rad / dist) * 1.35)
+		if ang < tol and ang / tol < bs:
+			bs = ang / tol
+			best = e
+	gun_tgt = best
+	gun_bcd -= dt
+	gun_mcd -= dt
+	gun_pcd -= dt
+	if bpaused or not control or ended:
+		return
+	var rng_ := float(d["range"]) * 1.25
+	var demo_fire := "--gunner-demo" in OS.get_cmdline_user_args()   # 測試用：自動開火
+	var lmb := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or demo_fire
+	if lmb:
+		if d.has("beam") and gun_bcd <= 0.0 and gun_tgt != null and sh.pos.distance_to(gun_tgt.pos) < rng_:
+			var spec: Dictionary = d["beam"]
+			gun_bcd = float(spec["cd"]) * 0.7
+			for v in range(int(spec["n"])):
+				_fire_beam(sh, gun_tgt, spec)
+		if gun_pcd <= 0.0:   # 脈衝砲：沿準星方向的曳光彈幕
+			gun_pcd = 0.1
+			var aim_pt := gun_cam_p + gun_dir * (gun_cam_p.distance_to(gun_tgt.pos) if gun_tgt != null else 3500.0)
+			var col := Color(0.4, 0.85, 1.0) if sh.side == 0 else Color(1.0, 0.4, 0.5)
+			for k in range(2):
+				var mz := gun_pos(sh)
+				fire_shot(sh, mz, (aim_pt - mz).normalized(), 2600.0, 45.0, 1.5, 70.0, col, 3.2)
+			gun_pn += 1
+			if gun_pn % 3 == 0:
+				sfx_play("blaster", sh.pos, -6.0, 0.1, 900.0)
+	if (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or demo_fire) and gun_mcd <= 0.0:
+		var mt: BShip = gun_tgt
+		if mt == null:   # 沒瞄到：自動鎖準星附近最大的艦
+			var bsc := 0.0
+			for e in enemies:
+				if e.dead or e.d["cls"] == "fgt":
+					continue
+				var v2: Vector3 = e.pos - gun_cam_p
+				var dist2 := maxf(v2.length(), 1.0)
+				var a2 := acos(clampf(gun_dir.dot(v2 / dist2), -1.0, 1.0))
+				if a2 < 0.3 and dist2 < 12000.0 and (0.3 - a2) * float(e.d["hp"]) > bsc:
+					bsc = (0.3 - a2) * float(e.d["hp"])
+					mt = e
+		if mt != null:
+			var ms: Dictionary = d["msl"] if d.has("msl") else {"n": 3, "dmg": 500.0, "cd": 6.0}
+			_fire_ship_missiles(sh, mt, ms)
+			gun_mcd = float(ms.get("cd", 5.0)) * 0.8
+		else:
+			note("NO MISSILE TARGET")
+			gun_mcd = 0.5
 
 func issue_order(units: Array, order: Dictionary) -> void:
 	for u in units:
@@ -847,6 +1001,8 @@ func start_game(mode_: String, lang_: String, voice_: String, role_: String = "p
 			gt = float(a_.substr(5))
 	if role_ == "commander" or "--commander" in OS.get_cmdline_user_args():
 		set_role("commander")
+	elif role_ == "gunner" or "--gunner" in OS.get_cmdline_user_args():
+		set_role("gunner")
 	if "--cockpit" in OS.get_cmdline_user_args():
 		cam_mode = 1
 	if "--rts-demo" in OS.get_cmdline_user_args():   # 測試用：選取主力艦並下一道移動令，檢查 3D 指揮輔助線
@@ -2448,7 +2604,7 @@ func ai_capital(s: BShip, dt: float) -> void:
 			move_fwd(s, float(d["spd"]) if dist3 > 1500.0 else float(d["spd"]) * 0.3, dt)
 		else:
 			move_fwd(s, float(d["spd"]) * 0.5, dt)
-	if d.get("noGun", false):
+	if d.get("noGun", false) or s == gun_ship:
 		return
 	var is_fgt := func(e): return e.d["cls"] == "fgt"
 	var is_big := func(e): return e.d["cls"] != "fgt"
@@ -3075,6 +3231,8 @@ func _process(delta: float) -> void:
 	_governor(delta)
 	if role == "commander" and started:
 		_commander_move(minf(delta, 0.1))
+	elif role == "gunner" and started:
+		_gun_tick(minf(delta, 0.1))
 	var dt := minf(delta, 0.2 if big_step else 0.05)
 	gt += dt
 	if game_mode == "script":
@@ -3434,6 +3592,13 @@ func _update_cam(dt: float) -> void:
 		if cockpit != null:
 			cockpit.visible = false
 		return
+	if role == "gunner" and gun_ship != null:
+		cam.global_transform = Transform3D(Basis.looking_at(gun_dir, Vector3.UP), gun_cam_p + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * cam_shake * 0.4)
+		cam.fov = gun_fov
+		cam.near = 2.0
+		if cockpit != null:
+			cockpit.visible = false
+		return
 	if pl.is_empty():
 		return
 	var s: BShip = pl["ship"]
@@ -3459,8 +3624,18 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not bpaused:
 		mouse_dx += (e as InputEventMouseMotion).relative.x
 		mouse_dy += (e as InputEventMouseMotion).relative.y
+	if e is InputEventMouseButton and role == "gunner" and (e as InputEventMouseButton).pressed:
+		var wb := e as InputEventMouseButton
+		if wb.button_index == MOUSE_BUTTON_WHEEL_UP:
+			gun_fov = clampf(gun_fov / 1.12, 14.0, 80.0)
+		elif wb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			gun_fov = clampf(gun_fov * 1.12, 14.0, 80.0)
 	if e is InputEventKey and (e as InputEventKey).pressed and not (e as InputEventKey).echo:
 		match (e as InputEventKey).keycode:
+			KEY_Q:
+				if role == "gunner": gun_cycle(-1)
+			KEY_E:
+				if role == "gunner": gun_cycle(1)
 			KEY_ESCAPE:
 				if started and not ended:
 					bpaused = not bpaused
@@ -3487,7 +3662,7 @@ func _input(e: InputEvent) -> void:
 				if role == "pilot": _call_support("charge")
 			KEY_TAB:
 				if started and not ended and not bpaused:
-					set_role("commander" if role == "pilot" else "pilot")
+					set_role({"pilot": "commander", "commander": "gunner", "gunner": "pilot"}.get(role, "pilot"))
 					ui.refresh_role()
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
 				if role == "commander":
