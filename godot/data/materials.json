@@ -48,7 +48,7 @@
   "use_nrm": true,
   "use_metal_tex": true,
   "use_rough_tex": true,
-  "emission_energy": 0.5
+  "emission_energy": 0.0
  },
  "hss": {
   "albedo_mul": 1.0,

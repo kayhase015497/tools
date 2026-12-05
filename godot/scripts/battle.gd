@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 31   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 32   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -17,6 +17,7 @@ const TOMB_PARTS := [[0, 86, 0, 22], [0, 40, 0, 22], [-34, 86, 0, 14], [34, 86, 
 # side 0＝聯軍、1＝反物質軍團。col 為光束／彈道顏色。
 const DEF := {
 	"fgt":   {"side": 0, "name": "Interceptor", "hp": 150.0, "spd": 105.0, "rad": 8.0, "turn": 1.7, "boom": 0.8, "cls": "fgt"},
+	"ifgt":  {"side": 0, "name": "IPC Fighter", "hp": 150.0, "spd": 105.0, "rad": 8.0, "turn": 1.7, "boom": 0.8, "cls": "fgt"},
 	"frig":  {"side": 0, "name": "Frigate", "hp": 3000.0, "shield": 500.0, "spd": 28.0, "turn": 0.20, "rad": 40.0, "range": 1500.0, "boom": 4.0, "cls": "ship",
 		"flak": {"cd": 0.5, "dmg": 40.0, "w": 1.2, "len": 30.0, "bs": 900.0, "col": Color(0.3, 0.7, 1.0)}, "beam": {"cd": 4.0, "n": 1, "dmg": 260.0, "w": 5.0, "col": Color(0.35, 0.7, 1.0)}},
 	"cruis": {"side": 0, "name": "Cruiser", "hp": 24000.0, "shield": 4500.0, "spd": 24.0, "turn": 0.12, "rad": 190.0, "range": 2300.0, "boom": 10.0, "cls": "ship",
@@ -40,7 +41,7 @@ const DEF := {
 const KMODEL := {
 	"frig": ["frigate", 85.5, "frigate", 320], "cruis": ["cruiser", 231.0, "cruiser", 160], "cap": ["ipc_sid", 1040.0, "ipc_sid", 24],
 	"hss": ["hss", 2040.0, "hss", 3], "xzd": ["xzd", 2720.0, "", 3], "ipc": ["ipc", 264.0, "ipc", 160], "moon": ["moon", 1530.0, "", 6],
-	"whale": ["whale", 378.0, "whale", 90], "fgt": ["fighter", 14.0, "", 480], "fly": ["butterfly", 12.0, "", 700], "awacs": ["ipc_sid", 264.0, "ipc_sid", 8],
+	"whale": ["whale", 378.0, "whale", 90], "fgt": ["fighter", 14.0, "", 480], "ifgt": ["ipc_fighter", 14.0, "", 480], "fly": ["butterfly", 12.0, "", 700], "awacs": ["ipc_sid", 264.0, "ipc_sid", 8],
 }
 const SHIP_KINDS := ["frig", "cruis", "ipc", "cap", "xzd", "hss", "moon", "awacs"]
 
@@ -163,7 +164,7 @@ const MINI_Z0 := -31500.0
 const MINI_Z1 := 500.0
 var post_mat: ShaderMaterial
 var post_rect: ColorRect
-const ENGINE_GLOW := {"frig": Color(0.55, 0.85, 1.0), "cruis": Color(0.55, 0.85, 1.0), "cap": Color(0.6, 0.88, 1.0), "hss": Color(0.55, 0.8, 1.0), "xzd": Color(0.7, 0.9, 1.0), "ipc": Color(1.0, 0.55, 0.25), "moon": Color(0, 0, 0), "whale": Color(0.7, 0.4, 1.0), "fgt": Color(0.55, 0.85, 1.0), "awacs": Color(0.6, 0.88, 1.0), "fly": Color(0.55, 0.45, 1.0)}
+const ENGINE_GLOW := {"frig": Color(0.55, 0.85, 1.0), "cruis": Color(0.55, 0.85, 1.0), "cap": Color(0.6, 0.88, 1.0), "hss": Color(0.55, 0.8, 1.0), "xzd": Color(0.7, 0.9, 1.0), "ipc": Color(1.0, 0.55, 0.25), "moon": Color(0, 0, 0), "whale": Color(0.7, 0.4, 1.0), "fgt": Color(0.55, 0.85, 1.0), "ifgt": Color(1.0, 0.45, 0.3), "awacs": Color(0.6, 0.88, 1.0), "fly": Color(0.55, 0.45, 1.0)}
 var shot_inst: MultiMeshInstance3D
 var flash_pool: Array = []
 var flash_i := 0
@@ -1249,7 +1250,7 @@ func basis_of(s: BShip) -> Basis:
 	return Basis(c0, c1, c2)
 
 func _callsign(kind: String, id: int) -> String:
-	if kind == "fgt":
+	if is_fg(kind):
 		var cs: Array = data["CS_FIGHTER"]
 		return "%s %d-%d" % [cs[randi() % cs.size()], 1 + randi() % 9, 1 + randi() % 6]
 	if kind == "hss":
@@ -1317,6 +1318,9 @@ func face_tomb(s: BShip) -> void:
 	s.h = atan2(d.x, d.z)
 	s.p = atan2(d.y, Vector2(d.x, d.z).length())
 
+func is_fg(kind: String) -> bool:   # 聯軍戰機（星槎 fgt／IPC 戰機 ifgt）
+	return kind == "fgt" or kind == "ifgt"
+
 func mk_fighter(kind: String, pos: Vector3, h: float = 0.0) -> BShip:
 	var s := mk_ship(kind, pos, h)
 	s.spd = float(s.d["spd"]) * rr(0.85, 1.1)
@@ -1328,9 +1332,9 @@ func mk_fighter(kind: String, pos: Vector3, h: float = 0.0) -> BShip:
 
 func mk_ring(kind: String, r: float, az: float, pitch: float, k: float = 1.0) -> BShip:
 	var pos := ring_pos(r, az, pitch)
-	var s: BShip = mk_fighter(kind, pos, 0.0) if kind == "fgt" else mk_ship(kind, pos, 0.0, k)
+	var s: BShip = mk_fighter(kind, pos, 0.0) if is_fg(kind) else mk_ship(kind, pos, 0.0, k)
 	face_tomb(s)
-	if kind == "fgt":
+	if is_fg(kind):
 		s.vel = fwd_of(s) * s.spd
 	s.home = s.pos
 	return s
@@ -1353,9 +1357,15 @@ func _init_world() -> void:
 	for a in allies:
 		if a.d["hp"] > 1000.0:
 			caps.append(a)
+	var hosts: Array = []
+	for a in allies:
+		if a.kind == "cruis" or a.kind == "ipc":
+			hosts.append(a)
+	if hosts.is_empty():
+		hosts = caps
 	for i in range(30 * S):
-		var c: BShip = caps[i % caps.size()]
-		var f := mk_fighter("fgt", c.pos + Vector3(rr(-700, 700), rr(-500, 500), rr(-700, 700)))
+		var c: BShip = hosts[i % hosts.size()]
+		var f := mk_fighter("ifgt" if c.kind == "ipc" else "fgt", c.pos + Vector3(rr(-700, 700), rr(-500, 500), rr(-700, 700)))
 		face_tomb(f)
 		f.vel = fwd_of(f) * f.spd
 	mk_ring("awacs", 10800.0, 0.1, 0.15)
@@ -1467,7 +1477,7 @@ func _step_flybys() -> void:   # 戰機高速掠過鏡頭附近：進入 140 公
 	var cp := cam.global_position
 	for list in [allies, enemies]:
 		for s in list:
-			if s.dead or s.is_player or not (s.kind == "fgt" or s.kind == "fly"):
+			if s.dead or s.is_player or not (is_fg(s.kind) or s.kind == "fly"):
 				continue
 			var d: float = s.pos.distance_to(cp)
 			if d < 140.0 and s.fly_prev >= 140.0 and s.vel.length() > 60.0:
@@ -1495,7 +1505,7 @@ func _warp_in(kind: String, pos: Vector3, big: bool, home: Vector3) -> void:
 	face_tomb(s)
 	s.home = home
 	s.rally = gt + 30.0
-	if kind == "fgt":
+	if is_fg(kind):
 		s.spd = float(s.d["spd"]) * rr(0.85, 1.1)
 		s.vel = fwd_of(s) * s.spd * 2.5
 	else:
@@ -1509,7 +1519,7 @@ func _rally_point(kind: String) -> Array:
 	if anchors.is_empty():
 		return [ring_pos(rr(6000, 8000), rr(-SIDE_AZ, SIDE_AZ), rr(-0.5, 0.5)), ring_pos(12000.0, rr(-SIDE_AZ, SIDE_AZ), rr(-0.4, 0.4))]
 	var t: BShip = anchors[randi() % anchors.size()]
-	var rrad := t.rad * 1.3 + (rr(300, 900) if kind == "fgt" else rr(500, 1500))
+	var rrad := t.rad * 1.3 + (rr(300, 900) if is_fg(kind) else rr(500, 1500))
 	var u := rr(-0.5, 0.5)
 	var a := rr(0.0, TAU)
 	var c := sqrt(1.0 - u * u)
@@ -1535,12 +1545,13 @@ func _reinforce() -> void:
 	if reinf_n % 2 == 1:
 		var nf := 0
 		for a in allies:
-			if a.kind == "fgt" and not a.dead and not a.is_player:
+			if is_fg(a.kind) and not a.dead and not a.is_player:
 				nf += 1
 		if nf < 56 * S:
-			var rp4 := _rally_point("fgt")
-			for k in range(6 * S):
-				_warp_in("fgt", rp4[1] + Vector3(rr(-500, 500), rr(-400, 400), rr(-500, 500)), false, rp4[0])
+			for fk in ["fgt", "ifgt"]:   # 星槎與 IPC 戰機各一批
+				var rp4 := _rally_point(fk)
+				for k in range(3 * S):
+					_warp_in(fk, rp4[1] + Vector3(rr(-500, 500), rr(-400, 400), rr(-500, 500)), false, rp4[0])
 			say("Fighter wing warping in", "戰機中隊折躍進場")
 
 func _launch_fighters() -> void:
@@ -1551,7 +1562,7 @@ func _launch_fighters() -> void:
 			continue
 		if a.kind == "hss":
 			hss = a
-		elif a.kind == "fgt" and not a.is_player:
+		elif is_fg(a.kind) and not a.is_player:
 			live += 1
 	if hss == null or live >= 36:
 		return
@@ -1614,7 +1625,7 @@ func damage(s: BShip, dmg: float, pos: Vector3, src: BShip) -> void:
 	if s.is_player:
 		_hurt_player(dmg)
 		return
-	if float(s.d["hp"]) > 1000.0 and src != null and src.kind == "fgt":
+	if float(s.d["hp"]) > 1000.0 and src != null and is_fg(src.kind):
 		dmg *= 10.0 if dmg > 100.0 else 6.0   # 戰機武器針對艦艇的反艦倍率
 	if s.sh > 0.0:
 		dmg = _shield_absorb(s, dmg, pos)
@@ -1636,7 +1647,7 @@ func _kill(s: BShip, src: BShip) -> void:
 		kills += 1
 		if src.is_player:
 			pl["kills"] += 1
-		elif src.kind == "fgt" and randf() < 0.4:
+		elif is_fg(src.kind) and randf() < 0.4:
 			radio_say(src, "kill")
 	var style := 1 if s.side == 1 else 0
 	var size := clampf(length * 0.35, 25.0, 300.0)
@@ -2045,7 +2056,7 @@ func ai_fighter(s: BShip, dt: float) -> void:
 			if tg == null and randf() < 0.12:
 				tg = _awacs_unit()
 			if tg == null and randf() < 0.45:
-				tg = nearest(s.pos, allies, 4000.0, func(e): return e.kind == "fgt")
+				tg = nearest(s.pos, allies, 4000.0, func(e): return is_fg(e.kind))
 			if tg == null:
 				tg = nearest(s.pos, allies, 9000.0, func(e): return e.d["hp"] > 1000.0)
 			if tg == null:
@@ -2503,7 +2514,7 @@ func _allocate_targets() -> void:
 			units.append(u)
 	units.shuffle()
 	for u in units:
-		var rng_ := 2600.0 if u.kind == "fgt" else float(u.d.get("range", 2000.0)) * 1.3
+		var rng_ := 2600.0 if is_fg(u.kind) else float(u.d.get("range", 2000.0)) * 1.3
 		var best: BShip = null
 		var bs := -1e9
 		for e in enemies:
@@ -2512,8 +2523,8 @@ func _allocate_targets() -> void:
 			var dist: float = u.pos.distance_to(e.pos)
 			if dist > rng_:
 				continue
-			var capacity := maxf(1.0, ceilf(e.hp / (400.0 if u.kind == "fgt" else 4000.0)))
-			var score: float = e.threat * 0.6 - dist / rng_ * 20.0 - (e.load_n / capacity) * 25.0 - (15.0 if (u.kind == "fgt" and e.d["hp"] > 1000.0) else 0.0)
+			var capacity := maxf(1.0, ceilf(e.hp / (400.0 if is_fg(u.kind) else 4000.0)))
+			var score: float = e.threat * 0.6 - dist / rng_ * 20.0 - (e.load_n / capacity) * 25.0 - (15.0 if (is_fg(u.kind) and e.d["hp"] > 1000.0) else 0.0)
 			if score > bs:
 				bs = score
 				best = e
@@ -2770,7 +2781,7 @@ func _call_support(type: String) -> void:
 			continue
 		if ppos.distance_to(u.pos) > R:
 			continue
-		var reach := 2600.0 if u.kind == "fgt" else float(u.d.get("range", 2000.0)) * 1.15
+		var reach := 2600.0 if is_fg(u.kind) else float(u.d.get("range", 2000.0)) * 1.15
 		var dd: float = u.pos.distance_to(tg.pos)
 		if dd <= reach:
 			list.append([u, dd])
@@ -2861,7 +2872,7 @@ func _process(delta: float) -> void:
 	for s in allies:
 		if s.dead or s.is_player:
 			continue
-		if s.kind == "fgt":
+		if is_fg(s.kind):
 			ai_fighter(s, dt)
 		elif s.kind == "awacs":
 			ai_awacs(s, dt)

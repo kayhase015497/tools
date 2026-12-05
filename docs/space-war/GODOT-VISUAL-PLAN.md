@@ -182,3 +182,8 @@ D3D12 是顯示卡的「溝通方式」（API），不是畫質。Godot 用 D3D1
 - **IPC／仙舟巡洋艦數值與武裝對齊網頁 v2**：HP 24000/26000、護盾 4500、半徑 190/210、雙聯光束、並配備垂直發射飛彈 `msl`（cruis 4 發／4.5 s、ipc 4 發／4 s）。先前 Godot 版沿用舊數值（HP 9000、半徑 95、單光束、無飛彈）。
 - 回報「仙舟巡洋艦不見」：實測開局與增援都有 cruis（原 5 艘，現 14 艘）；若仍看不到請回報位置／視角。
 - 未做：IPC 戰機（網頁版 `ifgt`）——Godot 目前只有 `fgt`。
+
+## Build 32
+- IPC 戰機（網頁版 `ifgt`）：`ipc_fighter.glb`，橘紅引擎光；開局編隊跟著同陣營巡洋艦（IPC 巡洋艦→IPC 戰機、仙舟巡洋艦→星槎），增援時星槎／IPC 戰機各一批；所有戰機判斷改用 `is_fg(kind)`。
+- `materials.json`：`ipc_fighter.emission_energy` 0.5 → 0（推導發光圖把整機照成純白）。
+- 沙盒重置後重新安裝 Godot／lavapipe；GitHub 改用 `gh api` REST（GitHub MCP 已停用）。
