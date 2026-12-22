@@ -396,6 +396,76 @@ SOUNDS['afterburner'] = lambda: afterburner(0)
 SOUNDS['respawn'] = lambda: respawn(0)
 
 
+def capital_death(i):
+    """大艦殉爆：次聲下墜＋金屬呻吟（失諧低頻下滑）＋殉爆連鎖"""
+    d = 5.5
+    n = int(d * SR)
+    t = T(d)
+    y = np.zeros(n)
+    sub = np.sin(sweep_phase(64, 14, 3.2)) * expenv(int(3.2 * SR), 1.1, 0.01)
+    place(y, sat(sub, 2.0), 0, 0.9)
+    groan = np.zeros(n)
+    for k, f in enumerate((73.0, 77.5, 110.0, 147.0)):
+        ff = f * (1 - 0.42 * np.clip(t / 4.5, 0, 1)) * (1 + 0.012 * np.sin(2 * np.pi * (2.3 + k) * t))
+        groan += saw_stack(2 * np.pi * np.cumsum(ff) / SR, 9) * (0.5 if k < 2 else 0.25)
+    groan = bp(groan, 60, 900) * np.clip(t / 0.35, 0, 1) * np.exp(-t / 1.9)
+    place(y, groan, 0.05, 0.55)
+    for at, amp in ((0.0, 1.0), (0.45, 0.6), (0.95, 0.75), (1.7, 0.5)):
+        pop = lp(noise(1.1), 1500) * expenv(int(1.1 * SR), 0.22, 0.003)
+        place(y, pop, at, amp)
+    place(y, crackle(d * 0.8, 60, 4, 0.5), 0.1, 1.0)
+    y = sat(y, 1.8)
+    y = reverb(y, 3.2, 0.42, 2600, 0.02)
+    return norm(fade_out(trim(y, 0.002), 200), 0.97)
+
+
+def beam_fire(i):
+    """主砲開火：短促蓄能上掃 → 重擊 → 灼燒嘶鳴"""
+    d = 1.7
+    n = int(d * SR)
+    t = T(d)
+    y = np.zeros(n)
+    chg = np.sin(sweep_phase(180, 1500, 0.22)) * np.linspace(0, 1, int(0.22 * SR)) ** 2
+    place(y, chg, 0, 0.35)
+    thump = np.sin(sweep_phase(120, 30, 0.7)) * expenv(int(0.7 * SR), 0.2, 0.004)
+    place(y, sat(thump, 1.8), 0.21, 1.0)
+    crack = hp(noise(0.06), 900) * expenv(int(0.06 * SR), 0.012, 0.0003)
+    place(y, crack, 0.21, 0.8)
+    ph = 2 * np.pi * np.cumsum(92 * (1 + 0.015 * np.sin(2 * np.pi * 31 * t))) / SR
+    body = lp(saw_stack(ph, 14), 2200) + bp(noise(d), 1200, 5000) * 0.35
+    body *= np.clip((t - 0.2) / 0.05, 0, 1) * np.exp(-np.clip(t - 0.25, 0, None) / 0.5)
+    place(y, body, 0, 0.5)
+    y = sat(y, 1.6)
+    y = reverb(y, 1.4, 0.3, 4000, 0.01)
+    return norm(fade_out(trim(y, 0.002), 80), 0.92)
+
+
+def hit_tick(i):
+    """命中回饋：極短的金屬「嗒」"""
+    n = int(0.09 * SR)
+    t = T(0.09)
+    y = bp(noise(0.09), 2500, 7000) * expenv(n, 0.008, 0.0003)
+    y += np.sin(2 * np.pi * 1850 * t) * expenv(n, 0.018, 0.0005) * 0.5
+    return norm(fade_out(y, 10), 0.7)
+
+
+def kill_confirm(i):
+    """擊墜確認：低沉一擊＋兩聲上行的清脆音"""
+    d = 0.5
+    y = np.zeros(int(d * SR))
+    th = np.sin(sweep_phase(160, 60, 0.18)) * expenv(int(0.18 * SR), 0.05, 0.002)
+    place(y, th, 0, 0.8)
+    for at, f in ((0.02, 990), (0.11, 1480)):
+        tt = T(0.22)
+        tone = (np.sin(2 * np.pi * f * tt) + 0.3 * np.sin(2 * np.pi * f * 2.01 * tt)) * expenv(len(tt), 0.05, 0.002)
+        place(y, tone, at, 0.45)
+    return norm(fade_out(trim(y), 20), 0.85)
+
+
+for _n, _f in (('capital_death', capital_death), ('beam_fire', beam_fire), ('hit_tick', hit_tick), ('kill_confirm', kill_confirm)):
+    SOUNDS[_n] = (lambda f=_f: f(0))
+
+
 def write_wav(path, x):
     import wave
     pcm = (np.clip(x, -1, 1) * 32767).astype('<i2')
@@ -413,6 +483,10 @@ def main():
     if a.wav_dir:
         os.makedirs(a.wav_dir, exist_ok=True)
     manifest = {}
+    mp = os.path.join(a.out, 'manifest.json')
+    if a.names and os.path.exists(mp):      # 只重建部分音效時，保留清單裡的其他項目
+        with open(mp) as f:
+            manifest = json.load(f)
     for name in (a.names or list(SOUNDS)):
         x = SOUNDS[name]()
         assert np.all(np.isfinite(x)), name

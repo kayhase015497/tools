@@ -177,6 +177,25 @@ export function puffMaterial3(kind) {
   return m;
 }
 
+/* v3 build 10：大艦引擎噴焰（面向鏡頭的長條；aA 噴口、aD 方向×長度、aColor、aP=(寬, 相位)） */
+export function plumeMaterial() {
+  const aA = attribute('aA', 'vec3'), aD = attribute('aD', 'vec3'), aColor = attribute('aColor', 'vec3'), aP = attribute('aP', 'vec2'), uTime = uniform(0);
+  const v = positionLocal.y.add(0.5), mid = aA.add(aD.mul(0.4)), toCam = cameraPosition.sub(mid);
+  const side = normalize(cross(aD, toCam).add(1e-5)).mul(aP.x).mul(mix(1.0, 0.45, v));
+  const p = aA.add(aD.mul(v)).add(side.mul(positionLocal.x.mul(2.0)));
+  const m = fxMaterial(); m.vertexNode = cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(p, 1.0)));
+  const vU = varying(positionLocal.x.mul(2.0), 'vPlU'), vV = varying(v, 'vPlV'), vC = varying(aColor, 'vPlC'), vS = varying(aP.y, 'vPlS');
+  m.colorNode = Fn(() => {
+    const a = abs(vU), core = exp(a.mul(a).mul(-11.0)), glow = exp(a.mul(a).mul(-3.0));
+    const flick = vn2(vec2(vV.mul(9.0).sub(uTime.mul(14.0)).add(vS.mul(17.0)), vU.mul(2.0))).mul(0.55).add(0.72);
+    const diamonds = sin(vV.mul(38.0).sub(uTime.mul(3.0))).mul(0.5).add(0.5).pow(3.0).mul(oneMinus(smoothstep(0.1, 0.5, vV)));
+    const fall = pow(oneMinus(vV), 1.7).mul(smoothstep(0.0, 0.03, vV));
+    const col = vC.mul(glow.mul(0.8).add(core.mul(diamonds.mul(1.4).add(0.6)))).add(vec3(1.0).mul(core).mul(pow(oneMinus(vV), 5.0)).mul(1.6));
+    return vec4(col.mul(fall).mul(flick), 1.0);
+  })();
+  m.uniforms = { uTime }; return m;
+}
+
 export function glowPointMaterial() {   // 艦隊引擎光暈：屬性 aPos / aSize / aColor
   const aPos = attribute('aPos', 'vec3'), aSize = attribute('aSize', 'float'), aColor = attribute('aColor', 'vec3'), scale = uniform(500);
   const mv = modelViewMatrix.mul(vec4(aPos, 1.0)), px = clamp(aSize.mul(scale).div(max(1.0, mv.z.negate())), 1.0, 160.0);
@@ -188,8 +207,7 @@ export function glowPointMaterial() {   // 艦隊引擎光暈：屬性 aPos / aS
 export function starMaterial() {        // 屬性 aPos / aCol / aSize；深度壓到遠平面，只畫在「沒有東西」的地方
   const aPos = attribute('aPos', 'vec3'), aCol = attribute('aCol', 'vec3'), aSize = attribute('aSize', 'float'), uPR = uniform(1);
   const mv = modelViewMatrix.mul(vec4(aPos, 1.0)), clip = pointSpriteClip(mv.xyz, aSize.mul(uPR), positionLocal.xy);
-  const m = fxMaterial({ depthTest: true }); const behindPlanet = dot(normalize(aPos), vec3(PL_DIR.x, PL_DIR.y, PL_DIR.z)).greaterThan(Math.cos(PL_R));
-  m.vertexNode = select(behindPlanet, vec4(2.0, 2.0, 2.0, 1.0), vec4(clip.x, clip.y, clip.w.mul(0.99999), clip.w));   // 行星背後的星星不畫
+  const m = fxMaterial({ depthTest: true }); m.vertexNode = vec4(clip.x, clip.y, clip.w.mul(0.99999), clip.w);
   const vC = varying(aCol, 'vSC');
   m.colorNode = Fn(() => { const d = length(uv().sub(0.5)), a = smoothstep(0.5, 0.0, d); return vec4(vC.mul(a).mul(a), 1.0); })();
   m.uniforms = { uPR }; return m;
@@ -204,9 +222,7 @@ export function dustMaterial() {        // 屬性 aPos（0~1 的隨機位置）�
 }
 
 /* ───────── 天空：烘焙成立方體貼圖（只算一次），遊戲中每幀只做一次取樣 ───────── */
-// v3 build 9：深空天空——扭曲星雲、塵埃暗帶、銀河星團、帶環氣態行星（全部只在啟動時烘焙一次）
-const PL_DIR = new W.Vector3(-0.66, -0.2, -0.72).normalize(), PL_R = 0.27;
-const PL_AXIS = new W.Vector3(0.28, 0.93, 0.2).normalize(), SUN = new W.Vector3(0.55, 0.7, 0.4).normalize();
+// v3：深空天空——扭曲星雲、塵埃暗帶、銀河星團（只在啟動時烘焙一次）。戰場附近沒有星球（使用者指定）
 const skyColor = Fn(([d]) => {
   const col = mix(vec3(0.006, 0.009, 0.024), vec3(0.020, 0.012, 0.046), d.y.mul(0.5).add(0.5)).toVar();
   const warp = vec3(fbm3(d.mul(2.3)), fbm3(d.mul(2.3).add(5.2)), fbm3(d.mul(2.3).add(9.7))).sub(0.5);
@@ -224,25 +240,6 @@ const skyColor = Fn(([d]) => {
   const grain = vn2(d.xz.mul(310.0).add(d.y.mul(137.0))), clus = smoothstep(0.5, 0.8, fbm3(d.mul(7.0).add(2.0)));
   col.addAssign(vec3(0.55, 0.48, 0.72).mul(band).mul(float(0.07).add(clus.mul(0.22))).mul(oneMinus(dustLane.mul(0.7))));
   col.addAssign(vec3(0.9, 0.92, 1.0).mul(smoothstep(0.87, 0.99, grain)).mul(band.mul(0.22)));
-  // 行星
-  const pd = vec3(PL_DIR.x, PL_DIR.y, PL_DIR.z), ax = vec3(PL_AXIS.x, PL_AXIS.y, PL_AXIS.z), sun = vec3(SUN.x, SUN.y, SUN.z);
-  const sr = float(Math.sin(PL_R)), cosA = dot(d, pd), off = d.sub(pd.mul(cosA)), rr = length(off).div(sr), front = step(0.0, cosA);
-  const z = max(oneMinus(rr.mul(rr)), 0.0).sqrt(), n = normalize(off.div(sr).sub(pd.mul(z)));
-  const lit = smoothstep(-0.12, 0.75, dot(n, sun));
-  const lat = dot(n, ax), swirl = fbm3(n.mul(3.2)), bands = fbm3(vec3(lat.mul(9.0).add(swirl.mul(1.6)), swirl.mul(0.6), lat.mul(3.0)));
-  const storm = smoothstep(0.55, 0.8, fbm3(n.mul(8.0).add(swirl.mul(3.0))));
-  const surf = mix(mix(vec3(0.07, 0.09, 0.22), vec3(0.30, 0.22, 0.46), smoothstep(0.35, 0.55, bands)), vec3(0.66, 0.55, 0.62), smoothstep(0.55, 0.72, bands)).add(storm.mul(0.09));
-  const body = surf.mul(lit.mul(0.82).add(0.025)).add(vec3(0.18, 0.42, 0.95).mul(pow(clamp(rr, 0.0, 1.0), 6.0)).mul(lit.add(0.12)).mul(0.75));
-  const disk = smoothstep(1.006, 0.994, rr).mul(front);
-  col.assign(mix(col, body, disk));
-  col.addAssign(vec3(0.20, 0.45, 1.0).mul(exp(max(rr.sub(1.0), 0.0).mul(-22.0))).mul(smoothstep(0.99, 1.01, rr)).mul(front).mul(smoothstep(-0.3, 0.6, dot(normalize(off), sun))).mul(0.6));
-  // 行星環
-  const denom = dot(d, ax), t = dot(pd, ax).div(select(abs(denom).lessThan(1e-4), float(1e-4), denom)), hit = d.mul(t).sub(pd), hr = length(hit).div(sr);
-  const ringMask = smoothstep(1.35, 1.45, hr).mul(smoothstep(2.35, 2.15, hr)).mul(step(0.0, t));
-  const nearSide = oneMinus(disk).add(disk.mul(step(t, cosA.sub(z.mul(sr))))).min(1.0);
-  const rings = fbm2(vec2(hr.mul(14.0), 0.5)).mul(0.9).add(vn2(vec2(hr.mul(60.0), 1.5)).mul(0.35));
-  const shadow = oneMinus(smoothstep(0.0, 0.25, dot(hit, sun).negate()).mul(smoothstep(1.15, 0.85, length(hit.sub(sun.mul(dot(hit, sun)))).div(sr))).mul(0.85));
-  col.assign(mix(col, vec3(0.62, 0.54, 0.60).mul(rings).mul(shadow), ringMask.mul(nearSide).mul(clamp(rings, 0.0, 1.0)).mul(0.85)));
   return pow(col, vec3(2.2)).mul(1.25);   // 線性管線：顯示色 → 線性
 });
 export function bakeSkyCube(renderer, size) {
@@ -295,10 +292,10 @@ export function mobiusMaterial(halo) {
     const a = abs(vUv.y), u = vUv.x;
     const flow = pow(sin(u.mul(6.2832 * 7.0).sub(uTime.mul(0.7))).mul(0.5).add(0.5), 6.0), flow2 = pow(sin(u.mul(6.2832 * 3.0).add(uTime.mul(0.35))).mul(0.5).add(0.5), 4.0);
     const fade = smoothstep(300.0, 2200.0, vD);
-    if (halo) return vec4(vec3(0.45, 0.3, 1.0).mul(float(0.7).add(flow2.mul(0.5))).mul(exp(a.mul(a).mul(-2.2))).mul(0.05).mul(fade), 1.0);
+    if (halo) return vec4(vec3(0.45, 0.3, 1.0).mul(float(0.7).add(flow2.mul(0.5))).mul(exp(a.mul(a).mul(-2.2))).mul(0.11).mul(fade), 1.0);
     const edge = smoothstep(0.9, 0.99, a).add(smoothstep(0.6, 0.9, a).mul(0.25)), core = exp(a.mul(a).mul(-40.0));
     const col = mix(vec3(0.22, 0.2, 0.9), vec3(0.55, 0.3, 0.95), a).mul(float(0.3).add(flow2.mul(0.35))).add(vec3(0.9, 1.25, 2.3).mul(edge).mul(float(0.8).add(flow.mul(0.7)))).add(vec3(0.4, 0.3, 0.7).mul(core).mul(0.35));
-    return vec4(col.mul(fade).mul(0.42), 1.0);
+    return vec4(col.mul(fade), 1.0);
   })();
   m.uniforms = { uTime }; return m;
 }

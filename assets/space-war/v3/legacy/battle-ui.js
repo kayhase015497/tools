@@ -337,11 +337,19 @@ function updateHudDom(dt) {
   $('#b-clock').textContent = String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(Math.floor(t % 60)).padStart(2, '0');
   if (G.role === 'commander') { $('#b-n-ship').textContent = allies.length; $('#b-n-kill').textContent = G.kills; updateCmdBar(); }
 }
+function drawHitMark() {   // v3 build 10：命中（白）／擊墜（紅、較大）的斜角標記
+  const a = G.t - HITMARK.t, k = G.t - HITMARK.kill, kill = k >= 0 && k < 0.6, p = kill ? k / 0.6 : a / 0.18;
+  if (!(p >= 0 && p < 1) || player.dead) return;
+  const cx = W / 2, cy = H / 2, r0 = (kill ? 14 : 9) + p * (kill ? 10 : 3), r1 = r0 + (kill ? 16 : 8);
+  hx.save(); hx.globalAlpha = 1 - p * p; hx.strokeStyle = kill ? '#ff4d5e' : '#ffffff'; hx.lineWidth = kill ? 3.5 : 2; hx.beginPath();
+  for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { hx.moveTo(cx + sx * r0 * 0.707, cy + sy * r0 * 0.707); hx.lineTo(cx + sx * r1 * 0.707, cy + sy * r1 * 0.707); }
+  hx.stroke(); hx.restore();
+}
 function drawHud(dt) {
   hx.clearRect(0, 0, W, H);
   if (!G.started || G.doom > 0 || document.body.classList.contains('hud-off')) return;
   drawFlare();
-  if (G.role === 'pilot') drawPilotHud(dt); else drawCommanderHud(dt);
+  if (G.role === 'pilot') { drawPilotHud(dt); drawHitMark(); } else drawCommanderHud(dt);
 }
 
 /* ═════════ 輸入 ═════════ */
