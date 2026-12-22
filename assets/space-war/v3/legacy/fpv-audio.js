@@ -24,7 +24,7 @@
   const perName = {}, lastT = {}; let vSrc = null; const vBuf = {};
   const L = { x: 0, y: 0, z: 0, q: null };
   const MAX_VOICES = 160, CAP_K = 5;       // 總上限；各音效上限＝原值 × CAP_K
-  const PRI = { lance: 9, respawn: 9, alarm: 9, lock_acquired: 9, lock_tick: 8, hit_hull: 8, explosion_big: 8, afterburner: 7, explosion_med: 6, missile_launch: 5, shield_hit: 5, cannon: 5, explosion_small: 4, flyby: 4, blaster: 2, enemy_blaster: 1 };
+  const PRI = { kill_confirm: 9, hit_tick: 8, capital_death: 8, beam_fire: 5, lance: 9, respawn: 9, alarm: 9, lock_acquired: 9, lock_tick: 8, hit_hull: 8, explosion_big: 8, afterburner: 7, explosion_med: 6, missile_launch: 5, shield_hit: 5, cannon: 5, explosion_small: 4, flyby: 4, blaster: 2, enemy_blaster: 1 };
   const live = new Set(); let peak = 0, stolen = 0, dropped = 0;
   let voiceBus = null, cockLp = null, amb = null, act = 0, actT = 0;
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);

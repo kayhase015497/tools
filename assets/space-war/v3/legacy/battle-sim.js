@@ -204,6 +204,7 @@ function stepDamageFx(dt) {
 function damage(s, dmg, x, y, z, src) {
   if (s.dead) return;
   if (s.isPlayer) { hurtPlayer(dmg); return; }
+  if (src && src === player.ship && !player.dead) markHit(false);
   if (src) { const k = src.kind + '>' + s.kind; DBG.hits[k] = (DBG.hits[k] || 0) + 1; DBG.dmg[k] = (DBG.dmg[k] || 0) + dmg; }
   if (s.d.hp > 1000 && src && isFgtKind(src.kind)) dmg *= dmg > 100 ? 10 : 6;   // 戰機武器針對艦艇的反艦倍率
   if (s.sh > 0) { dmg = shieldAbsorb(s, dmg, x, y, z); if (dmg <= 0) return; }
@@ -211,9 +212,27 @@ function damage(s, dmg, x, y, z, src) {
   if (s.side === 'a' && s.hp > 0 && s.hp < s.hpMax * 0.5 && !s.hitCalled) { s.hitCalled = true; radioSay(s, 'hit'); }
   if (s.hp <= 0) killShip(s, src);
 }
+/* v3 build 10：玩家命中／擊墜回饋（HUD 標記由 battle-ui 畫） */
+const HITMARK = { t: -9, kill: -9, snd: -9 };
+function markHit(kill) {
+  if (kill) { HITMARK.kill = HITMARK.t = G.t; FPVAudio.play('kill_confirm', { vol: 0.9, wet: 0.05, max: 2 }); return; }
+  HITMARK.t = G.t; if (G.t - HITMARK.snd > 0.09) { HITMARK.snd = G.t; FPVAudio.play('hit_tick', { vol: 0.55, wet: 0, max: 3 }); }
+}
+/* 大艦殉爆：橫向鏡頭光條＋兩道衝擊環＋專屬的重低音 */
+function capitalFlash(s) {
+  const R = Math.max(60, s.rad || 60), col = s.side === 'e' ? [1.0, 0.55, 1.0] : [1.0, 0.8, 0.55];
+  const rx = V.set(1, 0, 0).applyQuaternion(camera.quaternion);
+  const L = R * 9, rX = rx.x, rY = rx.y, rZ = rx.z;
+  fx.beam(s.x - rX * L, s.y - rY * L, s.z - rZ * L, s.x + rX * L, s.y + rY * L, s.z + rZ * L, { color: [col[0] * 0.8, col[1] * 0.8, col[2] * 1.3], width: R * 0.07, dur: 0.55, len: 0 });
+  fx.emit(s.x, s.y, s.z, 0, 0, 0, col[0], col[1], col[2], R * 9, 1.1, 0, 2, 4);
+  fx.later(0.5, () => fx.emit(s.x, s.y, s.z, 0, 0, 0, 0.6, 0.75, 1, R * 7, 1.4, 0, 2, 5));
+  FPVAudio.play('capital_death', { pos: { x: s.x, y: s.y, z: s.z }, vol: 1.5, ref: 2200, wet: 0.35, max: 2 });
+}
 function killShip(s, src) {
   if (s.dead) return; s.dead = true; s.hidden = false;
   const d = s.d, big = d.boom >= 3;
+  if (src && src === player.ship && s.side === 'e') markHit(true);
+  if (big) capitalFlash(s);
   if (s.side === 'e' && src && src.side === 'a') { G.kills++; if (src === player.ship) player.kills++; else if (isFgtKind(src.kind) && Math.random() < 0.4) radioSay(src, 'kill'); }
   const U = big ? clamp(s.scale * 0.55, 3, 22) : 0.8;
   /* v3：爆炸大小≈船長×0.35（25~300 m）；橘＝聯軍、紫＝軍團；有斷片的艦種同時斷裂成數塊（sw-breakup.js） */
@@ -622,6 +641,11 @@ function fireBeamCannon(s, tg, spec) {
   beams.push({ s, tg, spec, age: 0, tick: 0, lx: rnd(-0.5, 0.5), ly: rnd(-0.4, 0.4), lz: rnd(-0.55, 0.55), ox: V2.x * rr + rnd(-1, 1) * rr * 0.45, oy: V2.y * rr + rnd(-1, 1) * rr * 0.4, oz: V2.z * rr + rnd(-1, 1) * rr * 0.45 });
   const gun = fleet.gunWorld(s, V); fx.emit(gun.x, gun.y, gun.z, 0, 0, 0, spec.col[0], spec.col[1], spec.col[2], spec.w * 2.2, 0.35, 0, 1);
   FPVAudio.cannon({ x: gun.x, y: gun.y, z: gun.z });
+  // v3 build 10：主砲開火的砲口閃光環＋蓄能爆發聲
+  fx.emit(gun.x, gun.y, gun.z, 0, 0, 0, spec.col[0], spec.col[1], spec.col[2], spec.w * 7, 0.45, 0, 2, 3);
+  fx.emit(gun.x, gun.y, gun.z, 0, 0, 0, 1, 1, 1, spec.w * 3.5, 0.2, 0, 1);
+  boomLight(gun.x, gun.y, gun.z, 1.1, spec.col);
+  FPVAudio.play('beam_fire', { pos: { x: gun.x, y: gun.y, z: gun.z }, vol: 1.0, ref: 800, wet: 0.3, max: 3 });
 }
 /* 光束命中的「電焊噴濺」（參考 Squadron 42）：命中點只有一顆小而亮的白熱點；周圍是大量「細碎的火花片」往外噴灑（速度差很大、拖著飛遠），
  * 顏色對應光束（紅／藍／紫；混少量白熱與暖黃），再加一團很淡的、帶光束色的薄霧。刻意偏美術：火花多而小、不用大光球。 */
@@ -661,6 +685,7 @@ function stepBeams(dt) {
     // v2：不再在命中點放大塊柔光（那就是畫面上一團團大光芒的來源）；只噴與光束同色的熔渣與火花
     // v2：命中點改成「火花噴濺」——從受擊表面朝射手方向噴出的一束細小火花（高速、有阻力、很快熄滅），加少量慢速熔渣；不再冒大團火球
     if (hullN) V3.set(_hb.nx, _hb.ny, _hb.nz); else V3.set(s.x - tx, s.y - ty, s.z - tz).normalize();   // 表面外法線（艦體橢球法線；無橢球時近似為朝向射手）
+    fx.emit(gx, gy, gz, 0, 0, 0, col[0], col[1], col[2], w * 3.2 * k * fl, 0.05, 0, 0);   // 砲口持續輝光
     b.hx = tx; b.hy = ty; b.hz = tz; weldSparks(tx, ty, tz, V3, w, col, dt);
     b.tick += dt;
     if (b.tick >= BEAM_TICK) {
