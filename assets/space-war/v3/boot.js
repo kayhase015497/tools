@@ -58,9 +58,9 @@ window.FPVPost = { create: (...a) => createPost(...a) };
 console.info('[v3] backend:', window.SW2.backend, '· quality:', QUALITY);
 
 const BASE3 = new URL('./legacy/', import.meta.url).href, BASE2 = new URL('../v2/legacy/', import.meta.url).href;   // v3 只放有改的檔案，其餘沿用 v2
-const V3_FILES = new Set(['sw-fx', 'sw-breakup', 'fpv-audio', 'battle-sim', 'battle-ui']);
-const BUILD = 8;   // F3 面板顯示的版號；同時當作腳本網址參數，避免瀏覽器讀到舊快取
-const FILES = ['sw-assets', 'sw-env', 'sw-fx', 'sw-fleet', 'sw-breakup', 'fpv-audio', 'battle-core', 'battle-render', 'battle-sim', 'battle-ui', 'battle-main'];
+const V3_FILES = new Set(['sw-fx', 'sw-breakup', 'fpv-audio', 'battle-render', 'sw-trails', 'battle-sim', 'battle-ui']);
+const BUILD = 9;   // F3 面板顯示的版號；同時當作腳本網址參數，避免瀏覽器讀到舊快取
+const FILES = ['sw-assets', 'sw-env', 'sw-fx', 'sw-fleet', 'sw-breakup', 'fpv-audio', 'battle-core', 'battle-render', 'sw-trails', 'battle-sim', 'battle-ui', 'battle-main'];
 for (const f of FILES) {
   await new Promise((res, rej) => { const s = document.createElement('script'); s.src = (V3_FILES.has(f) ? BASE3 : BASE2) + f + '.js?b=' + BUILD; s.onload = res; s.onerror = () => rej(new Error('載入失敗：' + f)); document.body.appendChild(s); });
 }
