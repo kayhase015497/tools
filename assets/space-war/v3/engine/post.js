@@ -21,6 +21,14 @@ export function createPost(renderer, scene, camera, cockScene, cockCam, o) {
     uTime: uniform(0), uExposure: uniform(1.0), uCA: uniform(0.0011), uVig: uniform(0.42), uGrain: uniform(0.03), uSpeed: uniform(0), uHurt: uniform(0), uSat: uniform(1.12), uContrast: uniform(1.07), uGradeK: uniform(0), uGradeTint: uniform(new W.Vector3(1, 1, 1)), uCinema: uniform(o.cinema ? 1 : 0)
   };
   const uCockOn = uniform(1);
+  // v3 build 9：爆炸衝擊波的畫面扭曲（4 槽）：(螢幕 x, y, 半徑, 強度)
+  const shocks = [0, 1, 2, 3].map(() => uniform(new W.Vector4(0, 0, 0, 0))), uAsp = uniform(1.7);
+  const warp = (p) => {
+    let q = p; for (const sh of shocks) {
+      const dv = p.sub(sh.xy).mul(vec2(uAsp, 1.0)), r = length(dv), band = exp(pow(r.sub(sh.z).div(0.028), 2.0).negate());
+      q = q.sub(dv.div(max(r, 1e-4)).mul(band).mul(sh.w).div(vec2(uAsp, 1.0)));
+    } return q;
+  };
   const sp = pass(scene, camera, { samples: o.samples || 0 }), cp = pass(cockScene, cockCam);
   const sceneTex = sp.getTextureNode('output'), cockTex = cp.getTextureNode('output');
   const baseAt = (uvN) => { const s = sceneTex.sample(uvN), c = cockTex.sample(uvN); return mix(s.rgb, c.rgb, c.a.mul(uCockOn)); };
@@ -77,7 +85,7 @@ export function createPost(renderer, scene, camera, cockScene, cockCam, o) {
   // ── 最終合成 ──
   const rp = new W.RenderPipeline(renderer); rp.outputColorTransform = false;
   rp.outputNode = Fn(() => {
-    const vUv = uv(), c = vUv.sub(0.5), r2 = dot(c, c), ca = u.uCA.mul(float(0.35).add(r2.mul(3.2))).mul(float(1.0).add(u.uHurt.mul(2.5)));
+    const vUv = warp(uv()), c = vUv.sub(0.5), r2 = dot(c, c), ca = u.uCA.mul(float(0.35).add(r2.mul(3.2))).mul(float(1.0).add(u.uHurt.mul(2.5)));
     const acc = vec3(baseAt(vUv.sub(c.mul(ca))).r, baseAt(vUv).g, baseAt(vUv.add(c.mul(ca))).b).toVar();
     acc.addAssign(bloomTexNode); if (o.cinema) acc.addAssign(cinNode.mul(u.uCinema));
     const col = aces(acc.mul(u.uExposure)).toVar(), l = dot(col, vec3(0.2126, 0.7152, 0.0722));
@@ -94,6 +102,7 @@ export function createPost(renderer, scene, camera, cockScene, cockCam, o) {
   })();
 
   const post = {
+    shocks, uAsp,
     composer: { render() { rp.render(); } },
     bloom: { get enabled() { return bloomStrength ? bloomStrength.value > 0 : false; }, set enabled(v) { if (bloomStrength) bloomStrength.value = v ? (o.strength != null ? o.strength : 0.75) : 0; } },
     cockpit: { get enabled() { return uCockOn.value > 0; }, set enabled(v) { uCockOn.value = v ? 1 : 0; } },
