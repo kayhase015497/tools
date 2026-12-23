@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 44   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 45   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -216,6 +216,13 @@ var tomb_on := true            # false＝會戰模式：鐵墓／莫比烏斯環
 var tomb_root: Node3D = null
 var tomb_light: OmniLight3D = null
 var result := ""               # ""／"win"／"lose"
+const CINE_SEC := 7.0           # Build 45：結局鏡頭——先繞著空間站（或它爆炸的位置）運鏡，再出現結算
+var cine_t := -1.0
+var cine_at := Vector3.ZERO
+var cine_az := 0.0
+var cine_dist := 2600.0
+var cine_text := ""
+var hss_at := Vector3.ZERO
 var clash_t := 0.0
 const CLASH_WAVES := 8
 # ── 指揮官 3D 操作 ──
@@ -1908,11 +1915,12 @@ func _clash_tick(dt: float) -> void:
 	for a in allies:
 		if a.kind == "hss" and not a.dead:
 			hss_alive = true
+			hss_at = a.pos
 			break
 	if "--clash-lose-demo" in OS.get_cmdline_user_args() and clash_t > 2.0:
 		for a_ in allies:
 			if a_.kind == "hss":
-				a_.dead = true
+				_kill(a_, null)   # 走正常擊毀流程（爆炸＋斷片）
 		hss_alive = false
 	if not hss_alive and clash_t > 3.0:
 		_end_clash("lose")
@@ -1925,7 +1933,13 @@ func _end_clash(r: String) -> void:
 	var key := "winClash" if r == "win" else "loseClash"
 	var tx: String = str(tr_(key))
 	say(tx, tx, r == "lose")
-	ui.show_result(tx, r == "win")
+	cine_t = 0.0
+	cine_text = tx
+	cine_at = hss_at
+	var rel := cam.global_position - cine_at
+	cine_az = atan2(rel.x, rel.z)
+	cine_dist = 2600.0 if r == "win" else 2100.0
+	hud_on = false
 	if role == "pilot":
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -3706,6 +3720,21 @@ func _update_cam(dt: float) -> void:
 						cam.look_at(s.pos, Vector3.UP)
 						cam.fov = 60.0
 						return
+	if cine_t >= 0.0:
+		cine_t += dt
+		if cine_t >= CINE_SEC:
+			cine_t = -1.0
+			hud_on = true
+			ui.show_result(cine_text, result == "win")
+		else:
+			var az := cine_az + cine_t * 0.13
+			var dist := cine_dist + cine_t * 240.0
+			cam.global_position = cine_at + Vector3(dist * sin(az), 450.0 + cine_t * 110.0, dist * cos(az))
+			cam.look_at(cine_at, Vector3.UP)
+			cam.fov = 52.0
+			if cockpit != null:
+				cockpit.visible = false
+			return
 	if doom > 0:   # 過場：從艦隊後上方望向鐵墓；巨劍降下時鏡頭下移，衝擊後拉開看衝擊波掃來
 		var T: Dictionary = data["T"]
 		var pd := clampf((gt - float(T["DOOM"])) / (float(T["IMPACT"]) - float(T["DOOM"])), 0.0, 1.0)
