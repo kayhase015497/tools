@@ -14,7 +14,7 @@
   const ASSET_KEY = { frig: 'frigate', cruis: 'cruiser', ipc: 'ipc', whale: 'whale', hss: 'hss', awacs: 'ipcsid' };   // 艦種 → sw-assets 的鍵
   const PLANS = { hss: ['A', 'B'] };            // hss 的 C 方案檔太大（6 MB），網頁版不用
   const MAX_ACTIVE = 7, LIFETIME = 20, BURN_TIME = 7, FLAME_TIME = 4.5, FAR_NO_FX = 7000, FAR_REMOVE = 22000;   // Godot 最早布建的設置（同時 7 組、存活 20 秒、熔融 7 秒、火焰 4.5 秒）
-  const BASE = '../assets/space-war/models/frag/';
+  const BASE = '../assets/space-war/models/frag_v3/';   // v3 build 22：用精雕模型重切的斷片
   const cache = {};        // 'cruiser_A' → Promise<{ chunks:[{ center, meshes:[{ geo, partIdx, isBreak }] }], s }>
   const active = [];
   const rnd = (a, b) => a + Math.random() * (b - a);
