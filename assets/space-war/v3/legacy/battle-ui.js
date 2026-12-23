@@ -82,12 +82,12 @@ function applyLang(l) {
   G.lang = l; try { localStorage.setItem('sw-lang', l); } catch (e) {}
   document.documentElement.lang = SUBLANG[l] || 'en'; document.title = STR[l].title; applyCueLang(l); setSel('#b-langsel', l);
   document.querySelectorAll('[data-i]').forEach((el) => { el.textContent = STR[l][el.dataset.i]; });
-  $('#b-sub-t').textContent = STR[l].sub; $('#b-hint-t').textContent = selMode === 'script' ? STR[l].hintScript : selMode === 'clash' ? STR[l].hintClash : STR[l].hintFree;
+  $('#b-sub-t').textContent = STR[l].sub; $('#b-hint-t').textContent = (selMode === 'script' ? STR[l].hintScript : selMode === 'clash' ? STR[l].hintClash : STR[l].hintFree) || '';
   $('#b-legal').innerHTML = STR[l].legal; renderKeys(); setQLabel();
   document.querySelectorAll('#b-log div, #b-brief div, #b-radio div').forEach((d) => { if (d.dataset.en) { const sp = d.querySelector('span'); (sp || d).textContent = d.dataset[l] || d.dataset.en; } });
   const endLines = $('#b-end').querySelectorAll('.b-end-line'); STR[l].endA.forEach((x, i) => { if (endLines[i]) endLines[i].textContent = x; });
 }
-function renderKeys() { const keys = selRole === 'pilot' ? L().keysPilot : selRole === 'gunner' ? L().keysGunner : L().keysCmd; $('#b-keys').innerHTML = keys.map((k) => '<span>' + k + '</span>').join(''); }
+function renderKeys() { const keys = selRole === 'pilot' ? L().keysPilot : selRole === 'gunner' ? L().keysGunner : L().keysCmd; $('#b-keys').innerHTML = (keys || []).map((k) => '<span>' + k + '</span>').join(''); }
 function setQLabel() { const b = $('#b-q'); if (b) b.textContent = QUALITY === 'high' ? L().qHigh : L().qLow; }
 function setSel(btnGroup, val) { document.querySelectorAll(btnGroup + ' button').forEach((b) => b.classList.toggle('on', b.dataset.v === val)); }
 document.querySelectorAll('#b-mode button').forEach((b) => b.addEventListener('click', () => { selMode = b.dataset.v; setSel('#b-mode', selMode); $('#b-hint-t').textContent = selMode === 'script' ? L().hintScript : selMode === 'clash' ? L().hintClash : L().hintFree; }));
