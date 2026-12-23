@@ -43,6 +43,7 @@ function trails(dt, running) {   // 戰機尾焰：鏡頭附近的戰機在引�
 }
 const MODELS = ['frigate', 'cruiser', 'hss', 'xzd', 'ipc', 'moon', 'whale', 'butterfly', 'debris', 'irontomb', 'fighter', 'ipcfighter', 'cockpit', 'ipcsid'];
 function modelsLoaded(a) { setupRender(a); assetsReady = true; const go = $('#b-go'); go.disabled = false; go.textContent = L().go; go.dataset.i = 'go'; }
+SWAssets.MANIFEST.cruiser.file = 'cruiser_v3.glb';   // v3 build 14：精雕版仙舟巡洋艦（tools-src/blender/space-war/refine_cruiser.py）；v2 仍用原模型
 SWAssets.loadAll('../assets/space-war/models/', null, MODELS).then(modelsLoaded).catch((e) => { $('#b-go').textContent = 'Model load failed'; console.error(e); });
 
 $('#b-go').addEventListener('click', () => {

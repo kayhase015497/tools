@@ -12,3 +12,7 @@
 - 錨點以 Empty 匯出：`HP_COCKPIT`、`HP_ENGINE_n`、`HP_GUN_n`、`HP_NAV_n`、`HP_CORE`（Irontomb）。
 - 顏色以顯示值撰寫（遊戲不做 sRGB 轉換、無 tone mapping）。
 - 新增模型：在 `build_ships.py` 寫 builder → 加進 `BUILDERS` → 在 `sw-assets.js` 的 `MANIFEST` 登記目標長度。
+
+## 精雕（網頁 v3）
+`refine_cruiser.py`：在既有模型上重繪貼圖（底色／發光／金屬粗糙／法線）並重做細節幾何，不改外形。
+保留原 UV 與零件名，爆炸斷片會沿用新貼圖；錨點與前後長度不變。輸出另存 `*_v3.glb`，原檔（v2 使用）不覆蓋。
