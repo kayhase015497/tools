@@ -19,7 +19,7 @@ function frame(now) {
     if (G.role === 'commander' && G.doom === 0) updateCommanderCamera(dt);
     FPVAudio.engine(G.role === 'pilot' ? clamp(player.vel.length() / 300, 0, 1) : G.role === 'gunner' ? 0.12 : 0, G.role === 'pilot' && player.boost);
   }
-  placeCamera(dt); FPVAudio.listener(camera);
+  placeCamera(dt); FPVAudio.listener(camera); if (G.started) FPVAudio.hum(allies, enemies);
   fleet.update(allies, enemies);
   for (const s of allies) { s.sel = false; s.ring = false; }
   if (G.role === 'commander') for (const s of selected) { if (!s.dead) { s.sel = true; s.ring = s.d.hp > 1000; } }
