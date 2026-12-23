@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 46   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 47   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -1374,7 +1374,7 @@ func _make_cam_hud() -> void:
 func _make_audio() -> void:
 	for nm in ["blaster", "enemy_blaster", "cannon", "explosion_small", "explosion_med", "explosion_big", "hit_hull", "shield_hit", "flyby", "missile_launch"]:
 		var arr: Array = []
-		for i in range(1, 4):
+		for i in range(1, 11):   # 爆炸各 10 種；其他音效較少，不存在的編號自動略過
 			var path := "res://assets/sfx/%s_%d.mp3" % [nm, i]
 			if ResourceLoader.exists(path):
 				arr.append(load(path))
@@ -1575,6 +1575,8 @@ func _audio_tick(dt: float) -> void:
 		AudioServer.set_bus_volume_db(si, -DUCK_SFX_DB * duck)
 
 # 播放音效：pos 為空＝非空間音效（玩家自己的聲音）；rate_gap＝同名音效最短間隔（秒）
+var sfx_var := {}
+
 func sfx_play(nm: String, pos: Variant = null, vol_db: float = 0.0, rate_gap: float = 0.0, unit: float = 300.0) -> void:
 	if not sfx.has(nm) or (sfx[nm] as Array).is_empty():
 		return
@@ -1582,7 +1584,12 @@ func sfx_play(nm: String, pos: Variant = null, vol_db: float = 0.0, rate_gap: fl
 		if gt - float(sfx_last.get(nm, -9.0)) < rate_gap:
 			return
 		sfx_last[nm] = gt
-	var st: AudioStream = (sfx[nm] as Array)[randi() % (sfx[nm] as Array).size()]
+	var bank: Array = sfx[nm]
+	var vi := randi() % bank.size()
+	if bank.size() > 1 and vi == int(sfx_var.get(nm, -1)):   # 避開上一次用過的變化版
+		vi = (vi + 1) % bank.size()
+	sfx_var[nm] = vi
+	var st: AudioStream = bank[vi]
 	vol_db += sfx_db
 	if pos == null:
 		if sfx2d_pool.is_empty():

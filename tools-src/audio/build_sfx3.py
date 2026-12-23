@@ -47,7 +47,7 @@ def env(d, a, tau, hold=0.0):
     t = T(d); return np.minimum(1, t / max(a, 1e-4)) * np.exp(-np.maximum(t - a - hold, 0) / tau)
 def lfo(d, rate, depth=1.0):
     """亂數起伏（不是週期振盪）：讓火焰、噴流像真的在翻騰。"""
-    y = lp(white(d + 0.2), rate, 2)[N(0.2):][:N(d)]; y /= np.max(np.abs(y)) + 1e-9
+    y = lp(white(d + 0.25), rate, 2)[N(0.2):][:N(d)]; y /= np.max(np.abs(y)) + 1e-9
     return 1 + y * depth
 def drop(d, f0, f1, tau):
     """快速下墜的次聲：頻率指數下滑，不停留在任何音高上。"""
@@ -126,37 +126,89 @@ def master(x, peak=0.95, drive=1.6, comp=0.5, fade=0.08, air=1.0):
 
 
 # ───────────────────────── 爆炸 ─────────────────────────
-def explosion(kind):
+# 十種爆炸性格（小／中／大各一套）。欄位：倒吸長度比、倒吸量、爆裂、重擊、次聲倍率、火球、亮度倍率、低吼、殉爆數倍率、碎片、嘶嘶、金屬、殘響倍率
+EXPLO = [
+    #  名稱            suck  sg    crack punch sub   body  top   roar  pops  deb   siz   met   rt
+    ('fireball 火球',   1.0, 0.35,  1.1,  1.0,  1.0,  1.1,  1.0,  0.9,  1.0,  1.0,  0.28, 0.45, 1.0),
+    ('crack 脆裂',      0.6, 0.25,  2.2,  1.1,  0.5,  0.55, 1.5,  0.35, 0.5,  1.7,  0.35, 0.9,  0.8),
+    ('deep 深沉',       1.6, 0.30,  0.4,  1.3,  1.9,  0.6,  0.35, 1.5,  0.3,  0.35, 0.04, 0.2,  1.25),
+    ('chain 連爆',      0.8, 0.30,  1.0,  0.8,  0.8,  0.7,  0.9,  0.6,  2.6,  1.0,  0.25, 0.4,  1.0),
+    ('tear 撕裂',       1.0, 0.25,  0.9,  0.8,  0.8,  0.6,  0.8,  0.6,  0.6,  1.2,  0.20, 2.2,  1.1),
+    ('reactor 能量爐',  2.5, 0.55,  0.8,  0.9,  1.1,  0.9,  1.3,  0.6,  0.4,  0.4,  0.30, 0.25, 1.15),
+    ('implode 內爆',    9.0, 0.95,  1.3,  1.4,  1.5,  0.8,  0.7,  0.8,  0.3,  0.6,  0.12, 0.35, 1.2),
+    ('thud 悶轟',       0.5, 0.15,  0.5,  2.0,  1.2,  0.9,  0.28, 0.9,  0.4,  0.3,  0.0,  0.3,  0.6),
+    ('cookoff 彈藥殉爆', 0.7, 0.20,  1.4,  0.7,  0.6,  0.5,  1.2,  0.5,  1.2,  1.3,  0.7,  0.5,  0.9),
+    ('shockwave 衝擊波', 3.0, 0.45,  1.0,  1.2,  1.0,  0.8,  1.1,  1.3,  0.3,  0.7,  0.2,  0.3,  1.3),
+]
+
+
+def explosion(kind, style=1):
     c = dict(small=dict(d=1.4, f=(150, 42), sub=0.20, body=0.22, top=9000, rt=1.1, wet=0.30, deb=(160, 20, 0.8), n2=0, met=0.35),
              med=dict(d=2.8, f=(120, 32), sub=0.55, body=0.55, top=7000, rt=2.4, wet=0.38, deb=(220, 15, 2.2), n2=2, met=0.5),
              big=dict(d=4.6, f=(95, 24), sub=1.10, body=1.15, top=5500, rt=3.8, wet=0.44, deb=(200, 10, 3.8), n2=4, met=0.6))[kind]
-    d = c['d']; y = np.zeros(N(d))
-    at = 0.035
-    suck = (bp(white(at), 300, 3000) * np.linspace(0, 1, N(at)) ** 3)                 # 爆前的一瞬倒吸
-    place(y, suck, 0, 0.35)
-    place(y, sat(hp(white(0.012), 400) * env(0.012, 0.0002, 0.003), 4), at, 1.1)     # 爆裂
-    place(y, sat(drop(0.5, c['f'][0] * 1.6, c['f'][1] * 1.4, 0.05) * env(0.5, 0.001, 0.09), 2.5), at, 1.0)   # 重擊
-    place(y, drop(d, c['f'][0] * rng.uniform(.85, 1.1), c['f'][1], c['sub'] * 0.5) * env(d, 0.006, c['sub']), at, 0.85)   # 次聲尾
-    top, tb = c['top'], c['body']
-    body = sweep(pink(d), lambda t: 160 + top * np.exp(-t / (tb * 0.28)) + 500 * np.exp(-t / tb))
+    _, sl, sg_, crack, punch, submul, bodyg, topmul, roarg, popmul, debg, sizg, metg, rtm = EXPLO[style - 1]
+    d = c['d'] * (1.0 if submul < 1.5 else 1.15); y = np.zeros(N(d))
+    at = min(0.035 * sl, d * 0.22)
+    suck = bp(white(at), 300, 3000) * np.linspace(0, 1, N(at)) ** 3                   # 爆前的倒吸
+    if style in (6, 7):                                                               # 能量爐／內爆：上升的吸入聲
+        suck = unit(sweep(pink(at), lambda t: 150 + 3500 * (t / at) ** 3, q=2.0)) * np.linspace(0, 1, N(at)) ** 2
+    place(y, suck, 0, sg_)
+    place(y, sat(hp(white(0.012), 400) * env(0.012, 0.0002, 0.003), 4), at, crack)   # 爆裂
+    place(y, sat(drop(0.5, c['f'][0] * 1.6, c['f'][1] * 1.4, 0.05) * env(0.5, 0.001, 0.09), 2.5), at, punch)
+    sub = c['sub'] * submul
+    place(y, drop(d, c['f'][0] * rng.uniform(.85, 1.1), c['f'][1], sub * 0.5) * env(d, 0.006, sub), at, 0.85)
+    top, tb = c['top'] * topmul, c['body']
+    body = sweep(pink(d), lambda t: 160 + top * np.exp(-t / (tb * 0.28)) + 500 * topmul * np.exp(-t / tb))
     body *= env(d, 0.004, tb * 0.8) * lfo(d, 17, 0.75)                                # 翻騰的火球
-    place(y, unit(body), at, 1.1)
+    place(y, unit(body), at, bodyg)
     roar = sweep(brown(d), lambda t: 110 + 420 * np.exp(-t / (tb * 1.3))) * env(d, 0.05, tb * 1.25) * lfo(d, 7, 0.8)
-    place(y, unit(roar), at, 0.9)
+    place(y, unit(roar), at, roarg)
+    if style == 2:                                                                    # 脆裂：金屬殼體一聲爆開
+        place(y, metal(min(d, 1.6), rng.uniform(260, 420), 22, 0.35), at, 0.9)
     y = sat(y, 1.9)
     out = st(y, 0.45)
-    for k in range(c['n2']):                                                          # 殉爆
-        t0 = rng.uniform(0.18, 0.4) + k * rng.uniform(0.22, 0.42); L = 1.4
-        s = unit(sweep(pink(L), lambda t: 140 + 2600 * np.exp(-t / 0.08)) * env(L, 0.004, 0.22) * lfo(L, 20, 0.7)) + drop(L, 90, 28, 0.12) * env(L, 0.004, 0.28)
-        p = rng.uniform(0.15, 0.85); g = 0.65 * 0.82 ** k
+    npop = int(round(max(c['n2'], 1) * popmul)) if popmul > 1.5 else int(round(c['n2'] * popmul))
+    for k in range(npop):                                                             # 殉爆
+        L = 1.4
+        t0 = at + rng.uniform(0.1, 0.25) + k * rng.uniform(0.12, 0.3) * (1.0 if popmul > 1.5 else 1.6)
+        hi = rng.uniform(1500, 4200)
+        s = unit(sweep(pink(L), lambda t: 140 + hi * np.exp(-t / 0.08)) * env(L, 0.004, 0.18) * lfo(L, 20, 0.7)) + drop(L, rng.uniform(70, 130), 28, 0.12) * env(L, 0.004, 0.22)
+        p = rng.uniform(0.1, 0.9); g = (0.85 if popmul > 1.5 else 0.65) * 0.86 ** k
         place(out[:, 0], s, t0, g * (1 - p) * 1.4); place(out[:, 1], s, t0 + 0.006, g * p * 1.4)
-    g = grains(d * 0.95, c['deb'][0], c['deb'][1], (900, 8000), (0.002, 0.016), 0.45)  # 碎片
-    out[:len(g)] += unit(g) * c['met']
-    sizzle = unit(hp(white(d), 3000)) * env(d, 0.003, c['body'] * 0.45) * lfo(d, 60, 0.9)        # 灼燒的嘶嘶聲
-    out += st(sizzle, 0.9)[:len(out)] * 0.28
+    if style == 9:                                                                    # 彈藥殉爆：一串劈啪亂爆
+        for _ in range(int(14 + d * 7)):
+            L = rng.uniform(0.04, 0.16); t0 = at + rng.uniform(0.08, d * 0.75)
+            s = unit(bp(white(L), rng.uniform(300, 900), rng.uniform(2500, 7000)) * env(L, 0.0003, L * 0.22)) + drop(L, 220, 70, 0.02) * env(L, 0.001, 0.03)
+            p = rng.uniform(0, 1); g = rng.uniform(0.15, 0.55) * np.exp(-t0 / d)
+            place(out[:, 0], s, t0, g * (1 - p) * 1.5); place(out[:, 1], s, t0, g * p * 1.5)
+    if style == 6:                                                                    # 能量爐：電弧與能量浪
+        a = arcs(min(d, 2.4), 420) * env(min(d, 2.4), 0.01, tb * 0.9)[:, None]
+        out[N(at):N(at) + len(a)] += unit(a)[:len(out) - N(at)] * 0.55
+        L = d - at
+        surge = wave_comb(sweep(pink(L), lambda t: 250 + 3800 * np.exp(-t / (tb * 0.9))), rng.uniform(2.5, 4.5), 7, 0.85) * env(L, 0.01, tb * 0.9)
+        out[N(at):N(at) + len(surge)] += st(unit(surge), 0.8)[:len(out) - N(at)] * 0.6
+    if style == 10:                                                                   # 衝擊波：一道氣浪由一側掃到另一側
+        L = d - at; t = T(L); tc = min(0.55, L * 0.35) * (1.0 if kind != 'small' else 0.6)
+        w = unit(sweep(pink(L), lambda s_: 200 + 3600 * np.exp(-((s_ - tc) / (tc * 0.55)) ** 2), q=1.3)) * np.exp(-((t - tc) / (tc * 0.7)) ** 2)
+        pan = 0.5 + 0.45 * np.tanh((t - tc) * 5); pan = pan if rng.random() < 0.5 else 1 - pan
+        sw = np.stack([w * np.cos(pan * np.pi / 2), w * np.sin(pan * np.pi / 2)], 1) * 1.4
+        out[N(at):N(at) + len(sw)] += sw[:len(out) - N(at)]
+    g = grains(d * 0.95, c['deb'][0] * max(debg, 0.2), c['deb'][1], (900, 8000), (0.002, 0.016), 0.45)   # 碎片
+    out[:len(g)] += unit(g) * c['met'] * debg
+    sizzle = unit(hp(white(d), 3000)) * env(d, 0.003, c['body'] * (1.2 if style == 9 else 0.45)) * lfo(d, 60, 0.9)
+    out += st(sizzle, 0.9)[:len(out)] * sizg
     creak = metal(d, rng.uniform(95, 190), 16, c['deb'][2] * 0.35, exc=grains(d, 30, 3, (200, 2500), (0.003, 0.02), 0.4)[:, 0])
-    out += st(creak * env(d, 0.05, tb), 0.6)[:len(out)] * c['met'] * 0.45
-    return master(reverb(out, c['rt'], c['wet'], 7000), 0.8 if kind == 'small' else 0.95, 1.9, 0.45, 0.3)
+    out += st(creak * env(d, 0.05, tb * (2.0 if style == 5 else 1.0)), 0.6)[:len(out)] * c['met'] * metg
+    if style == 5:                                                                    # 撕裂：龍骨扭斷的呻吟
+        ex = grains(d, 26, 8, (80, 900), (0.01, 0.05), 0.8)[:, 0]
+        groan = sweep(sum(metal(d, b, 16, c['deb'][2] * 0.5, exc=ex) for b in (rng.uniform(55, 70), rng.uniform(100, 130))), lambda t: 1800 * np.exp(-t / (tb * 2)) + 220)
+        out += st(unit(groan) * env(d, 0.08, tb * 1.5) * lfo(d, 5, 0.7), 0.8)[:len(out)] * 0.9
+    n = int(len(out) * 0.3); out[-n:] *= (np.linspace(1, 0, n) ** 1.5)[:, None]          # 乾聲尾端淡出，避免長次聲被硬切出喀聲
+    if style == 8:                                                                    # 悶轟：像隔著艦體傳來
+        out = np.stack([lp(out[:, ch], 1500, 2) for ch in (0, 1)], 1)
+    wet = c['wet'] * (0.6 if style == 8 else 1.0)
+    return master(reverb(out, c['rt'] * rtm, wet, 1800 if style == 8 else 7000), 0.8 if kind == 'small' else 0.95, 1.9, 0.45, 0.3,
+                  air=0.2 if style in (3, 8) else 1.0)
 
 
 def capital_death():
@@ -390,8 +442,9 @@ for _i in range(1, 4):
     SOUNDS['cannon_%d' % _i] = lambda i=_i: ion_cannon(i)
     SOUNDS['hit_hull_%d' % _i] = lambda i=_i: hit_hull(i)
     SOUNDS['missile_launch_%d' % _i] = lambda i=_i: missile(i)
+for _i in range(1, 11):
     for _k in ('small', 'med', 'big'):
-        SOUNDS['explosion_%s_%d' % (_k, _i)] = lambda k=_k: explosion(k)
+        SOUNDS['explosion_%s_%d' % (_k, _i)] = lambda k=_k, i=_i: explosion(k, i)
 for _i in range(1, 3):
     SOUNDS['enemy_blaster_%d' % _i] = lambda i=_i: blaster(i, True)
     SOUNDS['shield_hit_%d' % _i] = lambda i=_i: shield_hit(i)
