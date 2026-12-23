@@ -122,3 +122,6 @@ Build 32：IPC 戰機（橘紅）是否出現、與星槎的比例是否好看�
 ## 網頁 v3 build 25～26／Godot build 45～46
 - [ ] 螺絲星內部暖光與星芒：和官方圖相比的亮度
 - [ ] Godot 版會戰結局鏡頭
+
+## 網頁 v3 build 27／Godot build 47（爆炸聲 10 種）
+- [ ] 哪幾號要保留、調整或換掉（編號見 build_sfx3.py 的 EXPLO 表）

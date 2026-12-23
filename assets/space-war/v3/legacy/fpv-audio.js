@@ -29,7 +29,12 @@
   let voiceBus = null, cockLp = null, amb = null, act = 0, actT = 0;
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const SPEED = 1100;                      // 誇張的「聲速」(m/s)：1 km 約延遲 0.9 s
-  const VARIANTS = { blaster: 3, enemy_blaster: 2, cannon: 3, hit_hull: 3, explosion_small: 3, explosion_med: 3, explosion_big: 3, shield_hit: 2, flyby: 2, missile_launch: 3 };
+  const VARIANTS = { blaster: 3, enemy_blaster: 2, cannon: 3, hit_hull: 3, explosion_small: 10, explosion_med: 10, explosion_big: 10, shield_hit: 2, flyby: 2, missile_launch: 3 };
+
+  const lastVar = {};
+  function pickVar(name) {   // 隨機挑變化版，避開上一次用過的那個
+    const n = VARIANTS[name]; let i = 1 + ((Math.random() * n) | 0); if (i === lastVar[name]) i = 1 + (i % n); lastVar[name] = i; return name + '_' + i;
+  }
 
   function makeIR(sec) {
     const n = Math.floor(ctx.sampleRate * sec), ir = ctx.createBuffer(2, n, ctx.sampleRate);
@@ -89,7 +94,7 @@
   function play(name, o) {
     if (!ctx || muted || ctx.state !== 'running') return null;
     o = o || {}; if (quiet && !o.cinema) return null;   // 末日轉場後：戰鬥音效全部停止
-    let key = name; if (VARIANTS[name]) key = name + '_' + (1 + ((Math.random() * VARIANTS[name]) | 0));
+    const key = VARIANTS[name] ? pickVar(name) : name;
     const buf = buffers[key]; if (!buf) return null;
     if ((perName[name] || 0) >= (o.max || 8) * CAP_K) { dropped++; return null; }
     let gain = o.vol != null ? o.vol : 1, pan = o.pan || 0, cutoff = 20000, delay = 0, behind = false;
