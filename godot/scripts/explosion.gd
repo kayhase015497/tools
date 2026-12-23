@@ -350,4 +350,7 @@ static func spawn(parent: Node, pos: Vector3, size: float, style: int = 0, varia
 	return root
 
 static func get_tree_delay(node: Node, sec: float, fn: Callable) -> void:
-	node.get_tree().create_timer(sec).timeout.connect(fn)
+	# 用綁在節點上的 tween：節點先被釋放時回呼會一起取消（SceneTree 計時器會照樣呼叫，噴「Lambda capture was freed」）
+	var tw := node.create_tween()
+	tw.tween_interval(maxf(sec, 0.001))
+	tw.tween_callback(fn)
