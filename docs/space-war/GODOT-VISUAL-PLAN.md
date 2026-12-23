@@ -220,3 +220,6 @@ D3D12 是顯示卡的「溝通方式」（API），不是畫質。Godot 用 D3D1
 
 ## Build 39
 - 黑塔空間站艦首導引光束（`scripts/guide_beams.gd`、`shaders/guide_beam.gdshader`，定位點 HP_GUIDE_1）。
+
+## Build 40
+- 螺絲星換成依官方美術重做的單一星球級母艦（直徑約 7 公里）；推開／目標／點選／陰影處理同網頁版。

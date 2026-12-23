@@ -2,7 +2,7 @@
  * 滑鼠瞄準　左鍵／Space：主砲（鎖定準星下的敵艦）＋脈衝砲　右鍵／Ctrl：飛彈　滾輪：縮放　Q/E：換艦　Tab：指揮官 */
 'use strict';
 const GUN = { h: 0, p: 0, fov: 62, tgt: null, bcd: 0, mcd: 0, pcd: 0, pn: 0, lmb: false, rmb: false, bmax: 1, mmax: 1, dir: new THREE.Vector3(0, 0, 1), up: new THREE.Vector3(0, 1, 0), cam: new THREE.Vector3(), note: '', noteT: 0 };
-const gunUsable = (a) => a && !a.dead && a.d.cls !== 'fgt' && a.kind !== 'awacs' && (a.d.beam || a.d.msl);
+const gunUsable = (a) => a && !a.dead && a.d.cls !== 'fgt' && a.kind !== 'awacs' && a.kind !== 'moon' && (a.d.beam || a.d.msl);
 const gunCandidates = () => allies.filter(gunUsable);
 const GUN_MSL = { n: 3, dmg: 500, cd: 6 };
 const gunRange = (s, t) => (t && t.isTomb ? 16000 : (s.d.range || 2000) * 2.2);   // 手動瞄準的主砲打得比自動火控遠

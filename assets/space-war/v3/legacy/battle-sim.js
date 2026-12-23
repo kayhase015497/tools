@@ -23,6 +23,17 @@ function mkShip(kind, x, y, z, h, o) {
 /* 聯軍集中在鐵墓的同一側對陣（球冠形立體分布：方位角 ±SIDE_AZ、俯仰各層錯開，不擺在同一平面）；敵軍自鐵墓外圍湧出 */
 const SIDE_AZ = 1.0;
 function ringPos(r, az, pitch) { return [TOMB_POS.x + r * Math.cos(pitch) * Math.sin(az), TOMB_POS.y + r * Math.sin(pitch), TOMB_POS.z + r * Math.cos(pitch) * Math.cos(az)]; }
+/* v3 build 19：螺絲星——整個戰場只有一顆的星球級母艦（直徑約 7 公里）。原本三顆小月球合併成一顆，戰力一併併入 */
+Object.assign(DEF.moon, { sc: 206, rad: 3500, hp: 780000, shield: 150000, spd: 4, turn: 0.012, range: 9500, cd: 2.0, boom: 40, flakR: 5600,
+  flak: { cd: 0.14, dmg: 100, w: 3.0, len: 90, bs: 1100, col: [0.35, 0.75, 1.0] }, beam: { cd: 2.4, n: 6, dmg: 1600, w: 30, col: [0.25, 0.6, 1.0] } });
+const MOON_AT = [14000, -0.95, 0.08];   // 聯軍左後方（半徑、方位、仰角；以戰場中心計）
+let moonShip = null;
+/* 球體太大，一般的互相排斥不夠：戰機、玩家、大艦一律推到球殼外 */
+function moonPush(o, pad) {
+  const m = moonShip; if (!m || m.dead || o === m) return false;
+  const dx = o.x - m.x, dy = o.y - m.y, dz = o.z - m.z, min = m.rad * 1.05 + pad, d2 = dx * dx + dy * dy + dz * dz; if (d2 >= min * min) return false;
+  const d = Math.sqrt(d2) || 1, k = min / d; o.x = m.x + dx * k; o.y = m.y + dy * k; o.z = m.z + dz * k; return true;
+}
 function faceTomb(s) { const dx = TOMB_POS.x - s.x, dy = TOMB_POS.y - s.y, dz = TOMB_POS.z - s.z; s.h = Math.atan2(dx, dz); s.p = Math.atan2(dy, Math.hypot(dx, dz)); }
 function mkFighter(kind, x, y, z, h) { const s = mkShip(kind, x, y, z, h); s.spd = DEF[kind].spd * rnd(0.85, 1.1); s.vx = Math.sin(h) * s.spd; s.vz = Math.cos(h) * s.spd; if (kind === 'fly') { s.hp = s.hpMax = s.d.hp * G.enemyHp; } return s; }
 function mkRing(kind, r, az, pitch, o) { const q = ringPos(r, az, pitch), s = isFgtKind(kind) ? mkFighter(kind, q[0], q[1], q[2], 0) : mkShip(kind, q[0], q[1], q[2], 0, o); faceTomb(s); if (kind === 'fgt') { FWD(s, V); s.vx = V.x * s.spd; s.vy = V.y * s.spd; s.vz = V.z * s.spd; } s.hx = s.x; s.hy = s.y; s.hz = s.z; return s; }
@@ -31,7 +42,7 @@ function spawnFleet() {
   const S = FSC();
   mkRing('hss', 8200, 0, 0.05, { cd: 1.5 });
   mkRing('xzd', 8900, 0.4, -0.06, { cd: 2 });   // 仙舟聯盟的無畏艦：比黑塔空間站更大，停在空間站側翼
-  [[-0.85, 0.35], [0.8, -0.3], [0.05, 0.62]].forEach((m) => mkRing('moon', 9500, m[0], m[1]));
+  moonShip = mkRing('moon', MOON_AT[0], MOON_AT[1], MOON_AT[2]);
   for (let i = 0; i < 14 * S; i++) mkRing(i % 2 ? 'ipc' : 'cruis', rnd(5800, 8400), -SIDE_AZ + (i + 0.5) * (2 * SIDE_AZ / (14 * S)) + rnd(-0.1, 0.1), rnd(-0.7, 0.7));
   for (let i = 0; i < 24 * S; i++) mkRing('frig', rnd(5200, 9000), rnd(-SIDE_AZ, SIDE_AZ), rnd(-0.8, 0.8));
   // 戰機編隊跟著同陣營的巡洋艦：IPC 戰機跟 IPC 巡洋艦、仙舟星槎跟仙舟巡洋艦
@@ -441,12 +452,12 @@ function stepMissile(m, dt) {
 /* ═════════ AI 與命令 ═════════ */
 function nearest(s, list, maxD, filter) {
   let best = null, bd = maxD * maxD;
-  for (let i = 0; i < list.length; i++) { const e = list[i]; if (e.dead || (filter && !filter(e))) continue; const dx = e.x - s.x, dy = e.y - s.y, dz = e.z - s.z, d = dx * dx + dy * dy + dz * dz; if (d < bd) { bd = d; best = e; } }
+  for (let i = 0; i < list.length; i++) { const e = list[i]; if (s.side === 'e' && e.kind === 'moon') continue; if (e.dead || (filter && !filter(e))) continue; const dx = e.x - s.x, dy = e.y - s.y, dz = e.z - s.z, d = dx * dx + dy * dy + dz * dz; if (d < bd) { bd = d; best = e; } }
   return best;
 }
 function randomTarget(s, foes, range, filter) {   // 射程內的敵艦隨機挑一個：火力分散到整個戰線
   let pick_ = null, n = 0;
-  for (let i = 0; i < foes.length; i++) { const e = foes[i]; if (e.dead || e.isPlayer || (filter && !filter(e))) continue; const dx = e.x - s.x, dy = e.y - s.y, dz = e.z - s.z; if (dx * dx + dy * dy + dz * dz < range * range && Math.random() * ++n < 1) pick_ = e; }
+  for (let i = 0; i < foes.length; i++) { const e = foes[i]; if (s.side === 'e' && e.kind === 'moon') continue; if (e.dead || e.isPlayer || (filter && !filter(e))) continue; const dx = e.x - s.x, dy = e.y - s.y, dz = e.z - s.z; if (dx * dx + dy * dy + dz * dz < range * range && Math.random() * ++n < 1) pick_ = e; }
   return pick_;
 }
 function leadPoint(src, tgt, spd, out) {
@@ -608,7 +619,7 @@ function aiCapital(s, dt) {
   s.cd -= dt;
   if (s.cd <= 0 && d.flak) {
     const fl = d.flak; s.cd = fl.cd * rnd(0.7, 1.3);
-    let tg = randomTarget(s, foes, 1700, isFgt);
+    let tg = randomTarget(s, foes, d.flakR || 1700, isFgt);
     if (!tg && s.side === 'e' && player.ship && player.ship.isPlayer && !player.dead && Math.hypot(player.ship.x - s.x, player.ship.y - s.y, player.ship.z - s.z) < 1700) tg = player.ship;
     if (tg) {
       if (!tg.vx && tg.vx !== 0) tg.vx = tg.vy = tg.vz = 0;
@@ -745,9 +756,11 @@ function separateCaps() {   // 大艦互相排斥，避免前壓時疊在一起
   for (let i = 0; i < allies.length; i++) { const s = allies[i]; if (!s.dead && s.d.hp > 1000) L.push(s); }
   for (let i = 0; i < enemies.length; i++) { const s = enemies[i]; if (!s.dead && s.d.hp > 1000) L.push(s); }
   for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
-    const a = L[i], b = L[j], dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, min = (a.rad + b.rad) * 0.85, d2 = dx * dx + dy * dy + dz * dz;
+    const a = L[i], b = L[j]; if (a === moonShip || b === moonShip) continue; const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, min = (a.rad + b.rad) * 0.85, d2 = dx * dx + dy * dy + dz * dz;
     if (d2 < min * min && d2 > 1) { const dd = Math.sqrt(d2), push = (min - dd) * 0.12 / dd; a.x -= dx * push; a.y -= dy * push; a.z -= dz * push; b.x += dx * push; b.y += dy * push; b.z += dz * push; }
   }
+  for (const u of allies) moonPush(u, u.rad || 0);
+  for (const u of enemies) moonPush(u, u.rad || 0);
 }
 /* ═════════ 預警機資料鏈：目標分配、感測分享、飛行員建議目標 ═════════ */
 function allocateTargets() {
@@ -825,6 +838,7 @@ function stepPlayer(dt) {
   else { V.set(sx * 0.6, sy * 0.6, (P.thr * 90 * (P.boost ? 2.4 : 1))).applyQuaternion(P.q); P.vel.addScaledVector(V, dt); if (P.vel.length() > 420) P.vel.setLength(420); }
   if (DBG.aim && P.target && !P.target.dead) { V.set(P.target.x - P.pos.x, P.target.y - P.pos.y, P.target.z - P.pos.z).normalize(); QT.setFromUnitVectors(AXZ, V); P.q.copy(QT); }
   P.pos.addScaledVector(P.vel, dt);
+  if (moonPush(P.pos, 25)) { V.set(P.pos.x - moonShip.x, P.pos.y - moonShip.y, P.pos.z - moonShip.z).normalize(); const vn = P.vel.dot(V); if (vn < 0) P.vel.addScaledVector(V, -vn); }   // 貼著球殼滑行
   const dc = P.pos.distanceTo(TOMB_POS); let msg = '';
   if (dc > ARENA_R) { P.vel.addScaledVector(V.copy(P.pos).sub(TOMB_POS).normalize(), -140 * dt); msg = 'leave'; }
   const dt_ = V.copy(P.pos).sub(TOMB_POS).length();

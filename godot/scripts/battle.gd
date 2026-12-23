@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 39   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 40   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -32,8 +32,8 @@ const DEF := {
 		"flak": {"cd": 0.33, "dmg": 100.0, "w": 2.0, "len": 50.0, "bs": 900.0, "col": Color(1.0, 0.25, 0.22)}, "beam": {"cd": 2.8, "n": 2, "dmg": 1000.0, "w": 16.0, "col": Color(1.0, 0.1, 0.16)}, "msl": {"cd": 4.0, "n": 4, "dmg": 800.0}},
 	"xzd":   {"side": 0, "name": "Xianzhou Dreadnought", "hp": 420000.0, "shield": 80000.0, "spd": 18.0, "turn": 0.04, "rad": 1000.0, "range": 3800.0, "boom": 26.0, "cls": "cap",
 		"flak": {"cd": 0.1, "dmg": 110.0, "w": 2.6, "len": 70.0, "bs": 900.0, "col": Color(0.3, 0.7, 1.0)}, "beam": {"cd": 2.2, "n": 6, "dmg": 2600.0, "w": 24.0, "col": Color(0.2, 0.55, 1.0)}, "msl": {"cd": 3.6, "n": 8, "dmg": 900.0}},
-	"moon":  {"side": 0, "name": "Screwllum Moon", "hp": 260000.0, "shield": 50000.0, "spd": 16.0, "turn": 0.03, "rad": 740.0, "range": 3400.0, "cd": 5.0, "boom": 24.0, "cls": "cap", "bubble": true,
-		"flak": {"cd": 0.4, "dmg": 90.0, "w": 2.2, "len": 60.0, "bs": 900.0, "col": Color(0.35, 0.75, 1.0)}, "beam": {"cd": 3.0, "n": 2, "dmg": 1500.0, "w": 16.0, "col": Color(0.25, 0.6, 1.0)}},
+	"moon":  {"side": 0, "name": "Screwllum Star", "hp": 780000.0, "shield": 150000.0, "spd": 4.0, "turn": 0.012, "rad": 3500.0, "range": 9500.0, "cd": 2.0, "boom": 40.0, "cls": "cap", "bubble": true, "flak_r": 5600.0,
+		"flak": {"cd": 0.14, "dmg": 100.0, "w": 3.0, "len": 90.0, "bs": 1100.0, "col": Color(0.35, 0.75, 1.0)}, "beam": {"cd": 2.4, "n": 6, "dmg": 1600.0, "w": 30.0, "col": Color(0.25, 0.6, 1.0)}},
 	"awacs": {"side": 0, "name": "IPC SID", "hp": 24000.0, "shield": 4500.0, "spd": 30.0, "turn": 0.14, "rad": 210.0, "boom": 6.0, "cls": "ship", "noGun": true},
 	"fly":   {"side": 1, "name": "Legion Fighter", "hp": 90.0, "spd": 112.0, "rad": 7.0, "turn": 1.5, "boom": 0.8, "cls": "fgt"},
 	"whale": {"side": 1, "name": "Legion Carrier", "hp": 30000.0, "shield": 6000.0, "spd": 20.0, "turn": 0.08, "rad": 170.0, "range": 1700.0, "boom": 9.0, "cls": "cap",
@@ -42,7 +42,7 @@ const DEF := {
 # 網頁版 kind → [Godot 模型, 目標長度(公尺), 斷裂檔前綴（空字串＝沒有斷片）, 實例容量]
 const KMODEL := {
 	"frig": ["frigate", 85.5, "frigate", 320], "cruis": ["cruiser", 231.0, "cruiser", 160], "cap": ["ipc_sid", 1040.0, "ipc_sid", 24],
-	"hss": ["hss", 2040.0, "hss", 3], "xzd": ["xzd", 2720.0, "", 3], "ipc": ["ipc", 264.0, "ipc", 160], "moon": ["moon", 1530.0, "", 6],
+	"hss": ["hss", 2040.0, "hss", 3], "xzd": ["xzd", 2720.0, "", 3], "ipc": ["ipc", 264.0, "ipc", 160], "moon": ["moon", 7000.0, "", 1],
 	"whale": ["whale", 378.0, "whale", 90], "fgt": ["fighter", 14.0, "", 480], "ifgt": ["ipc_fighter", 14.0, "", 480], "fly": ["butterfly", 12.0, "", 700], "awacs": ["ipc_sid", 264.0, "ipc_sid", 8],
 }
 const SHIP_KINDS := ["frig", "cruis", "ipc", "cap", "xzd", "hss", "moon", "awacs"]
@@ -210,6 +210,7 @@ var whiteout_done := false
 var ended := false
 # ── 會戰模式（clash）：沒有鐵墓的艦隊對決，有勝負 ──
 var guides: Array[GuideBeams] = []   # Build 39：空間站導引光束
+var moon_ship: BShip = null
 var scenery: Scenery = null   # Build 37：會戰模式的場景
 var tomb_on := true            # false＝會戰模式：鐵墓／莫比烏斯環隱藏，禁區與命中判定停用
 var tomb_root: Node3D = null
@@ -523,13 +524,13 @@ var gun_dir := Vector3.FORWARD
 func gun_candidates() -> Array:
 	var out: Array = []
 	for a in allies:
-		if not a.dead and a.d["cls"] != "fgt" and a.kind != "awacs" and (a.d.has("beam") or a.d.has("msl")):
+		if not a.dead and a.d["cls"] != "fgt" and a.kind != "awacs" and a.kind != "moon" and (a.d.has("beam") or a.d.has("msl")):
 			out.append(a)
 	return out
 
 func _gun_pick(pref: Array) -> BShip:
 	for u in pref:
-		if not u.dead and u.d["cls"] != "fgt" and u.kind != "awacs" and (u.d.has("beam") or u.d.has("msl")):
+		if not u.dead and u.d["cls"] != "fgt" and u.kind != "awacs" and u.kind != "moon" and (u.d.has("beam") or u.d.has("msl")):
 			return u
 	var cands := gun_candidates()
 	if cands.is_empty():
@@ -744,7 +745,7 @@ func pick_ally(m: Vector2) -> BShip:
 		if a.dead or a.kind == "awacs" or cam.is_position_behind(a.pos):
 			continue
 		var d := cam.unproject_position(a.pos).distance_to(m)
-		var rad := maxf(_screen_radius(a) * 1.15, 14.0)
+		var rad := clampf(_screen_radius(a) * 1.15, 14.0, 90.0)
 		if d < rad and d - rad < bd:
 			bd = d - rad
 			best = a
@@ -1203,7 +1204,8 @@ func _load_fleets() -> void:
 			var mmi := MultiMeshInstance3D.new()
 			mmi.multimesh = mm
 			mmi.custom_aabb = AABB(Vector3(-40000, -40000, -40000), Vector3(80000, 80000, 80000))
-			Lighting.mark_caster(mmi)
+			if kind != "moon":   # 螺絲星太大，投影會把半支艦隊蓋黑
+				Lighting.mark_caster(mmi)
 			add_child(mmi)
 			parts.append({"mm": mm, "local": p["local"]})
 		fleets[kind] = {"parts": parts, "guide": guide_pos, "sc": sc, "center": center, "cap": cap, "cockpit": cp_pos, "engines": eng}
@@ -1582,7 +1584,7 @@ func _callsign(kind: String, id: int) -> String:
 	if kind == "hss":
 		return "HSS Command"
 	if kind == "moon":
-		return "Screwllum-%d" % (1 + randi() % 3)
+		return "Screwllum Star"
 	if kind == "awacs":
 		return "IPC SID-%d" % (1 + id % 9)
 	var sh: Array = data["CS_SHIP"]
@@ -1673,8 +1675,7 @@ func _init_world() -> void:
 	var S := fsc()
 	mk_ring("hss", 8200.0, 0.0, 0.05)
 	mk_ring("xzd", 8900.0, 0.4, -0.06)
-	for m in [[-0.85, 0.35], [0.8, -0.3], [0.05, 0.62]]:
-		mk_ring("moon", 9500.0, m[0], m[1])
+	moon_ship = mk_ring("moon", 14000.0, -0.95, 0.08)   # Build 40：整個戰場只有一顆星球級母艦（原本三顆小月球合併）
 	for i in range(14 * S):
 		mk_ring("ipc" if i % 2 == 1 else "cruis", rr(5800, 8400), -SIDE_AZ + (i + 0.5) * (2.0 * SIDE_AZ / (14.0 * S)) + rr(-0.1, 0.1), rr(-0.7, 0.7))
 	for i in range(24 * S):
@@ -2318,12 +2319,12 @@ func _step_missile(m: BShot, dt: float) -> bool:
 	return m.life > 0.0
 
 # ───────────── AI ─────────────
-func nearest(from: Vector3, list: Array, max_d: float, filt: Callable = Callable()) -> BShip:
+func nearest(from: Vector3, list: Array, max_d: float, filt: Callable = Callable(), from_side: int = 0) -> BShip:
 	var best: BShip = null
 	var bd := max_d * max_d
 	for e in list:
 		var s: BShip = e
-		if s.dead or (filt.is_valid() and not filt.call(s)):
+		if s.dead or (filt.is_valid() and not filt.call(s)) or (s.kind == "moon" and from_side == 1):
 			continue
 		var d := s.pos.distance_squared_to(from)
 		if d < bd:
@@ -2331,13 +2332,13 @@ func nearest(from: Vector3, list: Array, max_d: float, filt: Callable = Callable
 			best = s
 	return best
 
-func random_target(from: Vector3, foes: Array, range_: float, filt: Callable = Callable()) -> BShip:
+func random_target(from: Vector3, foes: Array, range_: float, filt: Callable = Callable(), from_side: int = 0) -> BShip:
 	var pick_: BShip = null
 	var n := 0
 	var r2 := range_ * range_
 	for e in foes:
 		var s: BShip = e
-		if s.dead or s.is_player or (filt.is_valid() and not filt.call(s)):
+		if s.dead or s.is_player or (filt.is_valid() and not filt.call(s)) or (s.kind == "moon" and from_side == 1):
 			continue
 		if s.pos.distance_squared_to(from) < r2:
 			n += 1
@@ -2471,11 +2472,11 @@ func ai_fighter(s: BShip, dt: float) -> void:
 			if tg == null and randf() < 0.12:
 				tg = _awacs_unit()
 			if tg == null and randf() < 0.45:
-				tg = nearest(s.pos, allies, 4000.0, func(e): return is_fg(e.kind))
+				tg = nearest(s.pos, allies, 4000.0, func(e): return is_fg(e.kind), 1)
 			if tg == null:
-				tg = nearest(s.pos, allies, 9000.0, func(e): return e.d["hp"] > 1000.0)
+				tg = nearest(s.pos, allies, 9000.0, func(e): return e.d["hp"] > 1000.0, 1)
 			if tg == null:
-				tg = nearest(s.pos, allies, 12000.0)
+				tg = nearest(s.pos, allies, 12000.0, Callable(), 1)
 		if s.side == 0 and tg != null and tg != old_tg:
 			radio_say(s, "lock")
 		s.tgt = tg
@@ -2608,7 +2609,7 @@ func ai_capital(s: BShip, dt: float) -> void:
 		exclude(s, aura() + s.rad * 0.5)
 	else:   # 反物質軍團：朝最近的聯軍大艦推進，接近後減速
 		if s.mt <= 0.0:
-			s.tgt = nearest(s.pos, allies, 14000.0, func(e): return e.d["hp"] > 1000.0)
+			s.tgt = nearest(s.pos, allies, 14000.0, func(e): return e.d["hp"] > 1000.0, 1)
 			s.mt = 6.0
 		var tg2 := s.tgt if (s.tgt != null and not s.tgt.dead) else null
 		if tg2 != null:
@@ -2641,7 +2642,7 @@ func ai_capital(s: BShip, dt: float) -> void:
 				if s.aw_tgt != null and not s.aw_tgt.dead and s.aw_tgt.d["cls"] != "fgt" and randf() < 0.6 and s.pos.distance_to(s.aw_tgt.pos) < range_:
 					tg3 = s.aw_tgt
 				else:
-					tg3 = random_target(s.pos, foes, range_, is_big)
+					tg3 = random_target(s.pos, foes, range_, is_big, s.side)
 				if tg3 == null and s.side == 0 and tomb_on:
 					var tt2 := _tomb_target(s.pos)
 					if s.pos.distance_to(tt2.pos) < range_:
@@ -2662,7 +2663,7 @@ func ai_capital(s: BShip, dt: float) -> void:
 				if s.aw_tgt != null and not s.aw_tgt.dead and s.aw_tgt.d["cls"] != "fgt" and s.pos.distance_to(s.aw_tgt.pos) < rg:
 					tg4 = s.aw_tgt
 				else:
-					tg4 = random_target(s.pos, foes, rg, is_big)
+					tg4 = random_target(s.pos, foes, rg, is_big, s.side)
 			if tg4 != null:
 				_fire_ship_missiles(s, tg4, ms)
 	# 速射砲：只打戰機
@@ -2670,7 +2671,7 @@ func ai_capital(s: BShip, dt: float) -> void:
 	if s.cd <= 0.0 and d.has("flak"):
 		var fl: Dictionary = d["flak"]
 		s.cd = float(fl["cd"]) * rr(0.7, 1.3)
-		var tg5 := random_target(s.pos, foes, 1700.0, is_fgt)
+		var tg5 := random_target(s.pos, foes, float(s.d.get("flak_r", 1700.0)), is_fgt, s.side)
 		if tg5 == null and s.side == 1 and not pl.is_empty() and not pl["dead"] and s.pos.distance_to((pl["ship"] as BShip).pos) < 1700.0:
 			tg5 = pl["ship"]
 		if tg5 != null:
@@ -2699,6 +2700,16 @@ func ai_awacs(s: BShip, dt: float) -> void:
 	turn_toward(s, t, dt, float(s.d["turn"]))
 	move_fwd(s, float(s.d["spd"]) * (1.2 if near != null else 0.6), dt)
 
+# 球體太大，一般的互相排斥不夠：戰機、玩家、大艦一律推到球殼外
+func moon_push(pos: Vector3, pad: float) -> Vector3:
+	if moon_ship == null or moon_ship.dead:
+		return pos
+	var dv := pos - moon_ship.pos
+	var mn := moon_ship.rad * 1.05 + pad
+	if dv.length_squared() >= mn * mn or dv.length_squared() < 1.0:
+		return pos
+	return moon_ship.pos + dv.normalized() * mn
+
 func _separate_caps() -> void:
 	var L: Array = []
 	for list in [allies, enemies]:
@@ -2709,6 +2720,8 @@ func _separate_caps() -> void:
 		for j in range(i + 1, L.size()):
 			var a: BShip = L[i]
 			var b: BShip = L[j]
+			if a == moon_ship or b == moon_ship:
+				continue
 			var dv := b.pos - a.pos
 			var mn := (a.rad + b.rad) * 0.85
 			var d2 := dv.length_squared()
@@ -2717,6 +2730,10 @@ func _separate_caps() -> void:
 				var push := (mn - dd) * 0.12 / dd
 				a.pos -= dv * push
 				b.pos += dv * push
+	for list in [allies, enemies]:
+		for u in list:
+			if u != moon_ship and not u.dead and not u.is_player:
+				u.pos = moon_push(u.pos, u.rad)
 
 # ───────────── 光束砲、飛彈、光束泡 ─────────────
 func _fire_beam(s: BShip, tg: BShip, spec: Dictionary) -> void:
@@ -3039,6 +3056,11 @@ func _step_player(dt: float) -> void:
 		P["msg"] = "IRONTOMB EXCLUSION ZONE · TURN BACK"
 	else:
 		P["msg"] = ""
+	var mp := moon_push(pos, 25.0)
+	if mp != pos:   # 貼著球殼滑行
+		var nrm := (mp - moon_ship.pos).normalized()
+		vel -= nrm * minf(vel.dot(nrm), 0.0)
+		pos = mp
 	P["vel"] = vel
 	s.pos = pos
 	s.vel = vel
