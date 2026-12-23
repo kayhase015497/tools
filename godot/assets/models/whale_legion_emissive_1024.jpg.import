@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c71ke564ocn50"
-path="res://.godot/imported/whale_whale_v3_1.jpg-edfb447c4fb97d50b30d0d193061121c.ctex"
+uid="uid://be3gcj8pe6m7v"
+path="res://.godot/imported/whale_legion_emissive_1024.jpg-7b3ad4c98875d2a6aee06d3cd38724de.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "15677099a709a9d00f2c713b177da718"
+"md5": "737682a31f8c06507acb1a70e00cebfa"
 }
 
 [deps]
 
-source_file="res://assets/models/whale_whale_v3_1.jpg"
-dest_files=["res://.godot/imported/whale_whale_v3_1.jpg-edfb447c4fb97d50b30d0d193061121c.ctex"]
+source_file="res://assets/models/whale_legion_emissive_1024.jpg"
+dest_files=["res://.godot/imported/whale_legion_emissive_1024.jpg-7b3ad4c98875d2a6aee06d3cd38724de.ctex"]
 
 [params]
 

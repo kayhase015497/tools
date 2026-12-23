@@ -196,6 +196,16 @@ export function plumeMaterial() {
   m.uniforms = { uTime }; return m;
 }
 
+/* v3 build 16：仙舟無畏艦的城市穹頂——中央幾乎透明、邊緣反光 */
+export function glassMaterial() {
+  const f = pow(oneMinus(abs(dot(normalize(normalView), normalize(positionView.negate())))), 2.4);
+  // 用標準材質：艦體受損／輪廓光會往 emissiveNode 上疊加，Basic 材質沒有 emissive 會讓渲染出錯
+  const m = new W.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, roughness: 0.08, metalness: 0.2 });
+  m.colorNode = vec4(vec3(0.10, 0.22, 0.30), float(0.05).add(f.mul(0.6)));
+  m.emissiveNode = vec3(0.45, 0.85, 1.1).mul(f);
+  return m;
+}
+
 export function glowPointMaterial() {   // 艦隊引擎光暈：屬性 aPos / aSize / aColor
   const aPos = attribute('aPos', 'vec3'), aSize = attribute('aSize', 'float'), aColor = attribute('aColor', 'vec3'), scale = uniform(500);
   const mv = modelViewMatrix.mul(vec4(aPos, 1.0)), px = clamp(aSize.mul(scale).div(max(1.0, mv.z.negate())), 1.0, 160.0);
@@ -205,12 +215,13 @@ export function glowPointMaterial() {   // 艦隊引擎光暈：屬性 aPos / aS
   m.uniforms = { scale }; return m;
 }
 export function starMaterial() {        // 屬性 aPos / aCol / aSize；深度壓到遠平面，只畫在「沒有東西」的地方
-  const aPos = attribute('aPos', 'vec3'), aCol = attribute('aCol', 'vec3'), aSize = attribute('aSize', 'float'), uPR = uniform(1);
+  const aPos = attribute('aPos', 'vec3'), aCol = attribute('aCol', 'vec3'), aSize = attribute('aSize', 'float'), uPR = uniform(1), uPlanet = uniform(0);
   const mv = modelViewMatrix.mul(vec4(aPos, 1.0)), clip = pointSpriteClip(mv.xyz, aSize.mul(uPR), positionLocal.xy);
-  const m = fxMaterial({ depthTest: true }); m.vertexNode = vec4(clip.x, clip.y, clip.w.mul(0.99999), clip.w);
+  const m = fxMaterial({ depthTest: true }); const behind = dot(normalize(aPos), vec3(PL_DIR.x, PL_DIR.y, PL_DIR.z)).greaterThan(Math.cos(PL_R)).and(uPlanet.greaterThan(0.5));
+  m.vertexNode = select(behind, vec4(2.0, 2.0, 2.0, 1.0), vec4(clip.x, clip.y, clip.w.mul(0.99999), clip.w));   // 行星背後的星星不畫
   const vC = varying(aCol, 'vSC');
   m.colorNode = Fn(() => { const d = length(uv().sub(0.5)), a = smoothstep(0.5, 0.0, d); return vec4(vC.mul(a).mul(a), 1.0); })();
-  m.uniforms = { uPR }; return m;
+  m.uniforms = { uPR, uPlanet }; return m;
 }
 export function dustMaterial() {        // 屬性 aPos（0~1 的隨機位置）；uniforms: uCam / uBox / uScale
   const aPos = attribute('aPos', 'vec3'), uCam = uniform(new W.Vector3()), uBox = uniform(700), uScale = uniform(500);
@@ -223,7 +234,9 @@ export function dustMaterial() {        // 屬性 aPos（0~1 的隨機位置）�
 
 /* ───────── 天空：烘焙成立方體貼圖（只算一次），遊戲中每幀只做一次取樣 ───────── */
 // v3：深空天空——扭曲星雲、塵埃暗帶、銀河星團（只在啟動時烘焙一次）。戰場附近沒有星球（使用者指定）
-const skyColor = Fn(([d]) => {
+const PL_DIR = new W.Vector3(-0.66, -0.2, -0.72).normalize(), PL_R = 0.27;
+const PL_AXIS = new W.Vector3(0.28, 0.93, 0.2).normalize(), SUN = new W.Vector3(0.55, 0.7, 0.4).normalize();
+const makeSkyColor = (planet) => Fn(([d]) => {
   const col = mix(vec3(0.006, 0.009, 0.024), vec3(0.020, 0.012, 0.046), d.y.mul(0.5).add(0.5)).toVar();
   const warp = vec3(fbm3(d.mul(2.3)), fbm3(d.mul(2.3).add(5.2)), fbm3(d.mul(2.3).add(9.7))).sub(0.5);
   const q = d.mul(1.6).add(warp.mul(1.5));
@@ -240,10 +253,33 @@ const skyColor = Fn(([d]) => {
   const grain = vn2(d.xz.mul(310.0).add(d.y.mul(137.0))), clus = smoothstep(0.5, 0.8, fbm3(d.mul(7.0).add(2.0)));
   col.addAssign(vec3(0.55, 0.48, 0.72).mul(band).mul(float(0.07).add(clus.mul(0.22))).mul(oneMinus(dustLane.mul(0.7))));
   col.addAssign(vec3(0.9, 0.92, 1.0).mul(smoothstep(0.87, 0.99, grain)).mul(band.mul(0.22)));
+  if (planet) {   // 會戰模式：帶環氣態行星＋更濃的星雲（劇情／自由模式的戰場附近沒有星球）
+  col.addAssign(nc.mul(smoothstep(0.3, 0.75, n1)).mul(0.16));
+  // 行星
+  const pd = vec3(PL_DIR.x, PL_DIR.y, PL_DIR.z), ax = vec3(PL_AXIS.x, PL_AXIS.y, PL_AXIS.z), sun = vec3(SUN.x, SUN.y, SUN.z);
+  const sr = float(Math.sin(PL_R)), cosA = dot(d, pd), off = d.sub(pd.mul(cosA)), rr = length(off).div(sr), front = step(0.0, cosA);
+  const z = max(oneMinus(rr.mul(rr)), 0.0).sqrt(), n = normalize(off.div(sr).sub(pd.mul(z)));
+  const lit = smoothstep(-0.12, 0.75, dot(n, sun));
+  const lat = dot(n, ax), swirl = fbm3(n.mul(3.2)), bands = fbm3(vec3(lat.mul(9.0).add(swirl.mul(1.6)), swirl.mul(0.6), lat.mul(3.0)));
+  const storm = smoothstep(0.55, 0.8, fbm3(n.mul(8.0).add(swirl.mul(3.0))));
+  const surf = mix(mix(vec3(0.07, 0.09, 0.22), vec3(0.30, 0.22, 0.46), smoothstep(0.35, 0.55, bands)), vec3(0.66, 0.55, 0.62), smoothstep(0.55, 0.72, bands)).add(storm.mul(0.09));
+  const body = surf.mul(lit.mul(0.82).add(0.025)).add(vec3(0.18, 0.42, 0.95).mul(pow(clamp(rr, 0.0, 1.0), 6.0)).mul(lit.add(0.12)).mul(0.75));
+  const disk = smoothstep(1.006, 0.994, rr).mul(front);
+  col.assign(mix(col, body, disk));
+  col.addAssign(vec3(0.20, 0.45, 1.0).mul(exp(max(rr.sub(1.0), 0.0).mul(-22.0))).mul(smoothstep(0.99, 1.01, rr)).mul(front).mul(smoothstep(-0.3, 0.6, dot(normalize(off), sun))).mul(0.6));
+  // 行星環
+  const denom = dot(d, ax), t = dot(pd, ax).div(select(abs(denom).lessThan(1e-4), float(1e-4), denom)), hit = d.mul(t).sub(pd), hr = length(hit).div(sr);
+  const ringMask = smoothstep(1.35, 1.45, hr).mul(smoothstep(2.35, 2.15, hr)).mul(step(0.0, t));
+  const nearSide = oneMinus(disk).add(disk.mul(step(t, cosA.sub(z.mul(sr))))).min(1.0);
+  const rings = fbm2(vec2(hr.mul(14.0), 0.5)).mul(0.9).add(vn2(vec2(hr.mul(60.0), 1.5)).mul(0.35));
+  const shadow = oneMinus(smoothstep(0.0, 0.25, dot(hit, sun).negate()).mul(smoothstep(1.15, 0.85, length(hit.sub(sun.mul(dot(hit, sun)))).div(sr))).mul(0.85));
+  col.assign(mix(col, vec3(0.62, 0.54, 0.60).mul(rings).mul(shadow), ringMask.mul(nearSide).mul(clamp(rings, 0.0, 1.0)).mul(0.85)));
+  }
   return pow(col, vec3(2.2)).mul(1.25);   // 線性管線：顯示色 → 線性
 });
-export function bakeSkyCube(renderer, size) {
-  const m = new W.MeshBasicNodeMaterial({ side: W.BackSide, fog: false }); m.toneMapped = false; m.colorNode = skyColor(normalize(positionLocal));
+export const PLANET = { dir: PL_DIR, radius: PL_R };
+export function bakeSkyCube(renderer, size, planet) {
+  const m = new W.MeshBasicNodeMaterial({ side: W.BackSide, fog: false }); m.toneMapped = false; m.colorNode = makeSkyColor(!!planet)(normalize(positionLocal));
   const s = new W.Scene(); s.add(new W.Mesh(new W.SphereGeometry(10, 48, 32), m));
   const rt = new W.CubeRenderTarget(size, { type: W.HalfFloatType }), cc = new W.CubeCamera(0.1, 100, rt);
   const prev = [renderer.getRenderTarget(), renderer.autoClear]; cc.update(renderer, s); renderer.setRenderTarget(prev[0]);
@@ -253,7 +289,7 @@ export function skyMaterial(cubeTex) {
   const uDoom = uniform(0), uTime = uniform(0), c = cubeTexture(cubeTex, normalize(positionLocal));
   const m = new W.MeshBasicNodeMaterial({ side: W.BackSide, depthWrite: false, fog: false }); m.toneMapped = false;
   m.colorNode = vec4(mix(c.rgb, c.rgb.mul(vec3(1.7, 0.45, 0.55)).add(vec3(0.07, 0.0, 0.02)), uDoom), 1.0);
-  m.uniforms = { uDoom, uTime }; return m;
+  m.uniforms = { uDoom, uTime }; m.userData.cube = c; return m;
 }
 
 /* ───────── 護盾泡泡（六角格 + 命中漣漪） ───────── */

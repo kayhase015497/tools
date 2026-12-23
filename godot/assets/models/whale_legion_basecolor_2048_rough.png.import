@@ -2,23 +2,21 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dkr3qi2ga3frn"
-path="res://.godot/imported/whale_whale_v3.jpg-f0b2bcb3e9f8fba95234c8c741067d92.ctex"
+uid="uid://dj4phe8w6q7j3"
+path.s3tc="res://.godot/imported/whale_legion_basecolor_2048_rough.png-d248f0e2c4c613efd09a2937eb0ce0e1.s3tc.ctex"
 metadata={
-"vram_texture": false
-}
-generator_parameters={
-"md5": "ed429de126354c17d9be9c256ab5b5b4"
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
-source_file="res://assets/models/whale_whale_v3.jpg"
-dest_files=["res://.godot/imported/whale_whale_v3.jpg-f0b2bcb3e9f8fba95234c8c741067d92.ctex"]
+source_file="res://assets/models/whale_legion_basecolor_2048_rough.png"
+dest_files=["res://.godot/imported/whale_legion_basecolor_2048_rough.png-d248f0e2c4c613efd09a2937eb0ce0e1.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -26,7 +24,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

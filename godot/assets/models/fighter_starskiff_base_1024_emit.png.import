@@ -2,23 +2,21 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c8b122ltu4rgf"
-path="res://.godot/imported/fighter_fighter_v3.jpg-545dee08ce96af2a0f41d3ccc3684da6.ctex"
+uid="uid://bbbc20rryrjve"
+path.s3tc="res://.godot/imported/fighter_starskiff_base_1024_emit.png-89738d12a82660d9365f2c2c7823e9ba.s3tc.ctex"
 metadata={
-"vram_texture": false
-}
-generator_parameters={
-"md5": "29aac55d9908cd10c18e1330f8733810"
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
-source_file="res://assets/models/fighter_fighter_v3.jpg"
-dest_files=["res://.godot/imported/fighter_fighter_v3.jpg-545dee08ce96af2a0f41d3ccc3684da6.ctex"]
+source_file="res://assets/models/fighter_starskiff_base_1024_emit.png"
+dest_files=["res://.godot/imported/fighter_starskiff_base_1024_emit.png-89738d12a82660d9365f2c2c7823e9ba.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -26,7 +24,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

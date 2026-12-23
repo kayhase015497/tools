@@ -4,6 +4,7 @@ uniform vec3 nebula_red : source_color = vec3(0.85, 0.12, 0.3);
 uniform vec3 nebula_purple : source_color = vec3(0.45, 0.2, 0.85);
 uniform vec3 nebula_blue : source_color = vec3(0.15, 0.35, 0.9);
 uniform float doom = 0.0;   // 劇本末日：星空壓暗、整體染深紅
+uniform float planet = 0.0; // Build 37 會戰模式：帶環氣態行星（與網頁版同一顆）
 // V1 光照：只在反射／環境光用的立方體貼圖裡加「主光方向的柔光」與冷色底，讓金屬有東西可反射；看得到的背景不變
 uniform float refl_lobe = 0.0;
 uniform float refl_power = 5.0;
@@ -19,6 +20,40 @@ float vnoise3(vec3 p) {
 	return mix(mix(mix(a, b, f.x), mix(c, d, f.x), f.y), mix(mix(e, g, f.x), mix(h, k, f.x), f.y), f.z);
 }
 float fbm3(vec3 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += a * vnoise3(p); p = p * 2.03 + 11.7; a *= 0.5; } return v; }
+
+// 帶環氣態行星：回傳疊上行星後的顏色（col 進出都是線性色）
+vec3 ringed_planet(vec3 d, vec3 col) {
+	vec3 pd = normalize(vec3(-0.66, -0.2, -0.72)), ax = normalize(vec3(0.28, 0.93, 0.2)), sun = normalize(vec3(0.55, 0.7, 0.4));
+	float sr = sin(0.27), cosA = dot(d, pd);
+	vec3 off = d - pd * cosA;
+	float rr = length(off) / sr, front = step(0.0, cosA);
+	float z = sqrt(max(1.0 - rr * rr, 0.0));
+	float disk = smoothstep(1.006, 0.994, rr) * front;
+	vec3 c = pow(col, vec3(1.0 / 2.2));
+	if (rr < 1.01 && front > 0.5) {
+		vec3 n = normalize(off / sr - pd * z);
+		float lit = smoothstep(-0.12, 0.75, dot(n, sun));
+		float lat = dot(n, ax), swirl = fbm3(n * 3.2);
+		float bands = fbm3(vec3(lat * 9.0 + swirl * 1.6, swirl * 0.6, lat * 3.0));
+		float storm = smoothstep(0.55, 0.8, fbm3(n * 8.0 + swirl * 3.0));
+		vec3 surf = mix(mix(vec3(0.07, 0.09, 0.22), vec3(0.30, 0.22, 0.46), smoothstep(0.35, 0.55, bands)), vec3(0.66, 0.55, 0.62), smoothstep(0.55, 0.72, bands)) + storm * 0.09;
+		vec3 body = surf * (lit * 0.82 + 0.025) + vec3(0.18, 0.42, 0.95) * pow(clamp(rr, 0.0, 1.0), 6.0) * (lit + 0.12) * 0.75;
+		c = mix(c, body, disk);
+	}
+	c += vec3(0.20, 0.45, 1.0) * exp(max(rr - 1.0, 0.0) * -22.0) * smoothstep(0.99, 1.01, rr) * front * smoothstep(-0.3, 0.6, dot(normalize(off), sun)) * 0.6;
+	float denom = dot(d, ax);
+	float t = dot(pd, ax) / (abs(denom) < 1e-4 ? 1e-4 : denom);
+	vec3 hit = d * t - pd;
+	float hr = length(hit) / sr;
+	float ring_mask = smoothstep(1.35, 1.45, hr) * smoothstep(2.35, 2.15, hr) * step(0.0, t);
+	if (ring_mask > 0.0) {
+		float near_side = min(1.0 - disk + disk * step(t, cosA - z * sr), 1.0);
+		float rings = fbm3(vec3(hr * 14.0, 0.5, 0.0)) * 0.9 + vnoise3(vec3(hr * 60.0, 1.5, 0.0)) * 0.35;
+		float shadow = 1.0 - smoothstep(0.0, 0.25, -dot(hit, sun)) * smoothstep(1.15, 0.85, length(hit - sun * dot(hit, sun)) / sr) * 0.85;
+		c = mix(c, vec3(0.62, 0.54, 0.60) * rings * shadow, ring_mask * near_side * clamp(rings, 0.0, 1.0) * 0.85);
+	}
+	return pow(c, vec3(2.2));
+}
 
 void sky() {
 	vec3 d = normalize(EYEDIR);
@@ -47,6 +82,10 @@ void sky() {
 	} else {
 		vec3 tint = mix(vec3(1.0, 0.75, 0.6), vec3(0.65, 0.8, 1.0), hash13(g + 3.0));   // 星點色溫差異
 		col += mix(vec3(0.85, 0.9, 1.0), tint, 0.7) * star;
+	}
+	if (planet > 0.5) {
+		col *= 1.15;
+		col = ringed_planet(d, col);
 	}
 	col = mix(col, col * 0.35 + vec3(0.22, 0.015, 0.04) * (0.6 + 0.4 * (1.0 - abs(d.y))), doom);
 	COLOR = col;

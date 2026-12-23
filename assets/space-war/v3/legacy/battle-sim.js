@@ -978,7 +978,7 @@ function stepWorld(dt) {
   if (player.target && player.target.dead) player.target = null;
 }
 function initWorld() {
-  setTomb(G.mode !== 'clash');
+  setTomb(G.mode !== 'clash'); setScenery(G.mode === 'clash');
   spawnFleet();
   if (G.mode === 'script') { G.enemyHp = 0.8; G.enemyDmg = 0.75; nextWave = T.REVEAL + 1; } else { nextWave = 6; }
   if (G.mode === 'clash') { G.enemyHp = CLASH_BAL.hp; G.enemyDmg = CLASH_BAL.dmg; }

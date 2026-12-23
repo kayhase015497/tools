@@ -304,9 +304,15 @@ func _convert_materials(mesh: Mesh, kind: String = "") -> void:
 			var bm := mesh.surface_get_material(si) as BaseMaterial3D
 			if bm == null:
 				continue
+			if bm.resource_name == "v3_glass":   # Build 37：城市穹頂玻璃
+				var gm := ShaderMaterial.new()
+				gm.shader = load("res://shaders/dome_glass.gdshader")
+				gm.resource_name = "v3_glass"
+				mesh.surface_set_material(si, gm)
+				continue
 			if not md.is_empty():
 				_apply_mat_data(bm, md)
-			if kind == "hss" and bm.albedo_texture != null and bm.roughness_texture == null:   # 舊模型才需要（精雕版自帶分件與金屬粗糙貼圖）近距離細節：三平面面板縫／刮痕疊在 GLB 貼圖上
+			if kind == "hss" and bm.albedo_texture != null and bm.roughness_texture == null and bm.resource_name == "HSS_mat":   # 舊模型才需要（精雕版自帶分件與金屬粗糙貼圖）近距離細節：三平面面板縫／刮痕疊在 GLB 貼圖上
 				var hm := ShaderMaterial.new()
 				hm.shader = load("res://shaders/hss_hull.gdshader")
 				hm.set_shader_parameter("albedo_tex", bm.albedo_texture)

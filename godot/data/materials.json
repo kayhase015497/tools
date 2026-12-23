@@ -32,14 +32,18 @@
   "emission_mul": 2.2
  },
  "whale": {
-  "albedo_mul": 0.92,
-  "normal_strength": 1.0,
-  "emission_mul": 2.2
+  "albedo_mul": 1.0,
+  "normal_strength": 1.0
  },
  "fighter": {
-  "albedo_mul": 0.92,
+  "albedo_mul": 1.0,
+  "metallic": 0.4,
+  "roughness": 1.0,
   "normal_strength": 1.0,
-  "emission_mul": 2.2
+  "use_nrm": true,
+  "use_metal_tex": true,
+  "use_rough_tex": true,
+  "emission_energy": 0.0
  },
  "ipc_fighter": {
   "albedo_mul": 0.92,
