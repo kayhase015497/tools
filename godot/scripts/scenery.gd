@@ -52,6 +52,9 @@ func _rocks(c: Vector3) -> void:
 				var r2 := _rng.randf_range(17000, 27000)
 				var cc := sqrt(1.0 - u * u)
 				p = c + Vector3(cos(a2) * cc * r2, u * r2, sin(a2) * cc * r2)
+			var moon_at := c + Vector3(cos(0.08) * sin(-0.95), sin(0.08), cos(0.08) * cos(-0.95)) * 14000.0
+			if p.distance_to(moon_at) < 5200.0:
+				p.y -= 9000.0   # 不和螺絲星重疊
 			var sz := 35.0 + pow(_rng.randf(), 5.0) * 520.0
 			var b := Basis.from_euler(Vector3(_rng.randf() * TAU, _rng.randf() * TAU, _rng.randf() * TAU)).scaled(Vector3.ONE * sz)
 			mm.set_instance_transform(i, Transform3D(b, p))

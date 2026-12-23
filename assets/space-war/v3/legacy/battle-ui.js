@@ -244,7 +244,7 @@ function orderTomb() { if (!G.tomb) return; const us = orderable(); if (!us.leng
 function updateCmdBar() { const n = selectedAlive().length; $('#b-n-sel').textContent = n; }
 function pickScreen(list, mx, my, maxPx) {   // 螢幕上最接近滑鼠的單位
   let best = null, bd = maxPx * maxPx; const pxr = pixelsPerRad();
-  for (const u of list) { if (u.dead) continue; const s = toScreen(u.x, u.y, u.z); if (!s.ok) continue; const d = Math.hypot(u.x - cam.x, u.y - cam.y, u.z - cam.z), r = Math.max(6, u.rad / d * pxr), dd = (s.x - mx) ** 2 + (s.y - my) ** 2, lim = Math.max(maxPx, r) ** 2; if (dd < lim && dd - r * r * 0.2 < bd) { bd = dd - r * r * 0.2; best = u; } }
+  for (const u of list) { if (u.dead) continue; const s = toScreen(u.x, u.y, u.z); if (!s.ok) continue; const d = Math.hypot(u.x - cam.x, u.y - cam.y, u.z - cam.z), r = Math.min(70, Math.max(6, u.rad / d * pxr)), dd = (s.x - mx) ** 2 + (s.y - my) ** 2, lim = Math.max(maxPx, r) ** 2; if (dd < lim && dd - r * r * 0.2 < bd) { bd = dd - r * r * 0.2; best = u; } }
   return best;
 }
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();

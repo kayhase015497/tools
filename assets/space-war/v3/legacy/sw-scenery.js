@@ -21,6 +21,8 @@ function sceneryBuild() {
       let x, y, z;
       if (i < 135) { const a = R(0, TAU), r = 15800 + Math.pow(R(0, 1), 1.6) * 8500; x = cx + Math.cos(a) * r; z = cz + Math.sin(a) * r; y = cy - 2600 + Math.sin(a * 2 + 1) * 1400 + R(-700, 700) * R(0, 1.6); }   // 主帶：略低於戰場、微微起伏
       else { const a = R(0, TAU), u = R(-0.6, 0.8), r = R(17000, 27000), c = Math.sqrt(1 - u * u); x = cx + Math.cos(a) * c * r; z = cz + Math.sin(a) * c * r; y = cy + u * r; }   // 零星漂浮
+      const mp = ringPos(MOON_AT[0], MOON_AT[1], MOON_AT[2]);
+      if (Math.hypot(x - mp[0], y - mp[1], z - mp[2]) < 5200) y -= 9000;   // 不和螺絲星重疊
       const sz = 35 + Math.pow(R(0, 1), 5) * 520;
       m.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(R(0, TAU), R(0, TAU), R(0, TAU))), new THREE.Vector3(sz, sz, sz)); im.setMatrixAt(i, m);
     }

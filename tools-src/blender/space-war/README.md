@@ -17,3 +17,4 @@
 `refine_ship.py <模型資料夾> <名稱>…`：其餘八艘（frigate ipc hss xzd ipc_sid whale fighter ipc_fighter），保留原配色；每艘的分件大小、舷窗、砲塔、凸件設定在檔頭 `CFG`。
 `refine_cruiser.py`：在既有模型上重繪貼圖（底色／發光／金屬粗糙／法線）並重做細節幾何，不改外形。
 保留原 UV 與零件名，爆炸斷片會沿用新貼圖；錨點與前後長度不變。輸出另存 `*_v3.glb`，原檔（v2 使用）不覆蓋。
+`moon_build.py <輸出.glb>`：螺絲星（星球級母艦），依官方美術整顆重建（`moon_v3.glb`）。

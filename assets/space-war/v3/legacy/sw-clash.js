@@ -4,7 +4,7 @@
 const CLASH_WAVES = 8;
 const CLASH = { result: '', t: 0 };
 // 平衡（只影響會戰）：敵軍耐久／傷害／每波數量倍率、聯軍增援間隔（秒）。目標：放著不管會輸或險勝，玩家的指揮與戰果有影響
-const CLASH_BAL = { hp: 2.2, dmg: 2.6, count: 1.5, reinf: 45, strike: 2 };
+const CLASH_BAL = { hp: 2.22, dmg: 2.63, count: 1.5, reinf: 45, strike: 2 };
 const CLASH_HELLO = ['Fleet clash — destroy the Antimatter Legion fleet. Protect the HSS.', '艦隊會戰——殲滅反物質軍團艦隊，保護黑塔空間站。'];
 const CLASH_LAST = ['Final Legion wave inbound!', '反物質軍團最後一波來襲！'];
 const CLASH_STR = {
