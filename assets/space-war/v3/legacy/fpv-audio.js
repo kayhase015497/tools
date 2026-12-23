@@ -41,7 +41,7 @@
     if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return loading; }
     const AC = global.AudioContext || global.webkitAudioContext; if (!AC) return null;
     ctx = new AC();
-    master = ctx.createGain(); master.gain.value = 0.85;
+    master = ctx.createGain(); master.gain.value = 0.85 * VOL.sfx;
     const mkComp = () => { const c = ctx.createDynamicsCompressor(); c.threshold.value = -14; c.knee.value = 12; c.ratio.value = 5; c.attack.value = 0.004; c.release.value = 0.22; return c; };
     // 尾端軟削波（瞬時作用，不會像壓縮器那樣互相壓低）：±0.8 以內原樣通過
     const clipIn = ctx.createGain(); clipIn.gain.value = 0.5; const ws = ctx.createWaveShaper(), curve = new Float32Array(4097);
@@ -50,7 +50,7 @@
     const comp = mkComp(), vComp = mkComp();
     cockLp = ctx.createBiquadFilter(); cockLp.type = 'lowpass'; cockLp.frequency.value = 20000; cockLp.Q.value = 0.5;
     master.connect(cockLp); cockLp.connect(comp); comp.connect(clipIn);
-    voiceBus = ctx.createGain(); voiceBus.gain.value = 0.85; voiceBus.connect(vComp); vComp.connect(clipIn);
+    voiceBus = ctx.createGain(); voiceBus.gain.value = 0.85 * VOL.voice; voiceBus.connect(vComp); vComp.connect(clipIn);
     sfxBus = ctx.createGain(); sfxBus.gain.value = 1; sfxBus.connect(master);
     cineBus = ctx.createGain(); cineBus.gain.value = 1; cineBus.connect(master);   // 劇情演出的音效（巨劍、衝擊）走這條，不受 battleFade 影響
     const conv = ctx.createConvolver(); conv.buffer = makeIR(2.4); const rvOut = ctx.createGain(); rvOut.gain.value = 0.7; conv.connect(rvOut); rvOut.connect(master);
@@ -63,7 +63,7 @@
     const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 40; const og = ctx.createGain(); og.gain.value = 0.02; const olp = ctx.createBiquadFilter(); olp.type = 'lowpass'; olp.frequency.value = 160; o.connect(olp); olp.connect(og); og.connect(g); o.start();
     const ag = ctx.createGain(); ag.gain.value = 0; mk('lowpass', 90).connect(ag); ag.connect(sfxBus); amb = ag;   // 遠方戰場底噪（音量隨爆炸密度）
     g.connect(master); hg.connect(master); eng = { g, hg, rumble, hiss, o, og };
-    if (musicSrc) { mus = new Audio(musicSrc); mus.loop = true; mus.volume = 0.3; mus.preload = 'auto'; if (musicOn) mus.play().catch(() => {}); }
+    if (musicSrc) { mus = new Audio(musicSrc); mus.loop = true; mus.volume = 0.3 * VOL.music; mus.preload = 'auto'; if (musicOn) mus.play().catch(() => {}); }
     base = base || '../assets/space-war/fpv/sfx3/';   // v3 build 20：電影感音效（tools-src/audio/build_sfx3.py）；v2 仍用 sfx/
     loading = fetch(base + 'manifest.json').then((r) => r.json()).then((man) => Promise.all(Object.keys(man).map((n) =>
       fetch(base + n + '.mp3').then((r) => r.arrayBuffer()).then((ab) => new Promise((res) => { const p = ctx.decodeAudioData(ab, (b) => { buffers[n] = b; res(); }, () => res()); if (p && p.catch) p.catch(() => res()); }))))).catch((e) => console.warn('音效載入失敗', e));
@@ -153,8 +153,12 @@
     }
   }
 
+  const VOL = { music: 1, sfx: 1, voice: 1 };   // 使用者音量（0～1），乘在原本的混音值上
+  function applyVol() { if (master) { master.gain.value = muted ? 0 : 0.85 * VOL.sfx; voiceBus.gain.value = muted ? 0 : 0.85 * VOL.voice; } if (mus) mus.volume = 0.3 * VOL.music; }
+
   const A = {
     hum,
+    volume(kind, v) { if (kind in VOL) { VOL[kind] = clamp(v, 0, 1); applyVol(); } },
     init, listener, play,
     fire(kind, pos) {
       if (kind === 'player') return play('blaster', { vol: 0.9, wet: 0.12, pan: pos && pos.pan || 0, max: 10 });
@@ -202,7 +206,7 @@
     musicSeek(sec) { if (mus) { try { mus.currentTime = sec; } catch (e) {} } },
     music(on) { musicOn = on; if (mus) { if (on) mus.play().catch(() => {}); else mus.pause(); } },
     get stats() { return { voices, peak, stolen, dropped, max: MAX_VOICES, state: ctx ? ctx.state : 'none', loaded: Object.keys(buffers).length }; },
-    mute(m) { muted = m; if (master) { master.gain.value = m ? 0 : 0.85; voiceBus.gain.value = m ? 0 : 0.85; } if (mus) mus.muted = m; },
+    mute(m) { muted = m; applyVol(); if (mus) mus.muted = m; },
     suspend(s) { if (!ctx) return; if (s) { ctx.suspend(); if (mus) mus.pause(); } else { ctx.resume(); if (mus && musicOn) mus.play().catch(() => {}); } },
     get ready() { return !!ctx && Object.keys(buffers).length > 0; }
   };

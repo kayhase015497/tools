@@ -379,3 +379,4 @@ assets/space-war/v2/
 - v3 build 20：音效全部重做（tools-src/audio/build_sfx3.py → fpv/sfx3，v2 仍用 sfx）——噪聲＋時變濾波、金屬共振、隨機顆粒、立體聲長殘響；離子砲改能量海嘯、飛彈改冷發射＋點火；新增大艦航行低鳴（循環、都卜勒）。
 - v3 build 21：遠距簡化模型（make_lod.py → *_lod.glb；護衛艦／巡洋艦／IPC／母艦），艦隊 ×4 指揮官視角每幀面數 347 萬→128 萬。
 - v3 build 22：爆炸斷片用精雕模型重切（models/frag_v3；Godot 的 frag 同步），不再裂出舊的飾條管與舊圓環。
+- v3 build 23：標題／暫停畫面加音樂、音效、語音三條音量滑桿（sw-settings.js），記在瀏覽器。
