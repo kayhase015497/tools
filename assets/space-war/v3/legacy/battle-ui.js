@@ -258,16 +258,6 @@ function tombUnderCursor(mx, my) {
   for (let i = 0; i < TOMB_PARTS.length; i++) { const P = TOMB_PARTS[i]; V3.set(TOMB_POS.x + P[0] * TOMB_SCALE, TOMB_POS.y + P[1] * TOMB_SCALE, TOMB_POS.z + P[2] * TOMB_SCALE); if (ray.ray.distanceSqToPoint(V3) < (P[3] * TOMB_SCALE * 1.15) ** 2) return true; }
   return false;
 }
-function cmdClick(mx, my) {
-  const e = pickScreen(enemies, mx, my, 16);
-  if (e) { orderFocus(e); return; }
-  if (tombUnderCursor(mx, my)) { orderTomb(); return; }
-  const a = pickScreen(allies, mx, my, 12);
-  if (a && !a.isPlayer) { selectUnits([a], drag.shift); return; }
-  const us = orderable(); if (!us.length) return;
-  let y0 = 0; us.forEach((u) => { y0 += u.y; }); y0 /= us.length;
-  const g = groundPoint(mx, my, y0); if (g) { const dd = Math.hypot(g.x - TOMB_POS.x, g.z - TOMB_POS.z); if (G.tomb && dd < TOMB_AURA + 200) { const f = (TOMB_AURA + 200) / (dd || 1); g.x = TOMB_POS.x + (g.x - TOMB_POS.x) * f; g.z = TOMB_POS.z + (g.z - TOMB_POS.z) * f; } orderMove(g.x, g.y, g.z); }
-}
 function boxSelect() {
   const x0 = Math.min(drag.x0, drag.x1), x1 = Math.max(drag.x0, drag.x1), y0 = Math.min(drag.y0, drag.y1), y1 = Math.max(drag.y0, drag.y1), list = [];
   for (const u of allies) { if (u.dead) continue; const s = toScreen(u.x, u.y, u.z); if (s.ok && s.x >= x0 && s.x <= x1 && s.y >= y0 && s.y <= y1) list.push(u); }
@@ -279,6 +269,8 @@ function selectGroup(n) {
 }
 function updateCommanderCamera(dt) {
   const k = cmdKeys, sp = ccT.dist * 0.8 * dt * (k.ShiftLeft ? 2.5 : 1), f = [-Math.sin(ccT.az), -Math.cos(ccT.az)], r = [Math.cos(ccT.az), -Math.sin(ccT.az)];
+  if (k.KeyQ) RTS.h = Math.max(-5000, RTS.h - 1800 * dt); if (k.KeyE) RTS.h = Math.min(5000, RTS.h + 1800 * dt);
+  if (k.ControlLeft || k.ControlRight || k.MetaLeft) return;
   const ax = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0), az = (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0);
   ccT.tx += (r[0] * ax + f[0] * az) * sp; ccT.tz += (r[1] * ax + f[1] * az) * sp;
 }
@@ -313,6 +305,7 @@ function drawCommanderHud(dt) {
   for (let i = marks.length - 1; i >= 0; i--) { const m = marks[i]; m.t += dt; if (m.t > 2.2) { marks.splice(i, 1); continue; } const s = toScreen(m.x, m.y, m.z); if (!s.ok) continue; const k = m.t / 2.2; hx.strokeStyle = m.col; hx.globalAlpha = 1 - k; hx.beginPath(); hx.arc(s.x, s.y, 8 + k * 26, 0, TAU); hx.stroke(); hx.globalAlpha = 1; }
   // 鐵墓標記
   const tp = toScreen(TOMB_POS.x, TOMB_POS.y + 800, TOMB_POS.z); if (G.tomb && tp.ok) { hx.fillStyle = 'rgba(255,90,120,.9)'; hx.textAlign = 'center'; hx.font = '12px "Space Mono"'; hx.fillText('IRONTOMB', tp.x, tp.y - 8); }
+  rtsDraw();
   // 框選
   if (drag.on && !drag.rot && drag.moved) { hx.strokeStyle = 'rgba(143,230,255,.9)'; hx.fillStyle = 'rgba(143,230,255,.08)'; const x = Math.min(drag.x0, drag.x1), y = Math.min(drag.y0, drag.y1), w = Math.abs(drag.x1 - drag.x0), h = Math.abs(drag.y1 - drag.y0); hx.fillRect(x, y, w, h); hx.strokeRect(x, y, w, h); }
   // 小地圖（右下）：俯視整個戰區，點擊可移動相機
@@ -387,34 +380,21 @@ addEventListener('keydown', (e) => {
     if (code === 'KeyZ') player.assist = !player.assist; if (code === 'KeyI') player.invert = !player.invert;
     if (code === 'KeyC' || code === 'KeyG') { const r = callSupport(code === 'KeyC' ? 'focus' : 'charge'); if (r.ok) { hudNote((code === 'KeyC' ? L().focusFire : L().chargeCall) + ' · ' + r.total + ' ' + L().responding + '  (' + (r.n.fgt ? '✈' + r.n.fgt + ' ' : '') + (r.n.ship ? '▲' + r.n.ship + ' ' : '') + (r.n.cap ? '●' + r.n.cap : '') + ')', '#7dffb0'); FPVAudio.lock(true); } else hudNote(L()[r.why], '#ffb04a'); }
   } else {
-    if (code === 'Digit1') selectGroup(1); if (code === 'Digit2') selectGroup(2); if (code === 'Digit3') selectGroup(3);
-    if (code === 'KeyC') orderCharge(); if (code === 'KeyX') orderHold(); if (code === 'KeyT') orderTomb();
+    rtsKey(e);
   }
 });
 addEventListener('keyup', (e) => { input.keys[e.code] = false; cmdKeys[e.code] = false; });
 cv.addEventListener('mousedown', (e) => {
   if (!G.started || G.paused || G.choosing || !G.control) return;
   if (G.role === 'pilot') { if (document.pointerLockElement !== cv && cv.requestPointerLock) cv.requestPointerLock(); if (e.button === 0) input.lmb = true; if (e.button === 2) input.rmb = true; return; }
-  if (e.button === 2) { drag.on = true; drag.rot = true; drag.x1 = e.clientX; drag.y1 = e.clientY; return; }
-  if (e.button === 0) {
-    if (e.clientX >= MINI.x && e.clientX <= MINI.x + MINI.w && e.clientY >= MINI.y && e.clientY <= MINI.y + MINI.h) { ccT.tx = MINI.X0 + (e.clientX - MINI.x) / MINI.w * (MINI.X1 - MINI.X0); ccT.tz = MINI.Z0 + (e.clientY - MINI.y) / MINI.h * (MINI.Z1 - MINI.Z0); return; }
-    drag.on = true; drag.rot = false; drag.moved = false; drag.x0 = drag.x1 = e.clientX; drag.y0 = drag.y1 = e.clientY; drag.shift = e.shiftKey;
-  }
 });
 addEventListener('mouseup', (e) => {
   if (e.button === 0) input.lmb = false; if (e.button === 2) input.rmb = false;
-  if (G.role !== 'commander' || !drag.on) return;
-  if (e.button === 2 && drag.rot) { drag.on = false; drag.rot = false; }
-  if (e.button === 0 && !drag.rot) { if (drag.moved) boxSelect(); else cmdClick(e.clientX, e.clientY); drag.on = false; drag.moved = false; }
 });
 addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('mousemove', (e) => {
   if (document.pointerLockElement === cv && G.role === 'pilot') { input.mx += e.movementX; input.my += e.movementY; return; }
-  if (G.role !== 'commander' || !drag.on) return;
-  if (drag.rot) { ccT.az -= (e.clientX - drag.x1) * 0.005; ccT.pol = clamp(ccT.pol - (e.clientY - drag.y1) * 0.004, 0.12, 1.52); drag.x1 = e.clientX; drag.y1 = e.clientY; return; }
-  drag.x1 = e.clientX; drag.y1 = e.clientY; if (Math.hypot(drag.x1 - drag.x0, drag.y1 - drag.y0) > 6) drag.moved = true;
 });
-cv.addEventListener('wheel', (e) => { if (G.role !== 'commander' || !G.started) return; e.preventDefault(); ccT.dist = clamp(ccT.dist * Math.exp(e.deltaY * 0.0012), 400, 45000); }, { passive: false });
 document.addEventListener('pointerlockchange', () => { if (G.started && G.role === 'pilot' && document.pointerLockElement !== cv && !G.paused && !G.choosing && G.doom === 0 && !(G.mode === 'clash' && CLASH.result)) setPaused(true); });   // 會戰結算時放開滑鼠不要跳暫停選單
 $('#b-c-all').addEventListener('click', () => selectGroup(1)); $('#b-c-charge').addEventListener('click', orderCharge); $('#b-c-hold').addEventListener('click', orderHold); $('#b-c-tomb').addEventListener('click', orderTomb);
 $('#b-c-pilot').addEventListener('click', toggleRole);
