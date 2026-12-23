@@ -11,7 +11,7 @@ function say(en, zh, warn, brief) {   // 左上角播報：brief＝故事局勢�
   const life = brief ? 16000 : 7000; setTimeout(() => d.classList.add('out'), life); setTimeout(() => d.remove(), life + 1200); while (host.children.length > (brief ? 4 : 5)) host.firstChild.remove();
 }
 let objOn = false;
-function setObjective(on) { if (on === objOn) return; objOn = on; objEl.classList.toggle('on', on); if (on) objEl.innerHTML = '<span class="b-obj-l">' + L().objLabel + '</span><b>' + L().objText + '</b>'; }
+function setObjective(on) { if (on === objOn) return; objOn = on; objEl.classList.toggle('on', on); if (on) objEl.innerHTML = '<span class="b-obj-l">' + L().objLabel + '</span><b>' + (G.mode === 'clash' ? L().objClash : L().objText) + '</b>'; }
 let centerOn = false, centerKey = '';
 function setCenter(key, on) { if (on !== centerOn || (on && centerKey !== key)) { centerKey = key; centerEl.textContent = on ? L()[key] : ''; centerEl.classList.toggle('on', on); centerOn = on; } }
 let flashT = 0;
@@ -82,7 +82,7 @@ function applyLang(l) {
   G.lang = l; try { localStorage.setItem('sw-lang', l); } catch (e) {}
   document.documentElement.lang = SUBLANG[l] || 'en'; document.title = STR[l].title; applyCueLang(l); setSel('#b-langsel', l);
   document.querySelectorAll('[data-i]').forEach((el) => { el.textContent = STR[l][el.dataset.i]; });
-  $('#b-sub-t').textContent = STR[l].sub; $('#b-hint-t').textContent = selMode === 'script' ? STR[l].hintScript : STR[l].hintFree;
+  $('#b-sub-t').textContent = STR[l].sub; $('#b-hint-t').textContent = selMode === 'script' ? STR[l].hintScript : selMode === 'clash' ? STR[l].hintClash : STR[l].hintFree;
   $('#b-legal').innerHTML = STR[l].legal; renderKeys(); setQLabel();
   document.querySelectorAll('#b-log div, #b-brief div, #b-radio div').forEach((d) => { if (d.dataset.en) { const sp = d.querySelector('span'); (sp || d).textContent = d.dataset[l] || d.dataset.en; } });
   const endLines = $('#b-end').querySelectorAll('.b-end-line'); STR[l].endA.forEach((x, i) => { if (endLines[i]) endLines[i].textContent = x; });
@@ -90,7 +90,7 @@ function applyLang(l) {
 function renderKeys() { const keys = selRole === 'pilot' ? L().keysPilot : L().keysCmd; $('#b-keys').innerHTML = keys.map((k) => '<span>' + k + '</span>').join(''); }
 function setQLabel() { const b = $('#b-q'); if (b) b.textContent = QUALITY === 'high' ? L().qHigh : L().qLow; }
 function setSel(btnGroup, val) { document.querySelectorAll(btnGroup + ' button').forEach((b) => b.classList.toggle('on', b.dataset.v === val)); }
-document.querySelectorAll('#b-mode button').forEach((b) => b.addEventListener('click', () => { selMode = b.dataset.v; setSel('#b-mode', selMode); $('#b-hint-t').textContent = selMode === 'script' ? L().hintScript : L().hintFree; }));
+document.querySelectorAll('#b-mode button').forEach((b) => b.addEventListener('click', () => { selMode = b.dataset.v; setSel('#b-mode', selMode); $('#b-hint-t').textContent = selMode === 'script' ? L().hintScript : selMode === 'clash' ? L().hintClash : L().hintFree; }));
 document.querySelectorAll('#b-rolesel button').forEach((b) => b.addEventListener('click', () => { selRole = b.dataset.v; setSel('#b-rolesel', selRole); renderKeys(); }));
 document.querySelectorAll('#b-langsel button').forEach((b) => b.addEventListener('click', () => applyLang(b.dataset.v)));
 function applyVoice(v) { VOICE_SEL = v; try { localStorage.setItem('sw-voice', v); } catch (e) {} applyCueLang(G.lang); setSel('#b-voicesel', v); }   // 配音語言與介面語言分開選
@@ -170,7 +170,7 @@ function drawPilotHud(dt) {
     hx.fillStyle = a.kind === 'awacs' ? 'rgba(143,230,255,.85)' : 'rgba(255,217,138,.8)'; hx.textAlign = 'center'; hx.fillText(a.kind === 'hss' ? 'HSS' : a.kind === 'moon' ? 'SCREWLLUM' : a.kind === 'xzd' ? 'XIANZHOU' : a.cs, s.x, s.y - 14); hx.fillStyle = 'rgba(255,255,255,.5)'; hx.fillText(fmtD(d), s.x, s.y); });
   drawSupplyGuide(sc, cx, cy, S);
   const tp = toScreen(TOMB_POS.x, TOMB_POS.y + 800, TOMB_POS.z), td = P.pos.distanceTo(TOMB_POS);
-  if (tp.ok) { hx.fillStyle = 'rgba(255,90,120,.9)'; hx.textAlign = 'center'; hx.fillText('IRONTOMB · ' + fmtD(td), tp.x, tp.y - 6); if (G.mode === 'free') { hx.fillStyle = 'rgba(255,170,190,.7)'; hx.fillText(S.integrity + ' ' + (ironFrac() * 100).toFixed(2) + '%' + (G.ironLocked ? ' · LOCK' : ''), tp.x, tp.y + 10); } }
+  if (G.tomb && tp.ok) { hx.fillStyle = 'rgba(255,90,120,.9)'; hx.textAlign = 'center'; hx.fillText('IRONTOMB · ' + fmtD(td), tp.x, tp.y - 6); if (G.mode === 'free') { hx.fillStyle = 'rgba(255,170,190,.7)'; hx.fillText(S.integrity + ' ' + (ironFrac() * 100).toFixed(2) + '%' + (G.ironLocked ? ' · LOCK' : ''), tp.x, tp.y + 10); } }
   const bx = 18, by = H - 92, bw = 170 * Math.max(0.7, sc); bar(bx, by, bw, 8, P.shield / P.shieldMax, '#4aa8ff', 'SHIELD'); bar(bx, by + 24, bw, 8, P.hull / P.hullMax, P.hull / P.hullMax < 0.35 ? '#ff4466' : '#7dffb0', 'HULL');
   bar(bx, by + 48, bw, 6, P.heat / 100, '#ffd24a', 'LASER CAP'); bar(bx + bw + 20, by + 48, 80, 6, P.energy / 100, '#ff9a4a', 'BOOST');
   const aw = awacsUnit(); hx.textAlign = 'left'; hx.fillStyle = aw ? '#7dffb0' : '#ffb04a'; hx.fillText(aw ? S.awacsOn + ' · ' + aw.cs : S.awacsOff, bx, by - 22);
@@ -179,7 +179,7 @@ function drawPilotHud(dt) {
   hx.fillText('SPD ' + Math.round(spd) + ' m/s' + (P.boost ? '  AB' : '') + (P.assist ? '' : '  FA-OFF'), W - 18, H - 92); hx.fillText('THR ' + Math.round(P.thr * 100) + '%', W - 18, H - 74);
   if (P.needSupply) hx.fillStyle = 'rgba(255,' + Math.round(170 + 60 * Math.sin(G.t * 8)) + ',60,1)';   // 剩 2 發以下：飛彈欄位閃爍
   hx.fillText('MSL ' + P.missiles + '/8  KILLS ' + P.kills + '  FLEET ' + allies.filter((s) => s.d.hp > 1000).length + '  HOSTILE ' + enemies.length, W - 18, H - 56);
-  hx.fillText(G.mode === 'script' ? 'T+' + Math.floor(Math.max(0, G.t - T.REVEAL) / 60) + ':' + String(Math.floor(Math.max(0, G.t - T.REVEAL) % 60)).padStart(2, '0') : 'WAVE ' + G.wave + '  T+' + Math.floor(G.t / 60) + ':' + String(Math.floor(G.t % 60)).padStart(2, '0'), W - 18, H - 38);
+  hx.fillText(G.mode === 'script' ? 'T+' + Math.floor(Math.max(0, G.t - T.REVEAL) / 60) + ':' + String(Math.floor(Math.max(0, G.t - T.REVEAL) % 60)).padStart(2, '0') : 'WAVE ' + G.wave + (G.mode === 'clash' ? '/' + CLASH_WAVES : '') + '  T+' + Math.floor(G.t / 60) + ':' + String(Math.floor(G.t % 60)).padStart(2, '0'), W - 18, H - 38);
   if (hudMsgT > 0) { hudMsgT -= dt; hx.textAlign = 'center'; hx.fillStyle = hudMsgCol; hx.font = '13px "Space Mono"'; hx.fillText(hudMsg, cx, cy + 90 * sc); }
   // 雷達（機身座標的球形投影；有預警機時視距大幅延伸）
   const rr = 62 * Math.max(0.8, sc), rx = W - rr - 20, ry = 20 + rr, RANGE = aw ? 12000 : 4500; hx.fillStyle = 'rgba(6,14,28,.6)'; hx.beginPath(); hx.arc(rx, ry, rr, 0, TAU); hx.fill(); hx.strokeStyle = 'rgba(143,230,255,.35)'; hx.beginPath(); hx.arc(rx, ry, rr, 0, TAU); hx.arc(rx, ry, rr * 0.5, 0, TAU); hx.moveTo(rx - rr, ry); hx.lineTo(rx + rr, ry); hx.moveTo(rx, ry - rr); hx.lineTo(rx, ry + rr); hx.stroke();
@@ -240,7 +240,7 @@ function orderMove(x, y, z) { const us = orderable(); if (!us.length) return; is
 function orderCharge() { const us = orderable(); if (!us.length) return; issueOrder(us, { type: 'charge' }); hudNote(L().charge.toUpperCase(), '#ffb04a'); }
 function orderHold() { const us = orderable(); if (!us.length) return; issueOrder(us, { type: 'hold' }); }
 function orderFocus(tg) { const us = orderable(); if (!us.length) return; issueOrder(us, { type: 'focus', tgt: tg }); cmdMark(tg.x, tg.y, tg.z, '#ff5a6e'); FPVAudio.lock(true); }
-function orderTomb() { const us = orderable(); if (!us.length) return; issueOrder(us, { type: 'tomb' }); cmdMark(TOMB_POS.x, TOMB_POS.y + 800, TOMB_POS.z, '#ff3b5c'); FPVAudio.lock(true); }
+function orderTomb() { if (!G.tomb) return; const us = orderable(); if (!us.length) return; issueOrder(us, { type: 'tomb' }); cmdMark(TOMB_POS.x, TOMB_POS.y + 800, TOMB_POS.z, '#ff3b5c'); FPVAudio.lock(true); }
 function updateCmdBar() { const n = selectedAlive().length; $('#b-n-sel').textContent = n; }
 function pickScreen(list, mx, my, maxPx) {   // 螢幕上最接近滑鼠的單位
   let best = null, bd = maxPx * maxPx; const pxr = pixelsPerRad();
@@ -253,6 +253,7 @@ function groundPoint(mx, my, y0) {
   const o = ray.ray.origin, d = ray.ray.direction; if (Math.abs(d.y) < 1e-4) return null; const t = (y0 - o.y) / d.y; if (t < 0) return null; return new THREE.Vector3(o.x + d.x * t, y0, o.z + d.z * t);
 }
 function tombUnderCursor(mx, my) {
+  if (!G.tomb) return false;
   ndc.set(mx / W * 2 - 1, -(my / H) * 2 + 1); ray.setFromCamera(ndc, camera);
   for (let i = 0; i < TOMB_PARTS.length; i++) { const P = TOMB_PARTS[i]; V3.set(TOMB_POS.x + P[0] * TOMB_SCALE, TOMB_POS.y + P[1] * TOMB_SCALE, TOMB_POS.z + P[2] * TOMB_SCALE); if (ray.ray.distanceSqToPoint(V3) < (P[3] * TOMB_SCALE * 1.15) ** 2) return true; }
   return false;
@@ -265,7 +266,7 @@ function cmdClick(mx, my) {
   if (a && !a.isPlayer) { selectUnits([a], drag.shift); return; }
   const us = orderable(); if (!us.length) return;
   let y0 = 0; us.forEach((u) => { y0 += u.y; }); y0 /= us.length;
-  const g = groundPoint(mx, my, y0); if (g) { const dd = Math.hypot(g.x - TOMB_POS.x, g.z - TOMB_POS.z); if (dd < TOMB_AURA + 200) { const f = (TOMB_AURA + 200) / (dd || 1); g.x = TOMB_POS.x + (g.x - TOMB_POS.x) * f; g.z = TOMB_POS.z + (g.z - TOMB_POS.z) * f; } orderMove(g.x, g.y, g.z); }
+  const g = groundPoint(mx, my, y0); if (g) { const dd = Math.hypot(g.x - TOMB_POS.x, g.z - TOMB_POS.z); if (G.tomb && dd < TOMB_AURA + 200) { const f = (TOMB_AURA + 200) / (dd || 1); g.x = TOMB_POS.x + (g.x - TOMB_POS.x) * f; g.z = TOMB_POS.z + (g.z - TOMB_POS.z) * f; } orderMove(g.x, g.y, g.z); }
 }
 function boxSelect() {
   const x0 = Math.min(drag.x0, drag.x1), x1 = Math.max(drag.x0, drag.x1), y0 = Math.min(drag.y0, drag.y1), y1 = Math.max(drag.y0, drag.y1), list = [];
@@ -311,14 +312,14 @@ function drawCommanderHud(dt) {
   for (const u of sel) { const o = u.order; if (!o || drawn > 40) continue; let tx, ty, tz, col; if (o.type === 'move') { tx = o.x; ty = o.y; tz = o.z; col = 'rgba(143,230,255,.35)'; } else if (o.type === 'focus' && o.tgt && !o.tgt.dead) { tx = o.tgt.x; ty = o.tgt.y; tz = o.tgt.z; col = 'rgba(255,90,110,.4)'; } else if (o.type === 'tomb') { tx = TOMB_POS.x; ty = TOMB_POS.y + 800; tz = TOMB_POS.z; col = 'rgba(255,60,90,.35)'; } else continue; const a = toScreen(u.x, u.y, u.z), b = toScreen(tx, ty, tz); if (a.ok && b.ok) { hx.strokeStyle = col; hx.beginPath(); hx.moveTo(a.x, a.y); hx.lineTo(b.x, b.y); hx.stroke(); drawn++; } }
   for (let i = marks.length - 1; i >= 0; i--) { const m = marks[i]; m.t += dt; if (m.t > 2.2) { marks.splice(i, 1); continue; } const s = toScreen(m.x, m.y, m.z); if (!s.ok) continue; const k = m.t / 2.2; hx.strokeStyle = m.col; hx.globalAlpha = 1 - k; hx.beginPath(); hx.arc(s.x, s.y, 8 + k * 26, 0, TAU); hx.stroke(); hx.globalAlpha = 1; }
   // 鐵墓標記
-  const tp = toScreen(TOMB_POS.x, TOMB_POS.y + 800, TOMB_POS.z); if (tp.ok) { hx.fillStyle = 'rgba(255,90,120,.9)'; hx.textAlign = 'center'; hx.font = '12px "Space Mono"'; hx.fillText('IRONTOMB', tp.x, tp.y - 8); }
+  const tp = toScreen(TOMB_POS.x, TOMB_POS.y + 800, TOMB_POS.z); if (G.tomb && tp.ok) { hx.fillStyle = 'rgba(255,90,120,.9)'; hx.textAlign = 'center'; hx.font = '12px "Space Mono"'; hx.fillText('IRONTOMB', tp.x, tp.y - 8); }
   // 框選
   if (drag.on && !drag.rot && drag.moved) { hx.strokeStyle = 'rgba(143,230,255,.9)'; hx.fillStyle = 'rgba(143,230,255,.08)'; const x = Math.min(drag.x0, drag.x1), y = Math.min(drag.y0, drag.y1), w = Math.abs(drag.x1 - drag.x0), h = Math.abs(drag.y1 - drag.y0); hx.fillRect(x, y, w, h); hx.strokeRect(x, y, w, h); }
   // 小地圖（右下）：俯視整個戰區，點擊可移動相機
   const mw = Math.min(190, W * 0.3), mh = mw, mx0 = W - mw - 14, my0 = H - mh - 14, X0 = -13000, X1 = 13000, Z0 = TOMB_POS.z - 13000, Z1 = TOMB_POS.z + 13000;
   hx.fillStyle = 'rgba(6,14,28,.7)'; hx.fillRect(mx0, my0, mw, mh); hx.strokeStyle = 'rgba(143,230,255,.35)'; hx.strokeRect(mx0, my0, mw, mh);
   const mp = (x, z) => [mx0 + (x - X0) / (X1 - X0) * mw, my0 + (z - Z0) / (Z1 - Z0) * mh];
-  const tpp = mp(TOMB_POS.x, TOMB_POS.z); hx.strokeStyle = 'rgba(255,60,90,.6)'; hx.beginPath(); hx.arc(tpp[0], tpp[1], TOMB_AURA / (X1 - X0) * mw, 0, TAU); hx.stroke();
+  const tpp = mp(TOMB_POS.x, TOMB_POS.z); if (G.tomb) { hx.strokeStyle = 'rgba(255,60,90,.6)'; hx.beginPath(); hx.arc(tpp[0], tpp[1], TOMB_AURA / (X1 - X0) * mw, 0, TAU); hx.stroke(); }
   for (const e of enemies) { if (e.dead) continue; const p = mp(e.x, e.z); hx.fillStyle = '#ff5a6e'; hx.fillRect(p[0] - 1, p[1] - 1, e.d.hp > 1000 ? 3 : 1.5, e.d.hp > 1000 ? 3 : 1.5); }
   for (const a of allies) { if (a.dead) continue; const p = mp(a.x, a.z); hx.fillStyle = sel.has(a) ? '#fff' : a.kind === 'awacs' ? '#7dffb0' : '#6ad4ff'; hx.fillRect(p[0] - 1, p[1] - 1, a.d.hp > 1000 ? 3 : 1.5, a.d.hp > 1000 ? 3 : 1.5); }
   const cp = mp(cc.tx, cc.tz); hx.strokeStyle = '#ffd24a'; hx.strokeRect(cp[0] - 5, cp[1] - 5, 10, 10);
@@ -330,7 +331,7 @@ const MINI = { x: 0, y: 0, w: 0, h: 0, X0: 0, X1: 1, Z0: 0, Z1: 1 };
 /* ═════════ 主 HUD 更新 ═════════ */
 let ghostPct = 100;
 function updateHudDom(dt) {
-  const f = ironFrac() * 100; if (ghostPct > f) ghostPct = Math.max(f, ghostPct - 0.05); else ghostPct = f;
+  const f = (G.mode === 'clash' ? clashBar() : ironFrac()) * 100; if (ghostPct > f) ghostPct = Math.max(f, ghostPct - 0.05); else ghostPct = f;
   bossEl.style.display = '';   // v2：自由模式也顯示鐵墓血條（鎖血在 60%）
   $('#b-boss-fill').style.width = f + '%'; $('#b-boss-ghost').style.width = ghostPct + '%'; $('#b-boss-pct').textContent = f.toFixed(2) + '%';
   const t = G.mode === 'script' ? Math.max(0, G.t - T.REVEAL) : G.t;
@@ -414,7 +415,7 @@ addEventListener('mousemove', (e) => {
   drag.x1 = e.clientX; drag.y1 = e.clientY; if (Math.hypot(drag.x1 - drag.x0, drag.y1 - drag.y0) > 6) drag.moved = true;
 });
 cv.addEventListener('wheel', (e) => { if (G.role !== 'commander' || !G.started) return; e.preventDefault(); ccT.dist = clamp(ccT.dist * Math.exp(e.deltaY * 0.0012), 400, 45000); }, { passive: false });
-document.addEventListener('pointerlockchange', () => { if (G.started && G.role === 'pilot' && document.pointerLockElement !== cv && !G.paused && !G.choosing && G.doom === 0) setPaused(true); });
+document.addEventListener('pointerlockchange', () => { if (G.started && G.role === 'pilot' && document.pointerLockElement !== cv && !G.paused && !G.choosing && G.doom === 0 && !(G.mode === 'clash' && CLASH.result)) setPaused(true); });   // 會戰結算時放開滑鼠不要跳暫停選單
 $('#b-c-all').addEventListener('click', () => selectGroup(1)); $('#b-c-charge').addEventListener('click', orderCharge); $('#b-c-hold').addEventListener('click', orderHold); $('#b-c-tomb').addEventListener('click', orderTomb);
 $('#b-c-pilot').addEventListener('click', toggleRole);
 let storedLang = 'en'; try { storedLang = localStorage.getItem('sw-lang'); if (!LANGS.includes(storedLang)) storedLang = 'en'; } catch (e) {}
