@@ -1,4 +1,4 @@
-/* sw-plumes.js — v3 build 10：大艦引擎噴焰（單一實例化網格） */
+/* sw-plumes.js — v3 build 10：大艦引擎噴焰（單一實例化網格）；build 18 加黑塔空間站艦首導引光束 */
 'use strict';
 const PLUMES = (() => {
   const CAP = 1800, COL = { frig: [1.3, 0.8, 0.3], cruis: [0.3, 0.9, 1.7], hss: [1.6, 1.1, 0.35], xzd: [0.55, 1.1, 1.6], ipc: [1.7, 0.6, 0.18], whale: [0.9, 0.3, 1.7], awacs: [1.6, 0.5, 0.18] };
@@ -28,4 +28,31 @@ const PLUMES = (() => {
   }
   return { update };
 })();
-function updatePlumes() { PLUMES.update(); }
+/* 導引光束：網格以模型單位建立（原點＝HP_GUIDE_1，+Z 朝艦首），每幀套上空間站的位置與朝向（數值同 Godot 版 guide_beams.gd） */
+const GUIDES = (() => {
+  const LANES = [[-1.1, 0], [-0.45, 0], [0.45, 0], [1.1, 0], [-0.75, -0.75], [0.75, -0.75]], LEN = 18, WID = 0.13;
+  const pos = [], uv_ = [], idx = [];
+  for (const [x, y] of LANES) for (const [sx, sy] of [[WID, 0], [0, WID]]) {
+    const b = pos.length / 3;
+    pos.push(x - sx, y - sy, 0, x + sx, y + sy, 0, x + sx, y + sy, LEN, x - sx, y - sy, LEN); uv_.push(0, 0, 1, 0, 1, 1, 0, 1); idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv_, 2)); geo.setIndex(idx);
+  const mat = window.SW2.nodes.guideMaterial(), pool = [], mx = new THREE.Matrix4(), cx = new THREE.Vector3(), cy_ = new THREE.Vector3(), cz = new THREE.Vector3(), at = new THREE.Vector3();
+  function update() {
+    if (!fleet) return; const K = fleet.kinds.hss; if (!K || !K.anchors.HP_GUIDE_1) return;
+    let n = 0;
+    for (const s of allies) {
+      if (s.kind !== 'hss' || s.dead || s.hidden) continue;
+      let m = pool[n]; if (!m) { m = pool[n] = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = 4; scene.add(m); }
+      const c = Math.cos(s.h), sn = Math.sin(s.h), cp = Math.cos(s.p), sp = Math.sin(s.p), roll = s.roll || 0, cr = Math.cos(roll), sr = Math.sin(roll);
+      cx.set(c, 0, -sn); cy_.set(-sn * sp, cp, -c * sp); cz.set(sn * cp, sp, c * cp);
+      if (roll) { at.copy(cx); cx.multiplyScalar(cr).addScaledVector(cy_, sr); cy_.multiplyScalar(cr).addScaledVector(at, -sr); }
+      const unit = K.length * (s.scale || 1) / 77;   // 模型單位 → 世界（原模型長 77）
+      fleet.anchorWorld(s, 'HP_GUIDE_1', at); mx.makeBasis(cx, cy_, cz); m.quaternion.setFromRotationMatrix(mx); m.position.copy(at); m.scale.setScalar(unit); m.visible = true; n++;
+    }
+    for (let i = n; i < pool.length; i++) pool[i].visible = false;
+    mat.uniforms.uTime.value = G.t;
+  }
+  return { update };
+})();
+function updatePlumes() { PLUMES.update(); GUIDES.update(); }

@@ -206,6 +206,18 @@ export function glassMaterial() {
   return m;
 }
 
+/* v3 build 18：黑塔空間站艦首導引光束（與 godot/shaders/guide_beam.gdshader 一致） */
+export function guideMaterial() {
+  const uTime = uniform(0), m = fxMaterial();
+  m.colorNode = Fn(() => {
+    const u = uv(), a = abs(u.x.sub(0.5)).mul(2.0), core = exp(a.mul(a).mul(-9.0)).add(exp(a.mul(a).mul(-2.0)).mul(0.35));
+    const pulse = smoothstep(0.55, 1.0, fract(u.y.mul(3.0).add(uTime.mul(0.7))));
+    const fade = smoothstep(0.0, 0.03, u.y).mul(oneMinus(smoothstep(0.7, 1.0, u.y)));
+    return vec4(vec3(0.07, 0.60, 1.0).mul(float(0.9).add(pulse.mul(2.0))).add(vec3(pulse.mul(core).mul(0.5))).mul(core).mul(fade), 1.0);
+  })();
+  m.uniforms = { uTime }; return m;
+}
+
 export function glowPointMaterial() {   // 艦隊引擎光暈：屬性 aPos / aSize / aColor
   const aPos = attribute('aPos', 'vec3'), aSize = attribute('aSize', 'float'), aColor = attribute('aColor', 'vec3'), scale = uniform(500);
   const mv = modelViewMatrix.mul(vec4(aPos, 1.0)), px = clamp(aSize.mul(scale).div(max(1.0, mv.z.negate())), 1.0, 160.0);

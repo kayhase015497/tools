@@ -217,3 +217,6 @@ D3D12 是顯示卡的「溝通方式」（API），不是畫質。Godot 用 D3D1
 
 ## Build 38
 - 黑塔空間站依官方美術圖重做質感（白陶瓷／深石墨、金色嵌條、紅色航行燈），圓環窗戶縮小；`materials.json` hss `albedo_mul` 0.82。
+
+## Build 39
+- 黑塔空間站艦首導引光束（`scripts/guide_beams.gd`、`shaders/guide_beam.gdshader`，定位點 HP_GUIDE_1）。
