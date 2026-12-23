@@ -53,8 +53,9 @@ function voidIn(make, x, y, z, big) {
     fx.emit(x + px * rr, y + py * rr, z + pz * rr, -px * rr / life + -pz * rr * tw / life, -py * rr / life, -pz * rr / life + px * rr * tw / life, 0.7, 0.3, 1.0, Math.max(2.5, R * 0.018), life, 0);
   }
   if (big) for (let i = 0; i < 10; i++) { const a = rnd(0, TAU), u = rnd(-1, 1), c = Math.sqrt(1 - u * u), L = R * rnd(2.2, 3.6); fx.beam(x + Math.cos(a) * c * L, y + u * L, z + Math.sin(a) * c * L, x, y, z, { color: [0.65, 0.25, 1], width: R * 0.012, dur: T1 * 0.9, len: L * 0.4 }); }   // 光束匯聚
+  G.voidN = (G.voidN || 0) + 1;
   fx.later(T1, () => {
-    const s = make(); if (!s) return;
+    G.voidN--; const s = make(); if (!s) return;
     fx.emit(x, y, z, 0, 0, 0, 0.9, 0.7, 1, R * 1.6, 0.45, 0, 0, 1.3);                                      // 紫白閃光
     fx.emit(x, y, z, 0, 0, 0, 0.75, 0.3, 1, R * 2.2, 0.7, 0, 2, 5.5);                                       // 衝擊環
     if (fx.fire) fx.fire(x, y, z, 0, 0, 0, R * 0.2, R * 0.9, 0.5, [0.7, 0.25, 1.0], 0, 0.9);
@@ -65,6 +66,7 @@ function voidIn(make, x, y, z, big) {
 function spawnWave() {
   G.wave++;
   const w = G.wave, S = FSC(), nW = Math.round((Math.min(2 + Math.floor(w / 2), 8) + (G.mode === 'free' ? Math.min(4, Math.floor(w / 3)) : 0)) * (1 + (S - 1) * 0.8)), nF = Math.round((Math.min(14 + w * 4, 70) + (G.mode === 'free' ? Math.min(30, w * 2) : 0)) * S);
+  const cm = G.mode === 'clash' ? CLASH_BAL.count : 1;
   const live = enemies.filter((e) => e.kind === 'whale').length, liveF = enemies.length - live;
   // v2：敵軍增援均勻分布在「鐵墓與聯軍陣線之間」的整個正面空間，Halton 序列（低差異點）保證不會擠成一團，高度（Y 軸）從 -0.85 到 +0.85 弧度都用上
   const off = (Math.random() * 1000) | 0, hss0 = allies.find((a) => a.kind === 'hss' && !a.dead), fx0 = hss0 ? hss0.x : 0, fy0 = hss0 ? hss0.y : TOMB_POS.y, fz0 = hss0 ? hss0.z : TOMB_POS.z + 8200;
@@ -72,9 +74,9 @@ function spawnWave() {
     const az = -1.2 + 2.4 * halton(off + i, 2), pit = -0.85 + 1.7 * halton(off + i, 3), r = r0 + (r1 - r0) * halton(off + i, 5), q = ringPos(r, az, pit);
     return { x: q[0], y: q[1], z: q[2], h: Math.atan2(fx0 - q[0], fz0 - q[2]) };
   };
-  const nWmax = (G.mode === 'free' ? 22 : 16) * (1 + (S - 1) * 0.8), nFmax = (G.mode === 'free' ? 140 : 110) * S;
-  for (let i = 0; i < nW && live + i < nWmax; i++) { const q = spot(i, 3400, 7600); voidIn(() => { const s = mkShip('whale', q.x, q.y, q.z, q.h, { k: rnd(0.8, 1.5) }); s.hp = s.hpMax = s.d.hp * (s.scale / s.d.sc) * G.enemyHp; return s; }, q.x, q.y, q.z, true); }
-  for (let i = 0; i < nF && liveF + i < nFmax; i++) { const q = spot(i + 500, 3200, 7800); voidIn(() => { const s = mkFighter('fly', q.x, q.y, q.z, q.h); s.mode = 0; return s; }, q.x, q.y, q.z, false); }
+  const nWmax = (G.mode === 'free' ? 22 : 16) * (1 + (S - 1) * 0.8) * cm, nFmax = (G.mode === 'free' ? 140 : 110) * S * cm;
+  for (let i = 0; i < Math.round(nW * cm) && live + i < nWmax; i++) { const q = spot(i, 3400, 7600); voidIn(() => { const s = mkShip('whale', q.x, q.y, q.z, q.h, { k: rnd(0.8, 1.5) }); s.hp = s.hpMax = s.d.hp * (s.scale / s.d.sc) * G.enemyHp; return s; }, q.x, q.y, q.z, true); }
+  for (let i = 0; i < Math.round(nF * cm) && liveF + i < nFmax; i++) { const q = spot(i + 500, 3200, 7800); voidIn(() => { const s = mkFighter('fly', q.x, q.y, q.z, q.h); s.mode = 0; return s; }, q.x, q.y, q.z, false); }
   say('Antimatter Legion wave ' + w + ' tearing through the void', '反物質軍團第 ' + w + ' 波撕裂虛空而來', true);
 }
 function cnt(k) { let n = 0; for (let i = 0; i < allies.length; i++) if (allies[i].kind === k && !allies[i].dead) n++; return n; }
@@ -315,6 +317,7 @@ function hitTest(sx, sy, sz, ex, ey, ez, side) {   // 線段與敵對艦艇球�
 }
 function tombPartPos(i, out) { const P = TOMB_PARTS[i]; return out.set(TOMB_POS.x + P[0] * TOMB_SCALE, TOMB_POS.y + P[1] * TOMB_SCALE, TOMB_POS.z + P[2] * TOMB_SCALE); }
 function tombHit(sx, sy, sz, ex, ey, ez) {
+  if (!G.tomb) return false;
   for (let i = 0; i < TOMB_PARTS.length; i++) {
     const P = TOMB_PARTS[i], cx = TOMB_POS.x + P[0] * TOMB_SCALE, cy = TOMB_POS.y + P[1] * TOMB_SCALE, cz = TOMB_POS.z + P[2] * TOMB_SCALE, r = P[3] * TOMB_SCALE;
     const dx = ex - sx, dy = ey - sy, dz = ez - sz, L2 = dx * dx + dy * dy + dz * dz || 1;
@@ -479,7 +482,7 @@ function activeOrder(s) {
 function issueOrder(units, order) { for (const u of units) { if (u.dead || u.isPlayer) continue; u.order = Object.assign({}, order); u.mt = 0; } }
 const _g2 = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }; function gun2(g) { _g2.x = g.x; _g2.y = g.y; _g2.z = g.z; return _g2; }
 function awacsUnit() { for (let i = 0; i < allies.length; i++) if (allies[i].kind === 'awacs' && !allies[i].dead) return allies[i]; return null; }
-function exclude(s, lim) { const tx = s.x - TOMB_POS.x, ty = s.y - TOMB_POS.y, tz = s.z - TOMB_POS.z, td = Math.hypot(tx, ty, tz); if (td < lim) { const f = lim / td; s.x = TOMB_POS.x + tx * f; s.y = TOMB_POS.y + ty * f; s.z = TOMB_POS.z + tz * f; } }
+function exclude(s, lim) { if (!G.tomb) return; const tx = s.x - TOMB_POS.x, ty = s.y - TOMB_POS.y, tz = s.z - TOMB_POS.z, td = Math.hypot(tx, ty, tz); if (td < lim) { const f = lim / td; s.x = TOMB_POS.x + tx * f; s.y = TOMB_POS.y + ty * f; s.z = TOMB_POS.z + tz * f; } }
 
 function fighterFire(s, tg, dt) {
   s.cd -= dt;
@@ -568,7 +571,7 @@ function aiCapital(s, dt) {
     s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.p *= 0.99;
     exclude(s, TOMB_AURA + s.rad * 0.5);
   } else {                // 反物質軍團：朝最近的聯軍大艦推進，接近後減速
-    if (s.mt <= 0) { s.tgt = nearest(s, allies, 14000, (e) => e.d.hp > 1000) || null; s.mt = 6; }
+    if (s.mt <= 0) { s.tgt = (G.mode === 'clash' && (s.striker || s.id % 2) ? allies.find((a) => a.kind === 'hss' && !a.dead) : null) || nearest(s, allies, 14000, (e) => e.d.hp > 1000) || null; s.mt = 6; }   // 會戰：半數母艦直撲空間站
     const tg = s.tgt && !s.tgt.dead ? s.tgt : null;
     if (tg) { const dist = Math.hypot(tg.x - s.x, tg.y - s.y, tg.z - s.z); turnToward(s, tg.x, tg.y, tg.z, dt, d.turn || 0.06); moveFwd(s, dist > 1500 ? d.spd : d.spd * 0.3, dt); } else moveFwd(s, d.spd * 0.5, dt);
   }
@@ -585,7 +588,7 @@ function aiCapital(s, dt) {
       let tg = fireTarget && isBig(fireTarget) && Math.hypot(fireTarget.x - s.x, fireTarget.y - s.y, fireTarget.z - s.z) < range ? fireTarget : null;
       if (!tg && !(o && (o.type === 'focus' || o.type === 'tomb'))) {
         tg = (s.awTgt && !s.awTgt.dead && isBig(s.awTgt) && Math.random() < 0.6 && Math.hypot(s.awTgt.x - s.x, s.awTgt.y - s.y, s.awTgt.z - s.z) < range) ? s.awTgt : randomTarget(s, foes, range, isBig);
-        if (!tg && s.side === 'a') { const tt = tombTarget(s); if (Math.hypot(tt.x - s.x, tt.y - s.y, tt.z - s.z) < range) tg = tt; }   // 射程內只剩鐵墓時，自主開火
+        if (!tg && G.tomb && s.side === 'a') { const tt = tombTarget(s); if (Math.hypot(tt.x - s.x, tt.y - s.y, tt.z - s.z) < range) tg = tt; }   // 射程內只剩鐵墓時，自主開火
       }
       if (tg) fireBeamCannon(s, tg, d.beam);
     }
@@ -824,7 +827,7 @@ function stepPlayer(dt) {
   const dc = P.pos.distanceTo(TOMB_POS); let msg = '';
   if (dc > ARENA_R) { P.vel.addScaledVector(V.copy(P.pos).sub(TOMB_POS).normalize(), -140 * dt); msg = 'leave'; }
   const dt_ = V.copy(P.pos).sub(TOMB_POS).length();
-  if (dt_ < TOMB_AURA) { P.vel.addScaledVector(V.copy(P.pos).sub(TOMB_POS).normalize(), 220 * dt); msg = 'zone'; }
+  if (G.tomb && dt_ < TOMB_AURA) { P.vel.addScaledVector(V.copy(P.pos).sub(TOMB_POS).normalize(), 220 * dt); msg = 'zone'; }
   setCenter(msg, !!msg);
   if (G.t - P.lastHit > 4) P.shield = Math.min(P.shieldMax, P.shield + 55 * dt);
   if (P.hull < P.hullMax * 0.35) FPVAudio.alarm();
@@ -954,9 +957,10 @@ function stepWorld(dt) {
     if (G.t < T.REVEAL) return;
     if (G.t >= nextWave && G.t < T.FLASH - 10) { nextWave = G.t + Math.max(12, 18 - G.wave * 0.5); spawnWave(); }
     doomStep(dt);
-  } else if (G.t >= nextWave) { nextWave = G.t + Math.max(13, 32 - G.wave * 1.8); spawnWave(); }
+  } else if (G.mode === 'clash') clashTick(dt);
+  else if (G.t >= nextWave) { nextWave = G.t + Math.max(13, 32 - G.wave * 1.8); spawnWave(); }
   if (G.mode === 'free' && !G.ironLocked && ironDmg >= IRON_FREE_DMG) { G.ironLocked = true; say('Irontomb integrity locked at 60% — it cannot be destroyed', '鐵墓完整度鎖定在 60%——無法被摧毀', true); }
-  if (G.t >= nextReinf) { nextReinf = G.t + 11; reinforce(); }
+  if (G.t >= nextReinf) { nextReinf = G.t + (G.mode === 'clash' ? CLASH_BAL.reinf : 11); if (G.mode !== 'clash' || G.wave < CLASH_WAVES) reinforce(); }
   if (G.t >= nextLaunch) { nextLaunch = G.t + 7; launchFighters(); }
   if (G.t - lastAlloc > 2) { lastAlloc = G.t; allocateTargets(); }
   awacsLifecycle();
@@ -968,9 +972,12 @@ function stepWorld(dt) {
   if (player.target && player.target.dead) player.target = null;
 }
 function initWorld() {
+  setTomb(G.mode !== 'clash');
   spawnFleet();
   if (G.mode === 'script') { G.enemyHp = 0.8; G.enemyDmg = 0.75; nextWave = T.REVEAL + 1; } else { nextWave = 6; }
+  if (G.mode === 'clash') { G.enemyHp = CLASH_BAL.hp; G.enemyDmg = CLASH_BAL.dmg; }
   for (let i = 0; i < 2; i++) { spawnWave(); nextWave = G.t + 28; }
   if (G.mode === 'script') nextWave = T.REVEAL + 14;
+  if (G.mode === 'clash') { spawnWave(); nextWave = G.t + 40; }
   if (G.role === 'pilot') seizeControl(player.orig);
 }

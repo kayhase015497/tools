@@ -136,6 +136,15 @@ const mobius = (function () {
 const ringCore = glowSprite(0x8fc8ff, 6200, 0.85, 3.2), ringCore2 = glowSprite(0xffffff, 1500, 1, 10);
 ringCore.position.copy(mobius.position); ringCore2.position.copy(mobius.position); scene.add(ringCore, ringCore2);
 
+/* v3 build 11：會戰模式沒有鐵墓——鐵墓、紅光、莫比烏斯環整組關掉（光源只歸零強度，避免重新編譯材質） */
+G.tomb = true;
+function setTomb(on) {
+  G.tomb = on;
+  [tombMeshes, tombGlow, tombGlow2, mobius, ringCore, ringCore2].forEach((o) => { if (o) o.visible = on; });
+  tombLight.intensity = on ? 168000 : 0; lights.hemi.intensity = on ? 0.22 : 0.45;
+  const bt = document.getElementById('b-c-tomb'); if (bt) bt.style.display = on ? '' : 'none';
+}
+
 /* ── 能量護盾泡泡：被擊中的艦艇罩上一層六角格能量球，命中點擴散漣漪，護盾破裂時整顆閃白 ── */
 const SHIELD_K = 12, shieldGeo = new THREE.IcosahedronGeometry(1, 4);
 const shieldViz = [];
@@ -317,7 +326,7 @@ function render() {
   if (post) {
     if (post.cinema) {   // 體積光的光源：鐵墓胸口的核心；轉成螢幕座標，位於鏡頭後方時關閉
       const lp = toScreen(TOMB_POS.x, TOMB_POS.y + 2890, TOMB_POS.z), lu = lp.x / W, lv = 1 - lp.y / H, off = Math.max(Math.abs(lu - 0.5), Math.abs(lv - 0.5)), cu = post.cinema.u;
-      cu.uLight.value.set(lu, lv); cu.uInt.value = lp.ok ? clamp(1.6 - off * 1.6, 0, 1) * 0.45 * (G.doom > 1 ? 0.4 : 1) : 0;
+      cu.uLight.value.set(lu, lv); cu.uInt.value = lp.ok && G.tomb ? clamp(1.6 - off * 1.6, 0, 1) * 0.45 * (G.doom > 1 ? 0.4 : 1) : 0;
     }
     { // 劇情分段調色：出征偏冷青 → 交戰漸暖 → 末日血紅（自由模式不調色）
       const g = post.u; let k = 0, r = 1, gg = 1, bb = 1;
@@ -338,7 +347,7 @@ function render() {
 function frameUpdate(dt) {
   sky.position.copy(camera.position); stars.position.copy(camera.position); sky.material.uniforms.uTime.value = G.t; hurtK *= Math.exp(-dt * 2.6); updateBoomLights(dt);
   dustMat.uniforms.uCam.value.copy(camera.position); dust.visible = G.role === 'pilot';
-  gridMesh.visible = auraLine.visible = G.role === 'commander' && G.doom === 0;
+  gridMesh.visible = G.role === 'commander' && G.doom === 0; auraLine.visible = gridMesh.visible && G.tomb;
   cockRoot.visible = cockpitVisible(); if (cockRoot.visible) updateCockFlash();
   if (tombMeshes) tombMeshes.rotation.y = Math.sin(G.t * 0.05) * 0.03;
   mobius.userData.mats.forEach((m) => { m.uniforms.uTime.value = G.t; }); { const pu = 1 + 0.06 * Math.sin(G.t * 1.7); ringCore.scale.setScalar(6200 * pu); ringCore2.scale.setScalar(1500 * pu); } mobius.rotation.x = Math.sin(G.t * 0.07) * 0.06; mobius.rotation.y = Math.sin(G.t * 0.05) * 0.08;   // 只輕微晃動，始終正對聯軍陣線
