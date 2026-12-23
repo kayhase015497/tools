@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 38   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 39   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -209,6 +209,7 @@ var impacted := false
 var whiteout_done := false
 var ended := false
 # ── 會戰模式（clash）：沒有鐵墓的艦隊對決，有勝負 ──
+var guides: Array[GuideBeams] = []   # Build 39：空間站導引光束
 var scenery: Scenery = null   # Build 37：會戰模式的場景
 var tomb_on := true            # false＝會戰模式：鐵墓／莫比烏斯環隱藏，禁區與命中判定停用
 var tomb_root: Node3D = null
@@ -1186,6 +1187,8 @@ func _load_fleets() -> void:
 			eng.append((n_ as Node3D).global_position)
 		if eng.is_empty():   # 沒有引擎錨點：放在船尾中央
 			eng.append(Vector3(center.x, center.y, aabb.position.z))
+		var gn := root.find_child("HP_GUIDE_1", true, false) as Node3D
+		var guide_pos: Variant = gn.global_position if gn != null else null
 		root.queue_free()
 		var cap: int = int(spec[3])
 		var parts: Array = []
@@ -1203,7 +1206,7 @@ func _load_fleets() -> void:
 			Lighting.mark_caster(mmi)
 			add_child(mmi)
 			parts.append({"mm": mm, "local": p["local"]})
-		fleets[kind] = {"parts": parts, "sc": sc, "center": center, "cap": cap, "cockpit": cp_pos, "engines": eng}
+		fleets[kind] = {"parts": parts, "guide": guide_pos, "sc": sc, "center": center, "cap": cap, "cockpit": cp_pos, "engines": eng}
 
 func _make_shot_render() -> void:
 	shot_mm = MultiMesh.new()
@@ -3533,6 +3536,20 @@ func _render_ships() -> void:
 				var bs := basis_of(s) * (sc * s.k)
 				mm.set_instance_transform(i, Transform3D(bs, s.pos) * loc)
 			mm.visible_instance_count = n
+		if f["guide"] != null:
+			_render_guides(f, arr, n)
+
+func _render_guides(f: Dictionary, arr: Array, n: int) -> void:
+	while guides.size() < n:
+		var g := GuideBeams.new()
+		add_child(g)
+		guides.append(g)
+	for i in range(guides.size()):
+		guides[i].visible = i < n
+		if i < n:
+			var s: BShip = arr[i]
+			var bs := basis_of(s) * (float(f["sc"]) * s.k)
+			guides[i].transform = Transform3D(bs, s.pos + bs * ((f["guide"] as Vector3) - (f["center"] as Vector3)))
 
 func _render_shots() -> void:
 	var n := mini(shots.size(), shot_mm.instance_count)

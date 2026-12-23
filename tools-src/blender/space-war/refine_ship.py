@@ -641,6 +641,7 @@ def refine(folder, name):
 
     if name == 'hss':
         build_ring()
+        e = bpy.data.objects.new('HP_GUIDE_1', None); bpy.context.scene.collection.objects.link(e); e.location = (0.0, -35.5, -1.35)   # 艦首導引光束起點（遊戲端畫光束）
     if name == 'xzd':
         build_domes()
 
