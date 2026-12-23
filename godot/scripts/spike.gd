@@ -266,6 +266,8 @@ func _apply_mat_data(bm: BaseMaterial3D, md: Dictionary) -> void:
 				bm.normal_texture = nt
 		if bm.normal_enabled:
 			bm.normal_scale = float(md.get("normal_strength", 1.0))
+		if bm.emission_enabled and md.has("emission_mul"):
+			bm.emission_energy_multiplier = float(md["emission_mul"])
 		if md.get("use_rough_tex", false):
 			var rt := _tex_sibling(bm.albedo_texture, "_rough.png")
 			if rt != null:
@@ -304,7 +306,7 @@ func _convert_materials(mesh: Mesh, kind: String = "") -> void:
 				continue
 			if not md.is_empty():
 				_apply_mat_data(bm, md)
-			if kind == "hss" and bm.albedo_texture != null:   # 近距離細節：三平面面板縫／刮痕疊在 GLB 貼圖上
+			if kind == "hss" and bm.albedo_texture != null and bm.roughness_texture == null:   # 舊模型才需要（精雕版自帶分件與金屬粗糙貼圖）近距離細節：三平面面板縫／刮痕疊在 GLB 貼圖上
 				var hm := ShaderMaterial.new()
 				hm.shader = load("res://shaders/hss_hull.gdshader")
 				hm.set_shader_parameter("albedo_tex", bm.albedo_texture)

@@ -203,3 +203,9 @@ D3D12 是顯示卡的「溝通方式」（API），不是畫質。Godot 用 D3D1
 - 視角為艦後上方追蹤鏡頭，滑鼠瞄準，滾輪變焦（FOV 14~80）；LMB＝光束砲（需準星鎖定目標）＋脈衝砲曳光彈幕，RMB＝飛彈齊射（IPC／仙舟用網頁版 VLS 設定，沒鎖定時自動選準星附近最大艦）；Q/E 切換其他主力艦。
 - HUD：準星、目標括號（名稱／距離／血條）、本艦血量護盾、三種武器冷卻。會戰模式可搭配飛行員／指揮官／砲手任一角色。
 - 測試旗標：`--gunner --gunner-demo`（自動開火）。
+
+## Build 36（精雕艦隊模型）
+- 九艘艦（cruiser frigate ipc hss xzd ipc_sid whale fighter ipc_fighter）改用網頁 v3 的精雕版（`tools-src/blender/space-war/refine_*.py`），法線／金屬粗糙／發光貼圖都在 GLB 裡；舊的推導貼圖已刪除。
+- `data/materials.json` 改為 `albedo_mul`／`normal_strength`／`emission_mul`；HSS 有金屬粗糙貼圖時不再套 `hss_hull.gdshader`。
+- `sync_models.sh` 改從 `*_v3.glb` 同步。鐵墓、月球艦、蝶形敵機、斷片檔未動。
+- 驗證：lavapipe 固定鏡頭前後對照、clash 實戰截圖；實機 FPS 未驗證。
