@@ -87,7 +87,7 @@ function applyLang(l) {
   document.querySelectorAll('#b-log div, #b-brief div, #b-radio div').forEach((d) => { if (d.dataset.en) { const sp = d.querySelector('span'); (sp || d).textContent = d.dataset[l] || d.dataset.en; } });
   const endLines = $('#b-end').querySelectorAll('.b-end-line'); STR[l].endA.forEach((x, i) => { if (endLines[i]) endLines[i].textContent = x; });
 }
-function renderKeys() { const keys = selRole === 'pilot' ? L().keysPilot : L().keysCmd; $('#b-keys').innerHTML = keys.map((k) => '<span>' + k + '</span>').join(''); }
+function renderKeys() { const keys = selRole === 'pilot' ? L().keysPilot : selRole === 'gunner' ? L().keysGunner : L().keysCmd; $('#b-keys').innerHTML = keys.map((k) => '<span>' + k + '</span>').join(''); }
 function setQLabel() { const b = $('#b-q'); if (b) b.textContent = QUALITY === 'high' ? L().qHigh : L().qLow; }
 function setSel(btnGroup, val) { document.querySelectorAll(btnGroup + ' button').forEach((b) => b.classList.toggle('on', b.dataset.v === val)); }
 document.querySelectorAll('#b-mode button').forEach((b) => b.addEventListener('click', () => { selMode = b.dataset.v; setSel('#b-mode', selMode); $('#b-hint-t').textContent = selMode === 'script' ? L().hintScript : selMode === 'clash' ? L().hintClash : L().hintFree; }));
@@ -97,10 +97,10 @@ function applyVoice(v) { VOICE_SEL = v; try { localStorage.setItem('sw-voice', v
 document.querySelectorAll('#b-voicesel button').forEach((b) => b.addEventListener('click', () => applyVoice(b.dataset.v)));
 $('#b-q').addEventListener('click', () => { QUALITY = QUALITY === 'high' ? 'low' : 'high'; try { localStorage.setItem('sw-q', QUALITY); } catch (e) {} setQLabel(); });
 function uiRoleChanged() {
-  document.body.classList.toggle('role-cmd', G.role === 'commander'); document.body.classList.toggle('role-pilot', G.role === 'pilot');
+  document.body.classList.toggle('role-cmd', G.role === 'commander'); document.body.classList.toggle('role-pilot', G.role === 'pilot'); document.body.classList.toggle('role-gunner', G.role === 'gunner');
   if (G.role === 'commander') { if (document.exitPointerLock && document.pointerLockElement) document.exitPointerLock(); selected.length = 0; const o = player.orig; if (o && !o.dead) { ccT.tx = o.x; ccT.tz = o.z; ccT.ty = 0; } else { ccT.tx = 0; ccT.tz = -3500; } ccT.dist = 9000; chooseEl.classList.remove('on'); }
   else { cv.requestPointerLock && cv.requestPointerLock(); selected.length = 0; setCenter('', false); }
-  hintEl.innerHTML = G.role === 'pilot' ? L().toCmd : L().toPilot;
+  hintEl.innerHTML = G.role !== 'commander' ? L().toCmd : L().toPilot;
 }
 
 /* ═════════ 飛行員 HUD（Canvas） ═════════ */
@@ -333,7 +333,7 @@ function updateHudDom(dt) {
 }
 function drawHitMark() {   // v3 build 10：命中（白）／擊墜（紅、較大）的斜角標記
   const a = G.t - HITMARK.t, k = G.t - HITMARK.kill, kill = k >= 0 && k < 0.6, p = kill ? k / 0.6 : a / 0.18;
-  if (!(p >= 0 && p < 1) || player.dead) return;
+  if (!(p >= 0 && p < 1) || (G.role === 'pilot' && player.dead)) return;
   const cx = W / 2, cy = H / 2, r0 = (kill ? 14 : 9) + p * (kill ? 10 : 3), r1 = r0 + (kill ? 16 : 8);
   hx.save(); hx.globalAlpha = 1 - p * p; hx.strokeStyle = kill ? '#ff4d5e' : '#ffffff'; hx.lineWidth = kill ? 3.5 : 2; hx.beginPath();
   for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { hx.moveTo(cx + sx * r0 * 0.707, cy + sy * r0 * 0.707); hx.lineTo(cx + sx * r1 * 0.707, cy + sy * r1 * 0.707); }
@@ -343,7 +343,7 @@ function drawHud(dt) {
   hx.clearRect(0, 0, W, H);
   if (!G.started || G.doom > 0 || document.body.classList.contains('hud-off')) return;
   drawFlare();
-  if (G.role === 'pilot') { drawPilotHud(dt); drawHitMark(); } else drawCommanderHud(dt);
+  if (G.role === 'pilot') { drawPilotHud(dt); drawHitMark(); } else if (G.role === 'gunner') { gunnerHud(dt); drawHitMark(); } else drawCommanderHud(dt);
 }
 
 /* ═════════ 輸入 ═════════ */
@@ -357,19 +357,19 @@ $('#b-ch-orig').addEventListener('click', () => closeChooser('orig'));
 $('#b-ch-hss').addEventListener('click', () => closeChooser('hss'));
 function toggleRole() {
   if (!G.started || G.paused || !G.control || G.doom > 0) return;
-  if (G.role === 'pilot') setRole('commander'); else if (G.choosing) closeChooser(null); else openChooser();
+  if (G.role !== 'commander') setRole('commander'); else if (G.choosing) closeChooser(null); else openChooser();
 }
 function setPaused(p) {
   G.paused = p; FPVAudio.suspend(p); const ti = $('#b-title'); ti.classList.toggle('off', !p);
   if (p && G.started) { $('#b-go').textContent = L().resume; ti.classList.add('paused'); if (document.pointerLockElement) document.exitPointerLock(); }
-  if (!p && G.role === 'pilot' && cv.requestPointerLock) cv.requestPointerLock();
+  if (!p && G.role !== 'commander' && cv.requestPointerLock) cv.requestPointerLock();
 }
 addEventListener('keydown', (e) => {
   const code = e.code; input.keys[code] = true; cmdKeys[code] = true;
   if (!G.started) return;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(code)) e.preventDefault();
   if (e.repeat) return;
-  if (G.choosing) { if (code === 'Digit1') $('#b-ch-orig').click(); if (code === 'Digit2') $('#b-ch-hss').click(); if (code === 'Tab' || code === 'Escape') closeChooser(null); return; }
+  if (G.choosing) { if (code === 'Digit1') $('#b-ch-orig').click(); if (code === 'Digit2') $('#b-ch-hss').click(); if (code === 'Digit3') $('#b-ch-gun').click(); if (code === 'Tab' || code === 'Escape') closeChooser(null); return; }
   if (code === 'Tab') { toggleRole(); return; }
   if (code === 'KeyM') { musicOn = !musicOn; FPVAudio.music(musicOn); }
   if (code === 'KeyP' || (code === 'Escape' && G.role === 'commander')) setPaused(!G.paused);
@@ -379,9 +379,8 @@ addEventListener('keydown', (e) => {
     if (code === 'KeyV') { cam.mode = cam.mode === 'cockpit' ? 'chase' : 'cockpit'; if (player.ship) player.ship.hidden = cam.mode === 'cockpit' && !player.dead; chaseInit = false; }
     if (code === 'KeyZ') player.assist = !player.assist; if (code === 'KeyI') player.invert = !player.invert;
     if (code === 'KeyC' || code === 'KeyG') { const r = callSupport(code === 'KeyC' ? 'focus' : 'charge'); if (r.ok) { hudNote((code === 'KeyC' ? L().focusFire : L().chargeCall) + ' · ' + r.total + ' ' + L().responding + '  (' + (r.n.fgt ? '✈' + r.n.fgt + ' ' : '') + (r.n.ship ? '▲' + r.n.ship + ' ' : '') + (r.n.cap ? '●' + r.n.cap : '') + ')', '#7dffb0'); FPVAudio.lock(true); } else hudNote(L()[r.why], '#ffb04a'); }
-  } else {
-    rtsKey(e);
-  }
+  } else if (G.role === 'gunner') gunnerKey(e);
+  else rtsKey(e);
 });
 addEventListener('keyup', (e) => { input.keys[e.code] = false; cmdKeys[e.code] = false; });
 cv.addEventListener('mousedown', (e) => {
@@ -395,7 +394,7 @@ addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('mousemove', (e) => {
   if (document.pointerLockElement === cv && G.role === 'pilot') { input.mx += e.movementX; input.my += e.movementY; return; }
 });
-document.addEventListener('pointerlockchange', () => { if (G.started && G.role === 'pilot' && document.pointerLockElement !== cv && !G.paused && !G.choosing && G.doom === 0 && !(G.mode === 'clash' && CLASH.result)) setPaused(true); });   // 會戰結算時放開滑鼠不要跳暫停選單
+document.addEventListener('pointerlockchange', () => { if (G.started && G.role !== 'commander' && document.pointerLockElement !== cv && !G.paused && !G.choosing && G.doom === 0 && !(G.mode === 'clash' && CLASH.result)) setPaused(true); });   // 會戰結算時放開滑鼠不要跳暫停選單
 $('#b-c-all').addEventListener('click', () => selectGroup(1)); $('#b-c-charge').addEventListener('click', orderCharge); $('#b-c-hold').addEventListener('click', orderHold); $('#b-c-tomb').addEventListener('click', orderTomb);
 $('#b-c-pilot').addEventListener('click', toggleRole);
 let storedLang = 'en'; try { storedLang = localStorage.getItem('sw-lang'); if (!LANGS.includes(storedLang)) storedLang = 'en'; } catch (e) {}

@@ -206,7 +206,7 @@ function stepDamageFx(dt) {
 function damage(s, dmg, x, y, z, src) {
   if (s.dead) return;
   if (s.isPlayer) { hurtPlayer(dmg); return; }
-  if (src && src === player.ship && !player.dead) markHit(false);
+  if (src && (src === G.gunShip || (src === player.ship && !player.dead))) markHit(false);
   if (src) { const k = src.kind + '>' + s.kind; DBG.hits[k] = (DBG.hits[k] || 0) + 1; DBG.dmg[k] = (DBG.dmg[k] || 0) + dmg; }
   if (s.d.hp > 1000 && src && isFgtKind(src.kind)) dmg *= dmg > 100 ? 10 : 6;   // 戰機武器針對艦艇的反艦倍率
   if (s.sh > 0) { dmg = shieldAbsorb(s, dmg, x, y, z); if (dmg <= 0) return; }
@@ -233,9 +233,9 @@ function capitalFlash(s) {
 function killShip(s, src) {
   if (s.dead) return; s.dead = true; s.hidden = false;
   const d = s.d, big = d.boom >= 3;
-  if (src && src === player.ship && s.side === 'e') markHit(true);
+  if (src && (src === player.ship || src === G.gunShip) && s.side === 'e') markHit(true);
   if (big) capitalFlash(s);
-  if (s.side === 'e' && src && src.side === 'a') { G.kills++; if (src === player.ship) player.kills++; else if (isFgtKind(src.kind) && Math.random() < 0.4) radioSay(src, 'kill'); }
+  if (s.side === 'e' && src && src.side === 'a') { G.kills++; if (src === player.ship || src === G.gunShip) player.kills++; else if (isFgtKind(src.kind) && Math.random() < 0.4) radioSay(src, 'kill'); }
   const U = big ? clamp(s.scale * 0.55, 3, 22) : 0.8;
   /* v3：爆炸大小≈船長×0.35（25~300 m）；橘＝聯軍、紫＝軍團；有斷片的艦種同時斷裂成數塊（sw-breakup.js） */
   const lenM = ((fleet.kinds[s.kind] && fleet.kinds[s.kind].length) || 14) * (s.scale || 1), boomSize = clamp(lenM * 0.35, 25, 300), style = s.side === 'e' ? 1 : 0;
@@ -576,12 +576,13 @@ function aiCapital(s, dt) {
     if (tg) { const dist = Math.hypot(tg.x - s.x, tg.y - s.y, tg.z - s.z); turnToward(s, tg.x, tg.y, tg.z, dt, d.turn || 0.06); moveFwd(s, dist > 1500 ? d.spd : d.spd * 0.3, dt); } else moveFwd(s, d.spd * 0.5, dt);
   }
   if (d.noGun) return;
+  const manned = s === G.gunShip;   // 砲手操作中的艦：主砲與飛彈交給玩家，防空火網照舊自動
   const isFgt = (e) => e.d.cls === 'fgt', isBig = (e) => e.d.cls !== 'fgt';
   // 主力光束砲（藍：聯軍／紅：反物質軍團）：瞬發的粗光束，優先打大型目標；月球艦改發範圍轟炸的光束泡
   s.bcd = (s.bcd == null ? rnd(0, 2) : s.bcd) - dt;
-  if (d.bubble && s.bcd <= 0) { s.bcd = d.cd * rnd(0.8, 1.2); const tg = fireTarget && fireTarget.isTomb ? fireTarget : bubbleTarget(s, d.range * 1.15); if (tg) launchBubble(s, tg); }   // 螺絲咕姆的範圍轟炸
+  if (d.bubble && !manned && s.bcd <= 0) { s.bcd = d.cd * rnd(0.8, 1.2); const tg = fireTarget && fireTarget.isTomb ? fireTarget : bubbleTarget(s, d.range * 1.15); if (tg) launchBubble(s, tg); }   // 螺絲咕姆的範圍轟炸
   s.bmcd = (s.bmcd == null ? rnd(0, 2) : s.bmcd) - dt;
-  if (d.beam && s.bmcd <= 0) {
+  if (d.beam && !manned && s.bmcd <= 0) {
     s.bmcd = d.beam.cd * rnd(0.8, 1.25);
     const range = d.range * 1.25;
     for (let v = 0; v < d.beam.n; v++) {
@@ -594,7 +595,7 @@ function aiCapital(s, dt) {
     }
   }
   // 飛彈齊射（仙舟無畏艦）：成串的追蹤飛彈，從舷側發射陣列射出
-  if (d.msl) {
+  if (d.msl && !manned) {
     s.mcd = (s.mcd == null ? rnd(0, 3) : s.mcd) - dt;
     if (s.mcd <= 0) {
       s.mcd = d.msl.cd * rnd(0.8, 1.2); const range = d.range * 1.4;
@@ -916,9 +917,14 @@ function seizeControl(s) {   // 玩家接手一架戰機
 function setRole(role, choice) {   // choice（切到飛行員時）：'orig' 回原機｜'hss' 從 HSS 重新起飛
   if (G.role === role && !choice) return;
   const P = player;
+  if (role !== 'gunner') G.gunShip = null;
   if (role === 'commander') {
     if (P.ship && !P.dead && P.ship.isPlayer) releaseToAI(P.ship);
     G.role = 'commander'; FPVAudio.setScale(6);
+  } else if (role === 'gunner') {
+    const sh = gunPick(selectedAlive()); if (!sh) return;
+    if (P.ship && !P.dead && P.ship.isPlayer) releaseToAI(P.ship);
+    G.role = 'gunner'; FPVAudio.setScale(3); gunMan(sh);
   } else {
     G.role = 'pilot'; FPVAudio.setScale(1);
     if (choice === 'orig' && P.orig && !P.orig.dead) seizeControl(P.orig);
@@ -966,7 +972,7 @@ function stepWorld(dt) {
   awacsLifecycle();
   for (let i = 0; i < allies.length; i++) { const s = allies[i]; if (s.dead || s.isPlayer) continue; if (isFgtKind(s.kind)) aiFighter(s, dt); else if (s.kind === 'awacs') aiAwacs(s, dt); else aiCapital(s, dt); }
   for (let i = 0; i < enemies.length; i++) { const s = enemies[i]; if (s.dead) continue; if (s.kind === 'fly') aiFighter(s, dt); else aiCapital(s, dt); }
-  separateCaps(); stepPlayer(dt); stepShots(dt); stepBubbles(dt); stepBeams(dt); stepShields(dt); stepDamageFx(dt); flybys();
+  gunnerTick(dt); separateCaps(); stepPlayer(dt); stepShots(dt); stepBubbles(dt); stepBeams(dt); stepShields(dt); stepDamageFx(dt); flybys();
   for (let i = allies.length - 1; i >= 0; i--) if (allies[i].dead) allies.splice(i, 1);
   for (let i = enemies.length - 1; i >= 0; i--) if (enemies[i].dead) enemies.splice(i, 1);
   if (player.target && player.target.dead) player.target = null;
@@ -980,4 +986,5 @@ function initWorld() {
   if (G.mode === 'script') nextWave = T.REVEAL + 14;
   if (G.mode === 'clash') { spawnWave(); nextWave = G.t + 40; }
   if (G.role === 'pilot') seizeControl(player.orig);
+  else if (G.role === 'gunner') { const sh = gunPick([]); if (sh) gunMan(sh); }
 }
