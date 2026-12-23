@@ -390,7 +390,8 @@ function updateBubbleViz() {
 /* ── 模型載入完成後建立艦隊渲染、鐵墓與駕駛艙 ── */
 function setupRender(a) {
   assets = a;
-  Object.keys(a).forEach((k) => { if (k === 'debris') return; prepAsset(a[k], k === 'moon' ? 0 : k === 'cockpit' ? 3.2 : 18 / Math.max(a[k].length, 1)); });
+  window.__lodCam = camera;
+  Object.keys(a).forEach((k) => { if (k === 'debris' || k.endsWith('_lod')) return; prepAsset(a[k], k === 'moon' ? 0 : k === 'cockpit' ? 3.2 : 18 / Math.max(a[k].length, 1)); });
   fx = SWFx.create({ scene, debrisParts: a.debris && a.debris.parts, pro: true });
   fleet = SWFleet.create({ scene, assets: a, damageFx: true });
   if (a.irontomb) {
