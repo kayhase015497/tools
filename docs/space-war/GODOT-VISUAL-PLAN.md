@@ -209,3 +209,8 @@ D3D12 是顯示卡的「溝通方式」（API），不是畫質。Godot 用 D3D1
 - `data/materials.json` 改為 `albedo_mul`／`normal_strength`／`emission_mul`；HSS 有金屬粗糙貼圖時不再套 `hss_hull.gdshader`。
 - `sync_models.sh` 改從 `*_v3.glb` 同步。鐵墓、月球艦、蝶形敵機、斷片檔未動。
 - 驗證：lavapipe 固定鏡頭前後對照、clash 實戰截圖；實機 FPS 未驗證。
+
+## Build 37（使用者回饋）
+- 星槎、軍團母艦換回原模型與原推導貼圖。
+- 黑塔空間站尾部圓環換成正圓光滑生活圈；仙舟無畏艦甲板圓盤改成玻璃穹頂城市（`shaders/dome_glass.gdshader`）。
+- 會戰模式：`scripts/scenery.gd`（小行星帶、星塵、星雲）＋天空著色器的帶環行星（`planet` uniform）；劇情／無限模式不加。

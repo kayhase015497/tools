@@ -1,9 +1,11 @@
-"""精雕其餘艦艇（網頁 v3 用）：保留原配色與外形，疊加分件／凹槽／磨損／接觸陰影／舷窗／法線貼圖，部分艦加砲塔與凸件。
+"""精雕其餘艦艇（網頁 v3 與 Godot 共用）：保留原配色與外形，疊加分件／凹槽／磨損／接觸陰影／舷窗／法線貼圖，部分艦加砲塔與凸件。
 
   pip install bpy==5.3.1 numpy pillow
   python -I refine_ship.py <模型資料夾> ipc hss ...      → <名稱>_v3.glb（原檔不動；巡洋艦另見 refine_cruiser.py）
 
 保留原 UV 與零件名：爆炸斷片沿用整艘船的材質。新增幾何獨立成 V3_Detail 零件，不超出原本的前後範圍，錨點不動。
+星槎（fighter）與軍團母艦（whale）沿用原模型（使用者指定原本的質感較好）。
+空間站尾部圓環換成正圓光滑的生活圈；仙舟無畏艦甲板的圓盤換成玻璃穹頂城市（見 extras()）。
 護衛艦的 UV 大量重疊（多為左右鏡射）：花紋一律用 |x| 計算；位置仍衝突的像素只保留原貼圖。
 """
 import sys, os, math, random
@@ -20,8 +22,6 @@ CFG = {
     'hss':         dict(tex=2048, plate=0.050, groove=0.32, win=0.80, turret=0, greeb=220, mast=8, alb=0.92, style='panel', wear=0.4),
     'xzd':         dict(tex=2048, plate=0.038, groove=0.36, win=0.70, turret=4, greeb=150, mast=2, alb=0.92, style='panel', wear=0.6),
     'ipc_sid':     dict(tex=2048, plate=0.075, groove=0.40, win=0.45, turret=0, greeb=90,  mast=4, alb=1.00, style='panel', wear=0.7),
-    'whale':       dict(tex=2048, plate=0.080, groove=0.32, win=0.0,  turret=0, greeb=0,   mast=0, alb=1.00, style='organic', wear=0.4),
-    'fighter':     dict(tex=1024, plate=0.260, groove=0.28, win=0.0,  turret=0, greeb=0,   mast=0, alb=0.86, style='panel', wear=0.7),
     'ipc_fighter': dict(tex=1024, plate=0.260, groove=0.28, win=0.0,  turret=0, greeb=0,   mast=0, alb=0.86, style='panel', wear=0.7),
 }
 
@@ -69,6 +69,140 @@ def pixels(img, S):
     return a.copy()
 
 
+# 尺寸由原模型量測（Blender 座標：y 正向＝艦尾）
+RING = dict(cz=3.47, y=28.6, rin=8.6, rout=11.8, t=2.3)                       # 空間站尾部圓環（軸＝艦身長軸）
+DOMES = [(0.0, 16.77, 5.83, -0.25, 4.05), (-6.64, 2.28, 3.64, -0.15, 1.95), (5.34, -1.45, 4.21, 0.05, 2.35), (0.0, -12.30, 2.51, 1.0, 1.40),
+         (-8.26, 8.35, 1.70, -0.23, 0.95), (8.25, 7.94, 1.70, -0.23, 0.95), (-0.17, 26.48, 1.78, 0.15, 1.05)]   # (x, y, 半徑, 甲板高, 穹頂高)
+
+
+def cut_faces(hull, inside):
+    bm = bmesh.new(); bm.from_mesh(hull.data); M = hull.matrix_world
+    kill = [f for f in bm.faces if inside(M @ f.calc_center_median())]
+    bmesh.ops.delete(bm, geom=kill, context='FACES')
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+    bm.to_mesh(hull.data); bm.free(); print('cut faces', len(kill))
+
+
+def plain(name, color, rough=0.5, metal=0.2, emit=(0.008, 0.008, 0.01), alpha=1.0):
+    """純色材質。emit 一律給一點點：網頁版會替完全不發光的材質加程序化面板格紋。"""
+    m = bpy.data.materials.new(name); m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF']
+    b.inputs['Base Color'].default_value = (*color, 1); b.inputs['Roughness'].default_value = rough; b.inputs['Metallic'].default_value = metal
+    b.inputs['Emission Color'].default_value = (*emit, 1); b.inputs['Emission Strength'].default_value = 1.0
+    if alpha < 1:
+        b.inputs['Alpha'].default_value = alpha; m.surface_render_method = 'BLENDED'; m.use_backface_culling = True
+    return m
+
+
+class Builder:
+    def __init__(self, name, mats):
+        self.name, self.mats, self.bm = name, mats, bmesh.new()
+
+    def face(self, pts, mi, smooth=False):
+        f = self.bm.faces.new([self.bm.verts.new(Vector(p)) for p in pts]); f.material_index = mi; f.smooth = smooth
+
+    def box(self, x, y, z, w, d, h, mi, yaw=0.0, top=1.0):
+        c, s_ = math.cos(yaw), math.sin(yaw)
+        def P(sx, sy, sz, k): return (x + c * sx * w / 2 * k - s_ * sy * d / 2 * k, y + s_ * sx * w / 2 * k + c * sy * d / 2 * k, z + sz)
+        lo = [P(a, b, 0, 1) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]; hi = [P(a, b, h, top) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        for i in range(4):
+            j = (i + 1) % 4; self.face([lo[i], lo[j], hi[j], hi[i]], mi)
+        self.face(hi, mi); self.face(lo[::-1], mi)
+
+    def revolve(self, prof, seg, P, mi, smooth=True):
+        """prof：[(a, b), …] 剖面；P(a, b, 角度) → 3D 點；相鄰剖面點之間繞一圈。"""
+        rings = [[self.bm.verts.new(Vector(P(a, b, i / seg * 6.283185))) for i in range(seg)] for a, b in prof]
+        for k in range(len(prof) - 1):
+            for i in range(seg):
+                j = (i + 1) % seg
+                f = self.bm.faces.new((rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i])); f.material_index = mi; f.smooth = smooth
+
+    def finish(self, recalc=True):
+        bmesh.ops.remove_doubles(self.bm, verts=self.bm.verts, dist=1e-4)
+        if recalc:
+            bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces)
+        me = bpy.data.meshes.new(self.name); self.bm.to_mesh(me); self.bm.free()
+        for m in self.mats:
+            me.materials.append(m)
+        o = bpy.data.objects.new(self.name, me); bpy.context.scene.collection.objects.link(o)
+        print(self.name, 'tris', sum(len(p.vertices) - 2 for p in me.polygons))
+        return o
+
+
+def build_ring():
+    g = RING; rm = (g['rin'] + g['rout']) / 2; hw = (g['rout'] - g['rin']) / 2; ht = g['t'] / 2; cr = 0.7
+    mats = [plain('v3_ring_hull', (0.60, 0.62, 0.66), 0.30, 0.45), plain('v3_ring_trim', (0.16, 0.18, 0.23), 0.35, 0.6),
+            plain('v3_ring_light', (0.3, 0.2, 0.1), 0.5, 0.0, (1.0, 0.72, 0.34)), plain('v3_ring_glow', (0.05, 0.2, 0.26), 0.5, 0.0, (0.25, 0.75, 1.0))]
+    B = Builder('V3_Ring', mats)
+    def P(r, a, th): return (r * math.cos(th), g['y'] + a, g['cz'] + r * math.sin(th))     # r 半徑、a 軸向偏移
+    prof = []                                                                             # 圓角矩形剖面
+    for cx, cy, a0 in ((rm + hw - cr, ht - cr, 0), (rm - hw + cr, ht - cr, 90), (rm - hw + cr, -ht + cr, 180), (rm + hw - cr, -ht + cr, 270)):
+        for k in range(7):
+            t = math.radians(a0 + 90 * k / 6); prof.append((cx + cr * math.cos(t), cy + cr * math.sin(t)))
+    prof.append(prof[0])
+    B.revolve(prof, 160, P, 0)
+    for side in (-1, 1):                                                                  # 兩個盤面：深色環帶＋發光細線
+        a = side * (ht + 0.012)
+        B.revolve([(rm - 0.55, a), (rm + 0.55, a)], 160, P, 1)
+        B.revolve([(rm + 0.78, a), (rm + 0.86, a)], 160, P, 3)
+        for i in range(144):                                                              # 盤面舷窗
+            if i % 12 in (10, 11):
+                continue
+            th = i / 144 * 6.283185
+            B.face([P(rr, side * (ht + 0.028), th + dt) for rr, dt in ((rm - 0.22, -0.011), (rm + 0.22, -0.011), (rm + 0.22, 0.011), (rm - 0.22, 0.011))], 2)
+    for off in (-0.28, 0.28):                                                             # 外緣兩排舷窗
+        for i in range(200):
+            if i % 10 in (8, 9):
+                continue
+            th = i / 200 * 6.283185
+            B.face([P(g['rout'] + 0.012, off + da, th + dt) for da, dt in ((-0.09, -0.009), (-0.09, 0.009), (0.09, 0.009), (0.09, -0.009))], 2)
+    B.finish(recalc=False)
+
+
+def build_domes():
+    rnd = random.Random(23)
+    mats = [plain('v3_city_ground', (0.05, 0.10, 0.09), 0.8, 0.1), plain('v3_city_wall', (0.55, 0.56, 0.58), 0.6, 0.1),
+            plain('v3_city_wall2', (0.30, 0.34, 0.42), 0.5, 0.3), plain('v3_city_roof', (0.42, 0.07, 0.05), 0.45, 0.1),
+            plain('v3_city_jade', (0.07, 0.30, 0.26), 0.45, 0.2), plain('v3_city_warm', (0.3, 0.2, 0.1), 0.5, 0.0, (1.0, 0.70, 0.30)),
+            plain('v3_city_cool', (0.1, 0.2, 0.25), 0.5, 0.0, (0.45, 0.85, 1.0)), plain('v3_city_rim', (0.20, 0.17, 0.10), 0.35, 0.8)]
+    C = Builder('V3_City', mats)
+    G = Builder('V3_Glass', [plain('v3_glass', (0.45, 0.75, 0.85), 0.06, 0.1, (0.012, 0.03, 0.04), alpha=0.16)])
+    for cx, cy, r, base, h in DOMES:
+        z0 = base + 0.06
+        def P(rr, zz, th): return (cx + rr * math.cos(th), cy + rr * math.sin(th), zz)
+        C.revolve([(0.001, z0), (r * 1.04, z0)], 56, P, 0, False)                          # 地面
+        C.revolve([(r * 1.10, base - 0.15), (r * 1.10, z0 + 0.16), (r * 1.02, z0 + 0.20), (r * 1.0, z0)], 56, P, 7, False)   # 基座環
+        for k in (0.34, 0.66, 0.93):                                                      # 環狀街道燈
+            C.revolve([(r * k - 0.035, z0 + 0.008), (r * k + 0.035, z0 + 0.008)], 48, P, 5, False)
+        cell = max(0.30, r / 8.5); n = int(r / cell) + 1
+        for i in range(-n, n + 1):
+            for j in range(-n, n + 1):
+                x = i * cell + rnd.uniform(-.15, .15) * cell; y = j * cell + rnd.uniform(-.15, .15) * cell; d = math.hypot(x, y)
+                if d > r * 0.88 or d < cell * 1.3 or rnd.random() < 0.18 or any(abs(d - r * k) < cell * 0.32 for k in (0.34, 0.66)):
+                    continue
+                roof = math.sqrt(max(0.0, 1 - (d / r) ** 2)) * h
+                hh = max(0.12, roof * rnd.uniform(0.22, 0.70) * (1.15 - 0.5 * d / r))
+                w = cell * rnd.uniform(0.45, 0.72); yaw = math.atan2(y, x)
+                wall = 1 if rnd.random() < 0.6 else 2
+                C.box(cx + x, cy + y, z0, w, w * rnd.uniform(.7, 1.2), hh, wall, yaw)
+                for k in range(1, min(6, int(hh / 0.16) + 1)):                              # 樓層燈帶
+                    if rnd.random() < 0.55:
+                        C.box(cx + x, cy + y, z0 + k * 0.15, w * 1.03, w * 0.55, 0.035, 5 if rnd.random() < 0.82 else 6, yaw)
+                if rnd.random() < 0.55:                                                     # 中式屋頂
+                    col = 3 if rnd.random() < 0.65 else 4
+                    C.box(cx + x, cy + y, z0 + hh, w * 1.3, w * 1.3, w * 0.34, col, yaw, 0.12)
+        z = z0; w = r * 0.24                                                               # 中央樓閣（層層飛簷）
+        for k in range(4):
+            th_ = h * 0.14
+            C.box(cx, cy, z, w * 0.72, w * 0.72, th_, 1, 0.785)
+            C.box(cx, cy, z + th_ * 0.35, w * 0.75, w * 0.75, th_ * 0.28, 5, 0.785)
+            C.box(cx, cy, z + th_, w * 1.15, w * 1.15, th_ * 0.38, 3 if k % 2 == 0 else 4, 0.785, 0.45)
+            z += th_ * 1.3; w *= 0.78
+        C.box(cx, cy, z, 0.05, 0.05, h * 0.12, 7)
+        prof = [(r * math.cos(t) * 1.02, z0 + h * math.sin(t)) for t in (math.pi / 2 * k / 12 for k in range(12))] + [(0.001, z0 + h)]
+        G.revolve(prof, 56, P, 0)
+    C.finish(); G.finish(recalc=False)
+
+
 def refine(folder, name):
     c = CFG[name]; S = c['tex']; random.seed(11)
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -77,6 +211,15 @@ def refine(folder, name):
     meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH']
     hull = max(meshes, key=lambda o: len(o.data.polygons))
     mat = hull.data.materials[0]
+    if name == 'hss':
+        g = RING
+        cut_faces(hull, lambda p: g['y'] - 2.0 < p.y < g['y'] + 1.8 and g['rin'] - 0.7 < math.hypot(p.x, p.z - g['cz']) < g['rout'] + 0.5)
+    if name == 'xzd':
+        cut_faces(hull, lambda p: any(math.hypot(p.x - cx, p.y - cy) < r * 1.05 and p.z > base + 0.10 for cx, cy, r, base, h in DOMES))
+    def blocked(px, py):                                         # 細節幾何避開穹頂與圓環
+        if name == 'xzd':
+            return any(math.hypot(px - cx, py - cy) < r * 1.3 for cx, cy, r, base, h in DOMES)
+        return name == 'hss' and py > RING['y'] - 3.0
     img_base = node_image(mat, 'Base Color'); img_em = node_image(mat, 'Emission Color'); img_nm = node_image(mat, 'Normal')
 
     # ── 所有用到同一材質的網格一起光柵化 ──
@@ -353,7 +496,7 @@ def refine(folder, name):
         for py in np.arange(ymin, ymax, U * 0.5):
             for px in np.arange(0, V[:, 0].max(), U * 0.35):
                 h = surf(px, py)
-                if h[0] is None or h[1].z < 0.9:
+                if h[0] is None or h[1].z < 0.9 or blocked(px, py):
                     continue
                 zs = [surf(px + dx, py + dy)[0] for dx, dy in ((U * .5, 0), (-U * .5, 0), (0, U * .5), (0, -U * .5))]
                 if any(q_ is None or abs(q_.z - h[0].z) > U * 0.3 for q_ in zs):
@@ -387,7 +530,7 @@ def refine(folder, name):
             if abs(nn3[2]) < 0.75 or area[t] < 0.006 * U * U:
                 continue
             ctr = Vector(Vu[Fu[t]].mean(0))
-            if ctr.y < ymin or ctr.y > ymax or any((ctr - q_).length < 0.36 * U for q_ in placed):
+            if blocked(ctr.x, ctr.y) or ctr.y < ymin or ctr.y > ymax or any((ctr - q_).length < 0.36 * U for q_ in placed):
                 continue
             nv = Vector(nn3)
             if bvh.ray_cast(ctr + nv * 0.03 * U, nv, 0.5 * U)[0] is not None:
@@ -409,7 +552,7 @@ def refine(folder, name):
             if got >= c['mast']:
                 break
             ctr = Vector(Vu[Fu[t]].mean(0))
-            if fnn[t][2] < 0.85 or ctr.y < ymin or ctr.y > ymax - U or bvh.ray_cast(ctr + Vector((0, 0, .03 * U)), Vector((0, 0, 1)), L)[0] is not None:
+            if fnn[t][2] < 0.85 or blocked(ctr.x, ctr.y) or ctr.y < ymin or ctr.y > ymax - U or bvh.ray_cast(ctr + Vector((0, 0, .03 * U)), Vector((0, 0, 1)), L)[0] is not None:
                 continue
             got += 1; ln = random.uniform(.5, 1.0) * U
             b0 = ctr - Vector((0, 0, .05 * U)); tp_ = b0 + Vector((0, ln * .3, ln))
@@ -422,6 +565,11 @@ def refine(folder, name):
         dv_ = np.array([tuple(v_.co) for v_ in dme.vertices])
         assert dv_[:, 1].min() >= V[:, 1].min() and dv_[:, 1].max() <= V[:, 1].max(), 'detail changes ship length'
         print(name, 'detail tris', sum(len(pp.vertices) - 2 for pp in dme.polygons), 'turrets', len(chosen))
+
+    if name == 'hss':
+        build_ring()
+    if name == 'xzd':
+        build_domes()
 
     bpy.ops.object.select_all(action='DESELECT')
     for o in bpy.context.scene.objects:

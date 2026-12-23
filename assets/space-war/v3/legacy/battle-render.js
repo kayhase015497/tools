@@ -94,6 +94,7 @@ function updateBoomLights(dt) { for (const p of BL) { p.k *= Math.exp(-dt * 4.2)
 const LINEARIZED = new Map();
 function prepMaterial(m, panelK) {   // sRGB 顯示色 → 線性；轉成節點材質；硬表面加程序化面板接縫
   if (LINEARIZED.has(m)) return LINEARIZED.get(m);
+  if (m.name === 'v3_glass') { const g = window.SW2.nodes.glassMaterial(); g.name = m.name; LINEARIZED.set(m, g); return g; }
   if (m.color) { m.color.convertSRGBToLinear(); if (!(m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.01)) m.color.multiplyScalar(0.78); }   // v2：非發光面（裝甲）反照率 ×0.78
   const emissive = m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.01;
   if (m.emissive) m.emissive.convertSRGBToLinear();

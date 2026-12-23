@@ -43,7 +43,7 @@ function trails(dt, running) {   // 戰機尾焰：鏡頭附近的戰機在引�
 }
 const MODELS = ['frigate', 'cruiser', 'hss', 'xzd', 'ipc', 'moon', 'whale', 'butterfly', 'debris', 'irontomb', 'fighter', 'ipcfighter', 'cockpit', 'ipcsid'];
 function modelsLoaded(a) { setupRender(a); assetsReady = true; const go = $('#b-go'); go.disabled = false; go.textContent = L().go; go.dataset.i = 'go'; }
-for (const k of ['cruiser', 'frigate', 'ipc', 'hss', 'xzd', 'ipcsid', 'whale', 'fighter', 'ipcfighter']) { const m = SWAssets.MANIFEST[k]; m.file = m.file.replace('.glb', '_v3.glb'); }   // v3 build 14～15：精雕版艦艇（tools-src/blender/space-war/refine_*.py）；v2 仍用原模型
+for (const k of ['cruiser', 'frigate', 'ipc', 'hss', 'xzd', 'ipcsid', 'ipcfighter']) { const m = SWAssets.MANIFEST[k]; m.file = m.file.replace('.glb', '_v3.glb'); }   // v3 build 14～15：精雕版艦艇（tools-src/blender/space-war/refine_*.py）；v2 仍用原模型
 SWAssets.loadAll('../assets/space-war/models/', null, MODELS).then(modelsLoaded).catch((e) => { $('#b-go').textContent = 'Model load failed'; console.error(e); });
 
 $('#b-go').addEventListener('click', () => {

@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 36   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 37   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -209,6 +209,7 @@ var impacted := false
 var whiteout_done := false
 var ended := false
 # ── 會戰模式（clash）：沒有鐵墓的艦隊對決，有勝負 ──
+var scenery: Scenery = null   # Build 37：會戰模式的場景
 var tomb_on := true            # false＝會戰模式：鐵墓／莫比烏斯環隱藏，禁區與命中判定停用
 var tomb_root: Node3D = null
 var tomb_light: OmniLight3D = null
@@ -986,6 +987,15 @@ func start_game(mode_: String, lang_: String, voice_: String, role_: String = "p
 		tomb_light.visible = tomb_on
 	if mobius != null:
 		mobius.visible = tomb_on
+	if not tomb_on and scenery == null:
+		scenery = Scenery.new()
+		add_child(scenery)
+		scenery.build(TOMB_POS)
+	if scenery != null:
+		scenery.visible = not tomb_on
+	_find_sky()
+	if sky_mat != null:
+		sky_mat.set_shader_parameter("planet", 0.0 if tomb_on else 1.0)
 	result = ""
 	_init_world()
 	if game_mode == "script":
