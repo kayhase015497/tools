@@ -16,10 +16,10 @@
   "emission_mul": 2.2
  },
  "hss": {
-  "albedo_mul": 0.92,
+  "albedo_mul": 0.82,
   "normal_strength": 1.0,
   "emission_mul": 2.2,
-  "clearcoat": 0.3
+  "clearcoat": 0.25
  },
  "xzd": {
   "albedo_mul": 0.92,

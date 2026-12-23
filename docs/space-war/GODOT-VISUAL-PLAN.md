@@ -214,3 +214,6 @@ D3D12 是顯示卡的「溝通方式」（API），不是畫質。Godot 用 D3D1
 - 星槎、軍團母艦換回原模型與原推導貼圖。
 - 黑塔空間站尾部圓環換成正圓光滑生活圈；仙舟無畏艦甲板圓盤改成玻璃穹頂城市（`shaders/dome_glass.gdshader`）。
 - 會戰模式：`scripts/scenery.gd`（小行星帶、星塵、星雲）＋天空著色器的帶環行星（`planet` uniform）；劇情／無限模式不加。
+
+## Build 38
+- 黑塔空間站依官方美術圖重做質感（白陶瓷／深石墨、金色嵌條、紅色航行燈），圓環窗戶縮小；`materials.json` hss `albedo_mul` 0.82。
