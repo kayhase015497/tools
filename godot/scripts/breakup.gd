@@ -181,7 +181,7 @@ static func spawn(parent: Node, kind: String, xf: Transform3D, ship_vel: Vector3
 		holder.add_child(flame)
 		flame.emitting = true
 		root.fx_nodes.append(flame)
-		get_tree_delay_node(root, 13.0, func(): if is_instance_valid(flame): flame.emitting = false)
+		get_tree_delay_node(flame, 13.0, func(): flame.emitting = false)
 		# 細煙尾跡：黑色細煙，跟著斷片
 		var smat := Explosion._smoke_mat.duplicate() as ShaderMaterial
 		smat.set_shader_parameter("center", cen)
@@ -205,7 +205,10 @@ static func spawn(parent: Node, kind: String, xf: Transform3D, ship_vel: Vector3
 	return root
 
 static func get_tree_delay_node(node: Node, sec: float, fn: Callable) -> void:
-	node.get_tree().create_timer(sec).timeout.connect(fn)
+	# 用綁在節點上的 tween：節點先被釋放時回呼會一起取消（SceneTree 計時器會照樣呼叫，噴「Lambda capture was freed」）
+	var tw := node.create_tween()
+	tw.tween_interval(maxf(sec, 0.001))
+	tw.tween_callback(fn)
 
 func kill() -> void:   # 預算超限：1.2 秒內縮小消失
 	if killed < 0.0:

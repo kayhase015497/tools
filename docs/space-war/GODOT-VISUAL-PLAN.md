@@ -226,3 +226,6 @@ D3D12 是顯示卡的「溝通方式」（API），不是畫質。Godot 用 D3D1
 
 ## Build 41（音效重做）
 - `assets/sfx` 換成 `build_sfx3.py` 的新音效；加主砲能量海嘯（beam_fire）、大艦殉爆、命中／擊墜回饋、大艦航行低鳴（`_hum_ships`）。
+
+## Build 42（穩定性）
+- 修正爆炸／斷片的延遲回呼在節點釋放後仍執行（一場數十到數百次 `Lambda capture was freed`）；改用綁定節點的 tween。
