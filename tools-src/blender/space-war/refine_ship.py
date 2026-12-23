@@ -1,0 +1,438 @@
+"""精雕其餘艦艇（網頁 v3 用）：保留原配色與外形，疊加分件／凹槽／磨損／接觸陰影／舷窗／法線貼圖，部分艦加砲塔與凸件。
+
+  pip install bpy==5.3.1 numpy pillow
+  python -I refine_ship.py <模型資料夾> ipc hss ...      → <名稱>_v3.glb（原檔不動；巡洋艦另見 refine_cruiser.py）
+
+保留原 UV 與零件名：爆炸斷片沿用整艘船的材質。新增幾何獨立成 V3_Detail 零件，不超出原本的前後範圍，錨點不動。
+護衛艦的 UV 大量重疊（多為左右鏡射）：花紋一律用 |x| 計算；位置仍衝突的像素只保留原貼圖。
+"""
+import sys, os, math, random
+import numpy as np
+import bpy, bmesh
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+from PIL import Image
+
+#        貼圖邊長  分件長(佔艦長) 溝槽 舷窗密度 砲塔 凸件 天線  albedo  style
+CFG = {
+    'frigate':     dict(tex=2048, plate=0.060, groove=0.35, win=0.25, turret=0, greeb=0,   mast=0, alb=0.86, style='panel', wear=0.5),
+    'ipc':         dict(tex=2048, plate=0.095, groove=0.40, win=0.60, turret=3, greeb=150, mast=3, alb=1.00, style='panel', wear=0.8),
+    'hss':         dict(tex=2048, plate=0.050, groove=0.32, win=0.80, turret=0, greeb=220, mast=8, alb=0.92, style='panel', wear=0.4),
+    'xzd':         dict(tex=2048, plate=0.038, groove=0.36, win=0.70, turret=4, greeb=150, mast=2, alb=0.92, style='panel', wear=0.6),
+    'ipc_sid':     dict(tex=2048, plate=0.075, groove=0.40, win=0.45, turret=0, greeb=90,  mast=4, alb=1.00, style='panel', wear=0.7),
+    'whale':       dict(tex=2048, plate=0.080, groove=0.32, win=0.0,  turret=0, greeb=0,   mast=0, alb=1.00, style='organic', wear=0.4),
+    'fighter':     dict(tex=1024, plate=0.260, groove=0.28, win=0.0,  turret=0, greeb=0,   mast=0, alb=0.86, style='panel', wear=0.7),
+    'ipc_fighter': dict(tex=1024, plate=0.260, groove=0.28, win=0.0,  turret=0, greeb=0,   mast=0, alb=0.86, style='panel', wear=0.7),
+}
+
+
+def hsh(a, b=0, c=0):
+    h = (np.asarray(a, np.int64) * 73856093) ^ (np.asarray(b, np.int64) * 19349663) ^ (np.asarray(c, np.int64) * 83492791)
+    return ((h % 100003) / 100003.0).astype(np.float32)
+
+
+def smooth(e0, e1, v):
+    t = np.clip((v - e0) / (e1 - e0), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def vnoise(q, f):
+    g = q * f; i = np.floor(g).astype(np.int64); t = g - i; t = t * t * (3 - 2 * t)
+    out = 0
+    for dx in (0, 1):
+        for dy in (0, 1):
+            for dz in (0, 1):
+                w = (t[:, 0] if dx else 1 - t[:, 0]) * (t[:, 1] if dy else 1 - t[:, 1]) * (t[:, 2] if dz else 1 - t[:, 2])
+                out = out + w * hsh(i[:, 0] + dx, i[:, 1] + dy, i[:, 2] + dz)
+    return out
+
+
+def node_image(mat, socket):
+    b = mat.node_tree.nodes.get('Principled BSDF')
+    s = b.inputs[socket]
+    if not s.is_linked:
+        return None
+    n = s.links[0].from_node
+    while n.type != 'TEX_IMAGE':
+        lk = next((i.links[0] for i in n.inputs if i.is_linked), None)
+        if not lk:
+            return None
+        n = lk.from_node
+    return n.image
+
+
+def pixels(img, S):
+    w, h = img.size
+    a = np.array(img.pixels[:], np.float32).reshape(h, w, 4)[..., :3]      # row 0 = v0
+    if (w, h) != (S, S):
+        a = np.asarray(Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)).resize((S, S), Image.LANCZOS), np.float32) / 255
+    return a.copy()
+
+
+def refine(folder, name):
+    c = CFG[name]; S = c['tex']; random.seed(11)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=f'{folder}/{name}.glb')
+    bpy.context.view_layer.update()
+    meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH']
+    hull = max(meshes, key=lambda o: len(o.data.polygons))
+    mat = hull.data.materials[0]
+    img_base = node_image(mat, 'Base Color'); img_em = node_image(mat, 'Emission Color'); img_nm = node_image(mat, 'Normal')
+
+    # ── 所有用到同一材質的網格一起光柵化 ──
+    verts, tris, uvs = [], [], []
+    off = 0
+    for o in meshes:
+        me = o.data
+        if not me.uv_layers or mat not in list(me.materials):
+            continue
+        slot = list(me.materials).index(mat)
+        me.calc_loop_triangles()
+        M = o.matrix_world
+        verts.extend(tuple(M @ v.co) for v in me.vertices)
+        uv = me.uv_layers[0].data
+        for t in me.loop_triangles:
+            if t.material_index != slot:
+                continue
+            tris.append([i + off for i in t.vertices]); uvs.append([tuple(uv[l].uv) for l in t.loops])
+        off = len(verts)
+    V = np.array(verts); T = np.array(tris); UV = np.array(uvs)
+    L = float(V[:, 1].max() - V[:, 1].min())
+
+    _, inv = np.unique(np.round(V / L * 1e5).astype(np.int64), axis=0, return_inverse=True); inv = inv.reshape(-1)
+    Vu = np.zeros((inv.max() + 1, 3)); Vu[inv] = V; Fu = inv[T]
+    fn = np.cross(Vu[Fu[:, 1]] - Vu[Fu[:, 0]], Vu[Fu[:, 2]] - Vu[Fu[:, 0]])
+    fnn = fn / (np.linalg.norm(fn, axis=1, keepdims=True) + 1e-12)
+    VN = np.zeros_like(Vu)
+    for k in range(3):
+        np.add.at(VN, Fu[:, k], fn)
+    VN /= np.linalg.norm(VN, axis=1, keepdims=True) + 1e-12
+    bvh = BVHTree.FromPolygons([tuple(p) for p in Vu], [tuple(int(i) for i in f) for f in Fu])
+
+    dirs = []
+    for i in range(40):
+        z = 1 - (i + .5) / 40; r = math.sqrt(1 - z * z); a = i * 2.39996
+        dirs.append(Vector((r * math.cos(a), r * math.sin(a), z)))
+    AO = np.ones(len(Vu)); reach = L * 0.07
+    for i, (p, n) in enumerate(zip(Vu, VN)):
+        n = Vector(n); p = Vector(p) + n * L * 0.001
+        q = Vector((0, 0, 1)).rotation_difference(n); hit = 0.0
+        for d in dirs:
+            h = bvh.ray_cast(p, q @ d, reach)
+            if h[0] is not None:
+                hit += 1 - h[3] / reach
+        AO[i] = 1 - min(1.0, hit / len(dirs) * 1.4)
+    nb = np.zeros_like(Vu); nn_ = np.zeros(len(Vu))
+    for a, b in ((0, 1), (1, 2), (2, 0)):
+        for s_, d_ in ((a, b), (b, a)):
+            np.add.at(nb, Fu[:, s_], Vu[Fu[:, d_]]); np.add.at(nn_, Fu[:, s_], 1)
+    convex = np.clip(((Vu - nb / np.maximum(nn_, 1)[:, None]) * VN).sum(1) / L * 400, 0, 1)
+
+    P = np.zeros((S, S, 3), np.float32); N = np.zeros((S, S, 3), np.float32)
+    A_ = np.ones((S, S), np.float32); C_ = np.zeros((S, S), np.float32)
+    mask = np.zeros((S, S), bool); bad = np.zeros((S, S), bool)
+    for t in range(len(T)):
+        uv = UV[t] * S - 0.5
+        x0, y0 = np.floor(uv.min(0)).astype(int) - 1; x1, y1 = np.ceil(uv.max(0)).astype(int) + 1
+        x0, y0 = max(x0, 0), max(y0, 0); x1, y1 = min(x1, S - 1), min(y1, S - 1)
+        if x1 < x0 or y1 < y0:
+            continue
+        xs, ys = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1))
+        (ax, ay), (bx, by), (cx, cy) = uv
+        den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+        if abs(den) < 1e-9:
+            continue
+        l0 = ((by - cy) * (xs - cx) + (cx - bx) * (ys - cy)) / den
+        l1 = ((cy - ay) * (xs - cx) + (ax - cx) * (ys - cy)) / den
+        l2 = 1 - l0 - l1
+        ins = (l0 >= -0.02) & (l1 >= -0.02) & (l2 >= -0.02)
+        if not ins.any():
+            continue
+        Lm = np.stack([l0[ins], l1[ins], l2[ins]], 1); ix, iy = xs[ins], ys[ins]; fv = Fu[t]
+        p = Lm @ Vu[fv]
+        inner = Lm.min(1) > 0.05
+        clash = mask[iy, ix] & inner & (np.linalg.norm(np.abs(P[iy, ix]) * [1, 1, 1] - np.abs(p), axis=1) > L * 0.01)
+        bad[iy[clash], ix[clash]] = True
+        P[iy, ix] = p; N[iy, ix] = fnn[t]; A_[iy, ix] = Lm @ AO[fv]; C_[iy, ix] = Lm @ convex[fv]; mask[iy, ix] = True
+
+    iy, ix = np.nonzero(mask)
+    p = P[iy, ix].astype(np.float64); n = N[iy, ix].astype(np.float64); ao = A_[iy, ix]; cv = C_[iy, ix]
+    K = len(ix); k_ok = (~bad[iy, ix]).astype(np.float32)
+    q = p.copy(); q[:, 0] = np.abs(q[:, 0])                      # 左右對稱
+    y, z = q[:, 1], q[:, 2]
+    base_full = pixels(img_base, S); base = base_full[iy, ix].astype(np.float64)
+    side = np.abs(n[:, 0]) > np.abs(n[:, 2])
+    v = np.where(side, z, q[:, 0])
+    pl = c['plate'] * L
+
+    if c['style'] == 'panel':
+        def plates(v_, u_, vw, uw, seed):
+            row = np.floor(v_ / vw).astype(np.int64)
+            uo = u_ / uw + hsh(row, seed) * 3.0; col = np.floor(uo).astype(np.int64)
+            ev = np.minimum(v_ / vw - row, 1 - (v_ / vw - row)) * vw
+            eu = np.minimum(uo - col, 1 - (uo - col)) * uw
+            return np.minimum(ev, eu), hsh(row, col, seed)
+        e1, id1 = plates(v, y, pl * 0.42, pl * 1.5, 1)
+        e2, id2 = plates(v + pl * 0.11, y, pl * 0.21, pl * 0.55, 2)
+        sub = id1 > 0.70
+        edge = np.where(sub, np.minimum(e1, e2), e1)
+        hatch = ((id2 > 0.94) & (e2 > pl * 0.035)).astype(np.float32)
+    else:                                                        # 生物甲殼：3D Voronoi 的鱗片
+        g = q / (pl * 0.55); gi = np.floor(g).astype(np.int64)
+        d1 = np.full(K, 9.0); d2 = np.full(K, 9.0); id1 = np.zeros(K, np.float32)
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for dz in (-1, 0, 1):
+                    cx_, cy_, cz_ = gi[:, 0] + dx, gi[:, 1] + dy, gi[:, 2] + dz
+                    jit = np.stack([hsh(cx_, cy_, cz_), hsh(cy_, cz_, cx_ + 7), hsh(cz_, cx_, cy_ + 13)], 1)
+                    d = np.linalg.norm(g - (np.stack([cx_, cy_, cz_], 1) + jit), axis=1)
+                    near = d < d1
+                    d2 = np.where(near, d1, np.minimum(d2, d)); id1 = np.where(near, hsh(cx_, cz_, cy_ + 3), id1); d1 = np.where(near, d, d1)
+        edge = (d2 - d1) * pl * 0.28
+        hatch = np.zeros(K, np.float32)
+    gw = L * 0.0007 if S >= 2048 else L * 0.0022
+    groove = (1 - smooth(gw * 0.6, gw * 1.7, edge)) * k_ok
+    bevel = smooth(gw, gw * 6, edge)
+    grime = vnoise(q, 55 / L) * 0.6 + vnoise(q, 210 / L) * 0.4
+    streak = vnoise(q * np.array([200 / L, 16 / L, 200 / L]), 1.0)
+    tone = 1 + (id1 - 0.5) * 0.30 * k_ok
+    col = base * tone[:, None] * (0.90 + 0.20 * grime[:, None]) * (0.95 + 0.10 * streak[:, None])
+    wear = (cv * smooth(0.35, 0.75, vnoise(q, 320 / L)) * c['wear'] * k_ok)[:, None]
+    col = col * (1 - wear * 0.6) + np.array([0.70, 0.73, 0.80]) * wear * 0.6
+    col *= (1 - c['groove'] * groove)[:, None]
+    col *= (1 - 0.16 * hatch * k_ok)[:, None]
+    aoe = 1 - (1 - ao) * k_ok
+    col *= (0.58 + 0.42 * aoe)[:, None]
+    col *= c['alb']
+
+    emis_full = pixels(img_em, S) if img_em else None
+    emis = emis_full[iy, ix].astype(np.float64) if img_em else np.zeros((K, 3))
+    if img_em:
+        f = mat.node_tree.nodes.get('Principled BSDF').inputs['Emission Strength'].default_value
+        emis *= min(1.0, f) if f > 0 else 1.0
+    if c['win'] > 0:                                             # 舷窗：側面成排小燈
+        cw = L * 0.0062; rh = L * 0.024; wh = L * 0.0014
+        cell = np.floor(y / cw).astype(np.int64); row = np.floor(z / rh).astype(np.int64)
+        zc = (row + 0.5) * rh
+        lit = (hsh(cell, row, 9) > 0.5) & (hsh(cell // 7, row, 11) > 1 - c['win'] * 0.55)
+        w_ = lit & (np.abs(z - zc) < wh) & (np.abs(y / cw - cell - 0.5) < 0.24) & (np.abs(n[:, 0]) > 0.7) & (k_ok > 0)
+        warm = np.array([1.0, 0.74, 0.36]); cool = np.array([0.55, 0.85, 1.0])
+        wc = np.where((hsh(row, cell // 7, 15) > 0.75)[:, None], cool, warm)
+        emis[w_] = wc[w_] * (0.5 + 0.5 * hsh(cell[w_], row[w_], 13))[:, None]
+        col[w_] = wc[w_] * 0.3
+    if c['style'] == 'organic':                                  # 軍團母艦：鱗片縫裡的紫色脈光
+        vein = (1 - smooth(gw, gw * 2.6, edge)) * smooth(0.66, 0.82, vnoise(q, 16 / L)) * k_ok
+        emis = np.maximum(emis, np.array([0.62, 0.20, 1.0]) * vein[:, None] * 0.65)
+    lum = col @ [0.3, 0.55, 0.15]
+    metal = 0.30 + 0.18 * id1 + 0.3 * wear[:, 0]
+    rough = 0.50 + 0.16 * (grime - 0.5) + 0.2 * groove - 0.14 * smooth(0.4, 0.8, lum)
+    height = (bevel * 0.6 - groove * 0.5 + hatch * 0.35) * k_ok
+
+    def img(vals, fill):
+        a = np.array(fill, np.float32) if isinstance(fill, np.ndarray) and fill.ndim == 3 else np.zeros((S, S, vals.shape[1]), np.float32) + np.array(fill, np.float32)
+        a = a.copy(); a[iy, ix] = vals; m = mask.copy()
+        for _ in range(6):
+            for axis, sh in ((0, 1), (0, -1), (1, 1), (1, -1)):
+                new = np.roll(m, sh, axis) & ~m
+                a[new] = np.roll(a, sh, axis)[new]; m |= new
+        return a
+
+    hgt = img(height[:, None], [0])[..., 0]
+    hgt = (hgt * 2 + np.roll(hgt, 1, 0) + np.roll(hgt, -1, 0) + np.roll(hgt, 1, 1) + np.roll(hgt, -1, 1)) / 6
+    du = (np.roll(hgt, -1, 1) - np.roll(hgt, 1, 1)) * 0.5; dv = (np.roll(hgt, -1, 0) - np.roll(hgt, 1, 0)) * 0.5
+    nx, ny = -du * 1.4, -dv * 1.4
+    nz = np.ones_like(du)
+    if img_nm:                                                   # 疊上原本的法線貼圖
+        o_ = pixels(img_nm, S) * 2 - 1
+        nx = nx + o_[..., 0]; ny = ny + o_[..., 1]; nz = np.maximum(o_[..., 2], 0.2)
+    nm = np.dstack([nx, ny, nz]); nm /= np.linalg.norm(nm, axis=2, keepdims=True) + 1e-9
+    nm = nm * 0.5 + 0.5
+
+    B = img(np.clip(col, 0, 1), base_full)
+    has_em = img_em is not None or c['win'] > 0 or c['style'] == 'organic'
+    E = img(np.clip(emis, 0, 1), emis_full if emis_full is not None else [0, 0, 0]) if has_em else None
+    ORM = img(np.stack([aoe, np.clip(rough, 0.22, 0.95), np.clip(metal, 0, 1)], 1), [1, 0.55, 0.35])
+
+    tmp = []
+
+    def bim(tag, arr, noncolor=False, size=None):
+        im = Image.fromarray((np.clip(arr, 0, 1)[::-1] * 255 + 0.5).astype(np.uint8))
+        if size and size < im.width:
+            im = im.resize((size, size), Image.LANCZOS)
+        path = f'{folder}/{name}_v3.{tag}.' + ('png' if tag.startswith('pal') else 'jpg')
+        im.save(path, **({} if path.endswith('png') else {'quality': 86})); tmp.append(path)
+        b = bpy.data.images.load(path)
+        if noncolor:
+            b.colorspace_settings.name = 'Non-Color'
+        b.pack()
+        return b
+
+    half = min(S, 1024)
+    tb = bim('base', B); te = bim('emis', E, size=half) if has_em else None
+    torm = bim('orm', ORM, True, 512 if S < 2048 else 1024); tn = bim('normal', nm, True, None if S < 2048 else 1536)
+
+    def fill_material(m, b, e, orm=None, normal=None, interp='Linear'):
+        nt = m.node_tree; nt.nodes.clear()
+        out = nt.nodes.new('ShaderNodeOutputMaterial'); bsdf = nt.nodes.new('ShaderNodeBsdfPrincipled'); nt.links.new(bsdf.outputs['BSDF'], out.inputs['Surface'])
+
+        def tn_(im):
+            t = nt.nodes.new('ShaderNodeTexImage'); t.image = im; t.interpolation = interp
+            return t
+        nt.links.new(tn_(b).outputs['Color'], bsdf.inputs['Base Color'])
+        if e:
+            nt.links.new(tn_(e).outputs['Color'], bsdf.inputs['Emission Color']); bsdf.inputs['Emission Strength'].default_value = 1.0
+        if orm:
+            sep = nt.nodes.new('ShaderNodeSeparateColor'); nt.links.new(tn_(orm).outputs['Color'], sep.inputs['Color'])
+            nt.links.new(sep.outputs['Green'], bsdf.inputs['Roughness']); nt.links.new(sep.outputs['Blue'], bsdf.inputs['Metallic'])
+        if normal:
+            nn2 = nt.nodes.new('ShaderNodeNormalMap'); nt.links.new(tn_(normal).outputs['Color'], nn2.inputs['Color'])
+            nt.links.new(nn2.outputs['Normal'], bsdf.inputs['Normal'])
+        return bsdf
+
+    fill_material(mat, tb, te, torm, tn)
+
+    # ── 細節幾何 ──
+    if c['greeb'] or c['turret'] or c['mast']:
+        cols = [tuple(np.clip(np.median(col[::17], axis=0) * k, 0, 1)) for k in (0.55, 1.15)]
+        cols = [cols[0], cols[1], (0.50, 0.07, 0.06), (0.78, 0.60, 0.28), (0.05, 0.2, 0.26), (0.3, 0.2, 0.1), (0.05, 0.06, 0.08)]
+        emi = [(0, 0, 0)] * 4 + [(0.3, 0.85, 1.0), (1.0, 0.7, 0.32), (0, 0, 0)]
+        SW = {'gun': 0, 'plate': 1, 'red': 2, 'gold': 3, 'cyan': 4, 'warm': 5, 'dark': 6}
+        pal = np.zeros((8, 64, 3)); pale = np.zeros((8, 64, 3))
+        for i, (a, b) in enumerate(zip(cols, emi)):
+            pal[:, i * 8:(i + 1) * 8] = a; pale[:, i * 8:(i + 1) * 8] = b
+        pal[:, 56:] = cols[0]
+        dm = bpy.data.materials.new('v3_detail'); dm.use_nodes = True
+        bsdf = fill_material(dm, bim('pal', pal), bim('pale', pale), interp='Closest')
+        bsdf.inputs['Metallic'].default_value = 0.5; bsdf.inputs['Roughness'].default_value = 0.45
+
+        D = bmesh.new(); uvl = D.loops.layers.uv.new('UVMap')
+
+        def face(vs, k):
+            try:
+                f = D.faces.new(vs)
+            except ValueError:
+                return
+            for lp in f.loops:
+                lp[uvl].uv = ((SW[k] * 8 + 4) / 64, 0.5)
+
+        def frame(nrm):
+            n_ = Vector(nrm).normalized(); f = Vector((0, -1, 0)); f = f - n_ * f.dot(n_)
+            if f.length < 1e-3:
+                f = Vector((1, 0, 0))
+            f.normalize()
+            return f.cross(n_).normalized(), f, n_
+
+        def box(ctr, size, k, ax=None, taper=1.0):
+            r, f, u = ax or frame((0, 0, 1)); ctr = Vector(ctr); hx, hy, hz = size[0] / 2, size[1] / 2, size[2]
+            vs = []
+            for dz, s_ in ((0, 1.0), (hz, taper)):
+                for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                    vs.append(D.verts.new(ctr + r * sx * hx * s_ + f * sy * hy * s_ + u * dz))
+            for qd in ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)):
+                face([vs[i] for i in qd], k)
+
+        def tube(a, b, r0, r1, k, seg=8, cap=True):
+            a, b = Vector(a), Vector(b); d = (b - a).normalized(); s_ = d.orthogonal().normalized(); t_ = d.cross(s_)
+            ra = [D.verts.new(a + (s_ * math.cos(i / seg * 6.2832) + t_ * math.sin(i / seg * 6.2832)) * r0) for i in range(seg)]
+            rb = [D.verts.new(b + (s_ * math.cos(i / seg * 6.2832) + t_ * math.sin(i / seg * 6.2832)) * r1) for i in range(seg)]
+            for i in range(seg):
+                j = (i + 1) % seg
+                face([ra[i], ra[j], rb[j], rb[i]], k)
+            if cap:
+                face(rb, k); face(ra[::-1], k)
+
+        U = L / 22.0                                             # 與巡洋艦同一套尺寸比例
+        ymin, ymax = V[:, 1].min() + U * 1.6, V[:, 1].max() - U * 1.6
+        top = V[:, 2].max() + L
+
+        def surf(px, py):
+            return bvh.ray_cast(Vector((px, py, top)), Vector((0, 0, -1)), L * 3)
+
+        # 砲塔：朝上、夠平、上方淨空的位置，左右成對
+        cands = []
+        for py in np.arange(ymin, ymax, U * 0.5):
+            for px in np.arange(0, V[:, 0].max(), U * 0.35):
+                h = surf(px, py)
+                if h[0] is None or h[1].z < 0.9:
+                    continue
+                zs = [surf(px + dx, py + dy)[0] for dx, dy in ((U * .5, 0), (-U * .5, 0), (0, U * .5), (0, -U * .5))]
+                if any(q_ is None or abs(q_.z - h[0].z) > U * 0.3 for q_ in zs):
+                    continue
+                cands.append((h[0].z, float(px), float(py)))
+        cands.sort(reverse=True)
+        chosen = []
+        for zz, px, py in cands:
+            if len(chosen) >= c['turret']:
+                break
+            if all(math.hypot(px - a, py - b) > U * 2.4 for _, a, b in chosen):
+                chosen.append((zz, px, py))
+        for zz, px, py in chosen:
+            sides = [0.0] if px < U * 0.4 else [-1.0, 1.0]
+            for sg in sides:
+                x_ = sg * px; h = surf(x_, py)
+                if h[0] is None:
+                    continue
+                s_ = U * 1.05; z0 = h[0].z - 0.05 * s_
+                tube((x_, py, z0), (x_, py, z0 + .13 * s_), .34 * s_, .30 * s_, 'dark', 10)
+                box((x_, py + .02 * s_, z0 + .13 * s_), (.46 * s_, .52 * s_, .19 * s_), 'plate', taper=0.72)
+                for bx_ in (-.09, .09):
+                    tube((x_ + bx_ * s_, py - .2 * s_, z0 + .23 * s_), (x_ + bx_ * s_, py - .8 * s_, z0 + .24 * s_), .035 * s_, .028 * s_, 'gun', 6)
+        # 凸件
+        placed = []; order = list(range(len(Fu))); random.shuffle(order)
+        area = np.linalg.norm(fn, axis=1) / 2
+        for t in order:
+            if len(placed) >= c['greeb']:
+                break
+            nn3 = fnn[t]
+            if abs(nn3[2]) < 0.75 or area[t] < 0.006 * U * U:
+                continue
+            ctr = Vector(Vu[Fu[t]].mean(0))
+            if ctr.y < ymin or ctr.y > ymax or any((ctr - q_).length < 0.36 * U for q_ in placed):
+                continue
+            nv = Vector(nn3)
+            if bvh.ray_cast(ctr + nv * 0.03 * U, nv, 0.5 * U)[0] is not None:
+                continue
+            placed.append(ctr); ax = frame(nn3); k = random.random(); bp = ctr - nv * .02 * U
+            if k < 0.55:
+                box(bp, (random.uniform(.08, .2) * U, random.uniform(.16, .42) * U, random.uniform(.045, .08) * U), 'plate' if k < .35 else 'gun', ax, 0.8)
+            elif k < 0.75:
+                for i in range(3):
+                    box(bp + ax[0] * (i - 1) * .055 * U, (.026 * U, random.uniform(.14, .28) * U, .05 * U), 'dark', ax)
+            elif k < 0.88:
+                tube(bp, bp + nv * .07 * U, .06 * U, .045 * U, 'gun', 8)
+                tube(bp + nv * .07 * U, bp + nv * .085 * U, .025 * U, .025 * U, 'warm' if k < .82 else 'cyan', 6)
+            else:
+                tube(bp - ax[1] * .22 * U + nv * .05 * U, bp + ax[1] * .22 * U + nv * .05 * U, .022 * U, .022 * U, 'gun', 6)
+        # 天線
+        got = 0
+        for t in order:
+            if got >= c['mast']:
+                break
+            ctr = Vector(Vu[Fu[t]].mean(0))
+            if fnn[t][2] < 0.85 or ctr.y < ymin or ctr.y > ymax - U or bvh.ray_cast(ctr + Vector((0, 0, .03 * U)), Vector((0, 0, 1)), L)[0] is not None:
+                continue
+            got += 1; ln = random.uniform(.5, 1.0) * U
+            b0 = ctr - Vector((0, 0, .05 * U)); tp_ = b0 + Vector((0, ln * .3, ln))
+            tube(b0, tp_, .028 * U, .008 * U, 'gun', 6); box(b0.lerp(tp_, .62), (.2 * U, .03 * U, .022 * U), 'gun')
+            tube(tp_, tp_ + Vector((0, 0, .05 * U)), .02 * U, .02 * U, 'cyan', 6)
+
+        bmesh.ops.recalc_face_normals(D, faces=D.faces)
+        dme = bpy.data.meshes.new('V3_Detail'); D.to_mesh(dme); D.free(); dme.materials.append(dm)
+        det = bpy.data.objects.new('V3_Detail', dme); bpy.context.scene.collection.objects.link(det)
+        dv_ = np.array([tuple(v_.co) for v_ in dme.vertices])
+        assert dv_[:, 1].min() >= V[:, 1].min() and dv_[:, 1].max() <= V[:, 1].max(), 'detail changes ship length'
+        print(name, 'detail tris', sum(len(pp.vertices) - 2 for pp in dme.polygons), 'turrets', len(chosen))
+
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in bpy.context.scene.objects:
+        o.select_set(o.type in ('MESH', 'EMPTY'))
+    dst = f'{folder}/{name}_v3.glb'
+    bpy.ops.export_scene.gltf(filepath=dst, export_format='GLB', use_selection=True, export_yup=True, export_apply=True, export_materials='EXPORT', export_cameras=False, export_lights=False, export_animations=False, export_image_format='AUTO')
+    for path in tmp:
+        os.remove(path)
+    print(name, 'exported', os.path.getsize(dst) // 1024, 'KB  clash', round(float(bad.sum()) / max(mask.sum(), 1), 3))
+
+
+folder = os.path.abspath(sys.argv[1])
+for nm_ in sys.argv[2:]:
+    refine(folder, nm_)
