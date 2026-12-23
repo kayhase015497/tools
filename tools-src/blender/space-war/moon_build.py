@@ -36,7 +36,9 @@ MATS = [
     mat('moon_core', (0.5, 0.28, 0.08), 0.6, 0.0, (0.85, 0.46, 0.12)),        # 5 光核
     mat('moon_warm', (0.3, 0.2, 0.1), 0.5, 0.0, (1.0, 0.78, 0.45)),         # 6 暖色燈
     mat('moon_white', (0.3, 0.32, 0.36), 0.5, 0.0, (0.75, 0.88, 1.0)),      # 7 冷白燈
-    mat('moon_inner', (0.09, 0.06, 0.05), 0.5, 0.6, (0.035, 0.018, 0.004)), # 8 內部結構
+    mat('moon_inner', (0.16, 0.10, 0.06), 0.5, 0.5, (0.16, 0.085, 0.022)),   # 8 內部結構
+    mat('moon_lit', (0.4, 0.22, 0.08), 0.6, 0.1, (0.55, 0.30, 0.08)),      # 9 內層亮板
+    mat('moon_ray', (0.5, 0.4, 0.25), 0.6, 0.0, (1.0, 0.80, 0.48)),         # 10 光芒
 ]
 GLASS = mat('v3_glass', (0.35, 0.55, 0.9), 0.06, 0.2, (0.01, 0.02, 0.05), alpha=0.14)
 
@@ -249,6 +251,21 @@ for i in range(1400):
 for i in range(18):                                                       # 由光核撐向外殼的支柱
     d = Vector((rnd.gauss(0, 1), rnd.gauss(0, 1), rnd.gauss(0, 1))).normalized()
     u, w, n = frame_of(d); hull.box(d * 10.8, (u, w, n), (0.22, 0.22, 11.4), 8)
+
+# 內層亮板：朝外的弧形樓板，隔著窗看進去是一片片暖光
+for i in range(150):
+    d = Vector((rnd.gauss(0, 1), rnd.gauss(0, 1), rnd.gauss(0, 1))).normalized()
+    u, w, n = frame_of(d); r = rnd.uniform(9.0, 11.4); sx, sy = rnd.uniform(0.3, 1.3), rnd.uniform(0.1, 0.45)
+    hull.face([d * r + u * a * sx + w * b * sy for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], 9)
+# 光芒：由光核射向正面窗格的細長錐（官方圖中央的星芒）
+rays = sorted((c for c, pts, window in cells if window and c.dot(FRONT) > 0.45), key=lambda c: -c.dot(FRONT))
+for k, c in enumerate(rays):
+    for j in range(3 if k < 4 else 1):
+        d = (c + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))) * (0.04 + 0.12 * (j > 0))).normalized()
+        u, w, n = frame_of(d); base = 0.34 if j == 0 else 0.16; tip = d * (R - 0.4 - (0 if j == 0 else rnd.uniform(1, 4)))
+        ring = [d * 5.3 + (u * math.cos(t) + w * math.sin(t)) * base for t in (0, math.tau / 3, 2 * math.tau / 3)]
+        for q in range(3):
+            hull.face([ring[q], ring[(q + 1) % 3], tip], 10)
 
 hull.finish(); glass.finish()
 
