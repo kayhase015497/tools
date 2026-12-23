@@ -7,6 +7,7 @@ function sceneryBuild() {
   let s = 7; const R = (a, b) => { s = (s * 16807) % 2147483647; return a + (b - a) * (s / 2147483647); };
   // 小行星：三種扭曲過的多面體，各一個 InstancedMesh
   const mat = new THREE.MeshStandardMaterial({ color: 0x35303c, roughness: 0.98, metalness: 0.05, flatShading: true });
+  mat.color.setRGB(0.055, 0.048, 0.062);
   for (let k = 0; k < 3; k++) {
     const geo = new THREE.IcosahedronGeometry(1, 2), p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) {

@@ -19,7 +19,7 @@ from PIL import Image
 CFG = {
     'frigate':     dict(tex=2048, plate=0.060, groove=0.35, win=0.25, turret=0, greeb=0,   mast=0, alb=0.86, style='panel', wear=0.5),
     'ipc':         dict(tex=2048, plate=0.095, groove=0.40, win=0.60, turret=3, greeb=150, mast=3, alb=1.00, style='panel', wear=0.8),
-    'hss':         dict(tex=2048, plate=0.050, groove=0.32, win=0.80, turret=0, greeb=220, mast=8, alb=0.92, style='panel', wear=0.4),
+    'hss':         dict(tex=2048, plate=0.062, groove=0.14, win=0.55, turret=0, greeb=180, mast=8, alb=1.00, style='ceramic', wear=0.06),
     'xzd':         dict(tex=2048, plate=0.038, groove=0.36, win=0.70, turret=4, greeb=150, mast=2, alb=0.92, style='panel', wear=0.6),
     'ipc_sid':     dict(tex=2048, plate=0.075, groove=0.40, win=0.45, turret=0, greeb=90,  mast=4, alb=1.00, style='panel', wear=0.7),
     'ipc_fighter': dict(tex=1024, plate=0.260, groove=0.28, win=0.0,  turret=0, greeb=0,   mast=0, alb=0.86, style='panel', wear=0.7),
@@ -129,32 +129,60 @@ class Builder:
 
 
 def build_ring():
-    g = RING; rm = (g['rin'] + g['rout']) / 2; hw = (g['rout'] - g['rin']) / 2; ht = g['t'] / 2; cr = 0.7
-    mats = [plain('v3_ring_hull', (0.60, 0.62, 0.66), 0.30, 0.45), plain('v3_ring_trim', (0.16, 0.18, 0.23), 0.35, 0.6),
-            plain('v3_ring_light', (0.3, 0.2, 0.1), 0.5, 0.0, (1.0, 0.72, 0.34)), plain('v3_ring_glow', (0.05, 0.2, 0.26), 0.5, 0.0, (0.25, 0.75, 1.0))]
+    g = RING; rm = (g['rin'] + g['rout']) / 2; hw = (g['rout'] - g['rin']) / 2; ht = 0.95; cr = 0.45
+    mats = [plain('v3_ring_hull', (0.55, 0.57, 0.62), 0.34, 0.12), plain('v3_ring_trim', (0.09, 0.11, 0.15), 0.4, 0.5),
+            plain('v3_ring_light', (0.3, 0.2, 0.1), 0.5, 0.0, (0.95, 0.70, 0.34)), plain('v3_ring_gold', (0.72, 0.52, 0.17), 0.35, 0.65),
+            plain('v3_ring_beacon', (0.3, 0.02, 0.02), 0.5, 0.0, (1.0, 0.10, 0.06))]
     B = Builder('V3_Ring', mats)
     def P(r, a, th): return (r * math.cos(th), g['y'] + a, g['cz'] + r * math.sin(th))     # r 半徑、a 軸向偏移
-    prof = []                                                                             # 圓角矩形剖面
+    prof = []                                                                             # 寬扁的圓角剖面
     for cx, cy, a0 in ((rm + hw - cr, ht - cr, 0), (rm - hw + cr, ht - cr, 90), (rm - hw + cr, -ht + cr, 180), (rm + hw - cr, -ht + cr, 270)):
-        for k in range(7):
-            t = math.radians(a0 + 90 * k / 6); prof.append((cx + cr * math.cos(t), cy + cr * math.sin(t)))
+        for k in range(6):
+            t = math.radians(a0 + 90 * k / 5); prof.append((cx + cr * math.cos(t), cy + cr * math.sin(t)))
     prof.append(prof[0])
-    B.revolve(prof, 160, P, 0)
-    for side in (-1, 1):                                                                  # 兩個盤面：深色環帶＋發光細線
-        a = side * (ht + 0.012)
-        B.revolve([(rm - 0.55, a), (rm + 0.55, a)], 160, P, 1)
-        B.revolve([(rm + 0.78, a), (rm + 0.86, a)], 160, P, 3)
-        for i in range(144):                                                              # 盤面舷窗
-            if i % 12 in (10, 11):
+    B.revolve(prof, 180, P, 0)
+    def arc(r0, r1, a, th0, th1, mi, n=2):
+        for k in range(n):
+            t0 = th0 + (th1 - th0) * k / n; t1 = th0 + (th1 - th0) * (k + 1) / n
+            B.face([P(r0, a, t0), P(r1, a, t0), P(r1, a, t1), P(r0, a, t1)], mi)
+    for side in (-1, 1):                                                                  # 兩個盤面
+        a = side * (ht + 0.006)
+        B.revolve([(rm - hw * 0.52, a), (rm - hw * 0.52 + 0.06, a)], 180, P, 1)          # 同心細溝
+        for i in range(20):                                                               # 放射狀分板線
+            th = i / 20 * 6.283185
+            arc(rm - hw * 0.46, rm + hw - cr, a, th, th + 0.004, 1, 1)
+        for i in range(180):                                                              # 小舷窗
+            if i % 9 in (6, 7, 8):
                 continue
-            th = i / 144 * 6.283185
-            B.face([P(rr, side * (ht + 0.028), th + dt) for rr, dt in ((rm - 0.22, -0.011), (rm + 0.22, -0.011), (rm + 0.22, 0.011), (rm - 0.22, 0.011))], 2)
-    for off in (-0.28, 0.28):                                                             # 外緣兩排舷窗
-        for i in range(200):
-            if i % 10 in (8, 9):
-                continue
-            th = i / 200 * 6.283185
-            B.face([P(g['rout'] + 0.012, off + da, th + dt) for da, dt in ((-0.09, -0.009), (-0.09, 0.009), (0.09, 0.009), (0.09, -0.009))], 2)
+            th = i / 180 * 6.283185 + 0.012
+            arc(rm - hw * 0.74, rm - hw * 0.66, side * (ht + 0.012), th, th + 0.006, 2, 1)
+        for k in range(4):                                                                # 金色嵌板
+            th = k * math.pi / 2 + 0.55
+            arc(rm + 0.15, rm + 0.55, side * (ht + 0.014), th, th + 0.09, 3, 3)
+    for i in range(220):                                                                  # 外緣小窗
+        if i % 11 in (8, 9, 10):
+            continue
+        th = i / 220 * 6.283185
+        B.face([P(g['rout'] + 0.008, da, th + dt) for da, dt in ((-0.055, -0.003), (-0.055, 0.003), (0.055, 0.003), (0.055, -0.003))], 2)
+    rail = g['rin'] - 0.55                                                                # 細內軌與小支架
+    B.revolve([(rail + 0.11 * math.cos(t), 0.11 * math.sin(t)) for t in (k / 8 * 6.283185 for k in range(9))], 160, P, 0)
+    def rod(th, r0, r1, rad, mi):
+        d = Vector((math.cos(th), 0, math.sin(th))); s1 = Vector((-math.sin(th), 0, math.cos(th))); s2 = Vector((0, 1, 0))
+        c0 = Vector((0, g['y'], g['cz']))
+        ends = [[c0 + d * r + (s1 * math.cos(t) + s2 * math.sin(t)) * rad for t in (k / 6 * 6.283185 for k in range(6))] for r in (r0, r1)]
+        for k in range(6):
+            k2 = (k + 1) % 6
+            B.face([ends[0][k], ends[0][k2], ends[1][k2], ends[1][k]], mi, True)
+    for i in range(24):
+        rod(i / 24 * 6.283185, rail, g['rin'] + 0.05, 0.05, 1)
+    for th in (0.0, math.pi, math.pi / 2):                                                # 三支細輻條（左、右、上）
+        rod(th, 3.6, rail, 0.17, 0)
+        rod(th, 3.6, rail * 0.55, 0.28, 1)
+    for k in range(8):                                                                    # 外緣的針狀天線與紅燈
+        th = k / 8 * 6.283185 + 0.32
+        ln = 1.9 if k % 2 == 0 else 0.9
+        rod(th, g['rout'] - 0.1, g['rout'] + ln, 0.035, 1)
+        rod(th, g['rout'] + ln, g['rout'] + ln + 0.09, 0.055, 4)
     B.finish(recalc=False)
 
 
@@ -308,7 +336,7 @@ def refine(folder, name):
     v = np.where(side, z, q[:, 0])
     pl = c['plate'] * L
 
-    if c['style'] == 'panel':
+    if c['style'] in ('panel', 'ceramic'):
         def plates(v_, u_, vw, uw, seed):
             row = np.floor(v_ / vw).astype(np.int64)
             uo = u_ / uw + hsh(row, seed) * 3.0; col = np.floor(uo).astype(np.int64)
@@ -334,6 +362,8 @@ def refine(folder, name):
         edge = (d2 - d1) * pl * 0.28
         hatch = np.zeros(K, np.float32)
     gw = L * 0.0007 if S >= 2048 else L * 0.0022
+    if c['style'] == 'ceramic':
+        gw *= 0.6                                              # 細而俐落的分線
     groove = (1 - smooth(gw * 0.6, gw * 1.7, edge)) * k_ok
     bevel = smooth(gw, gw * 6, edge)
     grime = vnoise(q, 55 / L) * 0.6 + vnoise(q, 210 / L) * 0.4
@@ -347,6 +377,27 @@ def refine(folder, name):
     aoe = 1 - (1 - ao) * k_ok
     col *= (0.58 + 0.42 * aoe)[:, None]
     col *= c['alb']
+
+    ceramic = c['style'] == 'ceramic'
+    if ceramic:
+        lum0 = base @ [0.3, 0.55, 0.15]
+        white = smooth(0.46, 0.58, lum0)
+        w3 = white[:, None]
+        col = np.array([0.105, 0.125, 0.170]) * (1 - w3) + np.array([0.68, 0.70, 0.75]) * w3
+        col = col * (1 + (id1 - 0.5) * 0.08 * k_ok)[:, None] * (0.975 + 0.05 * grime)[:, None]
+        col *= (1 - (0.30 + 0.12 * w3[:, 0]) * groove)[:, None]
+        col *= (0.70 + 0.30 * aoe)[:, None]
+        gold = np.array([0.86, 0.62, 0.20])
+        inset = ((id2 > 0.972) & (e2 > pl * 0.02)).astype(np.float32) * k_ok      # 零星金色嵌板
+        sidef = np.abs(n[:, 0]) > 0.55
+        tri = np.zeros(K, np.float32)
+        for zc, y0, y1, hh in ((3.4, -14.0, 14.0, 0.34), (-1.2, -27.0, -6.0, 0.36), (8.2, 2.0, 18.0, 0.26)):   # 側樑上的三角桁架嵌條
+            t = (z - zc + hh) / (2 * hh)
+            u = np.abs(((y / (hh * 2.6)) % 1.0) - 0.5) * 2
+            m = sidef & (t > 0.08) & (t < 0.92) & (y > y0) & (y < y1) & (u * 1.25 < 1 - t)
+            tri = np.maximum(tri, m.astype(np.float32) * k_ok)
+        g3 = np.maximum(tri, inset * 0.9)[:, None]
+        col = col * (1 - g3) + gold * g3 * (0.75 + 0.25 * aoe)[:, None]
 
     emis_full = pixels(img_em, S) if img_em else None
     emis = emis_full[iy, ix].astype(np.float64) if img_em else np.zeros((K, 3))
@@ -363,6 +414,9 @@ def refine(folder, name):
         wc = np.where((hsh(row, cell // 7, 15) > 0.75)[:, None], cool, warm)
         emis[w_] = wc[w_] * (0.5 + 0.5 * hsh(cell[w_], row[w_], 13))[:, None]
         col[w_] = wc[w_] * 0.3
+    if ceramic:
+        emis[white > 0.5] *= 0.15
+        emis = np.maximum(emis, np.array([0.85, 0.58, 0.16]) * (tri * (1 - white) * 0.55)[:, None])
     if c['style'] == 'organic':                                  # 軍團母艦：鱗片縫裡的紫色脈光
         vein = (1 - smooth(gw, gw * 2.6, edge)) * smooth(0.66, 0.82, vnoise(q, 16 / L)) * k_ok
         emis = np.maximum(emis, np.array([0.62, 0.20, 1.0]) * vein[:, None] * 0.65)
@@ -370,6 +424,10 @@ def refine(folder, name):
     metal = 0.30 + 0.18 * id1 + 0.3 * wear[:, 0]
     rough = 0.50 + 0.16 * (grime - 0.5) + 0.2 * groove - 0.14 * smooth(0.4, 0.8, lum)
     height = (bevel * 0.6 - groove * 0.5 + hatch * 0.35) * k_ok
+    if ceramic:
+        metal = 0.10 + 0.38 * (1 - white)
+        rough = 0.36 + 0.08 * (1 - white) + 0.18 * groove
+        height = height * 0.55
 
     def img(vals, fill):
         a = np.array(fill, np.float32) if isinstance(fill, np.ndarray) and fill.ndim == 3 else np.zeros((S, S, vals.shape[1]), np.float32) + np.array(fill, np.float32)
@@ -387,7 +445,8 @@ def refine(folder, name):
     nz = np.ones_like(du)
     if img_nm:                                                   # 疊上原本的法線貼圖
         o_ = pixels(img_nm, S) * 2 - 1
-        nx = nx + o_[..., 0]; ny = ny + o_[..., 1]; nz = np.maximum(o_[..., 2], 0.2)
+        k_o = 0.3 if c['style'] == 'ceramic' else 1.0           # 陶瓷裝甲要平整俐落
+        nx = nx + o_[..., 0] * k_o; ny = ny + o_[..., 1] * k_o; nz = np.maximum(o_[..., 2], 0.2)
     nm = np.dstack([nx, ny, nz]); nm /= np.linalg.norm(nm, axis=2, keepdims=True) + 1e-9
     nm = nm * 0.5 + 0.5
 
@@ -433,17 +492,31 @@ def refine(folder, name):
         return bsdf
 
     fill_material(mat, tb, te, torm, tn)
+    if ceramic:
+        bm = bmesh.new(); bm.from_mesh(hull.data)
+        for f in bm.faces:
+            f.smooth = True
+        for e in bm.edges:
+            if len(e.link_faces) == 2 and e.calc_face_angle(0) > math.radians(34):
+                e.smooth = False
+        bm.to_mesh(hull.data); bm.free()
+        if 'custom_normal' in hull.data.attributes:
+            hull.data.attributes.remove(hull.data.attributes['custom_normal'])
 
     # ── 細節幾何 ──
     if c['greeb'] or c['turret'] or c['mast']:
         cols = [tuple(np.clip(np.median(col[::17], axis=0) * k, 0, 1)) for k in (0.55, 1.15)]
         cols = [cols[0], cols[1], (0.50, 0.07, 0.06), (0.78, 0.60, 0.28), (0.05, 0.2, 0.26), (0.3, 0.2, 0.1), (0.05, 0.06, 0.08)]
         emi = [(0, 0, 0)] * 4 + [(0.3, 0.85, 1.0), (1.0, 0.7, 0.32), (0, 0, 0)]
-        SW = {'gun': 0, 'plate': 1, 'red': 2, 'gold': 3, 'cyan': 4, 'warm': 5, 'dark': 6}
+        SW = {'gun': 0, 'plate': 1, 'red': 2, 'gold': 3, 'cyan': 4, 'warm': 5, 'dark': 6, 'beacon': 7}
         pal = np.zeros((8, 64, 3)); pale = np.zeros((8, 64, 3))
         for i, (a, b) in enumerate(zip(cols, emi)):
             pal[:, i * 8:(i + 1) * 8] = a; pale[:, i * 8:(i + 1) * 8] = b
-        pal[:, 56:] = cols[0]
+        if ceramic:
+            cols[0], cols[1] = (0.11, 0.13, 0.18), (0.66, 0.68, 0.73)
+            for i, a in enumerate(cols[:2]):
+                pal[:, i * 8:(i + 1) * 8] = a
+        pal[:, 56:] = (0.35, 0.03, 0.02); pale[:, 56:] = (1.0, 0.10, 0.06)
         dm = bpy.data.materials.new('v3_detail'); dm.use_nodes = True
         bsdf = fill_material(dm, bim('pal', pal), bim('pale', pale), interp='Closest')
         bsdf.inputs['Metallic'].default_value = 0.5; bsdf.inputs['Roughness'].default_value = 0.45
@@ -543,7 +616,7 @@ def refine(folder, name):
                     box(bp + ax[0] * (i - 1) * .055 * U, (.026 * U, random.uniform(.14, .28) * U, .05 * U), 'dark', ax)
             elif k < 0.88:
                 tube(bp, bp + nv * .07 * U, .06 * U, .045 * U, 'gun', 8)
-                tube(bp + nv * .07 * U, bp + nv * .085 * U, .025 * U, .025 * U, 'warm' if k < .82 else 'cyan', 6)
+                tube(bp + nv * .07 * U, bp + nv * .085 * U, .025 * U, .025 * U, ('beacon' if ceramic else 'warm') if k < .82 else ('warm' if ceramic else 'cyan'), 6)
             else:
                 tube(bp - ax[1] * .22 * U + nv * .05 * U, bp + ax[1] * .22 * U + nv * .05 * U, .022 * U, .022 * U, 'gun', 6)
         # 天線
@@ -554,10 +627,10 @@ def refine(folder, name):
             ctr = Vector(Vu[Fu[t]].mean(0))
             if fnn[t][2] < 0.85 or blocked(ctr.x, ctr.y) or ctr.y < ymin or ctr.y > ymax - U or bvh.ray_cast(ctr + Vector((0, 0, .03 * U)), Vector((0, 0, 1)), L)[0] is not None:
                 continue
-            got += 1; ln = random.uniform(.5, 1.0) * U
+            got += 1; ln = random.uniform(.5, 1.0) * U * (2.2 if ceramic else 1.0)
             b0 = ctr - Vector((0, 0, .05 * U)); tp_ = b0 + Vector((0, ln * .3, ln))
             tube(b0, tp_, .028 * U, .008 * U, 'gun', 6); box(b0.lerp(tp_, .62), (.2 * U, .03 * U, .022 * U), 'gun')
-            tube(tp_, tp_ + Vector((0, 0, .05 * U)), .02 * U, .02 * U, 'cyan', 6)
+            tube(tp_, tp_ + Vector((0, 0, .045 * U)), .018 * U, .018 * U, 'beacon' if ceramic else 'cyan', 6)
 
         bmesh.ops.recalc_face_normals(D, faces=D.faces)
         dme = bpy.data.meshes.new('V3_Detail'); D.to_mesh(dme); D.free(); dme.materials.append(dm)
