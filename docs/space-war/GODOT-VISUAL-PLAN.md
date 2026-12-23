@@ -229,3 +229,6 @@ D3D12 是顯示卡的「溝通方式」（API），不是畫質。Godot 用 D3D1
 
 ## Build 42（穩定性）
 - 修正爆炸／斷片的延遲回呼在節點釋放後仍執行（一場數十到數百次 `Lambda capture was freed`）；改用綁定節點的 tween。
+
+## Build 43
+- 爆炸斷片用現行精雕模型重切（`fracture_ships.py`）。

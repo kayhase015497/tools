@@ -6,14 +6,14 @@
 import bpy, bmesh, sys, math, random
 from mathutils import Vector, noise
 
-OUT = '/home/user/tools/godot/assets/models/frag'
+import os
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../..'))
+OUT = os.path.join(ROOT, 'godot/assets/models/frag')   # Godot 與網頁 v3 共用同一批（網頁版另複製到 assets/space-war/models/frag_v3）
 PLANS = {'A': 2, 'B': 3, 'C': 4}
 
 def load(ship):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    import os
-    gp = f'/home/user/tools/godot/assets/models/{ship}.glb'   # Godot 專用版（含新艦橋／新造型）優先
-    bpy.ops.import_scene.gltf(filepath=gp if os.path.exists(gp) else f'/home/user/tools/assets/space-war/models/{ship}.glb')
+    bpy.ops.import_scene.gltf(filepath=os.path.join(ROOT, f'godot/assets/models/{ship}.glb'))   # 與遊戲中的完整艦同一個模型
     return [o for o in bpy.context.scene.objects if o.type == 'MESH']
 
 def break_material():
@@ -107,7 +107,7 @@ def make_chunk(src_obj, planes, lo, hi, tag, seed, k=1.0):
     return obj
 
 def build(ship, plan, n):
-    seed = hash((ship, plan)) % 1000 + 7
+    seed = sum(map(ord, ship + plan)) % 1000 + 7   # 固定種子：重跑得到同樣的切法
     rnd = random.Random(seed)
     srcs = load(ship)
     ys = [v.co.y for o in srcs for v in o.data.vertices]
@@ -139,7 +139,7 @@ def build(ship, plan, n):
     for o in srcs: bpy.data.objects.remove(o, do_unlink=True)
     for ob in list(bpy.context.scene.objects):   # 清掉匯入的 Empty（HP_*）以外的原物件已移除；錨點保留在完整艦 GLB，不需要複製
         if ob.type == 'EMPTY' and ob.name.startswith('HP_'): bpy.data.objects.remove(ob, do_unlink=True)
-    import os; os.makedirs(OUT, exist_ok=True)
+    os.makedirs(OUT, exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=f'{OUT}/{ship}_frag_{plan}.glb', export_format='GLB', export_image_format='NONE', export_materials='EXPORT', use_selection=False)
     print('exported', ship, plan, n)
 
