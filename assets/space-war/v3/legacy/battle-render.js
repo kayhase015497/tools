@@ -295,6 +295,8 @@ function placeCamera(dt) {
     const pd = clamp((G.t - T.DOOM) / (T.IMPACT - T.DOOM), 0, 1), pa = clamp((G.t - T.IMPACT) / (T.WHITE - T.IMPACT), 0, 1);
     camera.position.set(2600 - pa * 500, 3800 - pd * 1200 + pa * 500, TOMB_POS.z + 10800 + pa * 600); camera.up.set(0, 1, 0);
     camera.lookAt(0, lerp(7800, 3800, smooth(pd)) - pa * 800, TOMB_POS.z + 800); fovT = 64;
+  } else if (CLASH.cine && clashCamera()) {   // 會戰結局鏡頭
+    fovT = 52; speedFx = 0;
   } else if (G.role === 'gunner' && gunnerCamera()) {
     fovT = GUN.fov; speedFx = 0;
   } else if (G.role === 'commander') {
@@ -323,7 +325,7 @@ function placeCamera(dt) {
   if (cam.shake > 0.01) camera.position.add(V.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(cam.shake * (G.role === 'commander' ? 4 : 0.4)));
   cam.x = camera.position.x; cam.y = camera.position.y; cam.z = camera.position.z;
 }
-function cockpitVisible() { return G.role === 'pilot' && cam.mode === 'cockpit' && !player.dead && G.started && G.doom === 0; }
+function cockpitVisible() { return !(typeof CLASH !== 'undefined' && CLASH.cine) && G.role === 'pilot' && cam.mode === 'cockpit' && !player.dead && G.started && G.doom === 0; }
 function render() {
   const cockOn = cockpitVisible();
   if (post) {

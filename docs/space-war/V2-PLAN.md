@@ -380,3 +380,4 @@ assets/space-war/v2/
 - v3 build 21：遠距簡化模型（make_lod.py → *_lod.glb；護衛艦／巡洋艦／IPC／母艦），艦隊 ×4 指揮官視角每幀面數 347 萬→128 萬。
 - v3 build 22：爆炸斷片用精雕模型重切（models/frag_v3；Godot 的 frag 同步），不再裂出舊的飾條管與舊圓環。
 - v3 build 23：標題／暫停畫面加音樂、音效、語音三條音量滑桿（sw-settings.js），記在瀏覽器。
+- v3 build 24：會戰結局鏡頭——約 7 秒環繞空間站（敗北時繞爆炸位置），再淡入結算。
