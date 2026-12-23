@@ -232,3 +232,6 @@ D3D12 是顯示卡的「溝通方式」（API），不是畫質。Godot 用 D3D1
 
 ## Build 43
 - 爆炸斷片用現行精雕模型重切（`fracture_ships.py`）。
+
+## Build 44
+- 補重切黑塔空間站的 C 方案斷片（build 43 漏掉）。
