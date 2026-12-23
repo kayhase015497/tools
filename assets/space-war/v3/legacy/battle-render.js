@@ -294,6 +294,8 @@ function placeCamera(dt) {
     const pd = clamp((G.t - T.DOOM) / (T.IMPACT - T.DOOM), 0, 1), pa = clamp((G.t - T.IMPACT) / (T.WHITE - T.IMPACT), 0, 1);
     camera.position.set(2600 - pa * 500, 3800 - pd * 1200 + pa * 500, TOMB_POS.z + 10800 + pa * 600); camera.up.set(0, 1, 0);
     camera.lookAt(0, lerp(7800, 3800, smooth(pd)) - pa * 800, TOMB_POS.z + 800); fovT = 64;
+  } else if (G.role === 'gunner' && gunnerCamera()) {
+    fovT = GUN.fov; speedFx = 0;
   } else if (G.role === 'commander') {
     const k = 1 - Math.exp(-dt * 9);
     for (const key of ['az', 'pol', 'dist', 'tx', 'ty', 'tz']) cc[key] += (ccT[key] - cc[key]) * k;
@@ -346,7 +348,7 @@ function render() {
 }
 function frameUpdate(dt) {
   sky.position.copy(camera.position); stars.position.copy(camera.position); sky.material.uniforms.uTime.value = G.t; hurtK *= Math.exp(-dt * 2.6); updateBoomLights(dt);
-  dustMat.uniforms.uCam.value.copy(camera.position); dust.visible = G.role === 'pilot';
+  dustMat.uniforms.uCam.value.copy(camera.position); dust.visible = G.role !== 'commander';
   gridMesh.visible = G.role === 'commander' && G.doom === 0; auraLine.visible = gridMesh.visible && G.tomb;
   cockRoot.visible = cockpitVisible(); if (cockRoot.visible) updateCockFlash();
   if (tombMeshes) tombMeshes.rotation.y = Math.sin(G.t * 0.05) * 0.03;
