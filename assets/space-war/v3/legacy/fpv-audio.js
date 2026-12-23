@@ -29,7 +29,7 @@
   let voiceBus = null, cockLp = null, amb = null, act = 0, actT = 0;
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const SPEED = 1100;                      // 誇張的「聲速」(m/s)：1 km 約延遲 0.9 s
-  const VARIANTS = { blaster: 3, enemy_blaster: 2, cannon: 3, hit_hull: 3, explosion_small: 3, explosion_med: 3, explosion_big: 3, shield_hit: 2, flyby: 2 };
+  const VARIANTS = { blaster: 3, enemy_blaster: 2, cannon: 3, hit_hull: 3, explosion_small: 3, explosion_med: 3, explosion_big: 3, shield_hit: 2, flyby: 2, missile_launch: 3 };
 
   function makeIR(sec) {
     const n = Math.floor(ctx.sampleRate * sec), ir = ctx.createBuffer(2, n, ctx.sampleRate);
@@ -60,11 +60,11 @@
     const mk = (type, f, q) => { const s = ctx.createBufferSource(); s.buffer = nb; s.loop = true; const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q || 0.7; s.connect(fl); s.start(); return fl; };
     const rumble = mk('lowpass', 150), hiss = mk('bandpass', 1400, 0.8);
     const g = ctx.createGain(), hg = ctx.createGain(); g.gain.value = 0; hg.gain.value = 0; rumble.connect(g); hiss.connect(hg);
-    const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 40; const og = ctx.createGain(); og.gain.value = 0.05; const olp = ctx.createBiquadFilter(); olp.type = 'lowpass'; olp.frequency.value = 160; o.connect(olp); olp.connect(og); og.connect(g); o.start();
+    const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 40; const og = ctx.createGain(); og.gain.value = 0.02; const olp = ctx.createBiquadFilter(); olp.type = 'lowpass'; olp.frequency.value = 160; o.connect(olp); olp.connect(og); og.connect(g); o.start();
     const ag = ctx.createGain(); ag.gain.value = 0; mk('lowpass', 90).connect(ag); ag.connect(sfxBus); amb = ag;   // 遠方戰場底噪（音量隨爆炸密度）
     g.connect(master); hg.connect(master); eng = { g, hg, rumble, hiss, o, og };
     if (musicSrc) { mus = new Audio(musicSrc); mus.loop = true; mus.volume = 0.3; mus.preload = 'auto'; if (musicOn) mus.play().catch(() => {}); }
-    base = base || '../assets/space-war/fpv/sfx/';
+    base = base || '../assets/space-war/fpv/sfx3/';   // v3 build 20：電影感音效（tools-src/audio/build_sfx3.py）；v2 仍用 sfx/
     loading = fetch(base + 'manifest.json').then((r) => r.json()).then((man) => Promise.all(Object.keys(man).map((n) =>
       fetch(base + n + '.mp3').then((r) => r.arrayBuffer()).then((ab) => new Promise((res) => { const p = ctx.decodeAudioData(ab, (b) => { buffers[n] = b; res(); }, () => res()); if (p && p.catch) p.catch(() => res()); }))))).catch((e) => console.warn('音效載入失敗', e));
     return loading;
@@ -124,7 +124,37 @@
 
   function rate(name, minGap) { const t = ctx ? ctx.currentTime : 0; if (t - (lastT[name] || -9) < minGap) return false; lastT[name] = t; return true; }
 
+  /* 大艦航行的低鳴：離鏡頭最近的 3 艘各掛一條循環音源；大艦音高低，接近／遠離時有都卜勒 */
+  const hums = [0, 1, 2].map(() => ({ ship: null, src: null, g: null, pn: null, d: 0, rate: 1 }));
+  let humT = 0;
+  function hum(a, b) {
+    if (!ctx || ctx.state !== 'running' || !buffers.hum_capital) return;
+    const t = ctx.currentTime, dt = t - humT; if (dt < 0.08) return; humT = t;
+    const near = [];
+    if (!muted && !quiet) for (const list of [a, b]) for (const s of list) {
+      if (s.dead || s.hidden || !s.d || s.d.hp <= 1000) continue;
+      const d = Math.hypot(s.x - L.x, s.y - L.y, s.z - L.z), ref = clamp((s.rad || 200) * 2.2, 350, 4200) * (refScale > 1 ? 2.5 : 1), g = 0.85 / (1 + Math.pow(d / ref, 2));
+      if (g > 0.02) near.push({ s, d, g });
+    }
+    near.sort((x, y) => y.g - x.g); near.length = Math.min(near.length, 3);
+    for (const h of hums) if (h.ship && !near.some((n) => n.s === h.ship)) { h.g.gain.setTargetAtTime(0, t, 0.25); h.src.stop(t + 1.2); h.ship = h.src = null; }
+    for (const n of near) {
+      let h = hums.find((x) => x.ship === n.s);
+      if (!h) {
+        h = hums.find((x) => !x.ship); if (!h) continue;
+        h.ship = n.s; h.d = n.d; h.src = ctx.createBufferSource(); h.src.buffer = buffers.hum_capital; h.src.loop = true; h.src.loopStart = 0.2; h.src.loopEnd = 10.2;
+        h.g = ctx.createGain(); h.g.gain.value = 0; h.pn = ctx.createStereoPanner ? ctx.createStereoPanner() : null; h.src.connect(h.g); if (h.pn) { h.g.connect(h.pn); h.pn.connect(sfxBus); } else h.g.connect(sfxBus);
+        h.src.start(t, 0.2 + Math.random() * 9);
+      }
+      const closing = clamp((h.d - n.d) / Math.max(dt, 0.05), -600, 600); h.d = n.d;
+      const base = (n.s.rad || 200) > 600 ? 0.72 : (n.s.rad || 200) > 180 ? 0.95 : 1.2;
+      h.src.playbackRate.setTargetAtTime(base * (1 + closing / 1700), t, 0.2); h.g.gain.setTargetAtTime(n.g, t, 0.25);
+      if (h.pn) h.pn.pan.setTargetAtTime(spatial(n.s).pan * 0.8, t, 0.2);
+    }
+  }
+
   const A = {
+    hum,
     init, listener, play,
     fire(kind, pos) {
       if (kind === 'player') return play('blaster', { vol: 0.9, wet: 0.12, pan: pos && pos.pan || 0, max: 10 });

@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 40   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 41   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -1365,14 +1365,14 @@ func _make_cam_hud() -> void:
 
 # ───────────── 音效（取樣檔與網頁版相同，由 tools-src/audio/build_sfx.py 合成） ─────────────
 func _make_audio() -> void:
-	for nm in ["blaster", "enemy_blaster", "cannon", "explosion_small", "explosion_med", "explosion_big", "hit_hull", "shield_hit", "flyby"]:
+	for nm in ["blaster", "enemy_blaster", "cannon", "explosion_small", "explosion_med", "explosion_big", "hit_hull", "shield_hit", "flyby", "missile_launch"]:
 		var arr: Array = []
 		for i in range(1, 4):
 			var path := "res://assets/sfx/%s_%d.mp3" % [nm, i]
 			if ResourceLoader.exists(path):
 				arr.append(load(path))
 		sfx[nm] = arr
-	for nm in ["lance", "lock_acquired", "lock_tick", "missile_launch", "respawn", "alarm", "afterburner"]:
+	for nm in ["lance", "lock_acquired", "lock_tick", "respawn", "alarm", "afterburner", "beam_fire", "capital_death", "hit_tick", "kill_confirm"]:
 		var path2 := "res://assets/sfx/%s.mp3" % nm
 		if ResourceLoader.exists(path2):
 			sfx[nm] = [load(path2)]
@@ -1393,6 +1393,7 @@ func _make_audio() -> void:
 		p2d.bus = "SFX"
 		add_child(p2d)
 		sfx2d_pool.append(p2d)
+	_make_hums()
 	var ms = load("res://assets/sfx/bgm.mp3")
 	if ms != null:
 		ms.loop = true
@@ -1410,7 +1411,7 @@ const SFX2D_N := 8
 const SFX3D_N := 160   # 同時 3D 音源數（原 28）
 const DUCK_MUSIC_DB := 0.0   # 使用者要求：語音出現時不壓低音樂與音效（語音音質普通，混戰聲能掩蓋）；要恢復就改成 8.0／4.0
 const DUCK_SFX_DB := 0.0
-const SFX_PRIO := {"lance": 6, "explosion_big": 5, "explosion_med": 4, "missile_launch": 3, "explosion_small": 3, "cannon": 3,
+const SFX_PRIO := {"capital_death": 6, "beam_fire": 5, "lance": 6, "explosion_big": 5, "explosion_med": 4, "missile_launch": 3, "explosion_small": 3, "cannon": 3,
 	"shield_hit": 2, "hit_hull": 2, "flyby": 2, "alarm": 4, "blaster": 1, "enemy_blaster": 1}
 var sfx2d_pool: Array = []
 var sfx2d_i := 0
@@ -1477,7 +1478,81 @@ func _hum_fill(dt: float) -> void:
 		var v: float = (hum_lp * 1.6 + sin(hum_ph * TAU) * 0.5) * amp
 		hum_pb.push_frame(Vector2(v, v))
 
+# 大艦航行的低鳴：離鏡頭最近的 3 艘各掛一條循環音源；大艦音高低，接近／遠離時有都卜勒（同網頁版 fpv-audio hum）
+var hums: Array = []   # [{p: AudioStreamPlayer3D, ship, d}]
+var hum_t := 0.0
+
+func _make_hums() -> void:
+	var st := load("res://assets/sfx/hum_capital.mp3") as AudioStreamMP3
+	if st == null:
+		return
+	st.loop = true
+	st.loop_offset = 0.4   # 檔尾重複了開頭 0.4 秒
+	for i in 3:
+		var p := AudioStreamPlayer3D.new()
+		p.stream = st
+		p.bus = "SFX"
+		p.max_distance = 16000.0
+		p.volume_db = -60.0
+		add_child(p)
+		hums.append({"p": p, "ship": null, "d": 0.0})
+
+func _hum_ships(dt: float) -> void:
+	hum_t += dt
+	if hums.is_empty() or hum_t < 0.1:
+		return
+	var step := hum_t
+	hum_t = 0.0
+	var near: Array = []
+	if started and not bpaused and not ended:
+		for list in [allies, enemies]:
+			for s in list:
+				if s.dead or float(s.d["hp"]) <= 1000.0:
+					continue
+				var d: float = cam.global_position.distance_to(s.pos)
+				var ref := clampf(s.rad * 2.2, 350.0, 4200.0)
+				if d < ref * 6.0:
+					near.append([d / ref, s, d])
+	near.sort_custom(func(a, b): return a[0] < b[0])
+	near = near.slice(0, 3)
+	var want: Array = near.map(func(n): return n[1])
+	for h in hums:
+		if h["ship"] != null and not want.has(h["ship"]):
+			h["ship"] = null
+	for n in near:
+		var s: BShip = n[1]
+		var h: Variant = null
+		for x in hums:
+			if x["ship"] == s:
+				h = x
+		if h == null:
+			for x in hums:
+				if x["ship"] == null:
+					h = x
+					break
+		if h == null:
+			continue
+		var p := h["p"] as AudioStreamPlayer3D
+		if h["ship"] != s:
+			h["ship"] = s
+			h["d"] = n[2]
+			p.unit_size = clampf(s.rad * 2.2, 350.0, 4200.0)
+			p.play(randf_range(0.4, 9.0))
+		var closing := clampf((float(h["d"]) - float(n[2])) / maxf(step, 0.05), -600.0, 600.0)
+		h["d"] = n[2]
+		p.global_position = s.pos
+		var base := 0.72 if s.rad > 600.0 else (0.95 if s.rad > 180.0 else 1.2)
+		p.pitch_scale = lerpf(p.pitch_scale, base * (1.0 + closing / 1700.0), 0.4)
+		p.volume_db = lerpf(p.volume_db, sfx_db - 2.0, 0.3)
+	for h in hums:
+		if h["ship"] == null:
+			var p2 := h["p"] as AudioStreamPlayer3D
+			p2.volume_db = lerpf(p2.volume_db, -60.0, 0.25)
+			if p2.playing and p2.volume_db < -50.0:
+				p2.stop()
+
 func _audio_tick(dt: float) -> void:
+	_hum_ships(dt)
 	var talking: bool = voice_player != null and voice_player.playing
 	duck = move_toward(duck, 1.0 if talking else 0.0, dt / (0.2 if talking else 0.6))
 	_hum_fill(dt)
@@ -2039,6 +2114,8 @@ func damage(s: BShip, dmg: float, pos: Vector3, src: BShip) -> void:
 	if s.is_player:
 		_hurt_player(dmg)
 		return
+	if src != null and (src.is_player or src == gun_ship):
+		sfx_play("hit_tick", null, -10.0, 0.09)
 	if float(s.d["hp"]) > 1000.0 and src != null and is_fg(src.kind):
 		dmg *= 10.0 if dmg > 100.0 else 6.0   # 戰機武器針對艦艇的反艦倍率
 	if s.sh > 0.0:
@@ -2056,6 +2133,10 @@ func _kill(s: BShip, src: BShip) -> void:
 	if s.dead:
 		return
 	s.dead = true
+	if float(s.d["boom"]) >= 9.0:
+		sfx_play("capital_death", s.pos, 3.0, 0.4, 1600.0)
+	if src != null and s.side == 1 and (src.is_player or src == gun_ship):
+		sfx_play("kill_confirm", null, -5.0, 0.1)
 	var length := float(KMODEL[s.kind][1]) * s.k if KMODEL.has(s.kind) else 100.0
 	if s.side == 1 and src != null and src.side == 0:
 		kills += 1
@@ -2758,6 +2839,10 @@ func _fire_beam(s: BShip, tg: BShip, spec: Dictionary) -> void:
 	bbeams.append({"s": s, "tg": tg, "spec": spec, "age": 0.0, "tick": 0.0, "off": off, "vis": vis})
 	_flash(gun_pos(s), float(spec["w"]) * 7.0, 0.4, spec["col"])
 	sfx_play("cannon", s.pos, 0.0, 0.12, 900.0)
+	if s == gun_ship:   # 能量海嘯只給砲手操作的艦與旗艦級
+		sfx_play("beam_fire", null, -2.0, 1.2)
+	elif s.d["cls"] == "cap":
+		sfx_play("beam_fire", s.pos, 0.0, 1.6, 1500.0)
 
 const BEAM_DUR := 2.0
 const BEAM_TICK := 0.2

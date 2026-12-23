@@ -660,7 +660,9 @@ function fireBeamCannon(s, tg, spec) {
   fx.emit(gun.x, gun.y, gun.z, 0, 0, 0, spec.col[0], spec.col[1], spec.col[2], spec.w * 7, 0.45, 0, 2, 3);
   fx.emit(gun.x, gun.y, gun.z, 0, 0, 0, 1, 1, 1, spec.w * 3.5, 0.2, 0, 1);
   boomLight(gun.x, gun.y, gun.z, 1.1, spec.col);
-  FPVAudio.play('beam_fire', { pos: { x: gun.x, y: gun.y, z: gun.z }, vol: 1.0, ref: 800, wet: 0.3, max: 3 });
+  // 能量海嘯只給砲手操作的艦與旗艦級，避免幾十艘同時開火糊成一片
+  if (s === G.gunShip) FPVAudio.play('beam_fire', { vol: 1.0, wet: 0.15, max: 1 });
+  else if (s.d.cls === 'cap' && G.t - (G.tsuT || -9) > 1.6) { G.tsuT = G.t; FPVAudio.play('beam_fire', { pos: { x: gun.x, y: gun.y, z: gun.z }, vol: 1.3, ref: 1500, wet: 0.3, max: 1 }); }
 }
 /* 光束命中的「電焊噴濺」（參考 Squadron 42）：命中點只有一顆小而亮的白熱點；周圍是大量「細碎的火花片」往外噴灑（速度差很大、拖著飛遠），
  * 顏色對應光束（紅／藍／紫；混少量白熱與暖黃），再加一團很淡的、帶光束色的薄霧。刻意偏美術：火花多而小、不用大光球。 */
