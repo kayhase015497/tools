@@ -55,7 +55,8 @@
     ws.curve = curve; ws.oversample = '2x'; clipIn.connect(ws); ws.connect(ctx.destination);
     const comp = mkComp(), vComp = mkComp();
     cockLp = ctx.createBiquadFilter(); cockLp.type = 'lowpass'; cockLp.frequency.value = 20000; cockLp.Q.value = 0.5;
-    master.connect(cockLp); cockLp.connect(comp); comp.connect(clipIn);
+    shelf = ctx.createBiquadFilter(); shelf.type = 'lowshelf'; shelf.frequency.value = 150; shelf.gain.value = bassDb();
+    master.connect(shelf); shelf.connect(cockLp); cockLp.connect(comp); comp.connect(clipIn);
     voiceBus = ctx.createGain(); voiceBus.gain.value = 0.85 * VOL.voice; voiceBus.connect(vComp); vComp.connect(clipIn);
     sfxBus = ctx.createGain(); sfxBus.gain.value = 1; sfxBus.connect(master);
     cineBus = ctx.createGain(); cineBus.gain.value = 1; cineBus.connect(master);   // 劇情演出的音效（巨劍、衝擊）走這條，不受 battleFade 影響
@@ -67,7 +68,7 @@
     const rumble = mk('lowpass', 150), hiss = mk('bandpass', 1400, 0.8);
     const g = ctx.createGain(), hg = ctx.createGain(); g.gain.value = 0; hg.gain.value = 0; rumble.connect(g); hiss.connect(hg);
     const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 40; const og = ctx.createGain(); og.gain.value = 0.02; const olp = ctx.createBiquadFilter(); olp.type = 'lowpass'; olp.frequency.value = 160; o.connect(olp); olp.connect(og); og.connect(g); o.start();
-    const ag = ctx.createGain(); ag.gain.value = 0; mk('lowpass', 90).connect(ag); ag.connect(sfxBus); amb = ag;   // 遠方戰場底噪（音量隨爆炸密度）
+    const ag = ctx.createGain(); ag.gain.value = 0; mk('bandpass', 120, 0.9).connect(ag); ag.connect(sfxBus); amb = ag;   // 遠方戰場底噪（音量隨爆炸密度）
     g.connect(master); hg.connect(master); eng = { g, hg, rumble, hiss, o, og };
     if (musicSrc) { mus = new Audio(musicSrc); mus.loop = true; mus.volume = 0.3 * VOL.music; mus.preload = 'auto'; if (musicOn) mus.play().catch(() => {}); }
     base = base || '../assets/space-war/fpv/sfx3/';   // v3 build 20：電影感音效（tools-src/audio/build_sfx3.py）；v2 仍用 sfx/
@@ -81,7 +82,7 @@
     if (!ctx) return; const t = ctx.currentTime, dt = clamp(t - actT, 0, 0.2); actT = t; act *= Math.exp(-dt / 4);
     const cock = typeof global.cockpitVisible === 'function' && global.cockpitVisible();
     cockLp.frequency.setTargetAtTime(cock ? 6500 : 20000, t, 0.15);
-    if (amb) amb.gain.setTargetAtTime(muted || quiet ? 0 : Math.min(0.5, act * 0.03), t, 0.6);
+    if (amb) amb.gain.setTargetAtTime(muted || quiet ? 0 : Math.min(0.1, act * 0.005), t, 0.6);
   }
 
   /** 以聲源位置計算：距離、左右平衡、是否在身後 */
@@ -140,8 +141,8 @@
     const near = [];
     if (!muted && !quiet) for (const list of [a, b]) for (const s of list) {
       if (s.dead || s.hidden || !s.d || s.d.hp <= 1000) continue;
-      const d = Math.hypot(s.x - L.x, s.y - L.y, s.z - L.z), ref = clamp((s.rad || 200) * 2.2, 350, 4200) * (refScale > 1 ? 2.5 : 1), g = 0.85 / (1 + Math.pow(d / ref, 2));
-      if (g > 0.02) near.push({ s, d, g });
+      const d = Math.hypot(s.x - L.x, s.y - L.y, s.z - L.z), ref = clamp((s.rad || 200) * 2.2, 350, 4200) * (refScale > 1 ? 2.5 : 1), g = 0.38 / (1 + Math.pow(d / ref, 2));
+      if (g > 0.01) near.push({ s, d, g });
     }
     near.sort((x, y) => y.g - x.g); near.length = Math.min(near.length, 3);
     for (const h of hums) if (h.ship && !near.some((n) => n.s === h.ship)) { h.g.gain.setTargetAtTime(0, t, 0.25); h.src.stop(t + 1.2); h.ship = h.src = null; }
@@ -160,8 +161,10 @@
     }
   }
 
-  const VOL = { music: 1, sfx: 1, voice: 1 };   // 使用者音量（0～1），乘在原本的混音值上
-  function applyVol() { if (master) { master.gain.value = muted ? 0 : 0.85 * VOL.sfx; voiceBus.gain.value = muted ? 0 : 0.85 * VOL.voice; } if (mus) mus.volume = 0.3 * VOL.music; }
+  const VOL = { music: 1, sfx: 1, voice: 1, bass: 0.55 };   // 使用者音量（0～1），乘在原本的混音值上
+  const bassDb = () => -18 + VOL.bass * 24;   // 滑桿 0～100%：-18～+6 dB（預設 55% ≈ -5 dB）
+  let shelf = null;
+  function applyVol() { if (shelf) shelf.gain.value = bassDb(); if (master) { master.gain.value = muted ? 0 : 0.85 * VOL.sfx; voiceBus.gain.value = muted ? 0 : 0.85 * VOL.voice; } if (mus) mus.volume = 0.3 * VOL.music; }
 
   const A = {
     hum,
@@ -206,7 +209,7 @@
     },
     engine(speed01, boost) {
       if (!ctx || !eng) return; const t = ctx.currentTime, k = muted || quiet ? 0 : 1;
-      eng.g.gain.setTargetAtTime(k * (0.16 + 0.34 * speed01 + (boost ? 0.22 : 0)), t, 0.12);
+      eng.g.gain.setTargetAtTime(k * (0.07 + 0.15 * speed01 + (boost ? 0.1 : 0)), t, 0.12);
       eng.rumble.frequency.setTargetAtTime(110 + 520 * speed01 + (boost ? 380 : 0), t, 0.12);
       eng.hg.gain.setTargetAtTime(k * (0.012 + 0.05 * speed01 + (boost ? 0.1 : 0)), t, 0.1);
       eng.hiss.frequency.setTargetAtTime(900 + 1800 * speed01 + (boost ? 1400 : 0), t, 0.1);

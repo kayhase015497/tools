@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 48   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 49   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -1444,6 +1444,10 @@ func _setup_buses() -> void:
 		cp_lp = AudioEffectLowPassFilter.new()
 		cp_lp.cutoff_hz = 20500.0
 		AudioServer.add_bus_effect(si_, cp_lp)
+		var ls := AudioEffectLowShelfFilter.new()   # Build 49：整體低頻約 -4.5 dB
+		ls.cutoff_hz = 150.0
+		ls.gain = 0.6
+		AudioServer.add_bus_effect(si_, ls)
 	_make_engine_hum()
 	var lim: AudioEffect = null
 	if ClassDB.class_exists("AudioEffectHardLimiter"):
@@ -1475,7 +1479,7 @@ func _hum_fill(dt: float) -> void:
 	var on: bool = role == "pilot" and doom == 0 and not pl.is_empty() and not bool(pl.get("dead", false)) and not bpaused
 	var thr: float = float(pl["thr"]) if on else 0.0
 	var boost: bool = on and bool(pl["boost"])
-	var amp: float = (0.0 if not on else 0.06 + 0.22 * thr + (0.2 if boost else 0.0))
+	var amp: float = (0.0 if not on else 0.027 + 0.1 * thr + (0.09 if boost else 0.0))
 	var k: float = 0.015 + 0.05 * thr + (0.05 if boost else 0.0)
 	var f0: float = 34.0 + 46.0 * thr + (24.0 if boost else 0.0)
 	var n: int = mini(hum_pb.get_frames_available(), int(HUM_RATE * minf(dt, 0.1)) + 8)
@@ -1550,7 +1554,7 @@ func _hum_ships(dt: float) -> void:
 		p.global_position = s.pos
 		var base := 0.72 if s.rad > 600.0 else (0.95 if s.rad > 180.0 else 1.2)
 		p.pitch_scale = lerpf(p.pitch_scale, base * (1.0 + closing / 1700.0), 0.4)
-		p.volume_db = lerpf(p.volume_db, sfx_db - 2.0, 0.3)
+		p.volume_db = lerpf(p.volume_db, sfx_db - 10.0, 0.3)
 	for h in hums:
 		if h["ship"] == null:
 			var p2 := h["p"] as AudioStreamPlayer3D
