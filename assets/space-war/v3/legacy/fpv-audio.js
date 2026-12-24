@@ -19,6 +19,7 @@
  */
 (function (global) {
   'use strict';
+  const VER = (document.currentScript && new URL(document.currentScript.src).search) || '';   // 版號：音檔換了就不會沿用瀏覽器快取
   let ctx = null, master = null, sfxBus = null, cineBus = null, quiet = false, rvSend = null, buffers = {}, loading = null, eng = null, mus = null;
   let musicOn = true, muted = false, voices = 0, refScale = 1;
   const perName = {}, lastT = {}; let vSrc = null; const vBuf = {};
@@ -70,8 +71,8 @@
     g.connect(master); hg.connect(master); eng = { g, hg, rumble, hiss, o, og };
     if (musicSrc) { mus = new Audio(musicSrc); mus.loop = true; mus.volume = 0.3 * VOL.music; mus.preload = 'auto'; if (musicOn) mus.play().catch(() => {}); }
     base = base || '../assets/space-war/fpv/sfx3/';   // v3 build 20：電影感音效（tools-src/audio/build_sfx3.py）；v2 仍用 sfx/
-    loading = fetch(base + 'manifest.json').then((r) => r.json()).then((man) => Promise.all(Object.keys(man).map((n) =>
-      fetch(base + n + '.mp3').then((r) => r.arrayBuffer()).then((ab) => new Promise((res) => { const p = ctx.decodeAudioData(ab, (b) => { buffers[n] = b; res(); }, () => res()); if (p && p.catch) p.catch(() => res()); }))))).catch((e) => console.warn('音效載入失敗', e));
+    loading = fetch(base + 'manifest.json' + VER).then((r) => r.json()).then((man) => Promise.all(Object.keys(man).map((n) =>
+      fetch(base + n + '.mp3' + VER).then((r) => r.arrayBuffer()).then((ab) => new Promise((res) => { const p = ctx.decodeAudioData(ab, (b) => { buffers[n] = b; res(); }, () => res()); if (p && p.catch) p.catch(() => res()); }))))).catch((e) => console.warn('音效載入失敗', e));
     return loading;
   }
 
@@ -102,6 +103,7 @@
       const sp = spatial(o.pos), ref = (o.ref || 150) * refScale;
       gain *= 1 / (1 + Math.pow(sp.dist / ref, 1.15)); pan = sp.pan; behind = sp.behind;
       cutoff = clamp(16000 / (1 + sp.dist / (ref * 2.2)), 600, 16000); if (behind) cutoff *= 0.55;
+      if (o.floor) cutoff = Math.max(cutoff, o.floor);   // 爆炸保留高頻，十種性格才分得出來
       if (o.delay !== false && refScale === 1) delay = Math.min(1.8, Math.max(0, sp.dist - 60) / SPEED);
     }
     if (o.cutoff) cutoff = Math.min(cutoff, o.cutoff);
@@ -114,7 +116,7 @@
       release(low); stolen++;
       const tn = ctx.currentTime; low.g.gain.setTargetAtTime(0, tn, 0.01); try { low.src.stop(tn + 0.05); } catch (e) {}
     }
-    const t0 = ctx.currentTime + delay, src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = (o.rate || 1) * (1 + (Math.random() - 0.5) * 0.08);
+    const t0 = ctx.currentTime + delay, src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = (o.rate || 1) * (1 + (Math.random() - 0.5) * (o.jitter || 0.08));
     const lpf = ctx.createBiquadFilter(); lpf.type = 'lowpass'; lpf.frequency.value = cutoff;
     const g = ctx.createGain(); g.gain.value = gain; const pn = ctx.createStereoPanner ? ctx.createStereoPanner() : null; if (pn) pn.pan.value = pan;
     src.connect(lpf); lpf.connect(g); const bus = o.cinema ? cineBus : sfxBus; if (pn) { g.connect(pn); pn.connect(bus); } else g.connect(bus);
@@ -175,9 +177,12 @@
       const kind = size < 2 ? 'small' : size < 8 ? 'med' : 'big', ref = kind === 'small' ? 260 : kind === 'med' ? 700 : 1800;
       if (!pos) return play('explosion_' + kind, { vol: 1, wet: 0.3, max: 4, cinema: size >= 14 });
       act += kind === 'big' ? 3 : kind === 'med' ? 1 : 0.35;
-      play('explosion_' + kind, { pos, vol: kind === 'big' ? 1.6 : 1.2, ref, wet: kind === 'small' ? 0.22 : 0.35, max: kind === 'small' ? 5 : 4 });
-      if (kind !== 'small' && rate('far', 0.1) && Math.hypot(pos.x - L.x, pos.y - L.y, pos.z - L.z) > ref)   // 遠方爆炸：晚一點到的低沉回響
-        play('explosion_' + kind, { pos, vol: 0.8, ref: ref * 2.5, rate: 0.68, wet: 0.7, max: 2, cutoff: 650, extra: 0.3 });
+      // 混戰中每秒十次爆炸會糊成一片：每個時間窗的第一聲當「主角」（大聲、清楚），其餘照播但退到背景
+      const lead = rate('lead_' + kind, kind === 'small' ? 0.45 : kind === 'med' ? 0.7 : 1.2);
+      play('explosion_' + kind, { pos, ref, wet: kind === 'small' ? 0.18 : 0.3, jitter: 0.2, floor: lead ? 9000 : 2600,
+        vol: (kind === 'big' ? 1.6 : 1.2) * (lead ? 1.9 : 0.4), max: kind === 'small' ? 5 : 4 });
+      if (kind === 'big' && rate('far', 1.5) && Math.hypot(pos.x - L.x, pos.y - L.y, pos.z - L.z) > ref)   // 遠方大爆炸：晚一點到的低沉回響
+        play('explosion_' + kind, { pos, vol: 0.5, ref: ref * 2.5, rate: 0.75, wet: 0.6, max: 2, cutoff: 900, extra: 0.3 });
     },
     hit() { play('hit_hull', { vol: 1, wet: 0.15 }); }, shield() { play('shield_hit', { vol: 1, wet: 0.2 }); },
     missile() { play('missile_launch', { vol: 1, wet: 0.2 }); },

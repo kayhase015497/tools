@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 47   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 48   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -1622,9 +1622,12 @@ func sfx_play(nm: String, pos: Variant = null, vol_db: float = 0.0, rate_gap: fl
 	if victim == null or (victim.playing and worst >= score):
 		return
 	victim.stream = st
+	var boom: bool = base_nm.begins_with("explosion") or nm == "capital_death"   # Build 48：爆炸保留高頻與音高變化，才分得出十種
+	victim.attenuation_filter_cutoff_hz = 11000.0 if boom else 4200.0
+	victim.attenuation_filter_db = -9.0 if boom else -18.0
 	victim.volume_db = vol_db
 	victim.unit_size = unit
-	victim.pitch_scale = randf_range(0.93, 1.07)
+	victim.pitch_scale = randf_range(0.9, 1.1) if boom else randf_range(0.93, 1.07)
 	victim.global_position = pos
 	victim.set_meta("score", score)
 	victim.play()
