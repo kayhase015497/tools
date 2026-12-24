@@ -1,7 +1,7 @@
 /* fpv-audio.js — FPV 版音效引擎：取樣播放＋3D 空間化＋殘響匯流排＋程序化引擎聲
  *
  * v3 build 8：同時發聲 160（滿了搶掉最不重要的，不再丟掉新音效）；音效與台詞各走各的壓縮器（台詞不壓低音效）；
- *             尾端軟削波防破音；遠方爆炸第二層、戰場低頻底噪、掠過都卜勒、駕駛艙低通。
+ *             尾端軟削波防破音；掠過都卜勒、駕駛艙低通。
  *
  * 取樣檔由 tools-src/audio/build_sfx.py 合成（多層疊加的好萊塢式音效），放在 assets/space-war/fpv/sfx/*.mp3。
  * 想換成 Freesound／Sonniss 的真實素材：以相同檔名覆蓋即可，遊戲端不需修改。
@@ -11,7 +11,7 @@
  *   FPVAudio.play(name, { pos, vol, rate, ref, delay, wet })
  *   FPVAudio.fire(kind, pos) / explode(size, pos) / cannon(pos) / hit() / shield() / missile() / lance() / alarm()
  *   FPVAudio.lock(acquired) / boost() / flyby(pos) / respawn()
- *   FPVAudio.engine(speed01, boost)         每幀更新引擎低頻
+ *   FPVAudio.engine(speed01, boost)         每幀更新引擎聲
  *   FPVAudio.music(on) / mute(m) / suspend(s)
  *
  * 空間化：聲音距離 → 音量（反比）、低通濾波（越遠越悶）、聲速延遲（爆炸從遠處傳來會晚一點，電影式誇張）、
@@ -20,7 +20,7 @@
 (function (global) {
   'use strict';
   const VER = (document.currentScript && new URL(document.currentScript.src).search) || '';   // 版號：音檔換了就不會沿用瀏覽器快取
-  let ctx = null, master = null, sfxBus = null, cineBus = null, quiet = false, rvSend = null, buffers = {}, loading = null, eng = null, mus = null;
+  let ctx = null, master = null, sfxBus = null, cineBus = null, quiet = false, rvSend = null, buffers = {}, loading = null, mus = null;
   let musicOn = true, muted = false, voices = 0, refScale = 1;
   const perName = {}, lastT = {}; let vSrc = null; const vBuf = {};
   const L = { x: 0, y: 0, z: 0, q: null };
@@ -30,11 +30,17 @@
   let extBus = null, extLp = null, extHi = null, spaces = null, tap = null, sceneMode = 'space', sceneT = -99, hrtf = 0; const loops = {};
   /* v3 build 46：三種空間的殘響。太空＝長而寬的電影殘響、座艙＝極短、機庫＝大而亮的金屬空間；依所在地交叉淡化 */
   function makeRoom(sec, bright, early) { const n = Math.floor(ctx.sampleRate * sec), ir = ctx.createBuffer(2, n, ctx.sampleRate); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let v = 0; for (let i = 0; i < n; i++) { const t = i / n; v += (Math.random() * 2 - 1 - v) * (bright - bright * 0.75 * t); d[i] = v * Math.pow(1 - t, 3) * 2.2; } for (let k = 0; k < early; k++) { const j = Math.floor(ctx.sampleRate * (0.004 + Math.random() * 0.075 * sec)); if (j < n) d[j] += (Math.random() < .5 ? -1 : 1) * (0.9 - k / early * 0.6); } } return ir; }
-  let voiceBus = null, cockLp = null, amb = null, act = 0, actT = 0;
+  let voiceBus = null, cockLp = null;
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const SPEED = 1100;                      // 誇張的「聲速」(m/s)：1 km 約延遲 0.9 s
-  const VARIANTS = { blaster: 3, enemy_blaster: 2, cannon: 3, hit_hull: 3, explosion_small: 10, explosion_med: 10, explosion_big: 10, switch: 3, step: 4, steam: 2, breath: 2, creak: 2, near_miss: 2, ui: 3, shield_hit: 2, flyby: 2, missile_launch: 3 };
+  const VARIANTS = { blaster: 3, enemy_blaster: 2, cannon: 3, hit_hull: 3, switch: 3, step: 4, steam: 2, breath: 2, creak: 2, near_miss: 2, ui: 3, shield_hit: 2, flyby: 2, missile_launch: 3 };
 
+  /* 爆炸：3（深沉）與 8（悶轟）本體就是低頻，不用；其餘 8 種性格 × 3 種大小＝24 個檔案，洗牌輪播，全部播過才會重複 */
+  const BOOMS = [1, 2, 4, 5, 6, 7, 9, 10], bags = {}; let lastBoom = 0;
+  function pickBoom(name) {
+    let b = bags[name]; if (!b || !b.length) { b = bags[name] = BOOMS.slice(); for (let i = b.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [b[i], b[j]] = [b[j], b[i]]; } }
+    let i = b.length - 1; if (b[i] === lastBoom && i > 0) i--; lastBoom = b.splice(i, 1)[0]; return name + '_' + lastBoom;   // 不同大小之間也不連續出現同一種性格
+  }
   const lastVar = {};
   function pickVar(name) {   // 隨機挑變化版，避開上一次用過的那個
     const n = VARIANTS[name]; let i = 1 + ((Math.random() * n) | 0); if (i === lastVar[name]) i = 1 + (i % n); lastVar[name] = i; return name + '_' + i;
@@ -58,24 +64,17 @@
     ws.curve = curve; ws.oversample = '2x'; clipIn.connect(ws); ws.connect(ctx.destination);
     const comp = mkComp(), vComp = mkComp();
     cockLp = ctx.createBiquadFilter(); cockLp.type = 'lowpass'; cockLp.frequency.value = 20000; cockLp.Q.value = 0.5;
-    shelf = ctx.createBiquadFilter(); shelf.type = 'lowshelf'; shelf.frequency.value = 150; shelf.gain.value = bassDb();
-    master.connect(shelf); shelf.connect(cockLp); cockLp.connect(comp); comp.connect(clipIn);
+    // v3 build 50：使用者要求拿掉低頻共鳴——所有音效（音樂、台詞不受影響）切掉 160 Hz 以下，24 dB/oct
+    const hpf = [0.54, 1.31].map((q) => { const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 160; f.Q.value = 20 * Math.log10(q); return f; });
+    master.connect(hpf[0]); hpf[0].connect(hpf[1]); hpf[1].connect(cockLp); cockLp.connect(comp); comp.connect(clipIn);
     voiceBus = ctx.createGain(); voiceBus.gain.value = 0.85 * VOL.voice; voiceBus.connect(vComp); vComp.connect(clipIn);
     sfxBus = ctx.createGain(); sfxBus.gain.value = 1; sfxBus.connect(master);
     extBus = ctx.createGain(); extLp = ctx.createBiquadFilter(); extLp.type = 'lowpass'; extLp.frequency.value = 20000; extHi = ctx.createBiquadFilter(); extHi.type = 'highshelf'; extHi.frequency.value = 2600; extHi.gain.value = 0; extBus.connect(extHi); extHi.connect(extLp); extLp.connect(sfxBus);   // 艙外（有位置的）聲音；在機庫裡會被悶住
     cineBus = ctx.createGain(); cineBus.gain.value = 1; cineBus.connect(master);   // 劇情演出的音效（巨劍、衝擊）走這條，不受 battleFade 影響
     const conv = ctx.createConvolver(); conv.buffer = makeIR(2.4); const rvOut = ctx.createGain(); rvOut.gain.value = 0.7; conv.connect(rvOut); rvOut.connect(master);
-    rvSend = ctx.createGain(); rvSend.gain.value = 1; spaces = { space: ctx.createGain(), cockpit: ctx.createGain(), hangar: ctx.createGain() }; spaces.space.gain.value = 1; spaces.cockpit.gain.value = spaces.hangar.gain.value = 0; for (const k in spaces) rvSend.connect(spaces[k]); spaces.space.connect(conv);
+    rvSend = ctx.createBiquadFilter(); rvSend.type = 'highpass'; rvSend.frequency.value = 350; spaces = { space: ctx.createGain(), cockpit: ctx.createGain(), hangar: ctx.createGain() }; spaces.space.gain.value = 1; spaces.cockpit.gain.value = spaces.hangar.gain.value = 0; for (const k in spaces) rvSend.connect(spaces[k]); spaces.space.connect(conv);
     for (const [k, sec, br, e] of [['cockpit', 0.28, 0.6, 14], ['hangar', 3.0, 0.42, 26]]) { const c = ctx.createConvolver(); c.buffer = makeRoom(sec, br, e); spaces[k].connect(c); c.connect(rvOut); }
     tap = ctx.createAnalyser(); tap.fftSize = 16384; tap.smoothingTimeConstant = 0; ws.connect(tap);
-    // 引擎：低通雜訊＋次低頻鋸齒＋渦輪嘶聲
-    const nb = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate), d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    const mk = (type, f, q) => { const s = ctx.createBufferSource(); s.buffer = nb; s.loop = true; const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q || 0.7; s.connect(fl); s.start(); return fl; };
-    const rumble = mk('lowpass', 150), hiss = mk('bandpass', 1400, 0.8);
-    const g = ctx.createGain(), hg = ctx.createGain(); g.gain.value = 0; hg.gain.value = 0; rumble.connect(g); hiss.connect(hg);
-    const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 40; const og = ctx.createGain(); og.gain.value = 0.02; const olp = ctx.createBiquadFilter(); olp.type = 'lowpass'; olp.frequency.value = 160; o.connect(olp); olp.connect(og); og.connect(g); o.start();
-    const ag = ctx.createGain(); ag.gain.value = 0; mk('bandpass', 120, 0.9).connect(ag); ag.connect(extBus); amb = ag;   // 遠方戰場底噪（音量隨爆炸密度）
-    g.connect(master); hg.connect(master); eng = { g, hg, rumble, hiss, o, og };
     if (musicSrc) { mus = new Audio(musicSrc); mus.loop = true; mus.volume = 0.3 * VOL.music; mus.preload = 'auto'; if (musicOn) mus.play().catch(() => {}); }
     base = base || '../assets/space-war/fpv/sfx3/';   // v3 build 20：電影感音效（tools-src/audio/build_sfx3.py）；v2 仍用 sfx/
     loading = fetch(base + 'manifest.json' + VER).then((r) => r.json()).then((man) => Promise.all(Object.keys(man).map((n) =>
@@ -85,13 +84,12 @@
 
   function listener(camera) {
     L.x = camera.position.x; L.y = camera.position.y; L.z = camera.position.z; L.q = camera.quaternion;
-    if (!ctx) return; const t = ctx.currentTime, dt = clamp(t - actT, 0, 0.2); actT = t; act *= Math.exp(-dt / 4);
+    if (!ctx) return; const t = ctx.currentTime;
     const cock = typeof global.cockpitVisible === 'function' && global.cockpitVisible();
     // 艙內的聲音永遠清楚；艙外的聲音依處境變悶：座艙隔著玻璃與艦體、機庫裡更悶、離艦後先靜再湧入
     const inside = sceneMode === 'inside', since = t - sceneT, hush = sceneMode === 'hush' ? (since < 0.55 ? 0 : Math.min(1, (since - 0.55) / 1.7)) : 1; if (sceneMode === 'hush' && since > 2.4) sceneMode = 'space';
-    extBus.gain.setTargetAtTime((inside ? 0.22 : cock ? 0.92 : 1) * hush, t, hush < 1 ? 0.03 : 0.15); extLp.frequency.setTargetAtTime((inside ? 420 : cock ? 7200 : 20000) * Math.max(0.03, hush * hush), t, 0.12); extHi.gain.setTargetAtTime(cock || inside ? -5 : 0, t, 0.15);
+    extBus.gain.setTargetAtTime((inside ? 0.22 : cock ? 0.92 : 1) * hush, t, hush < 1 ? 0.03 : 0.15); extLp.frequency.setTargetAtTime((inside ? 420 : cock ? 15000 : 20000) * Math.max(0.03, hush * hush), t, 0.12); extHi.gain.setTargetAtTime(inside ? -5 : cock ? -1.5 : 0, t, 0.15);
     const walk = typeof WALK !== 'undefined' && WALK.on && WALK.mode === 'bay', hg = inside ? (walk ? 1 : 0.45) : 0; spaces.hangar.gain.setTargetAtTime(hg, t, 0.3); spaces.cockpit.gain.setTargetAtTime(cock && !walk ? 1 : 0, t, 0.3); spaces.space.gain.setTargetAtTime(inside ? 0.05 : cock ? 0.55 : 1, t, 0.3);
-    if (amb) amb.gain.setTargetAtTime(muted || quiet ? 0 : Math.min(0.1, act * 0.005), t, 0.6);
   }
 
   /** 以聲源位置計算：距離、左右平衡、是否在身後 */
@@ -105,7 +103,8 @@
   function play(name, o) {
     if (!ctx || muted || ctx.state !== 'running') return null;
     o = o || {}; if (quiet && !o.cinema) return null;   // 末日轉場後：戰鬥音效全部停止
-    const key = VARIANTS[name] ? pickVar(name) : name;
+    const boom = name.startsWith('explosion_'); if (boom && (perName[name] || 0) >= (o.max || 4)) { dropped++; return null; }
+    const key = boom ? pickBoom(name) : VARIANTS[name] ? pickVar(name) : name;
     const buf = buffers[key]; if (!buf) return null;
     if ((perName[name] || 0) >= (o.max || 8) * CAP_K) { dropped++; return null; }
     let gain = o.vol != null ? o.vol : 1, pan = o.pan || 0, cutoff = 20000, delay = 0, behind = false, dir = null;
@@ -141,42 +140,10 @@
 
   function rate(name, minGap) { const t = ctx ? ctx.currentTime : 0; if (t - (lastT[name] || -9) < minGap) return false; lastT[name] = t; return true; }
 
-  /* 大艦航行的低鳴：離鏡頭最近的 3 艘各掛一條循環音源；大艦音高低，接近／遠離時有都卜勒 */
-  const hums = [0, 1, 2].map(() => ({ ship: null, src: null, g: null, pn: null, d: 0, rate: 1 }));
-  let humT = 0;
-  function hum(a, b) {
-    if (!ctx || ctx.state !== 'running' || !buffers.hum_capital) return;
-    const t = ctx.currentTime, dt = t - humT; if (dt < 0.08) return; humT = t;
-    const near = [];
-    if (!muted && !quiet) for (const list of [a, b]) for (const s of list) {
-      if (s.dead || s.hidden || !s.d || s.d.hp <= 1000) continue;
-      const d = Math.hypot(s.x - L.x, s.y - L.y, s.z - L.z), ref = clamp((s.rad || 200) * 2.2, 350, 4200) * (refScale > 1 ? 2.5 : 1), g = 0.38 / (1 + Math.pow(d / ref, 2));
-      if (g > 0.01) near.push({ s, d, g });
-    }
-    near.sort((x, y) => y.g - x.g); near.length = Math.min(near.length, 3);
-    for (const h of hums) if (h.ship && !near.some((n) => n.s === h.ship)) { h.g.gain.setTargetAtTime(0, t, 0.25); h.src.stop(t + 1.2); h.ship = h.src = null; }
-    for (const n of near) {
-      let h = hums.find((x) => x.ship === n.s);
-      if (!h) {
-        h = hums.find((x) => !x.ship); if (!h) continue;
-        h.ship = n.s; h.d = n.d; h.src = ctx.createBufferSource(); h.src.buffer = buffers.hum_capital; h.src.loop = true; h.src.loopStart = 0.2; h.src.loopEnd = 10.2;
-        h.g = ctx.createGain(); h.g.gain.value = 0; h.pn = ctx.createStereoPanner ? ctx.createStereoPanner() : null; h.src.connect(h.g); if (h.pn) { h.g.connect(h.pn); h.pn.connect(extBus); } else h.g.connect(extBus);
-        h.src.start(t, 0.2 + Math.random() * 9);
-      }
-      const closing = clamp((h.d - n.d) / Math.max(dt, 0.05), -600, 600); h.d = n.d;
-      const base = (n.s.rad || 200) > 600 ? 0.72 : (n.s.rad || 200) > 180 ? 0.95 : 1.2;
-      h.src.playbackRate.setTargetAtTime(base * (1 + closing / 1700), t, 0.2); h.g.gain.setTargetAtTime(n.g, t, 0.25);
-      if (h.pn) h.pn.pan.setTargetAtTime(spatial(n.s).pan * 0.8, t, 0.2);
-    }
-  }
-
-  const VOL = { music: 1, sfx: 1, voice: 1, bass: 0.55 };   // 使用者音量（0～1），乘在原本的混音值上
-  const bassDb = () => -18 + VOL.bass * 24;   // 滑桿 0～100%：-18～+6 dB（預設 55% ≈ -5 dB）
-  let shelf = null;
-  function applyVol() { if (shelf) shelf.gain.value = bassDb(); if (master) { master.gain.value = muted ? 0 : 0.85 * VOL.sfx; voiceBus.gain.value = muted ? 0 : 0.85 * VOL.voice; } if (mus) mus.volume = 0.3 * VOL.music; }
+  const VOL = { music: 1, sfx: 1, voice: 1 };   // 使用者音量（0～1），乘在原本的混音值上
+  function applyVol() { if (master) { master.gain.value = muted ? 0 : 0.85 * VOL.sfx; voiceBus.gain.value = muted ? 0 : 0.85 * VOL.voice; } if (mus) mus.volume = 0.3 * VOL.music; }
 
   const A = {
-    hum,
     /* 艙外聲音的處境：'inside' 隔著艦體（小聲、很悶）、'hush' 剛離艦的寂靜後慢慢湧入、'space' 正常 */
     scene(mode) { sceneMode = mode; sceneT = ctx ? ctx.currentTime : 0; },
     get tap() { return tap; },
@@ -193,14 +160,11 @@
     cannon(pos) { if (rate('cannon', 0.05)) play('cannon', { pos, vol: 1.1, ref: 700, max: 5, wet: 0.3 }); },
     explode(size, pos) {
       const kind = size < 2 ? 'small' : size < 8 ? 'med' : 'big', ref = kind === 'small' ? 260 : kind === 'med' ? 700 : 1800;
-      if (!pos) return play('explosion_' + kind, { vol: 1, wet: 0.3, max: 4, cinema: size >= 14 });
-      act += kind === 'big' ? 3 : kind === 'med' ? 1 : 0.35;
-      // 混戰中每秒十次爆炸會糊成一片：每個時間窗的第一聲當「主角」（大聲、清楚），其餘照播但退到背景
+      if (!pos) return play('explosion_' + kind, { vol: 1, wet: 0.06, max: 4, cinema: size >= 14 });
+      // 混戰中每秒十次爆炸會糊成一片：每個時間窗的第一聲當「主角」（大聲、原音直出），其餘小聲，而且隔一小段時間才放一個
       const lead = rate('lead_' + kind, kind === 'small' ? 0.45 : kind === 'med' ? 0.7 : 1.2);
-      play('explosion_' + kind, { pos, ref, wet: kind === 'small' ? 0.18 : 0.3, jitter: 0.2, floor: lead ? 9000 : 2600,
-        vol: (kind === 'big' ? 1.6 : 1.2) * (lead ? 1.9 : 0.4), max: kind === 'small' ? 5 : 4 });
-      if (kind === 'big' && rate('far', 1.5) && Math.hypot(pos.x - L.x, pos.y - L.y, pos.z - L.z) > ref)   // 遠方大爆炸：晚一點到的低沉回響
-        play('explosion_' + kind, { pos, vol: 0.5, ref: ref * 2.5, rate: 0.75, wet: 0.6, max: 2, cutoff: 900, extra: 0.3 });
+      if (!lead && !rate('bg_boom', 0.14)) return;
+      play('explosion_' + kind, { pos, ref, wet: 0.06, jitter: 0.06, floor: lead ? 16000 : 6000, vol: (kind === 'big' ? 1.6 : 1.2) * (lead ? 1.9 : 0.45), max: lead ? 5 : 3 });
     },
     hit() { play('hit_hull', { vol: 1, wet: 0.15 }); }, shield() { play('shield_hit', { vol: 1, wet: 0.2 }); },
     missile() { play('missile_launch', { vol: 1, wet: 0.2 }); },
@@ -222,12 +186,10 @@
       if (vBuf[url]) return go(vBuf[url]);
       fetch(url).then((r) => r.arrayBuffer()).then((ab) => ctx.decodeAudioData(ab)).then((b) => { vBuf[url] = b; go(b); }).catch((e) => console.warn('台詞載入失敗', url, e));
     },
-    /* 三層引擎：怠速（一直在）、推進（隨油門）、加力（只在加力時），由取樣循環交叉淡化；舊的合成轟鳴只留一點墊底 */
+    /* 三層引擎：怠速、推進（隨油門）、加力，由取樣循環交叉淡化（build 50 拿掉合成的轟鳴） */
     engine(speed01, boost, thr) {
-      if (!ctx || !eng) return; const t = ctx.currentTime, k = muted || quiet ? 0 : 1, on = speed01 > 0 || thr > 0 ? 1 : 0, th = thr == null ? speed01 : thr, has = !!buffers.eng_idle;
+      if (!ctx) return; const on = speed01 > 0 || thr > 0 ? 1 : 0, th = thr == null ? speed01 : thr;
       A.loop('eng_idle', on * (0.20 - 0.10 * th), 0.85 + 0.3 * th); A.loop('eng_thrust', on * 0.30 * Math.pow(th, 1.3), 0.72 + 0.5 * speed01); A.loop('eng_ab', boost ? 0.42 : 0, 0.9 + 0.25 * speed01);
-      const m = has ? 0.35 : 1; eng.g.gain.setTargetAtTime(k * on * m * (0.07 + 0.15 * speed01 + (boost ? 0.1 : 0)), t, 0.12); eng.rumble.frequency.setTargetAtTime(110 + 520 * speed01 + (boost ? 380 : 0), t, 0.12);
-      eng.hg.gain.setTargetAtTime(k * on * m * (0.012 + 0.05 * speed01 + (boost ? 0.1 : 0)), t, 0.1); eng.hiss.frequency.setTargetAtTime(900 + 1800 * speed01 + (boost ? 1400 : 0), t, 0.1); eng.o.frequency.setTargetAtTime(38 + 34 * speed01 + (boost ? 22 : 0), t, 0.15);
     },
     ui(i) { play('ui', { vol: 0.45, wet: 0.05, max: 2 }); },
     setScale(k) { refScale = k; },

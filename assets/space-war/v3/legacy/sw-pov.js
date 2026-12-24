@@ -7,7 +7,7 @@
 const POV = {
   k: 1, shakeK: 1, fovK: 1,
   p: [0, 0, 0], pv: [0, 0, 0], r: [0, 0, 0], rv: [0, 0, 0], a: new THREE.Vector3(), lastV: new THREE.Vector3(), lastShip: null,
-  pos: new THREE.Vector3(), rot: new THREE.Euler(0, 0, 0, 'YXZ'), q: new THREE.Quaternion(), look: { y: 0, p: 0 }, lookT: { y: 0, p: 0 }, free: false, lean: 0, leanT: 0, roll: 0, ext: new THREE.Vector3(), gaze: { y: 0, p: 0 }, g: 0, t: 0, extA: new THREE.Vector3(), rumble: 0
+  pos: new THREE.Vector3(), rot: new THREE.Euler(0, 0, 0, 'YXZ'), q: new THREE.Quaternion(), look: { y: 0, p: 0 }, lookT: { y: 0, p: 0 }, free: false, mx: 0, my: 0, lean: 0, leanT: 0, roll: 0, ext: new THREE.Vector3(), gaze: { y: 0, p: 0 }, g: 0, t: 0, extA: new THREE.Vector3(), rumble: 0
 };
 for (const [key, prop] of [['head', 'k'], ['shake', 'shakeK'], ['fov', 'fovK']]) { try { const v = parseFloat(localStorage.getItem('sw-pov-' + key)); if (v >= 0 && v <= 1.5) POV[prop] = v; } catch (e) {} }
 /* 平滑噪聲（取代逐幀亂數，不會有高頻抖動） */
@@ -26,7 +26,7 @@ function povSounds(dt) {
 function povKick(x, y, z, rp, ry, rr) { POV.pv[0] += x; POV.pv[1] += y; POV.pv[2] += z; POV.rv[0] += rp || 0; POV.rv[1] += ry || 0; POV.rv[2] += rr || 0; }
 /* 按住中鍵轉頭、滾輪前傾、視線微微偏向鎖定目標 */
 function povLook(dt) {
-  if (DYING.on) return; const L_ = POV.look, T_ = POV.lookT; if (POV.free) { T_.y = clamp(T_.y - input.mx * 0.0032, -2.2, 2.2); T_.p = clamp(T_.p + input.my * 0.0032, -1.05, 1.0); input.mx = input.my = 0; } else T_.y = T_.p = 0;
+  if (DYING.on) return; const L_ = POV.look, T_ = POV.lookT; if (POV.free) { T_.y = clamp(T_.y - POV.mx * 0.0032, -2.2, 2.2); T_.p = clamp(T_.p + POV.my * 0.0032, -1.05, 1.0); } else T_.y = T_.p = 0; POV.mx = POV.my = 0;
   const a = 1 - Math.exp(-dt * (POV.free ? 18 : 7)); L_.y += (T_.y - L_.y) * a; L_.p += (T_.p - L_.p) * a; POV.lean += (POV.leanT * 0.15 - POV.lean) * (1 - Math.exp(-dt * 8));
   let gy = 0, gp = 0; const e = player.target; if (e && !e.dead && !POV.free && !LAUNCH.on) { V.set(e.x - player.pos.x, e.y - player.pos.y, e.z - player.pos.z).applyQuaternion(QT.copy(player.q).invert()); const l = V.length() || 1; if (V.z > 0) { gy = softLim(Math.atan2(V.x, V.z), 0.10) * 0.45; gp = -softLim(Math.asin(V.y / l), 0.08) * 0.45; } } const b = (1 - Math.exp(-dt * 2.5)); POV.gaze.y += (gy * POV.k - POV.gaze.y) * b; POV.gaze.p += (gp * POV.k - POV.gaze.p) * b;
 }

@@ -16,7 +16,7 @@ function railFrame(s) {
   if (r) { _la.copy(X); X.multiplyScalar(cr).addScaledVector(Y, sr); Y.multiplyScalar(cr).addScaledVector(_la, -sr); }
   LAUNCH.Q.setFromRotationMatrix(_lm.makeBasis(X, Y, Z)); fleet.anchorWorld(s, 'HP_GUIDE_1', LAUNCH.O); LAUNCH.O.addScaledVector(Y, RAIL.y); return LAUNCH;
 }
-function launchAllowed() { return G.mode !== 'script' && LAUNCH.pref !== 'off' && !!LAUNCH.home(); }
+function launchAllowed() { return LAUNCH.pref !== 'off' && !!(G.mode === 'script' ? landHome() : LAUNCH.home()); }   // 劇情模式也走軌道；末日段前 45 秒起停用，不碰劇情時間軸
 LAUNCH.home = () => allies.find((s) => s.kind === 'hss' && !s.dead) || null;
 /* 開始出擊。full＝完整版（首次）；短版直接從軌道上充能開始 */
 function launchBegin(full) {
@@ -80,7 +80,7 @@ function launchAbort(eject) {
   if (L.st0) L.st0.hidden = false; L.on = false; HANGAR.root.visible = false; launchMe(false); cueLater.length = 0; FPVAudio.scene('space'); FPVAudio.loop('hangar_amb', 0); POV.extA.set(0, 0, 0); document.body.classList.remove('launching'); player.ship = null; setVeil('#000', 0, 0.2);
 }
 function launchStep(dt) {
-  const L = LAUNCH, P = player, k = input.keys, T_ = LAUNCH_T; input.mx = input.my = 0;
+  const L = LAUNCH, P = player, k = input.keys, T_ = LAUNCH_T; if (!WALK.on) input.mx = input.my = 0;   // 走動時滑鼠要留給 walkStep 轉視角
   if (!L.st0 || L.st0.dead || !P.ship) { launchAbort(true); return; }
   L.t += dt; for (let i = cueLater.length - 1; i >= 0; i--) if (L.t >= cueLater[i][0]) { const f = cueLater[i][1]; cueLater.splice(i, 1); f(); } FPVAudio.loop('hangar_amb', L.st === 'shoot' ? 0.12 : 0.5);
   P.shield = P.shieldMax; P.hull = P.hullMax; cam.shake *= Math.exp(-dt * 5);

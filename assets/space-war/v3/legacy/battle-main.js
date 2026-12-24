@@ -15,7 +15,7 @@ function frame(now) {
     FPVAudio.engine(G.role === 'pilot' ? clamp(player.vel.length() / 300, 0, 1) : G.role === 'gunner' ? 0.12 : 0, G.role === 'pilot' && player.boost, G.role === 'pilot' && !player.dead ? (LAUNCH.on ? Math.max(0, LAUNCH.charge) * .8 + (LAUNCH.st === 'shoot' ? .3 : 0) : player.thr) : 0);
   }
   PERF.mark('sim');
-  placeCamera(dt); FPVAudio.listener(camera); if (G.started) FPVAudio.hum(allies, enemies);
+  placeCamera(dt); FPVAudio.listener(camera);
   fleet.update(allies, enemies);
   for (const s of allies) { s.sel = false; s.ring = false; }
   if (G.role === 'commander') for (const s of selected) { if (!s.dead) { s.sel = true; s.ring = s.d.hp > 1000; } }
