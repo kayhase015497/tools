@@ -35,15 +35,6 @@ function clashBar() {
   const name = document.querySelector('#b-boss .b-boss-name span'); if (name && name.textContent !== L().hssBar) name.textContent = L().hssBar;
   const h = allies.find((a) => a.kind === 'hss' && !a.dead); return h ? Math.max(0, (h.hp + (h.sh || 0)) / (h.hpMax + (h.shMax || 0))) : 0;
 }
-/* v3 build 24：結局鏡頭——先繞著空間站（或它爆炸的位置）運鏡，再淡入結算 */
-const CINE_SEC = 7;
-function clashCamera() {
-  const c = CLASH.cine; if (!c) return false;
-  const s = (performance.now() - c.t0) / 1000; if (s >= CINE_SEC) { CLASH.cine = null; return false; }
-  const az = c.az + s * 0.13, dist = c.dist + s * 240;
-  camera.position.set(c.x + dist * Math.sin(az), c.y + 450 + s * 110, c.z + dist * Math.cos(az)); camera.up.set(0, 1, 0); camera.lookAt(c.x, c.y, c.z);
-  return true;
-}
 function clashTick(dt) {
   { const h = allies.find((a) => a.kind === 'hss' && !a.dead); if (h) CLASH.hssAt = { x: h.x, y: h.y, z: h.z }; }
   if (CLASH.result) return;
@@ -65,9 +56,8 @@ function endClash(r) {
     box.querySelector('button').addEventListener('click', () => $('#b-restart').click()); };
   paint(); document.getElementById('b-hud').parentElement.appendChild(box);
   const at = allies.find((a) => a.kind === 'hss' && !a.dead) || CLASH.hssAt || { x: 0, y: TOMB_POS.y, z: 0 };
-  CLASH.cine = { t0: performance.now(), x: at.x, y: at.y, z: at.z, az: Math.atan2(camera.position.x - at.x, camera.position.z - at.z), dist: r === 'win' ? 2600 : 2100 };
   box.style.visibility = 'hidden'; box.style.opacity = '0'; box.style.transition = 'opacity 1.4s'; hudShow(false);
-  setTimeout(() => { CLASH.cine = null; hudShow(true); box.style.visibility = 'visible'; box.style.opacity = '1'; }, CINE_SEC * 1000);
+  const show = () => { hudShow(true); box.style.visibility = 'visible'; box.style.opacity = '1'; }; if (PHOTO.on) photoToggle(); if (DIR.on) { DIR.opt = {}; DIR.end(); } walkEnd(); if (!DIR.pref || !clashEnding(r, show)) setTimeout(show, 1200);
 }
 
 // 標題選單加「會戰」模式鈕

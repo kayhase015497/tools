@@ -240,7 +240,7 @@ function killShip(s, src) {
   if (s.dead) return; s.dead = true; s.hidden = false;
   const d = s.d, big = d.boom >= 3;
   if (src && (src === player.ship || src === G.gunShip) && s.side === 'e') markHit(true);
-  if (big) capitalFlash(s);
+  if (big) { capitalFlash(s); dirKill(s, !!src && (src === player.ship || src === G.gunShip)); }
   if (s.side === 'e' && src && src.side === 'a') { G.kills++; if (src === player.ship || src === G.gunShip) player.kills++; else if (isFgtKind(src.kind) && Math.random() < 0.4) radioSay(src, 'kill'); }
   const U = big ? clamp(s.scale * 0.55, 3, 22) : 0.8;
   /* v3：爆炸大小≈船長×0.35（25~300 m）；橘＝聯軍、紫＝軍團；有斷片的艦種同時斷裂成數塊（sw-breakup.js） */
@@ -815,7 +815,7 @@ function hurtPlayer(dmg, x, y, z) {
   if (dmg > 0) { player.hull -= dmg; hurtK = Math.min(1, hurtK + 0.3 + dmg * 0.01); FPVAudio.hit(); flash(0.9); if (player.hull <= 0) { if (G.role === 'pilot' && cam.mode === 'cockpit' && G.doom === 0) dyingStart(); else playerDie(); } }
 }
 function playerDie() {
-  const P = player, s = P.ship; P.dead = true; P.respawn = 5; s.dead = true; s.hidden = true; G.deaths++;
+  const P = player, s = P.ship; if (cam.mode === 'chase' && DIR.pref && G.role === 'pilot' && !DIR.on) DIR.play([{ type: 'orbit', at: { x: s.x, y: s.y, z: s.z }, dur: 3.4, d0: 60, d1: 150, az: Math.random() * 6, sweep: .7, el0: .2, fov: [40, 50], hand: 1.5, dof: .4 }], { bars: false }); P.dead = true; P.respawn = 5; s.dead = true; s.hidden = true; G.deaths++;
   fx.explode(s.x, s.y, s.z, 1.6, false, 1.3); FPVAudio.explode(3); say('Pilot lost. Re-deploying from the HSS hangar…', '飛行員陣亡，正從 HSS 機庫重新部署…', true);
   const i = allies.indexOf(s); if (i >= 0) allies.splice(i, 1);
   if (s.isOrig) P.orig = null;
@@ -823,7 +823,7 @@ function playerDie() {
 function stepPlayer(dt) {
   const k = input.keys, P = player;
   if (G.role !== 'pilot') return;
-  if (LAUNCH.on) { launchStep(dt); return; }
+  if (LAUNCH.on) { if (DIR.on) { railFrame(LAUNCH.st0); launchPose(); return; } launchStep(dt); return; }
   if (DYING.on) { dyingStep(dt); return; }
   if (!P.dead && LAND.req && landStep(dt)) return;
   if (P.dead) { if (G.impacted) return; P.respawn -= dt; if (P.respawn <= 0) spawnPlayer('hss'); return; }

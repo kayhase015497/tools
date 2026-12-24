@@ -371,7 +371,7 @@ addEventListener('keydown', (e) => {
   const code = e.code; input.keys[code] = true; cmdKeys[code] = true;
   if (!G.started) return;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(code)) e.preventDefault();
-  if (e.repeat) return;
+  if (e.repeat || PHOTO.on || DIR.on) return;
   if (G.choosing) { if (code === 'Digit1') $('#b-ch-orig').click(); if (code === 'Digit2') $('#b-ch-hss').click(); if (code === 'Digit3') $('#b-ch-gun').click(); if (code === 'Tab' || code === 'Escape') closeChooser(null); return; }
   if (code === 'Tab') { toggleRole(); return; }
   if (code === 'KeyM') { musicOn = !musicOn; FPVAudio.music(musicOn); }
@@ -402,7 +402,7 @@ addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('mousemove', (e) => {
   if (document.pointerLockElement === cv && G.role === 'pilot') { input.mx += e.movementX; input.my += e.movementY; return; }
 });
-document.addEventListener('pointerlockchange', () => { if (G.started && G.role !== 'commander' && document.pointerLockElement !== cv && !G.paused && !G.choosing && G.doom === 0 && !(G.mode === 'clash' && CLASH.result)) setPaused(true); });   // 會戰結算時放開滑鼠不要跳暫停選單
+document.addEventListener('pointerlockchange', () => { if (G.started && G.role !== 'commander' && document.pointerLockElement !== cv && !G.paused && !G.choosing && G.doom === 0 && !(G.mode === 'clash' && CLASH.result) && !PHOTO.on && !DIR.on) setPaused(true); });   // 會戰結算時放開滑鼠不要跳暫停選單
 $('#b-c-all').addEventListener('click', () => selectGroup(1)); $('#b-c-charge').addEventListener('click', orderCharge); $('#b-c-hold').addEventListener('click', orderHold); $('#b-c-tomb').addEventListener('click', orderTomb);
 $('#b-c-pilot').addEventListener('click', toggleRole);
 let storedLang = 'en'; try { storedLang = localStorage.getItem('sw-lang'); if (!LANGS.includes(storedLang)) storedLang = 'en'; } catch (e) {}

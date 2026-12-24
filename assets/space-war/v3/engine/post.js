@@ -8,7 +8,7 @@
  */
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import * as W from 'three/webgpu';
-import { pass, rtt, uniform, uv, vec2, vec3, vec4, float, Fn, Loop, mix, smoothstep, clamp, max, min, abs, exp, dot, length, pow, step, fract, select, oneMinus, viewportSize, luminance } from 'three/tsl';
+import { pass, rtt, uniform, uv, vec2, vec3, vec4, float, Fn, Loop, mix, smoothstep, clamp, max, min, abs, exp, dot, length, pow, step, fract, select, oneMinus, viewportSize, luminance, If, perspectiveDepthToViewZ } from 'three/tsl';
 import { bloom as bloomNode } from 'three/addons/tsl/display/BloomNode.js';
 
 const LUMW = vec3(0.3, 0.55, 0.15);
@@ -19,7 +19,7 @@ const hash = Fn(([p_]) => { const p = fract(p_.mul(vec2(443.897, 441.423))).toVa
 export function createPost(renderer, scene, camera, cockScene, cockCam, o) {
   o = o || {};
   const u = {
-    uTime: uniform(0), uExposure: uniform(1.0), uCA: uniform(0.0011), uVig: uniform(0.42), uGrain: uniform(0.03), uSpeed: uniform(0), uHurt: uniform(0), uSat: uniform(1.12), uContrast: uniform(1.07), uGradeK: uniform(0), uGradeTint: uniform(new W.Vector3(1, 1, 1)), uCinema: uniform(o.cinema ? 1 : 0)
+    uTime: uniform(0), uExposure: uniform(1.0), uCA: uniform(0.0011), uVig: uniform(0.42), uGrain: uniform(0.03), uSpeed: uniform(0), uHurt: uniform(0), uSat: uniform(1.12), uContrast: uniform(1.07), uGradeK: uniform(0), uGradeTint: uniform(new W.Vector3(1, 1, 1)), uCinema: uniform(o.cinema ? 1 : 0), uDof: uniform(0), uFocus: uniform(1000)
   };
   const uCockOn = uniform(1);
   // v3 build 9：爆炸衝擊波的畫面扭曲（4 槽）：(螢幕 x, y, 半徑, 強度)
@@ -92,6 +92,12 @@ export function createPost(renderer, scene, camera, cockScene, cockCam, o) {
   const finalNode = Fn(() => {
     const vUv = warp(uv()), c = vUv.sub(0.5), r2 = dot(c, c), ca = u.uCA.mul(float(0.35).add(r2.mul(3.2))).mul(float(1.0).add(u.uHurt.mul(2.5)));
     const acc = vec3(baseAt(vUv.sub(c.mul(ca))).r, baseAt(vUv).g, baseAt(vUv.add(c.mul(ca))).b).toVar();
+    // v3 build 47：電影鏡頭的淺景深（只有 DIR 播放時才取樣）
+    If(u.uDof.greaterThan(0.01), () => {
+      const z = max(perspectiveDepthToViewZ(sp.getTextureNode('depth').sample(vUv), sp._cameraNear, sp._cameraFar).negate(), 1.0), coc = clamp(abs(z.sub(u.uFocus)).div(z.max(u.uFocus)).sub(0.25), 0.0, 1.0).mul(u.uDof).mul(0.0075), s = vec3(0).toVar();
+      for (let i = 0; i < 14; i++) { const a = i * 2.39996, q = Math.sqrt((i + 0.5) / 14); s.addAssign(baseAt(vUv.add(vec2(Math.cos(a) * q, Math.sin(a) * q).mul(vec2(coc.div(uAsp), coc))))); }
+      acc.assign(mix(acc, s.div(14.0), smoothstep(0.0003, 0.0012, coc)));
+    });
     acc.addAssign(bloomTexNode); if (o.cinema) acc.addAssign(cinNode.mul(u.uCinema));
     const col = aces(acc.mul(u.uExposure)).toVar(), l = dot(col, vec3(0.2126, 0.7152, 0.0722));
     col.assign(mix(col, col.mul(vec3(0.90, 1.0, 1.12)), oneMinus(smoothstep(0.0, 0.45, l))));
