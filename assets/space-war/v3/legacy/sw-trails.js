@@ -48,7 +48,7 @@ const TRAIL = (() => {
     }
     if (frameNo % 60 === 0) for (const [o, h] of hist) if (frameNo - h.seen > 30) hist.delete(o);
     g.setDrawRange(0, n * (SEG - 1) * 6);
-    pa.needsUpdate = true; ca.needsUpdate = true;
+    if (n) for (const at of [pa, ca]) { at.clearUpdateRanges(); at.addUpdateRange(0, n * SEG * 6); at.needsUpdate = true; }
   }
   return { update };
 })();

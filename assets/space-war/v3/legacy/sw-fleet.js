@@ -128,6 +128,7 @@
       new THREE.MeshBasicMaterial({ color: 0x66ffcc, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), RC);
     ringMesh.instanceMatrix = ringAttr; ringMesh.frustumCulled = false; ringMesh.count = 0; scene.add(ringMesh);
 
+    const up = (at, n) => { at.clearUpdateRanges(); at.addUpdateRange(0, n * at.itemSize); at.needsUpdate = true; };   // 只上傳實際用到的那一段
     /* 每幀：把模擬層的艦艇寫進實例矩陣 */
     fleet.update = function (listA, listB) {
       const ks = fleet.kinds; let ne = 0, nr = 0;
@@ -158,10 +159,10 @@
       };
       proc(listA); if (listB) proc(listB);
       dmgTime.value += 0.016;
-      for (const k in ks) for (const K of [ks[k], ks[k].lod]) { if (!K) continue; K.attr.needsUpdate = true; if (K.dmg) K.dmg.needsUpdate = true; K.meshes.forEach((m) => { m.count = K.n; m.visible = K.n > 0; }); }
+      for (const k in ks) for (const K of [ks[k], ks[k].lod]) { if (!K) continue; if (K.n) { up(K.attr, K.n); if (K.dmg) up(K.dmg, K.n); } K.meshes.forEach((m) => { m.count = K.n; m.visible = K.n > 0; }); }
       eGeo.instanceCount = ne;
-      ePosA.needsUpdate = true; eSizeA.needsUpdate = true; eColA.needsUpdate = true;
-      ringMesh.count = nr; ringAttr.needsUpdate = true;
+      if (ne) { up(ePosA, ne); up(eSizeA, ne); up(eColA, ne); }
+      ringMesh.count = nr; ringMesh.visible = nr > 0; if (nr) up(ringAttr, nr);
     };
 
     /* 錨點查詢 */

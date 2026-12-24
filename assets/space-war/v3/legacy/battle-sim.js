@@ -378,7 +378,7 @@ function missileLost(m, dt) {   // 目標已被摧毀（或沒有目標）：延
 function missileHit(m, tg, dist) {   // 飛彈是否已碰到目標（大艦用艦體橢球，其餘用球）；碰到就引爆並結算傷害
   const inH = tg.d && tg.d.hp > 1000 ? inHull(tg, m.x, m.y, m.z, 14) : null;
   if (!(inH === null ? dist < tg.rad + 14 : inH)) return false;
-  impact(m.x, m.y, m.z, 8, [1, 0.8, 0.4]); fx.explode(m.x, m.y, m.z, 1.4, m.side === 'e', 1); smokeCloud(m.x, m.y, m.z, 48, 22); boomLight(m.x, m.y, m.z, 1.4, [1, 0.7, 0.4]);   // v2 原版：火光＋濃煙＋體積雲
+  impact(m.x, m.y, m.z, 8, [1, 0.8, 0.4]); fx.explode(m.x, m.y, m.z, 1.4, m.side === 'e', 1); if (!fx.sim) smokeCloud(m.x, m.y, m.z, 48, 22); boomLight(m.x, m.y, m.z, 1.4, [1, 0.7, 0.4]);   // v2 原版：火光＋濃煙＋體積雲
   fx.explode3(m.x, m.y, m.z, m.big ? 85 : 55, tg.side === 'e' ? 2 : 0, -1, { noChain: true, flameOnly: true });   // ＋v3 的 8 種爆焰火團／火花（隨機；命中軍團艦為先橘後紫）
   FPVAudio.explode(1.4, m); damage(tg, m.dmg, m.x, m.y, m.z, m.src); return true;
 }
@@ -672,13 +672,14 @@ function weldSparks(x, y, z, N, w, col, dt) {
   fx.emit(x, y, z, 0, 0, 0, hotC[0], hotC[1], hotC[2], Math.max(2.75, w * rnd(0.69, 1.19)), 0.05, 0, 0);                    // 命中亮點（小）
   if (Math.random() < 0.35 * fr) fx.emit(x, y, z, 0, 0, 0, vivid[0], vivid[1], vivid[2], Math.max(4.4, w * rnd(1.25, 2.0)), 0.06, 0, 0);   // 偶爾一次稍大的閃爍
   if (fx.smoke && !G.lite && Math.random() < 0.22 * fr) fx.smoke(x + N.x * w * 0.6, y + N.y * w * 0.6, z + N.z * w * 0.6, N.x * w * 2.5 + rnd(-1, 1) * w, N.y * w * 2.5 + rnd(-1, 1) * w, N.z * w * 2.5 + rnd(-1, 1) * w, Math.max(2, w * 0.7), Math.max(7, w * 2.6), rnd(0.5, 0.9), [col[0] * 0.65 + 0.12, col[1] * 0.65 + 0.12, col[2] * 0.65 + 0.12], 0.5, 0.45);   // 淡薄霧
-  const n = Math.max(3, Math.round(15 * fr));
+  const dc = Math.hypot(x - camera.position.x, y - camera.position.y, z - camera.position.z), far = clamp(1600 / (dc + 1), 0.12, 1), grow = 1 / Math.sqrt(far);   // v3 build 42：遠處的命中點減量、放大，看起來一樣密
+  let n = 15 * fr * far; n = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
   for (let j = 0; j < n; j++) {
     let dx = N.x * rnd(0.2, 1.1) + rnd(-1, 1), dy = N.y * rnd(0.2, 1.1) + rnd(-1, 1), dz = N.z * rnd(0.2, 1.1) + rnd(-1, 1); const dl = Math.hypot(dx, dy, dz) || 1;
     if (dx * N.x + dy * N.y + dz * N.z < 0) { dx = -dx; dy = -dy; dz = -dz; }   // 只往表面外飛
     dx /= dl; dy /= dl; dz /= dl;
     const r = Math.random(), c = r < 0.6 ? vivid : r < 0.85 ? hotC : [1.0, 0.78, 0.35], sp = w * (r < 0.2 ? rnd(14, 34) : rnd(3, 20)) * rnd(0.6, 1.25);
-    fx.emit(x, y, z, dx * sp, dy * sp, dz * sp, c[0], c[1], c[2], Math.max(1.0, w * rnd(0.07, 0.14)), rnd(0.35, 1.1), 1.6);   // 火花碎片（小點，拖著飛遠）
+    fx.emit(x, y, z, dx * sp, dy * sp, dz * sp, c[0], c[1], c[2], Math.max(1.0, w * rnd(0.07, 0.14)) * grow, rnd(0.35, 1.1), 1.6);   // 火花碎片（小點，拖著飛遠）
     if (j % 4 === 0) fx.beam(x, y, z, x + dx * sp * 0.07, y + dy * sp * 0.07, z + dz * sp * 0.07, { color: c, width: Math.max(0.4, w * 0.05), dur: rnd(0.04, 0.09), len: 0 });   // 少量短曳光
   }
 }

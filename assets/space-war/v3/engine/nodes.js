@@ -67,7 +67,7 @@ export function particleMaterial(nz) {
     const soft = smoothstep(0.5, 0.0, d), a0 = soft.mul(soft).mul(1.4);
     const core = exp(d.mul(d).mul(-90.0)), hh = exp(abs(q.y).mul(-70.0)).mul(exp(abs(q.x).mul(-8.0))), vv = exp(abs(q.x).mul(-70.0)).mul(exp(abs(q.y).mul(-8.0)));
     const a1 = core.mul(1.5).add(hh).add(vv);
-    const r = d.mul(2.0), t = r.sub(0.82), a2 = exp(t.mul(t).mul(-220.0)).mul(smoothstep(1.0, 0.9, r));
+    const r = d.mul(2.0), t = r.sub(0.82), a2 = exp(t.mul(t).mul(-2600.0)).mul(0.45).add(pow(clamp(r.div(0.82), 0.0, 1.0), 9.0).mul(step(r, 0.82)).mul(0.13)).mul(smoothstep(1.0, 0.9, r));   // v3 build 43：細薄的震波殼
     const a = select(vT.lessThan(0.5), a0, select(vT.lessThan(1.5), a1, a2));
     return vec4(vC.rgb.mul(vC.a).mul(a), 1.0);
   })();
