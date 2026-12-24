@@ -10,13 +10,23 @@
  *   · *BufferGeometry 改名、renderer.outputEncoding、BufferAttribute.updateRange
  */
 import * as W from 'three/webgpu';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { GLTFLoader as BaseGLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from './vendor/meshopt_decoder.module.js';
 import * as nodes from './engine/nodes.js';
 import * as cabinMat from './engine/cabin-mat.js';
 import { boomMaterial } from './engine/boom-mat.js';
 import { createPost } from './engine/post.js';
 
 W.ColorManagement.enabled = false;
+/* v3 build 48：模型改用 meshopt 壓縮＋量化（models/pack/）。載入後還原成浮點座標並烘進網格，既有程式（合併、投影、三平面材質）都不用改 */
+function dequantize(root) {
+  const done = new Map(); root.traverse((o) => {
+    if (!o.isMesh || o.isSkinnedMesh) return; const g = o.geometry, P = g.attributes.position; if (P && P.array instanceof Float32Array) return; o.updateMatrix(); const key = o.matrix.elements.map((v) => v.toFixed(7)).join(); let v = done.get(g); if (v && v.key !== key) { o.geometry = v.src.clone(); }
+    const src = v ? v.src : g.clone(), t = o.geometry; for (const n in t.attributes) { const a = t.attributes[n]; if (a.array instanceof Float32Array || (n === 'color' && a.normalized && !a.isInterleavedBufferAttribute)) continue; const f = new Float32Array(a.count * a.itemSize); for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) f[i * a.itemSize + c] = a.getComponent(i, c); t.setAttribute(n, new W.BufferAttribute(f, a.itemSize)); }
+    if (!v || v.key !== key) { t.applyMatrix4(o.matrix); if (!v) done.set(g, { key, src }); } t.computeBoundingBox(); t.computeBoundingSphere(); o.position.set(0, 0, 0); o.quaternion.identity(); o.scale.set(1, 1, 1); o.updateMatrix();
+  }); return root;
+}
+class GLTFLoader extends BaseGLTFLoader { constructor(m) { super(m); this.setMeshoptDecoder(MeshoptDecoder); } load(u, ok, pr, er) { const L = window.SW2.load; L.total++; return super.load(u, (g) => { L.done++; try { dequantize(g.scene); g.scene.updateMatrixWorld(true); } catch (e) { if (er) return er(e); throw e; } ok(g); }, pr, er); } }
 const Q = new URLSearchParams(location.search), coarse = matchMedia('(pointer: coarse)').matches;
 const TIER_NAMES = ['low', 'medium', 'high', 'ultra'];
 let TIER_NAME = Q.get('q'); try { TIER_NAME = TIER_NAME || localStorage.getItem('sw-tier'); } catch (e) {}
@@ -58,13 +68,13 @@ const THREE = Object.assign({}, W, {
   sRGBEncoding: 3001, LinearEncoding: 3000, GLTFLoader
 });
 window.THREE = THREE;
-window.SW2 = { W, THREE, renderer, QUALITY, TIER_NAME, isGPU, backend: isGPU ? 'WebGPU' : 'WebGL2', nodes: Object.assign({}, nodes, { boomMaterial }), cabinMat, createPost, envTex: null, skyTex: null };
+window.SW2 = { W, THREE, renderer, QUALITY, TIER_NAME, isGPU, backend: isGPU ? 'WebGPU' : 'WebGL2', nodes: Object.assign({}, nodes, { boomMaterial }), load: { done: 0, total: 0 }, cabinMat, createPost, envTex: null, skyTex: null };
 window.FPVPost = { create: (...a) => createPost(...a) };
 console.info('[v3] backend:', window.SW2.backend, '· quality:', QUALITY);
 
 const BASE3 = new URL('./legacy/', import.meta.url).href, BASE2 = new URL('../v2/legacy/', import.meta.url).href;   // v3 只放有改的檔案，其餘沿用 v2
 const V3_FILES = new Set(['sw-director', 'sw-traffic', 'sw-dock', 'sw-walk', 'sw-cockfx', 'sw-hands', 'sw-mfd', 'sw-hangar', 'sw-launch', 'sw-cabin', 'sw-pov', 'sw-gov', 'sw-bench', 'sw-settings', 'sw-fleet', 'sw-gunner', 'sw-rts', 'sw-clash', 'sw-fx', 'sw-breakup', 'fpv-audio', 'battle-render', 'sw-trails', 'sw-plumes', 'sw-scenery', 'battle-sim', 'battle-ui', 'battle-main']);
-const BUILD = 47;   // F3 面板顯示的版號；同時當作腳本網址參數，避免瀏覽器讀到舊快取
+const BUILD = 48;   // F3 面板顯示的版號；同時當作腳本網址參數，避免瀏覽器讀到舊快取
 window.SW2.BUILD = BUILD;
 const FILES = ['sw-assets', 'sw-env', 'sw-fx', 'sw-fleet', 'sw-breakup', 'fpv-audio', 'battle-core', 'battle-render', 'sw-trails', 'sw-plumes', 'sw-scenery', 'sw-cabin', 'sw-pov', 'battle-sim', 'battle-ui', 'sw-hangar', 'sw-mfd', 'sw-hands', 'sw-cockfx', 'sw-launch', 'sw-dock', 'sw-walk', 'sw-traffic', 'sw-rts', 'sw-clash', 'sw-gunner', 'sw-director', 'sw-gov', 'sw-settings', 'sw-bench', 'battle-main'];
 for (const f of FILES) {

@@ -24,7 +24,8 @@ const BENCH_SCENES = [
   { id: 'overview', name: 'Commander overview', init() { setRole('commander'); benchCam(0, TOMB_POS.y, TOMB_POS.z, 22000, 0.45, 1.0); }, step() { ccT.az += 0.001; } },
   { id: 'boom', name: 'Explosion close-up', init() { setRole('commander'); this.next(); }, next() { const s = allies.find((a) => (a.kind === 'cruis' || a.kind === 'ipc') && !a.dead) || allies[0]; this.s = s; benchCam(s.x, s.y, s.z, 900, 0.8, 1.25); },
     step(f) { if (f % 100 === 20 && this.s && !this.s.dead) killShip(this.s, null); if (f % 100 === 99) this.next(); } },
-  { id: 'station', name: 'Station close-up', init() { setRole('commander'); const h = allies.find((a) => a.kind === 'hss'); benchCam(h.x, h.y, h.z, 2300, 2.6, 1.3); }, step() { ccT.az += 0.002; } }
+  { id: 'station', name: 'Station close-up', init() { setRole('commander'); const h = allies.find((a) => a.kind === 'hss'); benchCam(h.x, h.y, h.z, 2300, 2.6, 1.3); }, step() { ccT.az += 0.002; } },
+  { id: 'hangar', name: 'Hangar and launch', init() { setRole('commander'); G.role = 'pilot'; launchBegin(true); LAUNCH.st = 'ready'; LAUNCH.y = 0; LAUNCH.z = -RAIL.len; LAUNCH.lit = 20; LAUNCH.door = 1; LAUNCH.t = 0; }, step() { if (!LAUNCH.on) { launchBegin(false); } }, exit() { launchAbort(false); setRole('commander'); } }
 ];
 function benchStart() {
   benchSeed(20261224); radioSay = () => {}; LAUNCH.pref = 'off'; DIR.pref = false; FPVAudio.init = () => null; G.fleetScale = +(Q.get('scale') || 2);
