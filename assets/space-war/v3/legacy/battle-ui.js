@@ -342,6 +342,7 @@ function drawHud(dt) {
   hx.clearRect(0, 0, W, H);
   if (!G.started || G.doom > 0 || document.body.classList.contains('hud-off')) return;
   drawFlare();
+  if (G.role === 'pilot' && DYING.on) return;
   if (G.role === 'pilot' && LAUNCH.on) { drawLaunchHud(); return; }
   if (G.role === 'pilot') { drawPilotHud(dt); drawHitMark(); } else if (G.role === 'gunner') { gunnerHud(dt); drawHitMark(); } else drawCommanderHud(dt);
 }
@@ -374,6 +375,7 @@ addEventListener('keydown', (e) => {
   if (code === 'KeyM') { musicOn = !musicOn; FPVAudio.music(musicOn); }
   if (code === 'KeyP' || (code === 'Escape' && G.role === 'commander')) setPaused(!G.paused);
   if (!G.control) return;
+  if (DYING.on && G.role === 'pilot') { if (code === 'Space' || code === 'Enter') dyingEnd(); return; }
   if (LAUNCH.on && G.role === 'pilot') { if (code === 'Space' || code === 'Enter') launchRelease(true); return; }
   if (G.role === 'pilot') {
     if (code === 'KeyT') cycleTarget('reticle'); if (code === 'KeyY') cycleTarget('next'); if (code === 'KeyU') cycleTarget('awacs');
@@ -386,11 +388,12 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => { input.keys[e.code] = false; cmdKeys[e.code] = false; });
 cv.addEventListener('mousedown', (e) => {
   if (!G.started || G.paused || G.choosing || !G.control) return;
-  if (G.role === 'pilot') { if (document.pointerLockElement !== cv && cv.requestPointerLock) cv.requestPointerLock(); if (e.button === 0) input.lmb = true; if (e.button === 2) input.rmb = true; return; }
+  if (G.role === 'pilot') { if (document.pointerLockElement !== cv && cv.requestPointerLock) cv.requestPointerLock(); if (e.button === 0) input.lmb = true; if (e.button === 2) input.rmb = true; if (e.button === 1) { e.preventDefault(); POV.free = true; } return; }
 });
 addEventListener('mouseup', (e) => {
-  if (e.button === 0) input.lmb = false; if (e.button === 2) input.rmb = false;
+  if (e.button === 0) input.lmb = false; if (e.button === 2) input.rmb = false; if (e.button === 1) POV.free = false;
 });
+cv.addEventListener('wheel', (e) => { if (G.role !== 'pilot' || !G.started || G.paused) return; e.preventDefault(); POV.leanT = clamp(POV.leanT - Math.sign(e.deltaY) * 0.25, 0, 1); }, { passive: false });
 addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('mousemove', (e) => {
   if (document.pointerLockElement === cv && G.role === 'pilot') { input.mx += e.movementX; input.my += e.movementY; return; }
