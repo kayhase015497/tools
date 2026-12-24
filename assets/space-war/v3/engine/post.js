@@ -36,7 +36,7 @@ export function createPost(renderer, scene, camera, cockScene, cockCam, o) {
     r.setClearColor(0x000000, 0); cpUpdate(f); r.setClearColor(_cc, al);   // 泛光／FXAA 會把清除色改成不透明黑，必須在這裡強制透明，否則座艙外全黑（build 30 的錯誤）
   };
   const sceneTex = sp.getTextureNode('output'), cockTex = cp.getTextureNode('output');
-  const baseAt = (uvN) => { const s = sceneTex.sample(uvN), c = cockTex.sample(uvN); return mix(s.rgb, c.rgb, c.a.mul(uCockOn)); };
+  const baseAt = (uvN) => { const s = sceneTex.sample(uvN), c = cockTex.sample(uvN); return s.rgb.mul(oneMinus(c.a.mul(uCockOn))).add(c.rgb.mul(uCockOn)); };
 
   // ── 泛光：v1 的泛光暫存是 8-bit（亮度夾在 0~1），先沿用 → 階段 C 再改成 HDR ──
   const bThr = uniform(o.threshold != null ? o.threshold : 0.9);

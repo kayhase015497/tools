@@ -3,7 +3,7 @@
  * 模型只帶頂點色（R＝環境遮蔽、G＝磨損邊、B＝每件隨機值），漆面顆粒、刮痕、污漬、露出的金屬邊由著色器用
  * 一張執行期產生的 256² 無縫雜訊圖做三平面投影計算：貼再近都不會糊，也沒有貼圖下載量。 */
 import * as W from 'three/webgpu';
-import { Fn, float, vec2, vec3, vec4, uniform, attribute, texture, uv, positionGeometry, normalGeometry, abs, pow, dot, mix, smoothstep, clamp, max, sin, fract, step, bumpMap, time, exp, normalView, positionViewDirection, oneMinus } from 'three/tsl';
+import { Fn, float, vec2, vec3, vec4, uniform, attribute, texture, uv, positionGeometry, normalGeometry, abs, pow, dot, mix, smoothstep, clamp, max, sin, fract, step, bumpMap, time, exp, oneMinus, positionWorld, cameraPosition, normalWorld, normalize, length } from 'three/tsl';
 
 let _tex = null;
 export function detailTexture() {   // R 細顆粒｜G 刮痕｜B 污漬（低頻）｜A 中頻
@@ -56,4 +56,30 @@ export function screenMat(canvasTex) {
   const m = new W.MeshBasicNodeMaterial({ fog: false }); m.toneMapped = false; const u = uv(), c = texture(canvasTex, u).rgb, e = u.sub(0.5), vg = oneMinus(dot(e, e).mul(0.7));
   const nz = fract(sin(dot(u.mul(vec2(91.7, 57.3)).add(time.mul(3.1).floor()), vec2(12.9898, 78.233))).mul(43758.5)), glitch = CABU.damage.mul(step(0.93, fract(time.mul(1.7).add(u.y.mul(2.0).floor().mul(0.31)))));
   m.colorNode = c.mul(1.25).add(vec3(0.004, 0.010, 0.014)).mul(float(0.93).add(sin(u.y.mul(700.0)).mul(0.07))).mul(vg).mul(CABU.power).mul(oneMinus(glitch.mul(0.7))).add(CABU.accent.mul(nz.mul(glitch).mul(0.35))); return m;
+}
+
+/* ── v3 build 37：近身場景的疊加混色。近身緩衝是「預乘 alpha」：加色材質只能加顏色、不能動 alpha，否則會擋掉後面的戰場 ── */
+export function additive(m) { m.transparent = true; m.depthWrite = false; m.blending = W.CustomBlending; m.blendEquation = W.AddEquation; m.blendSrc = W.OneFactor; m.blendDst = W.OneFactor; m.blendSrcAlpha = W.ZeroFactor; m.blendDstAlpha = W.OneFactor; return m; }
+/* 挖洞：把近身緩衝清成透明，露出後面真正的太空 */
+export function holeMat() { const m = new W.MeshBasicNodeMaterial({ side: W.DoubleSide, fog: false }); m.colorNode = vec3(0); m.opacityNode = float(0); m.transparent = true; m.blending = W.NoBlending; m.depthWrite = true; return m; }
+export function tornMat() {   // 撕裂的金屬：內緣燒紅，往外很快冷卻成焦黑
+  const m = new W.MeshStandardNodeMaterial({ side: W.DoubleSide }), uHeat = uniform(1), k = attribute('aGlow', 'float'), d = tri(6), h = clamp(k.mul(0.75).add(d.w.sub(0.5).mul(0.9)).mul(uHeat), 0, 1); m.colorNode = vec3(0.05, 0.05, 0.055).mul(float(0.5).add(d.w)); m.roughness = 0.55; m.metalness = 0.7;
+  m.emissiveNode = mix(vec3(0.9, 0.10, 0.01), vec3(3.2, 1.5, 0.45), h).mul(pow(h, 2.2)); m.uniforms = { uHeat }; return m;
+}
+/* 艙罩玻璃：平常幾乎看不見；逆光時才顯現刮痕與髒污，邊緣有淡淡反光；受損時出現裂紋 */
+export function canopyGlass(crackTex) {
+  const m = additive(new W.MeshBasicNodeMaterial({ side: W.DoubleSide, fog: false })); m.toneMapped = false; const u = { uSun: uniform(new W.Vector3(0, 1, 0)), uSunK: uniform(1), uCrack: uniform(0), uFlash: uniform(new W.Vector3(0, 0, 0)) };
+  const v = normalize(positionWorld.sub(cameraPosition)), t = detailTexture(), d = texture(t, uv().mul(vec2(5.0, 3.0))), d2 = texture(t, uv().mul(vec2(1.7, 1.1))), s = max(dot(v, normalize(u.uSun)), 0.0), glint = pow(s, 40.0).mul(0.9).add(pow(s, 7.0).mul(0.16)).mul(u.uSunK);
+  const off = smoothstep(0.10, 0.55, length(v.xy)), dirt = d.y.mul(0.9).add(pow(d2.z, 3.0).mul(0.5)), f = pow(oneMinus(abs(dot(normalize(normalWorld), v))), 4.0);
+  const cr = texture(crackTex, uv()).r, crack = smoothstep(oneMinus(u.uCrack.mul(0.95)), oneMinus(u.uCrack.mul(0.95)).add(0.08), cr).mul(step(0.01, u.uCrack));
+  m.colorNode = vec4(vec3(1.0, 0.93, 0.82).mul(dirt.mul(glint).mul(mix(float(0.35), float(1.0), off))).add(vec3(0.05, 0.09, 0.13).mul(f).mul(0.8)).add(CABU.accent.mul(f).mul(0.05).mul(CABU.power)).add(vec3(0.55, 0.65, 0.75).mul(crack).mul(float(0.10).add(glint.mul(1.6)))).add(u.uFlash.mul(dirt.mul(0.35).add(crack.mul(0.8)))), 1.0); m.uniforms = u; return m;
+}
+export function crackTexture() {   // 亮度＝裂紋出現的先後（越亮越早出現）
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 512); let s = 77; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647); g.lineCap = 'round';
+  for (const [cx, cy, R, b0] of [[250, 170, 330, 255], [800, 300, 260, 190], [560, 80, 200, 130]]) {
+    const n = 15, an = []; for (let i = 0; i < n; i++) an.push(i / n * 6.283 + (r() - .5) * .3); const pts = an.map((a) => { const o = [[cx, cy]]; let x = cx, y = cy, q = a; const L = R * (.4 + r() * .6); for (let k = 0; k < 9; k++) { q += (r() - .5) * .5; x += Math.cos(q) * L / 9; y += Math.sin(q) * L / 9; o.push([x, y]); } return o; });
+    pts.forEach((p) => { for (let k = 1; k < p.length; k++) { const b = Math.max(40, b0 * (1 - k / 13)) | 0; g.strokeStyle = `rgb(${b},${b},${b})`; g.lineWidth = Math.max(.7, 2.6 - k * .22); g.beginPath(); g.moveTo(...p[k - 1]); g.lineTo(...p[k]); g.stroke(); } });
+    for (let k = 1; k < 5; k++) for (let i = 0; i < n; i++) if (r() < .72 - k * .1) { const a = pts[i][k], d = pts[(i + 1) % n][k], b = (b0 * (.9 - k * .13)) | 0; g.strokeStyle = `rgb(${b},${b},${b})`; g.lineWidth = 1.1; g.beginPath(); g.moveTo(...a); g.lineTo(...d); g.stroke(); }
+  }
+  const t = new W.CanvasTexture(c); t.anisotropy = 4; return t;
 }

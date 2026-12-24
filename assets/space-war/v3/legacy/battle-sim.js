@@ -216,7 +216,7 @@ function stepDamageFx(dt) {
 }
 function damage(s, dmg, x, y, z, src) {
   if (s.dead) return;
-  if (s.isPlayer) { hurtPlayer(dmg); return; }
+  if (s.isPlayer) { hurtPlayer(dmg, x, y, z); return; }
   if (src && (src === G.gunShip || (src === player.ship && !player.dead))) markHit(false);
   if (src) { const k = src.kind + '>' + s.kind; DBG.hits[k] = (DBG.hits[k] || 0) + 1; DBG.dmg[k] = (DBG.dmg[k] || 0) + dmg; }
   if (s.d.hp > 1000 && src && isFgtKind(src.kind)) dmg *= dmg > 100 ? 10 : 6;   // 戰機武器針對艦艇的反艦倍率
@@ -809,10 +809,10 @@ function spawnPlayer(where) {   // 'front'：環形陣上的 HSS 旁｜'hss'：�
   if (G.deaths > 0 || where === 'hss') FPVAudio.respawn();
   const s = mkShip(Math.random() < 0.5 ? 'fgt' : 'ifgt', P.pos.x, P.pos.y, P.pos.z, 0); s.isPlayer = true; s.q = P.q; s.hidden = cam.mode === 'cockpit'; P.ship = s; if (!P.orig || P.orig.dead) { P.orig = s; s.isOrig = true; }
 }
-function hurtPlayer(dmg) {
-  if (player.dead) return; player.lastHit = G.t; HANDS.hit = Math.min(1.6, HANDS.hit + 0.35 + dmg * 0.02); if (dmg > 25) HANDS.act('brace'); cam.shake = Math.min(1.6, cam.shake + dmg * 0.02 + 0.2);
+function hurtPlayer(dmg, x, y, z) {
+  if (player.dead || DYING.on || LAUNCH.on || !player.ship) return; if (x != null) { V.set(player.pos.x - x, player.pos.y - y, player.pos.z - z).normalize().applyQuaternion(QT.copy(player.q).invert()); const k = Math.min(1.4, 0.25 + dmg * 0.03); povKick(V.x * k * 0.6, V.y * k * 0.5, V.z * k * 0.6, -V.y * k * 0.8, V.x * k * 0.9, -V.x * k * 1.3); } player.lastHit = G.t; HANDS.hit = Math.min(1.6, HANDS.hit + 0.35 + dmg * 0.02); if (dmg > 25) HANDS.act('brace'); cam.shake = Math.min(1.6, cam.shake + dmg * 0.02 + 0.2);
   if (player.shield > 0) { const a = Math.min(player.shield, dmg); player.shield -= a; dmg -= a; FPVAudio.shield(); flash(0.35, true); hurtK = Math.min(1, hurtK + 0.06); }
-  if (dmg > 0) { player.hull -= dmg; hurtK = Math.min(1, hurtK + 0.3 + dmg * 0.01); FPVAudio.hit(); flash(0.9); if (player.hull <= 0) playerDie(); }
+  if (dmg > 0) { player.hull -= dmg; hurtK = Math.min(1, hurtK + 0.3 + dmg * 0.01); FPVAudio.hit(); flash(0.9); if (player.hull <= 0) { if (G.role === 'pilot' && cam.mode === 'cockpit' && G.doom === 0) dyingStart(); else playerDie(); } }
 }
 function playerDie() {
   const P = player, s = P.ship; P.dead = true; P.respawn = 5; s.dead = true; s.hidden = true; G.deaths++;
@@ -824,6 +824,7 @@ function stepPlayer(dt) {
   const k = input.keys, P = player;
   if (G.role !== 'pilot') return;
   if (LAUNCH.on) { launchStep(dt); return; }
+  if (DYING.on) { dyingStep(dt); return; }
   if (P.dead) { if (G.impacted) return; P.respawn -= dt; if (P.respawn <= 0) spawnPlayer('hss'); return; }
   const live = G.control;
   const sens = 0.0016, inv = P.invert ? -1 : 1;
@@ -935,7 +936,7 @@ function seizeControl(s) {   // 玩家接手一架戰機
 }
 function setRole(role, choice) {   // choice（切到飛行員時）：'orig' 回原機｜'hss' 從 HSS 重新起飛
   if (G.role === role && !choice) return;
-  const P = player; launchAbort(false);
+  const P = player; launchAbort(false); dyingCancel();
   if (role !== 'gunner') G.gunShip = null;
   if (role === 'commander') {
     if (P.ship && !P.dead && P.ship.isPlayer) releaseToAI(P.ship);

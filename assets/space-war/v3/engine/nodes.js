@@ -52,13 +52,13 @@ export function beamMaterial() {
 }
 
 /* ───────── GPU 粒子（對應 v1 的 PART_VS / PART_FS；實例化方形精靈，因為 WebGPU 的點只有 1 像素） ───────── */
-export function particleMaterial() {
+export function particleMaterial(nz) {
   const aPos = attribute('aPos', 'vec3'), aVel = attribute('aVel', 'vec3'), aColor = attribute('aColor', 'vec4'), aT = attribute('aT', 'vec4'), aS = attribute('aS', 'vec2');
   const uTime = uniform(0), scale = uniform(500);
   const age = uTime.sub(aT.x), k = oneMinus(age.div(aT.y)), dr = aT.z;
   const travel = select(dr.greaterThan(0.001), oneMinus(exp(dr.negate().mul(age))).div(max(dr, 1e-4)), age);
   const pw = aPos.add(aVel.mul(travel)), size = select(aT.w.greaterThan(0.0), aS.x.mul(float(0.25).add(aT.w.mul(oneMinus(k)))), aS.x.mul(float(0.4).add(k.mul(0.6))));
-  const mv = modelViewMatrix.mul(vec4(pw, 1.0)), px = clamp(size.mul(scale).div(max(1.0, mv.z.negate())), 0.0, 420.0);
+  const mv = modelViewMatrix.mul(vec4(pw, 1.0)), px = clamp(size.mul(scale).div(max(nz || 1.0, mv.z.negate())), 0.0, 420.0);
   const m = fxMaterial();
   m.vertexNode = select(age.lessThan(0.0).or(age.greaterThan(aT.y)), vec4(2.0, 2.0, 2.0, 1.0), pointSpriteClip(mv.xyz, px, positionLocal.xy));
   const vC = varying(vec4(aColor.rgb, select(aS.y.greaterThan(1.5), k, k.mul(k))), 'vPC'), vT = varying(aS.y, 'vPT');
