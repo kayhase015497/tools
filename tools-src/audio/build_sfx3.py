@@ -108,7 +108,8 @@ def reverb(x, rt, wet, damp=4500, pre=0.015, lowrt=1.3):
 
 
 def master(x, peak=0.95, drive=1.6, comp=0.5, fade=0.08, air=1.0):
-    x = st(x); x = np.stack([hp(x[:, 0], 24), hp(x[:, 1], 24)], 1)
+    x = st(x); x = np.stack([hp(x[:, 0], 34), hp(x[:, 1], 34)], 1)
+    x = x - 0.45 * np.stack([lp(x[:, 0], 130, 1), lp(x[:, 1], 130, 1)], 1)          # 低頻擱架約 -5 dB：混戰時不會糊成一片轟鳴
     x /= np.max(np.abs(x)) + 1e-9
     e = sg.lfilter([1 - 0.9993], [1, -0.9993], np.max(np.abs(x), 1)); e = np.maximum(e, 0.04)
     x *= ((e / e.max()) ** (-comp * 0.6))[:, None]                    # 匯流壓縮：把尾巴拉起來
