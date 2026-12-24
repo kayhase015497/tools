@@ -112,6 +112,20 @@
     '}'
   ].join('\n');
 
+  /* v3 build 42：環狀配置器。只畫「有活著的東西」的那一段、只上傳這一幀寫過的那一段。
+   * 開頭幾格都過期了就提早繞回，所以平常只用到幾千格；混戰時自動長到上限。 */
+  function Ring(N, min, geo, attrs, time) {
+    const exp = new Float32Array(N), R = { i: 0, top: 0, last: 0, a: -1, b: 0, a2: -1, b2: 0 }; geo.instanceCount = 0;
+    R.next = (until) => {
+      let k = R.i; if (k >= N || (k >= min && exp[0] < time() && exp[(k / 7) | 0] < time() && exp[(k / 3) | 0] < time())) { R.last = k; if (R.a >= 0) { R.a2 = R.a; R.b2 = R.b; } R.a = -1; R.top = 0; k = 0; }
+      if (R.a < 0) R.a = k; R.b = k + 1; R.i = k + 1; if (R.i > R.top) R.top = R.i; exp[k] = until; return k;
+    };
+    R.flush = () => {
+      geo.instanceCount = Math.max(R.top, R.last); if (R.last > R.top && exp[R.last - 1] < time()) { let q = R.last; while (q > R.top && exp[q - 1] < time()) q--; R.last = q; }
+      if (R.a < 0 && R.a2 < 0) return; for (const at of attrs) { at.clearUpdateRanges(); const z = at.itemSize; if (R.a2 >= 0 && R.b2 > R.a2) at.addUpdateRange(R.a2 * z, (R.b2 - R.a2) * z); if (R.a >= 0) at.addUpdateRange(R.a * z, (R.b - R.a) * z); at.needsUpdate = true; } R.a = R.a2 = -1;
+    };
+    return R;
+  }
   function create(opts) {
     const scene = opts.scene, pro = !!opts.pro;
     const fx = { time: 0 };
@@ -129,13 +143,12 @@
     for (let i = 0; i < NB; i++) { aP.array[i * 4] = -1e6; aP.array[i * 4 + 1] = 0.01; }
     const beamMat = window.SW2.nodes.beamMaterial();
     const beamMesh = new THREE.Mesh(bg, beamMat); beamMesh.frustumCulled = false; beamMesh.renderOrder = 5; scene.add(beamMesh);
-    let bi = 0, beamDirty = false;
+    const beamRing = Ring(NB, 1200, bg, [aA, aB, aC, aP], () => fx.time);
     fx.beam = function (ax, ay, az, bx, by, bz, o) {
       o = o || {};
-      const i = (bi++) % NB, c = o.color || [0.5, 0.9, 1.0];
+      const c = o.color || [0.5, 0.9, 1.0], i = beamRing.next(fx.time + (o.delay || 0) + (o.dur || 0.15));
       aA.array.set([ax, ay, az], i * 3); aB.array.set([bx, by, bz], i * 3); aC.array.set(c, i * 3);
       aP.array.set([fx.time + (o.delay || 0), o.dur || 0.15, o.width || 0.6, o.len || 0], i * 4);
-      beamDirty = true;
     };
 
     /* ── 粒子 ── */
@@ -147,21 +160,18 @@
     const pGeo = window.SW2.nodes.quadGeometry(PN, { aPos: aPosA, aVel: aVelA, aColor: aColA, aT: aTA, aS: aSA });
     const partMat = window.SW2.nodes.particleMaterial();
     const points = new THREE.Mesh(pGeo, partMat); points.frustumCulled = false; points.renderOrder = 6; scene.add(points);
-    let pi = 0, dirtyLo = 1e9, dirtyHi = -1, wrapped = false;
+    const partRing = Ring(PN, 4000, pGeo, [aPosA, aVelA, aColA, aTA, aSA], () => fx.time);
     fx.particleCount = 0;
     fx.emit = function (x, y, z, vx, vy, vz, r, g, b, size, life, drag, type, grow) {
-      const i = (pi++) % PN; if (i === 0 && pi > 1) wrapped = true;
+      const i = partRing.next(fx.time + life);
       pPos[i * 3] = x; pPos[i * 3 + 1] = y; pPos[i * 3 + 2] = z; pVel[i * 3] = vx; pVel[i * 3 + 1] = vy; pVel[i * 3 + 2] = vz;
       pCol[i * 4] = r; pCol[i * 4 + 1] = g; pCol[i * 4 + 2] = b; pCol[i * 4 + 3] = 1;
       pT[i * 4] = fx.time; pT[i * 4 + 1] = life; pT[i * 4 + 2] = drag || 0; pT[i * 4 + 3] = grow || 0; pS[i * 2] = size; pS[i * 2 + 1] = type || 0;
-      if (i < dirtyLo) dirtyLo = i; if (i > dirtyHi) dirtyHi = i; fx.particleCount++;
+      fx.particleCount++;
     };
     function updateParticles() {                                     // 只把「這一幀新發射」的那一段上傳到 GPU
       partMat.uniforms.uTime.value = fx.time;
-      if (dirtyHi < 0) return;
-      const lo = wrapped ? 0 : dirtyLo, n = wrapped ? PN : dirtyHi - dirtyLo + 1;
-      [[aPosA, 3], [aVelA, 3], [aColA, 4], [aTA, 4], [aSA, 2]].forEach((e) => { e[0].updateRange.offset = lo * e[1]; e[0].updateRange.count = n * e[1]; e[0].needsUpdate = true; });
-      dirtyLo = 1e9; dirtyHi = -1; wrapped = false;
+      partRing.flush();
     }
 
     /* ── 碎片（實體，會翻滾） ── */
@@ -189,10 +199,10 @@
       }
     };
     function updateDebris(dt) {
-      if (!debrisAttr) return;
+      if (!debrisAttr) return; let any = false;
       for (let i = 0; i < DN; i++) {
         if (dLife[i] <= 0) continue;
-        dLife[i] -= dt;
+        dLife[i] -= dt; any = true;
         const arr = debrisAttr.array;
         if (dLife[i] <= 0) { dummy.scale.set(0, 0, 0); dummy.updateMatrix(); dummy.matrix.toArray(arr, i * 16); continue; }
         const k = dLife[i] / dMax[i];
@@ -201,7 +211,7 @@
         dummy.position.set(dPos[i * 3], dPos[i * 3 + 1], dPos[i * 3 + 2]); dummy.rotation.set(dRot[i * 3], dRot[i * 3 + 1], dRot[i * 3 + 2]);
         const sc = dScale[i] * Math.min(1, k * 3); dummy.scale.set(sc, sc, sc); dummy.updateMatrix(); dummy.matrix.toArray(arr, i * 16);
       }
-      debrisAttr.needsUpdate = true;
+      if (any) debrisAttr.needsUpdate = true; for (const m of debrisMeshes) m.visible = any;
     }
 
 
@@ -215,28 +225,31 @@
       const g = window.SW2.nodes.quadGeometry(N, A);
       const m = v3 ? window.SW2.nodes.puffMaterial3('fire') : window.SW2.nodes.puffMaterial(fs === FIRE_FS ? 'fire' : 'smoke');
       const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh);
-      return { N, i: 0, A, m, lo: 1e9, hi: -1, wrapped: false, isFire: fs === FIRE_FS };
+      return { N, A, m, ring: Ring(N, Math.min(500, N), g, Object.values(A), () => fx.time), isFire: fs === FIRE_FS };
     }
     const fireSys = pro ? makePuffSystem(3000, FIRE_FS, THREE.AdditiveBlending, 7) : null, fire3Sys = pro ? makePuffSystem(2200, FIRE_FS, THREE.AdditiveBlending, 8, true) : null, smokeSys = pro ? makePuffSystem(2500, SMOKE_FS, THREE.NormalBlending, 3) : null;
     function puff(sys, x, y, z, vx, vy, vz, s0, s1, life, col, drag, amp, ex) {
       // ex（v3）：{ delay, shift, purple, radius, cx, cy, cz }——延遲出生、先橘後紫旗標、純紫旗標、煙的火光半徑與爆炸中心
-      const i = sys.i++ % sys.N, A = sys.A; if (i === 0 && sys.i > 1) sys.wrapped = true;
+      const A = sys.A, i = sys.ring.next(fx.time + (ex ? ex.delay || 0 : 0) + life);
       A.aPos.array.set([x, y, z], i * 3); A.aVel.array.set([vx, vy, vz], i * 3); A.aC.array.set(col, i * 3);
       A.aT.array.set([fx.time + (ex ? ex.delay || 0 : 0), life, drag || 0, amp || 1], i * 4); A.aS.array.set([s0, s1], i * 2); A.aSeed.array[i] = Math.random() * 50;
       A.aX.array.set(ex ? [ex.shift || 0, sys.isFire ? (ex.purple || 0) : (ex.radius || 1)] : [0, sys.isFire ? 0 : 1], i * 2);
       A.aCen.array.set(ex && ex.cx != null ? [ex.cx, ex.cy, ex.cz] : [x, y, z], i * 3);
-      if (i < sys.lo) sys.lo = i; if (i > sys.hi) sys.hi = i;
     }
     function updatePuffs(sys) {
       if (!sys) return; sys.m.uniforms.uTime.value = fx.time;
-      if (sys.hi < 0) return;
-      const lo = sys.wrapped ? 0 : sys.lo, n = sys.wrapped ? sys.N : sys.hi - sys.lo + 1;
-      for (const k in sys.A) { const at = sys.A[k]; at.updateRange.offset = lo * at.itemSize; at.updateRange.count = n * at.itemSize; at.needsUpdate = true; }
-      sys.lo = 1e9; sys.hi = -1; sys.wrapped = false;
+      sys.ring.flush();
     }
     fx.fire = (x, y, z, vx, vy, vz, s0, s1, life, col, drag, amp, ex) => { if (fireSys) puff(fireSys, x, y, z, vx, vy, vz, s0, s1, life, col, drag, amp, ex); };
     fx.fire3 = (x, y, z, vx, vy, vz, s0, s1, life, col, drag, amp, ex) => { if (fire3Sys) puff(fire3Sys, x, y, z, vx, vy, vz, s0, s1, life, col, drag, amp, ex); };   // v3 火團（8 種爆焰用）
     fx.smoke = (x, y, z, vx, vy, vz, s0, s1, life, col, drag, amp, ex) => { if (smokeSys) puff(smokeSys, x, y, z, vx, vy, vz, s0, s1, life, col || [0.3, 0.12, 0.05], drag, amp, ex); };
+
+    /* ── v3 build 43：爆炸序列圖（流體模擬） ── */
+    const BN = 420, bA = { aPos: 3, aVel: 3, aT: 4, aS: 4 }, bAt = {}; for (const k in bA) bAt[k] = new THREE.InstancedBufferAttribute(new Float32Array(BN * bA[k]), bA[k]).setUsage(THREE.DynamicDrawUsage); for (let i = 0; i < BN; i++) bAt.aT.array[i * 4] = 1e9;
+    const boomGeo = window.SW2.nodes.quadGeometry(BN, bAt), boomMat = window.SW2.nodes.boomMaterial(typeof SUN_DIR !== 'undefined' ? SUN_DIR.clone() : new THREE.Vector3(.5, .7, .4)), boomMesh = new THREE.Mesh(boomGeo, boomMat); boomMesh.frustumCulled = false; boomMesh.renderOrder = 4; scene.add(boomMesh); const boomRing = Ring(BN, 40, boomGeo, Object.values(bAt), () => fx.time);
+    /* style：0 橘、1 紫、0.5 先橘後紫 */
+    fx.boom = (x, y, z, vx, vy, vz, radius, life, style, delay, amp) => { const i = boomRing.next(fx.time + (delay || 0) + life); bAt.aPos.array.set([x, y, z], i * 3); bAt.aVel.array.set([vx, vy, vz], i * 3); bAt.aT.array.set([fx.time + (delay || 0), life, 1.2, amp || 1], i * 4); bAt.aS.array.set([radius, rnd(0, 6.283), Math.random() < .5 ? 0 : 1, style], i * 4); };
+    fx.sim = true; try { fx.sim = localStorage.getItem('sw-boom') !== 'classic'; } catch (e) {}
 
     /* ── 延遲事件 ── */
     const queue = [];
@@ -278,14 +291,15 @@
       const R = (4 + 4 * Math.sqrt(kk)) * U, flame = enemy ? [0.8, 0.28, 1.0] : [1.0, 0.5, 0.12];
       fx.emit(x, y, z, 0, 0, 0, 1, 0.9, 0.75, R * 2.2, 0.16, 0, 0, 1.1);                     // 瞬間白閃（柔光）
       fx.emit(x, y, z, 0, 0, 0, 1, 0.8, 0.5, R * 2.0, 0.11, 0, 1);                          // 極短的星芒，只留一點鏡頭感
-      const nf = Math.min(16, 3 + Math.floor(kk * 1.4));
+      if (fx.sim) { const L0 = 1.3 * Math.sqrt(Math.max(R, 8) / 16), st_ = enemy ? 1 : 0; fx.boom(x, y, z, 0, 0, 0, R * 2.1, L0 * 1.2, st_, 0, 1); if (kk >= 3) for (let i = 0; i < 2; i++) { const a = rnd(0, 6.28), q = R * rnd(.8, 1.5); fx.boom(x + Math.cos(a) * q, y + rnd(-.5, .5) * R, z + Math.sin(a) * q, Math.cos(a) * R * .2, 0, Math.sin(a) * R * .2, R * rnd(1.1, 1.6), L0 * rnd(.9, 1.2), st_, rnd(.08, .4), 1); } }
+      const nf = fx.sim ? 0 : Math.min(16, 3 + Math.floor(kk * 1.4));
       for (let i = 0; i < nf; i++) {
         const a = rnd(0, 6.28), u = rnd(-1, 1), c = Math.sqrt(1 - u * u), sp = R * rnd(0.3, 1.1), off = R * rnd(0, 0.5);
         const life = rnd(0.7, 1.5) * (0.8 + 0.2 * Math.sqrt(kk));
         fx.fire(x + Math.cos(a) * c * off, y + u * off, z + Math.sin(a) * c * off, Math.cos(a) * c * sp, u * sp * 0.8 + R * 0.2, Math.sin(a) * c * sp, R * rnd(0.35, 0.6), R * rnd(1.0, 1.6), life, flame, 1.1, 1);
       }
-      fx.fire(x, y, z, 0, 0, 0, R * 0.5, R * 1.7, 0.45, [1, 0.8, 0.5], 0, 1.4);               // 中心的高亮核心
-      const ns = Math.min(12, 2 + Math.floor(kk));
+      if (!fx.sim) fx.fire(x, y, z, 0, 0, 0, R * 0.5, R * 1.7, 0.45, [1, 0.8, 0.5], 0, 1.4);               // 中心的高亮核心
+      const ns = fx.sim ? 0 : Math.min(12, 2 + Math.floor(kk));
       for (let i = 0; i < ns; i++) {
         const a = rnd(0, 6.28), u = rnd(-0.6, 1), c = Math.sqrt(1 - u * u), sp = R * rnd(0.12, 0.5), delay = rnd(0.05, 0.4);
         fx.later(delay, () => fx.smoke(x + Math.cos(a) * c * R * 0.3, y + u * R * 0.3, z + Math.sin(a) * c * R * 0.3, Math.cos(a) * c * sp, u * sp + R * 0.08, Math.sin(a) * c * sp, R * rnd(0.5, 0.8), R * rnd(1.5, 2.6), rnd(2.8, 5.5), flame, 0.5, 1));
@@ -296,7 +310,7 @@
         const hot = Math.random() < 0.7;
         fx.emit(x, y, z, Math.cos(a) * c * sp, u * sp, Math.sin(a) * c * sp, hot ? 1 : (enemy ? 0.78 : 0.6), hot ? rnd(0.55, 0.9) : (enemy ? 0.4 : 0.85), hot ? rnd(0.15, 0.4) : 1, rnd(1.2, 2.8) * Math.sqrt(U), rnd(0.6, 1.8), 1.3);
       }
-      if (kk >= 1.8) fx.emit(x, y, z, 0, 0, 0, enemy ? 0.8 : 1, enemy ? 0.5 : 0.8, enemy ? 1 : 0.6, 18 * kk * U, 0.7, 0, 2, 5.5);
+      if (kk >= (fx.sim ? 6 : 1.8)) fx.emit(x, y, z, 0, 0, 0, enemy ? 0.8 : 1, enemy ? 0.5 : 0.8, enemy ? 1 : 0.6, 18 * kk * U, 0.7, 0, 2, 5.5);
       // 放射狀的火星拖曳線（光束系統的短曳光）：爆炸瞬間向四面迸射，帶出電影感
       const nst = Math.min(26, Math.floor(6 + 3 * kk));
       for (let i = 0; i < nst; i++) {
@@ -342,13 +356,20 @@
       const smokeFire = purple ? [0.62, 0.25, 1.0] : [1.0, 0.38, 0.09];
       const exF = (d) => ({ delay: d, shift, purple: purple ? 1 : 0 });
       // 1) 火團：多團，錯時冒出
-      const nf = Math.max(5, Math.round(V.fire_n * (nCrowd > 30 ? 0.75 : 1))), fr = size * V.fire_size * 0.5;   // 火球永遠接近滿配：擁擠時只省煙／火花／餘燼／碎片（使用者：不要縮成一小坨）
+      const sim = fx.sim;
+      if (sim) {   // 主體一團＋錯時的副團；八種性格靠數量、方向、延遲與大小區分
+        const st_ = purple ? 1 : shift ? .5 : 0, LT = 1.45 * Math.sqrt(Math.max(size, 25) / 25) * (.8 + V.fire_life * .25), RR = size * (.72 + V.fire_size * .22), extra = Math.round((V.chain ? 4 : V.fire_n > 12 ? 3 : 2) * (size < 60 ? .5 : 1) * (nCrowd > 16 ? .5 : 1));
+        fx.boom(x, y, z, 0, 0, 0, RR, LT, st_, delay, V.light);
+        for (let i = 0; i < extra; i++) { const p = V.jet ? coneDir(jd, 26) : randDir(), q = size * rnd(.35, .85), sp = size * (V.jet ? .75 : .18) * rnd(.6, 1); fx.boom(x + p[0] * q, y + p[1] * q, z + p[2] * q, p[0] * sp, p[1] * sp, p[2] * sp, RR * rnd(.42, .72), LT * rnd(.7, 1), st_, delay + rnd(.05, V.chain ? .8 : .35), 1); }
+        if (ring && nCrowd < 16) { const u0 = Math.abs(jd[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], t1 = [jd[1] * u0[2] - jd[2] * u0[1], jd[2] * u0[0] - jd[0] * u0[2], jd[0] * u0[1] - jd[1] * u0[0]], tl = Math.hypot(...t1) || 1, e1 = t1.map((v) => v / tl), e2 = [jd[1] * e1[2] - jd[2] * e1[1], jd[2] * e1[0] - jd[0] * e1[2], jd[0] * e1[1] - jd[1] * e1[0]]; for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283 + rnd(-.2, .2), d = [0, 1, 2].map((q) => Math.cos(a) * e1[q] + Math.sin(a) * e2[q]), sp = size * rnd(1.0, 1.4); fx.boom(x + d[0] * size * .3, y + d[1] * size * .3, z + d[2] * size * .3, d[0] * sp, d[1] * sp, d[2] * sp, size * .30, LT * .7, st_, delay, 1); } }
+      }
+      const nf = sim ? 0 : Math.max(5, Math.round(V.fire_n * (nCrowd > 30 ? 0.75 : 1))), fr = size * V.fire_size * 0.5;   // 火球永遠接近滿配：擁擠時只省煙／火花／餘燼／碎片（使用者：不要縮成一小坨）
       for (let i = 0; i < nf; i++) {
         const p = randDir(), off = size * V.fire_r * Math.cbrt(Math.random()), sp = size * V.fire_v * Math.random();
         const dir = V.jet ? coneDir(jd, 28) : p, born = delay + rnd(0, V.fire_life * 0.35);
         fx.fire3(x + p[0] * off, y + p[1] * off, z + p[2] * off, dir[0] * sp, dir[1] * sp, dir[2] * sp, fr * 0.33, fr * rnd(0.85, 1.05), V.fire_life * rnd(0.8, 1.1), fireCol, 2.2, 1, exF(born));
       }
-      if (ring) {   // 環形：一圈向外擴張的火團
+      if (ring && !sim) {   // 環形：一圈向外擴張的火團
         const ax = jd, u0 = Math.abs(ax[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
         const t1 = [ax[1] * u0[2] - ax[2] * u0[1], ax[2] * u0[0] - ax[0] * u0[2], ax[0] * u0[1] - ax[1] * u0[0]], tl = Math.hypot(...t1) || 1, e1 = [t1[0] / tl, t1[1] / tl, t1[2] / tl];
         const e2 = [ax[1] * e1[2] - ax[2] * e1[1], ax[2] * e1[0] - ax[0] * e1[2], ax[0] * e1[1] - ax[1] * e1[0]];
@@ -358,7 +379,7 @@
         }
       }
       if (delay > 0) fx.fire3(x, y, z, 0, 0, 0, size * 0.1, size * 0.28, 0.5, fireCol, 0, 1, exF(0));   // 先出現一小團悶光
-      fx.fire3(x, y, z, 0, 0, 0, size * 0.2, size * 0.7, 0.35, [1, 0.85, 0.55], 0, 1.3, exF(delay));    // 中心的高亮核心
+      fx.fire3(x, y, z, 0, 0, 0, size * 0.2, size * 0.7, sim ? 0.16 : 0.35, [1, 0.85, 0.55], 0, sim ? 0.8 : 1.3, exF(delay));    // 中心的高亮核心
       // 2) 濃煙：近黑、厚、5~6 秒
       const lite2 = flameOnly || lite || nCrowd > 18 || (window.G && window.G.fxLow);   // 太擁擠：不放煙／餘燼／碎片
       const ns = flameOnly ? 0 : (lite2 ? Math.floor(V.smoke_n * 0.3 * lod) : Math.floor(cnt(V.smoke_n) * 0.55)), sr = size * V.smoke_size * 0.5;   // 煙是填充率大戶：數量打 55 折
@@ -401,11 +422,12 @@
     fx.update = function (dt) {
       fx.time += dt;
       beamMat.uniforms.uTime.value = fx.time;
-      if (beamDirty) { aA.needsUpdate = aB.needsUpdate = aC.needsUpdate = aP.needsUpdate = true; beamDirty = false; }
-      updateParticles(); updateDebris(dt); updatePuffs(fireSys); updatePuffs(fire3Sys); updatePuffs(smokeSys);
+      beamRing.flush();
+      updateParticles(); updateDebris(dt); updatePuffs(fireSys); updatePuffs(fire3Sys); updatePuffs(smokeSys); boomMat.uniforms.uTime.value = fx.time; boomRing.flush();
       if (fx.onUpdate) fx.onUpdate(dt);
       for (let i = queue.length - 1; i >= 0; i--) if (queue[i].t <= fx.time) { const f = queue[i].fn; queue.splice(i, 1); f(); }
     };
+    fx.usage = () => ({ beams: bg.instanceCount, parts: pGeo.instanceCount, fire: fireSys && fireSys.ring.top, fire3: fire3Sys && fire3Sys.ring.top, smoke: smokeSys && smokeSys.ring.top });
     fx.setPixelScale = (v) => { partMat.uniforms.scale.value = v; };
     return fx;
   }

@@ -24,7 +24,7 @@ const PLUMES = (() => {
         A.aA.array.set([v.x, v.y, v.z], n * 3); A.aD.array.set([-f.x * L, -f.y * L, -f.z * L], n * 3); A.aColor.array.set(col, n * 3); A.aP.array.set([Math.min(22, w * 0.45), (s.x + e * 7) % 10], n * 2); n++;
       }
     }
-    geo.instanceCount = n; mat.uniforms.uTime.value = G.t; for (const k in A) A[k].needsUpdate = true;
+    geo.instanceCount = n; mat.uniforms.uTime.value = G.t; for (const k in A) { A[k].clearUpdateRanges(); A[k].addUpdateRange(0, Math.max(1, n) * A[k].itemSize); A[k].needsUpdate = true; }
   }
   return { update };
 })();
