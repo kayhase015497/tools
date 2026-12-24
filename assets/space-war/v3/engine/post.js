@@ -6,6 +6,7 @@
  * 介面與 v1 的 FPVPost.create 相同（battle-render 幾乎不用改）：
  *   post.composer.render() / post.cockpit.enabled / post.bloom.enabled / post.cinema.enabled / post.cinema.u.* / post.u.* / post.setSize(W,H)
  */
+import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import * as W from 'three/webgpu';
 import { pass, rtt, uniform, uv, vec2, vec3, vec4, float, Fn, Loop, mix, smoothstep, clamp, max, min, abs, exp, dot, length, pow, step, fract, select, oneMinus, viewportSize, luminance } from 'three/tsl';
 import { bloom as bloomNode } from 'three/addons/tsl/display/BloomNode.js';
@@ -84,7 +85,7 @@ export function createPost(renderer, scene, camera, cockScene, cockCam, o) {
 
   // ── 最終合成 ──
   const rp = new W.RenderPipeline(renderer); rp.outputColorTransform = false;
-  rp.outputNode = Fn(() => {
+  const finalNode = Fn(() => {
     const vUv = warp(uv()), c = vUv.sub(0.5), r2 = dot(c, c), ca = u.uCA.mul(float(0.35).add(r2.mul(3.2))).mul(float(1.0).add(u.uHurt.mul(2.5)));
     const acc = vec3(baseAt(vUv.sub(c.mul(ca))).r, baseAt(vUv).g, baseAt(vUv.add(c.mul(ca))).b).toVar();
     acc.addAssign(bloomTexNode); if (o.cinema) acc.addAssign(cinNode.mul(u.uCinema));
@@ -100,6 +101,7 @@ export function createPost(renderer, scene, camera, cockScene, cockCam, o) {
     col.addAssign(hash(vUv.mul(viewportSize).add(fract(u.uTime).mul(91.7))).sub(0.5).mul(u.uGrain));
     return vec4(enc(col), 1.0);
   })();
+  rp.outputNode = o.fxaa ? fxaa(finalNode) : finalNode;   // v3 build 30：後製反鋸齒，取代耗效能的 4× MSAA
 
   const post = {
     shocks, uAsp,
