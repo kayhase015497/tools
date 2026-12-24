@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Cymatics 聲波顯形儀</title>
+<meta name="description" content="用真實振動方程式計算的 Cymatics 工具：金屬板沙紋、水面波紋、音律切換與天文頻率"/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet"/>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0b0f1a;--card:#111827;--line:#24344f;--text:#e2e8f0;--dim:#9fb0c8;--gold:#e9c179;--blue:#7db7ff;--red:#ff8f7d;--green:#7fd6a4;color-scheme:dark}
+body{background:var(--bg);color:var(--text);font-family:'Noto Sans TC',sans-serif;line-height:1.6;min-height:100vh}
+button,input,select{font:inherit;color:inherit}
+.cym-num{font-family:'Space Mono',monospace}
+.cym-head{display:flex;gap:.3rem 1.2rem;align-items:baseline;flex-wrap:wrap;padding:1rem clamp(1rem,4vw,2.5rem);border-bottom:1px solid var(--line)}
+.cym-head h1{font-size:clamp(1.1rem,2.6vw,1.45rem)}
+.cym-head a{color:var(--blue);font-size:.85rem;margin-left:auto}
+.cym-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(1rem,3vw,2.5rem);max-width:1320px;margin:0 auto;padding:1.2rem clamp(1rem,4vw,2.5rem) 3rem}
+.cym-stage{position:sticky;top:1rem;align-self:start;width:100%;max-width:calc(100vh - 13rem);min-width:min(100%,320px);justify-self:center}
+.cym-frame{position:relative;aspect-ratio:1}
+.cym-frame canvas{width:100%;height:100%;display:block}
+.cym-msg{position:absolute;inset:0;display:none;place-content:center;justify-items:center;text-align:center;gap:.8rem;padding:15%;font-size:.95rem}
+.cym-msg.on{display:grid}
+.cym-status{min-height:3.2em;font-size:.875rem;color:var(--dim);margin-top:.7rem}
+.cym-panel section{padding:1.1rem 0;border-bottom:1px solid var(--line)}
+.cym-panel section:first-child{padding-top:0}
+.cym-panel h2{font-size:1rem;margin-bottom:.6rem}
+.cym-row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.5rem 0}
+.cym-row>label,.cym-lab{font-size:.85rem;color:var(--dim)}
+.cym-btn{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.4rem .75rem;min-height:40px;font-size:.875rem;cursor:pointer}
+.cym-btn:hover{border-color:var(--blue)}
+.cym-btn[aria-pressed=true]{background:#1e3a5f;border-color:var(--blue);color:#d6e8ff}
+.cym-btn.play{background:var(--gold);border-color:var(--gold);color:#1a1408;font-weight:700;min-width:7.5em}
+.cym-btn.play[aria-pressed=true]{background:var(--red);border-color:var(--red)}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+select{background:var(--card);border:1px solid var(--line);border-radius:6px;min-height:40px;padding:.3rem .5rem;font-size:.875rem;max-width:100%}
+input[type=range]{width:100%;accent-color:var(--gold);height:28px}
+.cym-freq{display:flex;align-items:baseline;gap:.5rem}
+.cym-freq input{width:6.2em;background:none;border:0;border-bottom:2px solid var(--line);font-family:'Space Mono',monospace;font-weight:700;font-size:clamp(2rem,6vw,3rem);color:var(--gold);line-height:1.2}
+.cym-freq span{font-family:'Space Mono',monospace;color:var(--dim)}
+.cym-near{font-size:.875rem;color:var(--dim)}
+.cym-warn{border-radius:6px;padding:.6rem .8rem;font-size:.875rem;margin-top:.5rem;background:#142319;color:var(--green)}
+.cym-warn.mid{background:#2a2213;color:var(--gold)}
+.cym-warn.hi{background:#321914;color:var(--red)}
+.cym-pre{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,215px),1fr));gap:.5rem;margin-top:.6rem}
+.cym-pre button{text-align:left;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.6rem .75rem;cursor:pointer;display:flex;flex-direction:column;gap:.15rem}
+.cym-pre button:hover,.cym-pre button[aria-pressed=true]{border-color:var(--gold)}
+.cym-pre b{font-size:.9rem}
+.cym-pre .cym-num{color:var(--gold);font-size:.85rem}
+.cym-pre small{font-size:.78rem;color:var(--dim);line-height:1.5}
+.cym-keys{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.35rem}
+.cym-keys button{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.4rem .1rem;cursor:pointer;text-align:center;line-height:1.45;font-size:.75rem}
+.cym-keys button:hover{border-color:var(--blue)}
+.cym-keys button[aria-pressed=true]{background:#1e3a5f;border-color:var(--blue)}
+.cym-keys b{display:block;font-size:.95rem}
+.cym-keys span{display:block;color:var(--dim)}
+details{font-size:.875rem;margin:.5rem 0}
+summary{cursor:pointer;padding:.3rem 0;font-weight:500}
+details ul{padding-left:1.2rem;color:var(--dim)}
+details li{margin:.35rem 0}
+[hidden]{display:none!important}
+@media(max-width:860px){
+ .cym-main{grid-template-columns:minmax(0,1fr);gap:.4rem}
+ .cym-stage{display:contents}
+ .cym-frame{position:sticky;top:0;z-index:2;width:min(100%,42vh);justify-self:center;background:var(--bg);box-shadow:0 0 0 100vmax var(--bg);clip-path:inset(0 -100vmax)}
+ .cym-pre{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+</style>
+</head>
+<body>
+<header class="cym-head"><h1>Cymatics 聲波顯形儀</h1><a href="../index.html">工具集首頁</a></header>
+<main class="cym-main">
+<div class="cym-stage">
+  <div class="cym-row" id="modes" role="group" aria-label="顯形模式"></div>
+  <div class="cym-frame"><canvas id="cv" width="600" height="600" role="img" aria-label="振動圖案"></canvas>
+    <div class="cym-msg" id="msg"><span id="msgText"></span><button class="cym-btn" id="msgBtn">改用 2 cm 水盤</button></div></div>
+  <div class="cym-row" id="views" role="group" aria-label="畫面呈現"></div>
+  <p class="cym-status" id="status" aria-live="polite"></p>
+</div>
+<div class="cym-panel">
+<section>
+  <h2>頻率</h2>
+  <div class="cym-freq"><input id="freq" type="number" min="7.83" max="10000" step="any" inputmode="decimal" aria-label="頻率 Hz"/><span>Hz</span></div>
+  <p class="cym-near" id="near"></p>
+  <input id="slider" type="range" min="0" max="1" step="0.0001" aria-label="頻率滑桿（對數）"/>
+  <div class="cym-row">
+    <button class="cym-btn" data-step="-1">−1 Hz</button><button class="cym-btn" data-step="1">+1 Hz</button>
+    <button class="cym-btn" data-mul="0.5">低八度</button><button class="cym-btn" data-mul="2">高八度</button>
+    <button class="cym-btn" id="sweep" aria-pressed="false">自動掃頻</button>
+  </div>
+  <div class="cym-row" id="resRow"><button class="cym-btn" id="prevRes">◀ 上個共振</button><button class="cym-btn" id="nextRes">下個共振 ▶</button></div>
+</section>
+<section>
+  <h2>聲音</h2>
+  <div class="cym-row"><button class="cym-btn play" id="play" aria-pressed="false">播放</button>
+    <label for="vol">音量 <span class="cym-num" id="volOut"></span></label></div>
+  <input id="vol" type="range" min="0" max="100" value="15"/>
+  <div class="cym-row" id="lowRow"><label for="low">20 Hz 以下</label>
+    <select id="low"><option value="am">脈動聽法：220 Hz 音以該頻率起伏（建議）</option><option value="raw">原始正弦波：人耳幾乎聽不到</option></select></div>
+  <p class="cym-warn" id="warn"></p>
+  <details><summary>會不會傷設備？各頻段說明</summary><ul>
+    <li><b>關鍵是音量乘上時間。</b>正常音量下，下列頻率都不太會弄壞設備。危險的是「聽不到，所以一直開大」。</li>
+    <li><b>20 Hz 以下：</b>聽不到，但喇叭振膜仍在大幅推動。大音量可能打底、撕裂。不要接擴大機或低音炮開大聲。</li>
+    <li><b>20–60 Hz：</b>手機、筆電、小喇叭發不出來，硬推只會失真。需要好耳機或低音炮。</li>
+    <li><b>60–2000 Hz：</b>最安全的範圍。</li>
+    <li><b>2000–5000 Hz：</b>耳朵最敏感，同樣音量聽起來更刺，先傷的是耳朵。</li>
+    <li><b>8000 Hz 以上：</b>高音單體很小、散熱差，持續大聲的純音可能燒線圈。年長者可能聽不到，更容易誤開大。</li>
+    <li><b>本工具的保護：</b>輸出上限為滿刻度的一半，危險頻段再自動降低；淡入淡出避免爆音；連續播放 10 分鐘自動停止。系統與擴大機的音量我管不到，請先調低再播放。</li>
+    <li>WHO 建議成人每週聆聽上限約為 80 dB、40 小時。耳鳴或不適就停。</li>
+  </ul></details>
+</section>
+<section>
+  <h2 id="setTitle">裝置設定</h2>
+  <div class="cym-row plate"><label for="mat">材質</label><select id="mat"><option value="steel">鋼</option><option value="alu">鋁</option><option value="brass">黃銅</option></select>
+    <label for="size">尺寸</label><select id="size"><option>16</option><option selected>24</option><option>30</option></select><span class="cym-lab">cm</span>
+    <label for="thick">厚度</label><select id="thick"><option value="0.8">0.8</option><option value="1" selected>1.0</option><option value="1.5">1.5</option><option value="2">2.0</option></select><span class="cym-lab">mm</span></div>
+  <div class="cym-row plate"><label for="drive">激振點</label><select id="drive"></select></div>
+  <div class="cym-row water"><label for="dish">水盤直徑</label><select id="dish"><option>2</option><option selected>5</option><option>10</option></select><span class="cym-lab">cm，水深 5 mm</span></div>
+  <div class="cym-row dishOnly"><label for="sym">放射對稱數</label><select id="sym"></select></div>
+  <div class="cym-row foldOnly"><label for="fold">對稱</label><select id="fold"><option value="1">條紋</option><option value="2">正方</option><option value="3" selected>六重（六角）</option><option value="4">八重（準晶）</option><option value="5">十重（準晶）</option><option value="6">十二重（準晶）</option></select></div>
+</section>
+<section>
+  <h2>代表性頻率</h2>
+  <div class="cym-row" id="cats" role="group" aria-label="頻率分類"></div>
+  <p class="cym-lab" id="catNote"></p>
+  <div class="cym-pre" id="pre"></div>
+</section>
+<section>
+  <h2>音律與標準音高</h2>
+  <div class="cym-row" id="temps" role="group" aria-label="音律"></div>
+  <p class="cym-lab" id="tempNote"></p>
+  <div class="cym-row"><label for="a4">標準音高 A4 = <span class="cym-num" id="a4Out"></span> Hz</label></div>
+  <input id="a4" type="range" min="415" max="444" step="1" value="440"/>
+  <div class="cym-row" id="a4s"></div>
+  <div class="cym-row"><label for="oct">八度</label><select id="oct"></select><span id="tonicWrap"><label for="tonic" class="cym-lab">主音</label> <select id="tonic"></select></span></div>
+  <div class="cym-keys" id="keys"></div>
+  <p class="cym-lab" style="margin-top:.5rem">選一個音後切換音律或 A4，頻率、聲音與圖案會一起跟著變。¢ 為與同 A4 平均律的差距，100¢ 等於一個半音。</p>
+</section>
+<section style="border:0">
+  <h2>準確度</h2>
+  <details><summary>圖案怎麼算出來的</summary><ul>
+    <li><b>金屬板：</b>解薄板振動方程式（Kirchhoff），四邊自由，單點激振，疊加所有共振模態，損耗係數 1%。方板用 Ritz 法，圓板用 Bessel 函數解析解。沙粒依各點振幅隨機跳動，自然堆到節線。</li>
+    <li><b>水盤：</b>法拉第波。水面以驅動頻率的一半振盪，波長由重力、表面張力與水深決定，圖案取圓盤的本徵模態。</li>
+    <li><b>水盤的限制：</b>頻率越高，同時可能出現的模態越多，實際長哪個取決於振幅與水盤細節。「自動」只在對稱數 0–12 中取頻率最吻合者。</li>
+    <li><b>對稱波紋：</b>波長準確，但對稱數由你指定，是大水盤中央的理想化圖案。</li>
+    <li><b>與實物的落差：</b>未計入螺絲、激振器重量、板材瑕疵與空氣。實驗的共振頻率常會偏移數個百分比。</li>
+    <li><b>同一頻率沒有唯一圖案。</b>換材質、尺寸或厚度，432 Hz 的圖就完全不同。圖案漂亮代表接近共振，不代表頻率有特殊力量。</li>
+  </ul></details>
+</section>
+</div>
+</main>
+<script id="phys">
+'use strict';
+const Phys=(()=>{
+// 對稱矩陣特徵分解：Householder 三對角化 + 隱式 QL。回傳 {d,V}，V[i][j] 為第 j 個特徵向量
+function eigSym(A){
+  const n=A.length,V=A.map(r=>Float64Array.from(r)),d=new Float64Array(n),e=new Float64Array(n);
+  for(let j=0;j<n;j++)d[j]=V[n-1][j];
+  for(let i=n-1;i>0;i--){
+    let scale=0,h=0;for(let k=0;k<i;k++)scale+=Math.abs(d[k]);
+    if(scale===0){e[i]=d[i-1];for(let j=0;j<i;j++){d[j]=V[i-1][j];V[i][j]=0;V[j][i]=0;}}
+    else{
+      for(let k=0;k<i;k++){d[k]/=scale;h+=d[k]*d[k];}
+      let f=d[i-1],g=Math.sqrt(h);if(f>0)g=-g;
+      e[i]=scale*g;h-=f*g;d[i-1]=f-g;for(let j=0;j<i;j++)e[j]=0;
+      for(let j=0;j<i;j++){f=d[j];V[j][i]=f;g=e[j]+V[j][j]*f;for(let k=j+1;k<i;k++){g+=V[k][j]*d[k];e[k]+=V[k][j]*f;}e[j]=g;}
+      f=0;for(let j=0;j<i;j++){e[j]/=h;f+=e[j]*d[j];}
+      const hh=f/(h+h);for(let j=0;j<i;j++)e[j]-=hh*d[j];
+      for(let j=0;j<i;j++){f=d[j];g=e[j];for(let k=j;k<i;k++)V[k][j]-=f*e[k]+g*d[k];d[j]=V[i-1][j];V[i][j]=0;}
+    }
+    d[i]=h;
+  }
+  for(let i=0;i<n-1;i++){
+    V[n-1][i]=V[i][i];V[i][i]=1;const h=d[i+1];
+    if(h!==0){for(let k=0;k<=i;k++)d[k]=V[k][i+1]/h;
+      for(let j=0;j<=i;j++){let g=0;for(let k=0;k<=i;k++)g+=V[k][i+1]*V[k][j];for(let k=0;k<=i;k++)V[k][j]-=g*d[k];}}
+    for(let k=0;k<=i;k++)V[k][i+1]=0;
+  }
+  for(let j=0;j<n;j++){d[j]=V[n-1][j];V[n-1][j]=0;}
+  V[n-1][n-1]=1;e[0]=0;
+  for(let i=1;i<n;i++)e[i-1]=e[i];e[n-1]=0;
+  let f=0,tst=0;const eps=2**-52;
+  for(let l=0;l<n;l++){
+    tst=Math.max(tst,Math.abs(d[l])+Math.abs(e[l]));
+    let m=l;while(m<n-1&&Math.abs(e[m])>eps*tst)m++;
+    if(m>l)do{
+      let g=d[l],p=(d[l+1]-g)/(2*e[l]),r=Math.hypot(p,1);if(p<0)r=-r;
+      d[l]=e[l]/(p+r);d[l+1]=e[l]*(p+r);const dl1=d[l+1];let h=g-d[l];
+      for(let i=l+2;i<n;i++)d[i]-=h;f+=h;
+      p=d[m];let c=1,c2=1,c3=1,s=0,s2=0;const el1=e[l+1];
+      for(let i=m-1;i>=l;i--){
+        c3=c2;c2=c;s2=s;g=c*e[i];h=c*p;r=Math.hypot(p,e[i]);e[i+1]=s*r;s=e[i]/r;c=p/r;p=c*d[i]-s*g;d[i+1]=h+s*(c*g+s*d[i]);
+        for(let k=0;k<n;k++){const v=V[k];h=v[i+1];v[i+1]=s*v[i]+c*h;v[i]=c*v[i]-s*h;}
+      }
+      p=-s*s2*c3*el1*e[l]/dl1;e[l]=s*p;d[l]=c*p;
+    }while(Math.abs(e[l])>eps*tst);
+    d[l]+=f;e[l]=0;
+  }
+  return{d,V};
+}
+// ---------- 自由邊方板：正規化 Legendre 基底的 Rayleigh–Ritz，座標 [-1,1]² ----------
+const NB=22,DEG=2*NB;
+function legendre(x){ // 回傳 [P,P',P''] 正規化
+  const P=[1,x],D=[0,1],E=[0,0];
+  for(let n=2;n<DEG;n++){P[n]=((2*n-1)*x*P[n-1]-(n-1)*P[n-2])/n;D[n]=D[n-2]+(2*n-1)*P[n-1];E[n]=E[n-2]+(2*n-1)*D[n-1];}
+  for(let n=0;n<DEG;n++){const s=Math.sqrt(n+.5);P[n]*=s;D[n]*=s;E[n]*=s;}
+  return[P,D,E];
+}
+let I1;
+function integrals(){
+  if(I1)return I1;
+  const Q=DEG+2,mk=()=>Array.from({length:DEG},()=>new Float64Array(DEG)),A=mk(),B=mk(),C=mk();
+  for(let q=0;q<Q;q++){ // Gauss–Legendre 節點
+    let x=Math.cos(Math.PI*(q+.75)/(Q+.5)),dp;
+    for(let it=0;it<50;it++){let a=1,b=x;for(let n=2;n<=Q;n++){const t=((2*n-1)*x*b-(n-1)*a)/n;a=b;b=t;}dp=Q*(x*b-a)/(x*x-1);const dx=b/dp;x-=dx;if(Math.abs(dx)<1e-15)break;}
+    const w=2/((1-x*x)*dp*dp),[P,D,E]=legendre(x);
+    for(let i=0;i<DEG;i++)for(let j=0;j<DEG;j++){A[i][j]+=w*E[i]*E[j];B[i][j]+=w*D[i]*D[j];C[i][j]+=w*E[i]*P[j];}
+  }
+  return I1={A,B,C};
+}
+const blockCache={};
+// cls: S 偶偶對稱, T 偶偶反對稱, O 奇奇對稱, M 奇(x)偶(y)
+function block(cls,nu){
+  const key=cls+nu;if(blockCache[key])return blockCache[key];
+  const{A,B,C}=integrals(),bas=[],r2=Math.SQRT1_2;
+  const k1=(i,j,k,l)=>(j===l?A[i][k]:0)+(i===k?A[j][l]:0)+nu*(C[i][k]*C[l][j]+C[k][i]*C[j][l])+2*(1-nu)*B[i][k]*B[j][l];
+  if(cls==='M')for(let a=0;a<NB;a++)for(let b=0;b<NB;b++)bas.push([[2*a+1,2*b,1]]);
+  else{const o=cls==='O'?1:0,s=cls==='T'?-1:1;
+    for(let a=0;a<NB;a++)for(let b=a;b<NB;b++){const i=2*a+o,j=2*b+o;if(a===b){if(s>0)bas.push([[i,i,1]]);}else bas.push([[i,j,r2],[j,i,s*r2]]);}}
+  const n=bas.length,K=Array.from({length:n},()=>new Float64Array(n));
+  for(let p=0;p<n;p++)for(let q=0;q<=p;q++){let v=0;for(const[i,j,c]of bas[p])for(const[k,l,g]of bas[q])v+=c*g*k1(i,j,k,l);K[p][q]=K[q][p]=v;}
+  const{d,V}=eigSym(K),modes=[];
+  for(let m=0;m<n;m++){const v=new Float64Array(n);for(let i=0;i<n;i++)v[i]=V[i][m];modes.push({mu:Math.max(0,d[m]<1e-3?0:d[m]),v});}
+  return blockCache[key]={bas,modes};
+}
+const DRIVES={c:[0,0],e:[1,0],k:[1,1]};
+const CLS={c:['S'],e:['S','T','M'],k:['S','O','M','M2']};
+function driveAmp(bl,m,at,swap){const Px=legendre(at[0])[0],Py=legendre(at[1])[0];let s=0;
+  bl.bas.forEach((t,p)=>{for(const[i,j,c]of t)s+=m.v[p]*c*(swap?Px[j]*Py[i]:Px[i]*Py[j]);});return s;}
+const drCache={};
+function squareModes(nu,drive){ // 有被激發到的模態
+  const key=nu+drive;if(drCache[key])return drCache[key];
+  const out=[];
+  for(const c of CLS[drive]){const swap=c==='M2',bl=block(swap?'M':c,nu);
+    for(const m of bl.modes)out.push({mu:m.mu,m,bl,swap,a:driveAmp(bl,m,DRIVES[drive],swap)});}
+  return drCache[key]=out;
+}
+const ETA=.01;
+let PG,PGn=0;
+function squareField(k,nu,drive,N){ // k = 波數×半邊長；回傳複數場
+  if(PGn!==N){PGn=N;PG=[];for(let i=0;i<N;i++)PG.push(Float64Array.from(legendre(-1+(2*i+1)/N)[0]));}
+  const W=k**4,cr=new Float64Array(DEG*DEG),ci=new Float64Array(DEG*DEG),acc=new Map();
+  for(const q of squareModes(nu,drive)){
+    const re=q.mu-W,im=ETA*q.mu,den=re*re+im*im,gr=q.a*re/den,gi=-q.a*im/den,id=q.swap?1:0;
+    let o=acc.get(q.bl);if(!o){o=[null,null];acc.set(q.bl,o);}
+    const n=q.m.v.length,t=o[id]||(o[id]={r:new Float64Array(n),i:new Float64Array(n)}),v=q.m.v;
+    for(let p=0;p<n;p++){t.r[p]+=gr*v[p];t.i[p]+=gi*v[p];}
+  }
+  for(const[bl,o]of acc)o.forEach((t,id)=>{if(t)bl.bas.forEach((b,p)=>{for(const[i,j,c]of b){const x=id?j*DEG+i:i*DEG+j;cr[x]+=c*t.r[p];ci[x]+=c*t.i[p];}});});
+  const R=new Float64Array(N*N),I=new Float64Array(N*N),tr=new Float64Array(DEG),ti=new Float64Array(DEG);
+  for(let y=0;y<N;y++){const Py=PG[y];
+    for(let i=0;i<DEG;i++){let a=0,b=0;for(let j=0;j<DEG;j++){a+=cr[i*DEG+j]*Py[j];b+=ci[i*DEG+j]*Py[j];}tr[i]=a;ti[i]=b;}
+    for(let x=0;x<N;x++){const Px=PG[x];let a=0,b=0;for(let i=0;i<DEG;i++){a+=tr[i]*Px[i];b+=ti[i]*Px[i];}R[y*N+x]=a;I[y*N+x]=b;}}
+  return{R,I};
+}
+// ---------- Bessel：Miller 向下遞迴，一次得到 0..M 階 ----------
+function besselJ(M,x){
+  const o=new Float64Array(M+1);if(x<1e-9){o[0]=1;return o;}
+  const t=Math.max(M,x),s=2*Math.ceil((t+15+Math.sqrt(40*t))/2);let a=0,b=1e-250,sum=0;
+  for(let n=s;n>0;n--){const c=2*n/x*b-a;a=b;b=c;if(Math.abs(b)>1e200){a*=1e-200;b*=1e-200;sum*=1e-200;for(let i=n;i<=M;i++)o[i]*=1e-200;}
+    if(n-1<=M)o[n-1]=b;if((n-1)%2===0&&n>1)sum+=2*b;}
+  sum+=b;for(let i=0;i<=M;i++)o[i]/=sum;return o;
+}
+function besselIe(M,x){ // e^-x I_n(x)
+  const o=new Float64Array(M+1);if(x<1e-9){o[0]=1;return o;}
+  const t=Math.max(M,x),s=2*Math.ceil((t+20+Math.sqrt(60*t))/2);let a=0,b=1e-250,sum=0;
+  for(let n=s;n>0;n--){const c=2*n/x*b+a;a=b;b=c;if(b>1e200){a*=1e-200;b*=1e-200;sum*=1e-200;for(let i=n;i<=M;i++)o[i]*=1e-200;}
+    if(n-1<=M)o[n-1]=b;if(n>1)sum+=2*b;}
+  sum+=b;for(let i=0;i<=M;i++)o[i]/=sum;return o;
+}
+// ---------- 自由邊圓板（半徑 1） ----------
+const CN=44,CL=46,CR=240;
+const dJ=(J,n,x)=>n?J[n-1]-n/x*J[n]:-J[1];
+const dI=(I,n,x)=>n?I[n-1]-n/x*I[n]:I[1];
+function bc(n,l,nu,J,I){const j=J[n],jp=dJ(J,n,l),r=dI(I,n,l)/I[n],n2=n*n,q=1-nu;
+  return{MJ:-q*l*jp-(l*l-q*n2)*j,MI:-q*l*r+l*l+q*n2,VJ:-l*l*l*jp-q*n2*(l*jp-j),VI:l*l*l*r-q*n2*(l*r-1)};}
+const ccache={};
+function circleModes(nu,rimDrive){
+  const key=nu+(rimDrive?'e':'c');if(ccache[key])return ccache[key];
+  const nm=rimDrive?CN:0,out=[],h=.1;
+  const det=(n,l,J,I)=>{const b=bc(n,l,nu,J||besselJ(n+1,l),I||besselIe(n+1,l));return b.MJ*b.VI-b.MI*b.VJ;};
+  const prev=new Float64Array(nm+1);
+  const push=(n,l,rigid)=>{
+    const T=new Float64Array(CR+1);let C=0;
+    if(!rigid){const J=besselJ(n+1,l),I=besselIe(n+1,l),b=bc(n,l,nu,J,I);C=-b.MJ/b.MI;}
+    const In=rigid?1:besselIe(n,l)[n];let s=0;
+    for(let i=0;i<=CR;i++){const r=i/CR;T[i]=rigid?(n?r:1):besselJ(n,l*r)[n]+C*besselIe(n,l*r)[n]/In*Math.exp(l*(r-1));
+      s+=T[i]*T[i]*r*(i===CR?.5:1)/CR;}
+    out.push({n,l,mu:rigid?0:l**4,T,a:(rimDrive?T[CR]:T[0])/(s*(n?Math.PI:2*Math.PI))});
+  };
+  push(0,0,true);if(rimDrive)push(1,0,true);
+  for(let l=.3;l<CL;l+=h){const J=besselJ(nm+1,l),I=besselIe(nm+1,l);
+    for(let n=0;n<=nm;n++){if(l<.8*n+.3){prev[n]=0;continue;}
+      const v=det(n,l,J,I);
+      if(prev[n]&&v*prev[n]<0){let a=l-h,b=l,fa=prev[n];for(let k=0;k<45;k++){const c=(a+b)/2,fc=det(n,c);if(fa*fc<=0)b=c;else{a=c;fa=fc;}}push(n,(a+b)/2,false);}
+      prev[n]=v;}}
+  return ccache[key]=out;
+}
+function circleField(k,nu,drive,N){
+  const rim=drive!=='c',W=k**4,nm=rim?CN:0,Tr=[],Ti=[];
+  for(let n=0;n<=nm;n++){Tr.push(new Float64Array(CR+2));Ti.push(new Float64Array(CR+2));}
+  for(const m of circleModes(nu,rim)){const re=m.mu-W,im=ETA*m.mu,den=re*re+im*im,gr=m.a*re/den,gi=-m.a*im/den,a=Tr[m.n],b=Ti[m.n];
+    for(let i=0;i<=CR;i++){a[i]+=gr*m.T[i];b[i]+=gi*m.T[i];}}
+  const R=new Float64Array(N*N).fill(NaN),I=new Float64Array(N*N).fill(NaN);
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){const X=-1+(2*x+1)/N,Y=-1+(2*y+1)/N,r=Math.hypot(X,Y);if(r>1+3/N)continue;
+    const p=Math.min(r,1)*CR,i=Math.min(CR-1,p|0),t=p-i,c=r?X/r:1;let c0=1,c1=c,a=0,b=0;
+    for(let n=0;n<=nm;n++){a+=(Tr[n][i]*(1-t)+Tr[n][i+1]*t)*c0;b+=(Ti[n][i]*(1-t)+Ti[n][i+1]*t)*c0;const c2=2*c*c1-c0;c0=c1;c1=c2;}
+    R[y*N+x]=a;I[y*N+x]=b;}
+  return{R,I};
+}
+// ---------- 水波 ----------
+const G=9.81,SIG=.0728,RHO=998,H=.005;
+const waterOmega2=k=>(G*k+SIG*k**3/RHO)*Math.tanh(k*H);
+function waterK(f){const w2=(Math.PI*f)**2;let a=1e-3,b=1e6;for(let i=0;i<90;i++){const c=Math.sqrt(a*b);if(waterOmega2(c)<w2)a=c;else b=c;}return Math.sqrt(a*b);}
+function dishMode(X,sym){ // J'_m(x)=0 中最接近 X 者
+  const lo=sym==null?0:sym,hi=sym==null?12:sym;let best=null;
+  const span=sym==null?4:Math.max(6,sym+8-X),h=.05,prev=new Float64Array(hi+1);
+  for(let x=Math.max(.3,X-4);x<=X+span;x+=h){const J=besselJ(hi+1,x);
+    for(let m=lo;m<=hi;m++){const v=dJ(J,m,x);if(prev[m]&&prev[m]*v<0){const z=x-h*v/(v-prev[m]);if(!best||Math.abs(z-X)<Math.abs(best.x-X))best={m,x:z};}prev[m]=v;}}
+  return best;
+}
+const MAT={steel:{E:200e9,rho:7850,nu:.3},alu:{E:69e9,rho:2700,nu:.33},brass:{E:100e9,rho:8500,nu:.34}};
+const plateC=(m,h)=>h*Math.sqrt(MAT[m].E/(12*MAT[m].rho*(1-MAT[m].nu**2))); // sqrt(D/ρh)
+return{eigSym,block,squareModes,squareField,circleModes,circleField,besselJ,besselIe,waterK,dishMode,MAT,plateC};
+})();
+// ---------- 音律 ----------
+const Tune=(()=>{
+const NAMES=['C','C♯','D','E♭','E','F','F♯','G','G♯','A','B♭','B'];
+const PY=[[1,1],[2187,2048],[9,8],[32,27],[81,64],[4,3],[729,512],[3,2],[6561,4096],[27,16],[16,9],[243,128]];
+const JI=[[1,1],[16,15],[9,8],[6,5],[5,4],[4,3],[45,32],[3,2],[8,5],[5,3],[9,5],[15,8]];
+const rel=(t,s,tonic)=>{const d=((s-tonic)%12+12)%12,o=Math.floor((s-tonic)/12);if(t==='et')return 2**((s-tonic)/12);const r=(t==='py'?PY:JI)[d];return r[0]/r[1]*2**o;};
+// s = 距 C0 的半音數；A4 = 57。A4 永遠等於標準音高
+const freq=(t,s,a4,tonic)=>a4*rel(t,s,tonic)/rel(t,57,tonic);
+const ratio=(t,s,tonic)=>{const d=((s-tonic)%12+12)%12;return t==='et'?'':(t==='py'?PY:JI)[d].join('/');};
+return{NAMES,freq,ratio};
+})();
+</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),FMIN=7.83,FMAX=10000,S=600,FN=300;
+const store={mode:'square',view:'real',f:432,cat:'pitch',temp:'et',note:null,preset:null};
+const cv=$('cv'),cx=cv.getContext('2d'),img=cx.createImageData(S,S),px=img.data;
+const amp=new Float32Array(S*S),sig=new Float32Array(S*S),gx=new Float32Array(S*S),gy=new Float32Array(S*S),mask=new Uint8Array(S*S),base=new Uint8ClampedArray(S*S*4);
+let flat=false,blank=false,dirty=true,staticDrawn=false;
+const isPlate=()=>store.mode==='square'||store.mode==='circle';
+const fmt=f=>f>=1000?f.toFixed(1):f.toFixed(2);
+const pressed=(box,v)=>box.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
+function group(id,items,get,set){const box=$(id);items.forEach(([v,t])=>{const b=document.createElement('button');b.className='cym-btn';b.dataset.v=v;b.textContent=t;b.onclick=()=>{set(v);pressed(box,v);};box.append(b);});pressed(box,get);}
+
+// ===== 圖案 =====
+function setMask(){const round=store.mode!=='square';
+  for(let y=0,i=0;y<S;y++)for(let x=0;x<S;x++,i++){const r=Math.hypot(x+.5-S/2,y+.5-S/2);mask[i]=!round||r<S/2-1?1:0;
+    const j=i*4,t=isPlate()?1+.25*Math.sin((x+y)*.004):1;base[j]=(isPlate()?21:6)*t;base[j+1]=(isPlate()?27:15)*t;base[j+2]=(isPlate()?40:30)*t;base[j+3]=mask[i]?255:0;}}
+function plateParams(){const m=$('mat').value,L=+$('size').value/100,c=Phys.plateC(m,+$('thick').value/1000);return{nu:Phys.MAT[m].nu,L,c,drive:$('drive').value};}
+const kPlate=f=>{const p=plateParams();return Math.sqrt(2*Math.PI*f/p.c)*p.L/2;};
+let resKey='',resList=[];
+function resonances(){const p=plateParams(),key=[store.mode,p.nu,p.L,p.c,p.drive].join();if(key===resKey)return resList;resKey=key;
+  const ms=store.mode==='square'?Phys.squareModes(p.nu,p.drive):Phys.circleModes(p.nu,p.drive!=='c');
+  const inR=ms.filter(m=>m.mu>0&&m.mu<=kPlate(FMAX)**4),top=Math.max(0,...inR.map(m=>Math.abs(m.a)));
+  const l=inR.filter(m=>Math.abs(m.a)>top*.02).map(m=>Math.sqrt(m.mu)*p.c/(2*Math.PI*(p.L/2)**2)).filter(f=>f<=FMAX&&f>=FMIN).sort((a,b)=>a-b);
+  return resList=l.filter((f,i)=>!i||f/l[i-1]>1.0005);}
+function compute(){
+  dirty=false;staticDrawn=false;flat=blank=false;let st='',msg='';
+  if(isPlate()){
+    const p=plateParams(),k=kPlate(store.f),F=(store.mode==='square'?Phys.squareField:Phys.circleField)(k,p.nu,p.drive,FN);
+    let a=0,b=0;for(let i=0;i<F.R.length;i++){const r=F.R[i],m=F.I[i];if(r===r){a+=r*r-m*m;b+=2*r*m;}}
+    const ph=Math.atan2(b,a)/2,c=Math.cos(ph),s=Math.sin(ph);let sum=0,n=0;
+    const A=new Float32Array(FN*FN),B=new Float32Array(FN*FN);
+    for(let i=0;i<A.length;i++){const r=F.R[i],m=F.I[i];if(r!==r)continue;A[i]=Math.hypot(r,m);B[i]=r*c+m*s;sum+=A[i]*A[i];n++;}
+    const q=1/Math.sqrt(sum/n);
+    for(let y=0,i=0;y<S;y++){const v=Math.min(FN-1.001,Math.max(0,(y+.5)*FN/S-.5)),y0=v|0,ty=v-y0;
+      for(let x=0;x<S;x++,i++){const u=Math.min(FN-1.001,Math.max(0,(x+.5)*FN/S-.5)),x0=u|0,tx=u-x0,j=y0*FN+x0,w1=(1-tx)*(1-ty),w2=tx*(1-ty),w3=(1-tx)*ty,w4=tx*ty;
+        amp[i]=q*(A[j]*w1+A[j+1]*w2+A[j+FN]*w3+A[j+FN+1]*w4);sig[i]=q*(B[j]*w1+B[j+1]*w2+B[j+FN]*w3+B[j+FN+1]*w4);}}
+    const R=resonances(),f=store.f;
+    if(R.length&&f<R[0]*.5)st=`低於第一個共振（${fmt(R[0])} Hz）。${p.drive==='c'?'整片板幾乎同步起伏，沒有節線，沙子排不出圖案':'整片板像蹺蹺板一樣搖擺，最多只有一條節線'}，實物也是如此。`;
+    else if(R.length){const near=R.reduce((x,y)=>Math.abs(y-f)<Math.abs(x-f)?y:x),d=(f/near-1)*100;
+      st=Math.abs(d)<.6?`在共振上（${fmt(near)} Hz），圖案最清楚、振幅最大。`:`最近的共振在 ${fmt(near)} Hz，目前偏 ${d>0?'+':''}${d.toFixed(1)}%。兩個共振之間的圖案是鄰近模態的混合。`;}
+  }else{
+    const R=+$('dish').value/200,k=Phys.waterK(store.f),X=k*R,lam=2*Math.PI/k*1000,info=`水面以 ${fmt(store.f/2)} Hz 起伏，波長 ${lam<10?lam.toFixed(2):lam.toFixed(0)} mm。`;
+    amp.fill(0);sig.fill(0);
+    if(X>262){blank=true;msg=`波長只有 ${lam.toFixed(2)} mm，在 ${$('dish').value} cm 水盤裡細到畫不清楚。`;st=info;}
+    else if(store.mode==='dish'){
+      const sy=$('sym').value,m=X<1.55?null:Phys.dishMode(X,sy===''?null:+sy);
+      if(!m){flat=true;st=`${info}波長比水盤還大，形不成駐波，水面基本是平的。試試更大的水盤或更高的頻率。`;}
+      else{const N=2400,T=new Float32Array(N+2);let mx=0;for(let i=0;i<=N;i++){T[i]=Phys.besselJ(m.m,m.x*i/N)[m.m];mx+=T[i]*T[i]*i/N;}
+        const q=1/Math.sqrt(mx/N*(m.m?1:2));
+        for(let y=0,i=0;y<S;y++)for(let x=0;x<S;x++,i++){if(!mask[i])continue;const u=(x+.5)*2/S-1,v=(y+.5)*2/S-1,r=Math.min(1,Math.hypot(u,v))*N,j=r|0;
+          sig[i]=q*(T[j]+(T[j+1]-T[j])*(r-j))*(m.m?Math.cos(m.m*Math.atan2(u,-v)):1);amp[i]=Math.abs(sig[i]);}
+        const off=(m.x/X-1)*100;
+        st=`${info}放射對稱數 ${m.m}${m.m?`（${m.m} 條節線直徑）`:'（同心圓）'}。`+(Math.abs(off)>4?`此模態的波長與這個頻率差 ${Math.abs(off).toFixed(0)}%，實際上不太會出現。`:X>15?'此頻率附近有多個模態競爭，實物可能長出別種。':'');}
+    }else{const n=+$('fold').value,q=Math.sqrt(2/n);
+      for(let y=0,i=0;y<S;y++)for(let x=0;x<S;x++,i++){if(!mask[i])continue;const u=((x+.5)*2/S-1)*X,v=((y+.5)*2/S-1)*X;let s=0;for(let j=0;j<n;j++){const t=j*Math.PI/n;s+=Math.cos(u*Math.cos(t)+v*Math.sin(t));}sig[i]=q*s;amp[i]=Math.abs(sig[i]);}
+      st=info+(X<6?'波長相對水盤太大，看不出完整對稱。':'');}
+    let g2=0,n=0;for(let y=1;y<S-1;y++)for(let x=1;x<S-1;x++){const i=y*S+x;if(!mask[i])continue;gx[i]=sig[i+1]-sig[i-1];gy[i]=sig[i+S]-sig[i-S];g2+=gx[i]*gx[i]+gy[i]*gy[i];n++;}
+    const q=1/(Math.sqrt(g2/n)||1);for(let i=0;i<S*S;i++){if(mask[i]&&mask[Math.max(0,i-2)]&&mask[Math.min(S*S-1,i+2)]&&mask[Math.max(0,i-2*S)]&&mask[Math.min(S*S-1,i+2*S)]){gx[i]*=q;gy[i]*=q;}else gx[i]=gy[i]=0;}
+  }
+  $('status').textContent=st;$('msgText').textContent=msg;$('msg').classList.toggle('on',!!msg);
+}
+// 沙粒
+const NP=34000,sx=new Float32Array(NP),sy=new Float32Array(NP);
+function drop(i){do{sx[i]=Math.random()*S;sy[i]=Math.random()*S;}while(!mask[(sy[i]|0)*S+(sx[i]|0)]);}
+function scatter(){for(let i=0;i<NP;i++)drop(i);}
+function sand(){
+  px.set(base);
+  for(let i=0;i<NP;i++){
+    let p=(sy[i]|0)*S+(sx[i]|0);const a=amp[p];
+    if(a>.035){const d=Math.min(a,1.6)*9;const x=sx[i]+(Math.random()-.5)*d,y=sy[i]+(Math.random()-.5)*d;
+      if(x<0||y<0||x>=S||y>=S||!mask[(y|0)*S+(x|0)])drop(i);else{sx[i]=x;sy[i]=y;}p=(sy[i]|0)*S+(sx[i]|0);}
+    const j=p*4;px[j]+=165;px[j+1]+=138;px[j+2]+=88;
+  }
+  cx.putImageData(img,0,0);
+}
+const LUT=new Float32Array(1024);for(let i=0;i<1024;i++){const s=i/200;LUT[i]=Math.exp(-(((s-.55)/.22)**2))+.55*Math.exp(-(((s-1.7)/.35)**2));}
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function water(t){ // 環形燈打在水面上的反光
+  const c=flat?0:still?1:Math.cos(t*.0016);px.set(base);
+  for(let i=0;i<S*S;i++){if(!mask[i])continue;const a=gx[i]*c,b=gy[i]*c,s=Math.sqrt(a*a+b*b),L=LUT[Math.min(1023,s*200|0)],d=(a+b)*.16,j=i*4;
+    px[j]=8+(L*150)+d*60;px[j+1]=20+L*200+d*110;px[j+2]=42+L*205+d*150;}
+  cx.putImageData(img,0,0);
+}
+function drawStatic(){
+  staticDrawn=true;px.set(base);
+  for(let y=0,i=0;y<S;y++)for(let x=0;x<S;x++,i++){if(!mask[i])continue;const j=i*4,v=sig[i];
+    if(store.view==='amp'){const a=Math.min(1,Math.abs(v)/2)**.8;if(v>0){px[j]=14+a*241;px[j+1]=20+a*180;px[j+2]=34+a*80;}else{px[j]=14+a*70;px[j+1]=20+a*150;px[j+2]=34+a*221;}}
+    else{const l=x?i-1:i,r=x<S-1?i+1:i,u=y?i-S:i,d=y<S-1?i+S:i,g=Math.hypot((sig[r]-sig[l])/(r-l),(sig[d]-sig[u])/((d-u)/S)),w=Math.abs(v)/(g*1.5+1e-6),a=flat?0:Math.exp(-w*w);
+      px[j]+=a*215;px[j+1]+=a*180;px[j+2]+=a*110;}}
+  cx.putImageData(img,0,0);
+}
+
+// ===== 聲音 =====
+let au=null,stopTimer=0;
+const capPts=[[7,.3],[20,.3],[60,.6],[90,1],[1500,1],[2500,.5],[5000,.5],[8000,.35],[10000,.25]];
+function cap(f){for(let i=1;i<capPts.length;i++)if(f<=capPts[i][0]){const[a,x]=capPts[i-1],[b,y]=capPts[i];return x+(y-x)*Math.log(Math.max(f,a)/a)/Math.log(b/a);}return .25;}
+const pulsing=()=>store.f<20&&$('low').value==='am';
+function audioLevels(){if(!au)return;const t=au.c.currentTime,v=(+$('vol').value/100)**2*.5,p=pulsing(),g=(x,y)=>x.gain.setTargetAtTime(y,t,.03);
+  au.o.frequency.setTargetAtTime(store.f,t,.015);g(au.raw,p?0:v*cap(store.f));g(au.am,p?v:0);}
+function play(){
+  if(au)return stop();
+  const AC=window.AudioContext||window.webkitAudioContext;if(!AC){$('warn').textContent='此瀏覽器不支援音訊播放。';return;}
+  const c=new AC(),o=c.createOscillator(),k=c.createOscillator(),raw=c.createGain(),am=c.createGain(),env=c.createGain(),dep=c.createGain(),m=c.createGain();
+  o.frequency.value=store.f;k.frequency.value=220;raw.gain.value=0;am.gain.value=0;env.gain.value=.5;dep.gain.value=.5;m.gain.value=0;
+  o.connect(raw).connect(m);o.connect(dep).connect(env.gain);k.connect(env).connect(am).connect(m);m.connect(c.destination);
+  o.start();k.start();c.resume();m.gain.setTargetAtTime(1,c.currentTime,.08);au={c,o,raw,am,m};audioLevels();
+  $('play').textContent='停止';$('play').setAttribute('aria-pressed',true);stopTimer=setTimeout(stop,6e5);
+}
+function stop(){if(!au)return;clearTimeout(stopTimer);const a=au;au=null;a.m.gain.setTargetAtTime(0,a.c.currentTime,.04);setTimeout(()=>a.c.close(),350);$('play').textContent='播放';$('play').setAttribute('aria-pressed',false);}
+function warn(){const f=store.f,w=$('warn');let c='',t;
+  if(f<20){c='hi';t=pulsing()?'人耳聽不到這個頻率。現在改用 220 Hz 音的起伏讓你聽見節奏，對設備安全。':'⚠ 聽不到不代表沒輸出。不要因為沒聲音就開大，大音量會讓喇叭振膜過度位移而損壞。';if(pulsing())c='';}
+  else if(f<60){c='mid';t='⚠ 手機、筆電和小喇叭發不出這麼低的聲音。聽不清楚時別硬開大，會失真，大音量可能傷喇叭。';}
+  else if(f<2000)t='安全頻段。一般音量下，對耳機與喇叭沒有特別風險。';
+  else if(f<5000){c='mid';t='⚠ 耳朵最敏感的頻段，已自動降低輸出。先傷的會是耳朵，請小聲、短時間聽。';}
+  else if(f<8000){c='mid';t='⚠ 高頻純音刺耳，已自動降低輸出。請小聲、短時間聽。';}
+  else{c='hi';t='⚠ 高音單體散熱差，持續大聲的純音可能燒毀它，也傷聽力。聽不到時不要開大。已自動降低輸出。';}
+  w.className='cym-warn '+c;w.textContent=t;$('lowRow').hidden=f>=20;}
+
+// ===== 頻率 =====
+const toS=f=>Math.log(f/FMIN)/Math.log(FMAX/FMIN);
+function setF(f,keep){if(!isFinite(f))f=store.f;f=Math.min(FMAX,Math.max(FMIN,f));store.f=f;if(!keep){store.note=null;store.preset=null;}
+  if(document.activeElement!==$('freq')||keep!=='typing')$('freq').value=+f.toFixed(3);
+  $('slider').value=toS(f);dirty=true;near();warn();audioLevels();marks();}
+function near(){const a4=+$('a4').value,to=+$('tonic').value;let b=0,bd=1e9;for(let s=-6;s<125;s++){const d=1200*Math.log2(store.f/Tune.freq(store.temp,s,a4,to));if(Math.abs(d)<Math.abs(bd)){bd=d;b=s;}}
+  $('near').textContent=`最近的音：${Tune.NAMES[(b+12)%12]}${Math.floor(b/12)}${Math.abs(bd)<.5?'，準確':`，${bd>0?'+':''}${bd.toFixed(0)}¢`}`;}
+function marks(){document.querySelectorAll('#keys button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.s===store.note));document.querySelectorAll('#pre button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===store.preset));}
+let sweeping=false,lastT=0;
+function setSweep(v){sweeping=v;$('sweep').setAttribute('aria-pressed',v);$('sweep').textContent=v?'停止掃頻':'自動掃頻';}
+
+// ===== 代表性頻率 =====  f 為真實頻率 Hz；超出範圍者以八度移調
+const DAY=86400,CATS={
+pitch:['音高慣例','432、528 等數字是文化慣例，沒有可靠證據顯示有特殊療效或物理地位。',[
+ ['432 Hz',432,'常見的替代標準音高 A4。搭配畢氏律，C4 恰為 256 Hz。'],['512 Hz',512,'科學音高的 C5，2 的 9 次方。音叉常用。'],['256 Hz',256,'科學音高的 C4，2 的 8 次方。'],['440 Hz',440,'ISO 16 國際標準 A4。'],['415 Hz',415,'現代演奏巴洛克音樂的慣用 A4。'],['528 Hz',528,'新世紀流行的 Solfeggio 頻率之一。']]],
+earth:['地球內部','地球被大地震敲響後的自由振盪。真實頻率遠低於聽覺，以八度移調播放。',[
+ ['內核平移模態',1/(5.42*3600),'Slichter 模態：固態內核在液態外核中來回擺動，週期約 5.4 小時。只有理論值，至今未確認觀測到。'],['地球呼吸模態 ₀S₀',.8146e-3,'整顆地球含地核一起脹縮，週期約 20.5 分鐘。大地震後可測得。'],['橄欖球模態 ₀S₂',.3095e-3,'地球最低頻的自由振盪，週期約 54 分鐘。']]],
+air:['大氣層','舒曼共振是地表與電離層之間的電磁波，由閃電激發。它不是聲音，也不是地核頻率；這裡以相同數字的聲波呈現。實際值每天略有浮動。',[
+ ['舒曼共振 1',7.83,'基頻，波長約等於地球周長。'],['舒曼共振 2',14.3,'第二模態。'],['舒曼共振 3',20.8,'第三模態。'],['舒曼共振 4',27.3,'第四模態。'],['舒曼共振 5',33.8,'第五模態。'],['微氣壓波',.2,'海浪互撞產生的大氣次聲波，約 0.2 Hz。這是真正的聲波。']]],
+sun:['太陽','太陽內部充滿聲波，但真空傳不到地球；由表面起伏測得。',[
+ ['五分鐘振盪',3.1e-3,'太陽 p 模聲波最強處，約 3.1 mHz。'],['大頻率間距',135e-6,'相鄰泛音的間隔，約 135 µHz，反映太陽平均密度。'],['太陽自轉',1/(25.38*DAY),'恆星自轉週期 25.38 天。']]],
+astro:['天文現象','脈衝星是自轉頻率，重力波是時空振動，都與聲音數值相同但不是聲音。',[
+ ['船帆座脈衝星',11.2,'每秒自轉約 11 圈，緩慢減速中。'],['蟹狀星雲脈衝星',29.6,'1054 年超新星的遺骸，緩慢減速中。'],['PSR B1937+21',641.93,'第一顆被發現的毫秒脈衝星。'],['PSR J1748−2446ad',716.36,'已知自轉最快的脈衝星之一。'],['重力波 GW150914',150,'首次測得的雙黑洞合併，由 35 掃到 250 Hz，約 150 Hz 時最強。'],['英仙座黑洞聲波',233.08/2**56,'星系團氣體中的壓力波，週期約一千萬年。NASA 描述其音高為 B♭。'],['氫原子 21 公分線',1420405751.77,'宇宙最普遍的電波譜線，1420.4 MHz。往下移調。']]],
+orbit:['行星週期','把公轉、自轉週期移高八度成為可聽音，稱為宇宙八度。是數學換算，不是天體發出的聲音。',[
+ ['地球日',1/DAY,'平均太陽日 24 小時。'],['地球年',1/(365.2422*DAY),'公轉 365.24 天。'],['月相',1/(29.530589*DAY),'朔望月 29.53 天。'],['金星',1/(224.701*DAY),'公轉 224.7 天。'],['火星',1/(686.98*DAY),'公轉 687 天。'],['木星',1/(4332.59*DAY),'公轉 11.86 年。'],['土星',1/(10759.22*DAY),'公轉 29.46 年。']]]};
+function real(f){if(f>=1e6)return`${(f/1e6).toFixed(2)} MHz`;if(f>=.1)return`${f} Hz`;if(f>=1e-4)return`${(f*1e3).toFixed(3)} mHz`;if(f>=1e-7)return`${(f*1e6).toFixed(2)} µHz`;return`${f.toExponential(2)} Hz`;}
+function showCat(c){store.cat=c;$('catNote').textContent=CATS[c][1];$('pre').replaceChildren(...CATS[c][2].map(([n,f,d],i)=>{
+  let o=0,g=f;if(f<FMIN)while(g<128){g*=2;o++;}else while(g>FMAX||(o&&g>=256)){g/=2;o--;}
+  const b=document.createElement('button'),mk=(t,x,k)=>{const e=document.createElement(t);e.textContent=x;if(k)e.className=k;return e;};b.dataset.id=c+i;
+  b.append(mk('b',n),mk('span',o?`${g.toFixed(2)} Hz`:`${f} Hz`,'cym-num'));if(o)b.append(mk('small',`真實 ${real(f)}，移${o>0?'高':'低'} ${Math.abs(o)} 個八度`));b.append(mk('small',d));
+  b.onclick=()=>{setSweep(false);store.note=null;store.preset=c+i;setF(g,true);};return b;}));marks();}
+
+// ===== 音律 =====
+const TN={et:'十二平均律：每個半音比例相同，可任意轉調，但除了八度都略有偏差。現代標準。',py:'畢達哥拉斯律：全由純五度 3:2 疊成。五度完美，大三度 81/64 偏寬。',ji:'自然律（純律）：採泛音列的簡單整數比，大三度 5/4、五度 3/2。和弦最純淨，但不能任意轉調。'};
+function keys(){const a4=+$('a4').value,o=+$('oct').value,to=+$('tonic').value;$('a4Out').textContent=a4;$('tempNote').textContent=TN[store.temp];$('tonicWrap').hidden=store.temp==='et';
+  $('keys').replaceChildren(...Tune.NAMES.map((n,i)=>{const s=o*12+i,f=Tune.freq(store.temp,s,a4,to),c=1200*Math.log2(f/Tune.freq('et',s,a4,0)),b=document.createElement('button');b.dataset.s=s;
+    const mk=(t,x)=>{const e=document.createElement(t);e.textContent=x;return e;};b.append(mk('b',n+o),mk('span',fmt(f)));if(store.temp!=='et')b.append(mk('span',Tune.ratio(store.temp,s,to)),mk('span',(c>.05?'+':'')+(Math.abs(c)<.05?'0':c.toFixed(1))+'¢'));
+    b.onclick=()=>{setSweep(false);store.preset=null;store.note=s;setF(f,true);};return b;}));
+  document.querySelectorAll('#a4s button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===a4));
+  if(store.note!=null)setF(Tune.freq(store.temp,store.note,a4,to),true);else{near();marks();}}
+
+// ===== 介面 =====
+function applyMode(){
+  const pl=isPlate();document.querySelectorAll('.plate').forEach(e=>e.hidden=!pl);document.querySelectorAll('.water').forEach(e=>e.hidden=pl);
+  document.querySelector('.dishOnly').hidden=store.mode!=='dish';document.querySelector('.foldOnly').hidden=store.mode!=='fold';$('resRow').hidden=!pl;
+  if(pl){const old=$('drive').value,o=store.mode==='square'?[['c','中心'],['k','角落'],['e','邊緣中點']]:[['c','中心（只會出現同心圓）'],['e','邊緣']];
+    $('drive').replaceChildren(...o.map(([v,t])=>new Option(t,v)));$('drive').value=o.some(x=>x[0]===old)?old:store.mode==='circle'?'e':'c';}
+  $('views').querySelector('[data-v=real]').textContent=pl?'沙粒':'水面反光';
+  setMask();if(pl)scatter();dirty=true;}
+group('modes',[['square','方形金屬板'],['circle','圓形金屬板'],['dish','圓形水盤'],['fold','對稱波紋']],store.mode,v=>{store.mode=v;applyMode();});
+group('views',[['real','沙粒'],['amp','振幅圖'],['node','節線圖']],store.view,v=>{store.view=v;staticDrawn=false;});
+group('cats',Object.entries(CATS).map(([k,v])=>[k,v[0]]),store.cat,showCat);
+group('temps',[['et','十二平均律'],['py','畢達哥拉斯律'],['ji','自然律（純律）']],store.temp,v=>{store.temp=v;keys();});
+[[415,'415 巴洛克'],[430,'430 古典時期'],[432,'432'],[435,'435 十九世紀法國'],[440,'440 ISO 標準'],[442,'442 現代樂團'],[444,'444']].forEach(([v,t])=>{const b=document.createElement('button');b.className='cym-btn';b.dataset.v=v;b.textContent=t;b.onclick=()=>{$('a4').value=v;keys();};$('a4s').append(b);});
+for(let i=0;i<=8;i++)$('oct').add(new Option(i,i,i===4,i===4));
+Tune.NAMES.forEach((n,i)=>$('tonic').add(new Option(n,i)));
+$('sym').add(new Option('自動',''));for(let i=0;i<=24;i++)$('sym').add(new Option(i?i:'0（同心圓）',i));
+['oct','tonic'].forEach(i=>$(i).onchange=()=>{if(i==='oct')store.note=null;keys();});$('a4').oninput=keys;
+['mat','size','thick','drive','dish','sym','fold'].forEach(i=>$(i).onchange=()=>dirty=true);
+$('freq').oninput=()=>{const v=parseFloat($('freq').value);if(v>=FMIN&&v<=FMAX){setSweep(false);store.note=store.preset=null;setF(v,'typing');}};
+$('freq').onchange=()=>{const v=parseFloat($('freq').value);if(Math.abs(v-store.f)>.0006||!isFinite(v))setF(v);};
+$('slider').oninput=()=>{setSweep(false);const f=FMIN*(FMAX/FMIN)**$('slider').value;setF(+f.toFixed(f<100?2:f<1000?1:0));};
+document.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>setF(store.f+ +b.dataset.step));
+document.querySelectorAll('[data-mul]').forEach(b=>b.onclick=()=>setF(store.f*b.dataset.mul));
+$('sweep').onclick=()=>{setSweep(!sweeping);if(sweeping&&store.f>=5000)setF(60);};
+$('nextRes').onclick=()=>{setSweep(false);const r=resonances().find(x=>x>store.f*1.0002);if(r)setF(r);};
+$('prevRes').onclick=()=>{setSweep(false);const r=resonances().filter(x=>x<store.f*.9998).pop();if(r)setF(r);};
+$('play').onclick=play;$('low').onchange=()=>{warn();audioLevels();};
+$('vol').oninput=()=>{$('volOut').textContent=$('vol').value+'%';audioLevels();};$('vol').oninput();
+$('msgBtn').onclick=()=>{$('dish').value='2';dirty=true;};
+function loop(t){
+  const dt=Math.min(.1,(t-lastT)/1000);lastT=t;
+  if(sweeping){const f=store.f*2**(dt/7);if(f>=5000){setF(5000);setSweep(false);}else setF(f);}
+  if(dirty)compute();
+  if(blank){if(!staticDrawn){staticDrawn=true;px.set(base);cx.putImageData(img,0,0);}}
+  else if(store.view!=='real'){if(!staticDrawn)drawStatic();}
+  else if(isPlate())sand();else water(t);
+  requestAnimationFrame(loop);
+}
+applyMode();keys();showCat('pitch');store.preset='pitch0';setF(432,true);requestAnimationFrame(loop);
+</script>
+</body>
+</html>
