@@ -126,16 +126,6 @@ def master(x, peak=0.95, drive=1.6, comp=0.5, fade=0.08, air=1.0):
     return x * min(peak * 0.86, 0.27 / loud * (peak / 0.95))
 
 
-def lowcut(x, f, d0, tau, peak=0.82, loud=0.27):
-    """build 50：拿掉低頻共鳴——陡峭高通、縮短拖尾，再重新對齊響度，讓每一種爆炸的中高頻性格露出來"""
-    x = np.stack([sg.sosfilt(sg.butter(4, f, 'high', fs=SR, output='sos'), x[:, c]) for c in (0, 1)], 1)
-    t = np.arange(len(x)) / SR; x = x * np.where(t > d0, np.exp(-(t - d0) / tau), 1.0)[:, None]
-    idx = np.where(np.max(np.abs(x), 1) > 0.003)[0]; x = x[:idx[-1] + 1]; n = min(N(0.2), len(x)); x[-n:] *= np.linspace(1, 0, n)[:, None] ** 2
-    for _ in range(3):                                                  # 拉到目標響度，超過峰值的部分柔性壓回
-        w = min(N(0.5), len(x)); e = np.concatenate([[0], np.cumsum(np.mean(x ** 2, 1))]); x = x * (loud / (np.sqrt(np.max(e[w:] - e[:-w]) / w) + 1e-9)); x = peak * np.tanh(x / peak)
-    return x
-
-
 # ───────────────────────── 爆炸 ─────────────────────────
 # 十種爆炸性格（小／中／大各一套）。欄位：倒吸長度比、倒吸量、爆裂、重擊、次聲倍率、火球、亮度倍率、低吼、殉爆數倍率、碎片、嘶嘶、金屬、殘響倍率
 EXPLO = [
@@ -218,9 +208,8 @@ def explosion(kind, style=1):
     if style == 8:                                                                    # 悶轟：像隔著艦體傳來
         out = np.stack([lp(out[:, ch], 1500, 2) for ch in (0, 1)], 1)
     wet = c['wet'] * (0.6 if style == 8 else 1.0)
-    x = master(reverb(out, c['rt'] * rtm * 0.6, wet * 0.4, 1800 if style == 8 else 7000), 0.8 if kind == 'small' else 0.95, 1.9, 0.45, 0.3,
-               air=0.2 if style in (3, 8) else 1.0)
-    return lowcut(x, *dict(small=(230, 0.5, 0.35), med=(210, 0.9, 0.6), big=(190, 1.6, 0.9))[kind])
+    return master(reverb(out, c['rt'] * rtm, wet, 1800 if style == 8 else 7000), 0.8 if kind == 'small' else 0.95, 1.9, 0.45, 0.3,
+                  air=0.2 if style in (3, 8) else 1.0)
 
 
 def capital_death():
@@ -237,7 +226,7 @@ def capital_death():
     groan = sweep(groan, lambda t: 1400 * np.exp(-t / 3.5) + 180)
     out += st(unit(groan) * env(d, 0.5, 2.4) * lfo(d, 3, 0.6), 0.8) * 0.7
     g = grains(d * 0.9, 130, 12, (700, 6000), (0.003, 0.03), 0.6); out[:len(g)] += unit(g) * 0.5
-    return lowcut(master(reverb(out, 2.6, 0.22, 4200, 0.03), 0.97, 2.0, 0.5, 0.8), 180, 3.2, 1.2)
+    return master(reverb(out, 4.8, 0.45, 2800, 0.03), 0.97, 2.0, 0.5, 0.8)
 
 
 # ───────────────────────── 離子砲 ─────────────────────────
