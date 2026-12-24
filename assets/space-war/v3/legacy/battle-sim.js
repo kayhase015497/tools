@@ -810,7 +810,7 @@ function spawnPlayer(where) {   // 'front'：環形陣上的 HSS 旁｜'hss'：�
   const s = mkShip(Math.random() < 0.5 ? 'fgt' : 'ifgt', P.pos.x, P.pos.y, P.pos.z, 0); s.isPlayer = true; s.q = P.q; s.hidden = cam.mode === 'cockpit'; P.ship = s; if (!P.orig || P.orig.dead) { P.orig = s; s.isOrig = true; }
 }
 function hurtPlayer(dmg) {
-  if (player.dead) return; player.lastHit = G.t; cam.shake = Math.min(1.6, cam.shake + dmg * 0.02 + 0.2);
+  if (player.dead) return; player.lastHit = G.t; HANDS.hit = Math.min(1.6, HANDS.hit + 0.35 + dmg * 0.02); if (dmg > 25) HANDS.act('brace'); cam.shake = Math.min(1.6, cam.shake + dmg * 0.02 + 0.2);
   if (player.shield > 0) { const a = Math.min(player.shield, dmg); player.shield -= a; dmg -= a; FPVAudio.shield(); flash(0.35, true); hurtK = Math.min(1, hurtK + 0.06); }
   if (dmg > 0) { player.hull -= dmg; hurtK = Math.min(1, hurtK + 0.3 + dmg * 0.01); FPVAudio.hit(); flash(0.9); if (player.hull <= 0) playerDie(); }
 }
@@ -890,10 +890,11 @@ function playerMissile() {
   const P = player; if (P.missiles <= 0 || !P.target || P.target.dead) return;
   P.mslCd = 0.8; P.missiles--; V2.set(0, 0, 1).applyQuaternion(P.q);
   shots.push({ homing: true, x: P.pos.x + V2.x * 12, y: P.pos.y - 3, z: P.pos.z + V2.z * 12, vx: P.vel.x, vy: P.vel.y, vz: P.vel.z, fx: V2.x, fy: V2.y, fz: V2.z, spd: Math.max(150, P.vel.length()), life: 9, dmg: 420, side: 'a', src: P.ship, tgt: P.target });
-  FPVAudio.missile();
+  FPVAudio.missile(); HANDS.act('missile');
 }
 function cycleTarget(mode) {
   const prev = player.target, P = player;
+  if (G.role === 'pilot' && !DBG.aim) HANDS.act('flip');
   if (mode === 'awacs') { if (P.suggest && !P.suggest.dead) P.target = P.suggest; FPVAudio.lock(P.target && P.target !== prev); return; }
   const list = enemies.filter((e) => !e.dead && Math.hypot(e.x - P.pos.x, e.y - P.pos.y, e.z - P.pos.z) < 6000); if (!list.length) { P.target = null; return; }
   V2.set(0, 0, 1).applyQuaternion(P.q);
