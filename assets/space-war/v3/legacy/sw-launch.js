@@ -74,7 +74,7 @@ function launchView(dt) {
   R.position.set(-L.x - a.x, -L.y - a.y, -L.z - a.z); R.visible = true; hangarSet(L.lit, L.wave, L.door, L.st === 'boot' || L.st === 'lift' ? L.y : 0);
   // 兩盞燈架光：依位置在前後燈架之間循環，彈射時會一明一暗掃過艙內
   const gap = 20, z = L.z, onRail = L.y > -4; for (let i = 0; i < 2; i++) { const gz = (Math.floor(z / gap) + i) * gap, lit = L.lit > gz || !onRail; hangarLight[i].position.set(0, (onRail ? 12 : 8) - L.y * 0 - a.y, gz - z - a.z); hangarLight[i].intensity = (lit ? (onRail ? 0.75 : 0.5) : 0.03) * Math.PI * (1 - Math.min(1, Math.abs(gz - z) / 26)); }
-  const boot = L.st === 'boot' ? clamp(L.t / 3, 0.08, 1) : 1; hangarFill.intensity = (onRail ? 0.10 : 0.16) * Math.PI; cockKey.intensity = clamp((z + 60) / 60, 0, 1) * cockKey.intensity; cockFill.intensity = 2.4 * Math.PI * boot;
+  const boot = L.st === 'boot' ? clamp(L.t / 3, 0.08, 1) : 1; hangarFill.intensity = (onRail ? 0.10 : 0.16) * Math.PI; cockKey.intensity = clamp((z + 60) / 60, 0, 1) * cockKey.intensity; cockFill.intensity = 0.45 * Math.PI * boot;
 }
 const LAUNCH_STR = {
   en: { boot: 'SYSTEMS ONLINE', lift: 'LIFT TO LAUNCH RAIL', doors: 'BLAST DOORS OPENING', ready: 'PUSH THROTTLE TO LAUNCH [W]', spool: 'CATAPULT CHARGING', shoot: 'LAUNCH', skip: '[Space] skip', lab: ['LAUNCH', 'Full, then short', 'Short', 'Off'] },

@@ -187,7 +187,7 @@ function drawPilotHud(dt) {
   allies.forEach((a) => { if (!a.dead && !a.isPlayer) blip(a, a.kind === 'awacs' ? '#7dffb0' : 'rgba(120,220,255,.9)', a.d.hp > 1000 ? 4 : 2); });
   enemies.forEach((e) => { if (!e.dead) blip(e, e === P.target ? '#ffd24a' : '#ff5a6e', e.d.hp > 1000 ? 4 : 2); });
   hx.fillStyle = '#fff'; hx.fillRect(rx - 1.5, ry - 1.5, 3, 3);
-  drawTgtScreens(sc, cx);
+  if (!(MFD.on && cam.mode === 'cockpit')) drawTgtScreens(sc, cx);   // 座艙視角改看實體螢幕
 }
 
 /* v3：下方三螢幕——左＝AWACS 指派目標（含方向箭頭）、中＝目前鎖定目標、右＝「下一個目標」按鍵（Y）會切到的目標 */
