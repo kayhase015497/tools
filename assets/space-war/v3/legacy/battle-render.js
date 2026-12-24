@@ -283,12 +283,11 @@ const ccT = { az: 0.45, pol: 1.0, dist: 24000, tx: 0, ty: TOMB_POS.y, tz: TOMB_P
 const _eye = new THREE.Vector3(); let chasePos = new THREE.Vector3(), chaseInit = false;
 function placeCamera(dt) {
   let fovT = FOV;
-  if (G.doom > 0) {            // 過場：從艦隊後上方望向鐵墓；巨劍降下時鏡頭跟著下移，衝擊後拉開看衝擊波掃來
+  if (G.doom === 0 && directorCamera(dt)) { fovT = PHOTO.on ? PHOTO.fov : DIR.fov; speedFx = 0; if (DIR.first || DIR.t < dt * 1.5) fovCur = fovT; }
+  else if (G.doom > 0) {            // 過場：從艦隊後上方望向鐵墓；巨劍降下時鏡頭跟著下移，衝擊後拉開看衝擊波掃來
     const pd = clamp((G.t - T.DOOM) / (T.IMPACT - T.DOOM), 0, 1), pa = clamp((G.t - T.IMPACT) / (T.WHITE - T.IMPACT), 0, 1);
     camera.position.set(2600 - pa * 500, 3800 - pd * 1200 + pa * 500, TOMB_POS.z + 10800 + pa * 600); camera.up.set(0, 1, 0);
     camera.lookAt(0, lerp(7800, 3800, smooth(pd)) - pa * 800, TOMB_POS.z + 800); fovT = 64;
-  } else if (CLASH.cine && clashCamera()) {   // 會戰結局鏡頭
-    fovT = 52; speedFx = 0;
   } else if (G.role === 'gunner' && gunnerCamera()) {
     fovT = GUN.fov; speedFx = 0;
   } else if (G.role === 'commander') {
@@ -316,7 +315,7 @@ function placeCamera(dt) {
   if (cam.shake > 0.01 && !(G.role === 'pilot' && cam.mode === 'cockpit' && !player.dead)) camera.position.add(V.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(cam.shake * (G.role === 'commander' ? 4 : 0.4)));
   cam.x = camera.position.x; cam.y = camera.position.y; cam.z = camera.position.z;
 }
-function cockpitVisible() { return !(typeof CLASH !== 'undefined' && CLASH.cine) && G.role === 'pilot' && cam.mode === 'cockpit' && !player.dead && G.started && G.doom === 0; }
+function cockpitVisible() { return !DIR.on && !PHOTO.on && G.role === 'pilot' && cam.mode === 'cockpit' && !player.dead && G.started && G.doom === 0; }
 function render() {
   const cockOn = cockpitVisible();
   if (post) {
@@ -333,7 +332,7 @@ function render() {
       }
       g.uGradeK.value += (k - g.uGradeK.value) * 0.05; g.uGradeTint.value.x += (r - g.uGradeTint.value.x) * 0.05; g.uGradeTint.value.y += (gg - g.uGradeTint.value.y) * 0.05; g.uGradeTint.value.z += (bb - g.uGradeTint.value.z) * 0.05;
     }
-    post.cockpit.enabled = cockOn; const u = post.u; u.uTime.value = performance.now() / 1000; u.uSpeed.value = 0; u.uHurt.value = hurtK; u.uVig.value = 0.5 + (cockOn ? clamp((POV.g - 3) / 7, 0, 1) * 0.5 * POV.k : 0);   // 已移除：加速時的徑向速度模糊
+    post.cockpit.enabled = cockOn; const u = post.u; u.uTime.value = performance.now() / 1000; u.uSpeed.value = 0; u.uHurt.value = DIR.on || PHOTO.on ? 0 : hurtK; u.uDof.value += ((DIR.on ? DIR.dof : 0) - u.uDof.value) * .12; u.uFocus.value = DIR.focus || 1000; u.uVig.value = 0.5 + (cockOn ? clamp((POV.g - 3) / 7, 0, 1) * 0.5 * POV.k : 0);   // 已移除：加速時的徑向速度模糊
     post.composer.render();
   } else {
     renderer.render(scene, camera);
@@ -343,7 +342,7 @@ function render() {
 function frameUpdate(dt) {
   sky.position.copy(camera.position); stars.position.copy(camera.position); sky.material.uniforms.uTime.value = G.t; hurtK *= Math.exp(-dt * 2.6); updateBoomLights(dt);
   dustMat.uniforms.uCam.value.copy(camera.position); dust.visible = G.role !== 'commander';
-  gridMesh.visible = G.role === 'commander' && G.doom === 0; auraLine.visible = gridMesh.visible && G.tomb;
+  gridMesh.visible = G.role === 'commander' && G.doom === 0 && !DIR.on && !PHOTO.on; auraLine.visible = gridMesh.visible && G.tomb;
   TRAFFIC.update(dt); dockVisual(dt); cockRoot.visible = cockpitVisible(); if (cockRoot.visible) { updateCockFlash(); cabinRig(dt); if (!WALK.on) handsUpdate(dt); cockFxUpdate(dt); } if (WALK.on) walkHands(dt); launchView(dt); walkVisual();
   if (tombMeshes) tombMeshes.rotation.y = Math.sin(G.t * 0.05) * 0.03;
   mobius.userData.mats.forEach((m) => { m.uniforms.uTime.value = G.t; }); { const pu = 1 + 0.06 * Math.sin(G.t * 1.7); ringCore.scale.setScalar(6200 * pu); ringCore2.scale.setScalar(1500 * pu); } mobius.rotation.x = Math.sin(G.t * 0.07) * 0.06; mobius.rotation.y = Math.sin(G.t * 0.05) * 0.08;   // 只輕微晃動，始終正對聯軍陣線

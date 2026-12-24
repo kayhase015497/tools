@@ -8,9 +8,9 @@ function frame(now) {
   if (!assetsReady) return;
   if (BENCH.on && BENCH.i < 0) { benchStart(); return; }
   PERF.begin();
-  const running = G.started && !G.paused && !G.choosing;
+  let dtS = dt; const running = G.started && !G.paused && !G.choosing && !PHOTO.on;
   if (running) {
-    stepWorld(dt);
+    dtS = dirTime(dt, dt); stepWorld(dtS);
     if (G.role === 'commander' && G.doom === 0) updateCommanderCamera(dt);
     FPVAudio.engine(G.role === 'pilot' ? clamp(player.vel.length() / 300, 0, 1) : G.role === 'gunner' ? 0.12 : 0, G.role === 'pilot' && player.boost, G.role === 'pilot' && !player.dead ? (LAUNCH.on ? Math.max(0, LAUNCH.charge) * .8 + (LAUNCH.st === 'shoot' ? .3 : 0) : player.thr) : 0);
   }
@@ -20,7 +20,7 @@ function frame(now) {
   for (const s of allies) { s.sel = false; s.ring = false; }
   if (G.role === 'commander') for (const s of selected) { if (!s.dead) { s.sel = true; s.ring = s.d.hp > 1000; } }
   frameUpdate(dt); PERF.mark('fleet');
-  if (G.started) { fx.update(running ? dt : 0); trails(dt, running); }
+  if (G.started) { fx.update(running ? dtS : 0); trails(dt, running); }
   PERF.mark('fx'); render(); PERF.mark('render'); drawHud(dt);
   if (G.started) updateHudDom(dt);
   PERF.mark('hud'); const cpu = PERF.end(); if (BENCH.on) benchFrame(raw, cpu);
@@ -50,7 +50,8 @@ $('#b-go').addEventListener('click', () => {
     G.mode = selMode; G.role = selRole; G.started = true;
     document.body.classList.toggle('role-cmd', G.role === 'commander'); document.body.classList.toggle('role-pilot', G.role === 'pilot'); document.body.classList.toggle('role-gunner', G.role === 'gunner');
     initWorld(); FPVAudio.setScale(G.role === 'pilot' ? 1 : G.role === 'gunner' ? 3 : 6); FPVAudio.musicSeek(0);
-    if (G.mode !== 'script') { setVeil('#000', 0, 1.2); hudShow(true); G.revealed = true; setObjective(true);
+    if (G.mode === 'clash' && DIR.pref && !BENCH.on) clashOpening();
+    if (G.mode !== 'script') { setVeil('#000', 0, 1.2); hudShow(!DIR.on); DIR.hud = true; G.revealed = true; setObjective(true);
       if (G.mode === 'clash') say(CLASH_HELLO[0], CLASH_HELLO[1], false); else say('Welcome aboard. The fleet is engaging the Antimatter Legion.', '歡迎上艦。艦隊正與反物質軍團交火。', false); } else hudShow(false);
     bossEl.style.display = ''; $('#b-clock-wrap').style.display = G.mode === 'script' ? '' : 'none';
     hintEl.innerHTML = G.role !== 'commander' ? L().toCmd : L().toPilot;
