@@ -63,9 +63,10 @@ tools/
 
 ## 太空戰專案目標（使用者 2026-10-24 指定，務必記住）
 - **以網頁 v2 版（`gadget/space-war-battle-v2.html`）為基礎，大幅提升畫面品質。** 玩法、劇本、UI 以 v2 為基礎。
-- **2026-12-24 起主線是網頁 v3**（`gadget/space-war-battle-v3.html`），依 `docs/space-war/ROADMAP-AAA.md` 的 30 批進行；Godot 版（`godot/`）暫緩，等使用者下指令再跟上。
-- 分工：Claude 全權推進 Godot 畫質提升版（自行實作、驗證、合併），使用者只負責試玩並回饋；每批更新 Godot `BUILD` 版號（HUD 右上／標題選單可見），網頁 v3 則看 F3 面板的 `v3 build N`。
-- 規劃與進度：`docs/space-war/ROADMAP-AAA.md`（Godot：`GODOT-VISUAL-PLAN.md`）；網頁 v2 凍結為基準，不改動。
+- **2026-12-24 起主線是網頁 v3**（`gadget/space-war-battle-v3.html`），`docs/space-war/ROADMAP-AAA.md` 的 30 批已完成（build 49），等試玩回饋；Godot 版（`godot/`）暫緩，等使用者下指令再跟上。
+- 分工：Claude 自行實作、驗證、合併，使用者只負責試玩並回饋（記在 `docs/space-war/FEEDBACK-CHECKLIST.md`）；版號看 F3 面板的 `v3 build N`（Godot 看 HUD 右上）。
+- 網頁 v3 改模型後要重新打包：`tools-src/pack/pack_glb.mjs` → `models/pack/`；改材質後跑 `tools-src/test/space-war/wgsl.js` 驗證 WebGPU。
+- 規劃與進度：`docs/space-war/ROADMAP-AAA.md`（Godot：`GODOT-VISUAL-PLAN.md`，移植清單 `GODOT-PORT-LIST.md`）；網頁 v2 凍結為基準，不改動。
 
 ## 專用 Agents（`.claude/agents/`）
 - `godot-specialist`、`technical-artist`、`performance-analyst`：改寫自 Claude Code Game Studios（MIT），已移除「每次寫檔先問」流程，沿用本專案「Claude 自行實作、驗證、合併」的工作方式。Godot／畫質／效能相關任務可交給它們。
