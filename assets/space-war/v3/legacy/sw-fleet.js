@@ -132,7 +132,7 @@
     fleet.update = function (listA, listB) {
       const ks = fleet.kinds; let ne = 0, nr = 0;
       for (const k in ks) { ks[k].n = 0; if (ks[k].lod) ks[k].lod.n = 0; }
-      const cm = window.__lodCam, zoom = cm ? Math.pow(Math.tan(cm.fov * Math.PI / 360) / Math.tan(55 * Math.PI / 360), 2) : 1;
+      const cm = window.__lodCam, zoom = cm ? Math.pow(1 / (window.__lodK || 1), 2) * Math.pow(Math.tan(cm.fov * Math.PI / 360) / Math.tan(55 * Math.PI / 360), 2) : 1;
       const proc = (ships) => {
         for (let i = 0; i < ships.length; i++) {
           const s = ships[i]; if (s.dead || s.hidden) continue;

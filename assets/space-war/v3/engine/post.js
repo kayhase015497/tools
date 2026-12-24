@@ -31,6 +31,10 @@ export function createPost(renderer, scene, camera, cockScene, cockCam, o) {
     } return q;
   };
   const sp = pass(scene, camera, { samples: o.samples || 0 }), cp = pass(cockScene, cockCam);
+  const cpUpdate = cp.updateBefore.bind(cp), _cc = new W.Color(); cp.updateBefore = (f) => {   // 不在座艙時完全不畫近身場景
+    if (!(uCockOn.value > 0)) return; const r = f.renderer; r.getClearColor(_cc); const al = r.getClearAlpha();
+    r.setClearColor(0x000000, 0); cpUpdate(f); r.setClearColor(_cc, al);   // 泛光／FXAA 會把清除色改成不透明黑，必須在這裡強制透明，否則座艙外全黑（build 30 的錯誤）
+  };
   const sceneTex = sp.getTextureNode('output'), cockTex = cp.getTextureNode('output');
   const baseAt = (uvN) => { const s = sceneTex.sample(uvN), c = cockTex.sample(uvN); return mix(s.rgb, c.rgb, c.a.mul(uCockOn)); };
 
@@ -105,6 +109,7 @@ export function createPost(renderer, scene, camera, cockScene, cockCam, o) {
 
   const post = {
     shocks, uAsp,
+    setScale(v) { sp.setResolutionScale(v); cp.setResolutionScale(Math.max(v, 0.75)); },   // 動態解析度：只縮 3D 場景，最終合成與 HUD 維持全解析度
     composer: { render() { rp.render(); } },
     bloom: { get enabled() { return bloomStrength ? bloomStrength.value > 0 : false; }, set enabled(v) { if (bloomStrength) bloomStrength.value = v ? (o.strength != null ? o.strength : 0.75) : 0; } },
     cockpit: { get enabled() { return uCockOn.value > 0; }, set enabled(v) { uCockOn.value = v ? 1 : 0; } },

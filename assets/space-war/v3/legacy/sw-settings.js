@@ -14,5 +14,11 @@
     inp.addEventListener('change', () => inp.blur());   // 放開就交還鍵盤，避免方向鍵繼續改音量
     lab.append(name, inp, num); row.appendChild(lab); FPVAudio.volume(kind, v);
   }
+  // v3 build 32：畫質檔位（取代舊的高／低切換鈕）
+  const QT_ = { en: ['GRAPHICS', 'Low', 'Medium', 'High', 'Ultra'], zh: ['畫質', '低', '中', '高', '極高'], ja: ['画質', '低', '中', '高', '最高'], ko: ['화질', '낮음', '중간', '높음', '최고'] };
+  for (const l in QT_) QT_[l].forEach((t, i) => { STR[l]['tier' + i] = t; });
+  const qr = document.createElement('div'); qr.className = 'b-grp'; qr.id = 'b-tiersel'; qr.innerHTML = '<label data-i="tier0"></label>' + TIER_NAMES.map((n, i) => `<button class="b-btn" data-v="${n}" data-i="tier${i + 1}" type="button"></button>`).join('');
+  qr.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; try { localStorage.setItem('sw-tier', b.dataset.v); } catch (x) {} window.SW2.TIER_NAME = b.dataset.v; applyTier(TIER_NAMES.indexOf(b.dataset.v)); setSel('#b-tiersel', b.dataset.v); });
+  $('#b-keys').before(qr); $('#b-q').style.display = 'none'; setTimeout(() => setSel('#b-tiersel', window.SW2.TIER_NAME));
   $('#b-keys').before(row); applyLang(G.lang); setSel('#b-mode', selMode); setSel('#b-rolesel', selRole); setSel('#b-voicesel', VOICE_SEL);
 })();

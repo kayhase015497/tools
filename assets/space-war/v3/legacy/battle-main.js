@@ -1,13 +1,6 @@
 /* battle-main.js（v3 build 11：會戰模式） — 啟動、載入、主迴圈、除錯介面 */
 'use strict';
 let lastT = 0, assetsReady = false;
-const gov = { ema: 16, slow: 0, stage: 0 };
-function governor(raw) {   // raw = 實際幀間隔(ms)；持續 > 42 ms（約 24 fps 以下）3 秒就降一級
-  if (!G.started || G.paused || raw > 1000 || raw <= 0 || Q.get('gov') === '0') return;
-  gov.ema += (raw - gov.ema) * 0.06;
-  if (gov.ema > 42) gov.slow += raw / 1000; else gov.slow = Math.max(0, gov.slow - raw / 2000);
-  if (gov.slow > 3 && gov.stage < 3) { gov.stage++; gov.slow = 0; gov.ema = 16; degradeQuality(gov.stage); }
-}
 function frame(now) {
   requestAnimationFrame(frame);
   const raw = now - lastT; if (!BENCH.on) governor(raw);
@@ -73,6 +66,6 @@ window.battleDebug = { G, player, allies, enemies, shots, input, DBG, cc, ccT, s
   warp(sec, aim) { const n = Math.round(sec / 0.05); for (let i = 0; i < n; i++) { if (aim) { if (!player.target || player.target.dead) player.target = enemies.filter((e) => e.kind === 'fly').sort((a, b) => Math.hypot(a.x - player.pos.x, a.z - player.pos.z) - Math.hypot(b.x - player.pos.x, b.z - player.pos.z))[0] || null; } stepWorld(0.05); fx.update(0.05); } },
   CLASH, killShip, setRole, selectGroup, orderMove, orderCharge, orderHold, orderFocus, orderTomb, callSupport, cycleTarget, issueOrder, awacsUnit, allocateTargets, setCam(m) { cam.mode = m; if (player.ship) player.ship.hidden = m === 'cockpit'; } };
 G.lite = true; try { G.fleetScale = Math.max(1, Math.min(5, +(Q.get('scale') || localStorage.getItem('sw2-scale') || 2) | 0)); } catch (e) { G.fleetScale = 2; }   // v2 預設：護盾泡泡、艦體損傷、受損冒煙起火全部關閉（F8 可開）
-window.G = G; window.swPerf = PERF; window.battleKnobs = { get: () => knobs, set: setKnob };   // v2：F3 面板的效能旋鈕
+window.G = G; window.swPerf = PERF; window.swGov = GOV; window.battleKnobs = { get: () => knobs, set: setKnob };   // v2：F3 面板的效能旋鈕
 // 測試用：在同一個工作週期內走完一幀的「相機 → 艦隊矩陣 → 特效更新 → 繪製」（無頭瀏覽器的 requestAnimationFrame 太慢，截圖前呼叫它）
 window.__frameOnce = () => { placeCamera(0.016); fleet.update(allies, enemies); for (const s of allies) { s.sel = false; s.ring = false; } frameUpdate(0.016); fx.update(0.0001); render(); drawHud(0.016); };

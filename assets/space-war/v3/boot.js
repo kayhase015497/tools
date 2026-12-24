@@ -16,7 +16,10 @@ import { createPost } from './engine/post.js';
 
 W.ColorManagement.enabled = false;
 const Q = new URLSearchParams(location.search), coarse = matchMedia('(pointer: coarse)').matches;
-const QUALITY = Q.get('q') || (coarse ? 'low' : 'high');
+const TIER_NAMES = ['low', 'medium', 'high', 'ultra'];
+let TIER_NAME = Q.get('q'); try { TIER_NAME = TIER_NAME || localStorage.getItem('sw-tier'); } catch (e) {}
+if (!TIER_NAMES.includes(TIER_NAME)) TIER_NAME = coarse ? 'low' : 'high';
+const QUALITY = TIER_NAME === 'low' ? 'low' : 'high';   // 既有程式只分兩級；四級的差異在 sw-gov.js
 const wantGPU = Q.get('r') === 'gl' ? false : !!navigator.gpu;
 
 const canvas = document.getElementById('b-canvas');
@@ -53,15 +56,15 @@ const THREE = Object.assign({}, W, {
   sRGBEncoding: 3001, LinearEncoding: 3000, GLTFLoader
 });
 window.THREE = THREE;
-window.SW2 = { W, THREE, renderer, QUALITY, isGPU, backend: isGPU ? 'WebGPU' : 'WebGL2', nodes, createPost, envTex: null, skyTex: null };
+window.SW2 = { W, THREE, renderer, QUALITY, TIER_NAME, isGPU, backend: isGPU ? 'WebGPU' : 'WebGL2', nodes, createPost, envTex: null, skyTex: null };
 window.FPVPost = { create: (...a) => createPost(...a) };
 console.info('[v3] backend:', window.SW2.backend, '· quality:', QUALITY);
 
 const BASE3 = new URL('./legacy/', import.meta.url).href, BASE2 = new URL('../v2/legacy/', import.meta.url).href;   // v3 只放有改的檔案，其餘沿用 v2
-const V3_FILES = new Set(['sw-bench', 'sw-settings', 'sw-fleet', 'sw-gunner', 'sw-rts', 'sw-clash', 'sw-fx', 'sw-breakup', 'fpv-audio', 'battle-render', 'sw-trails', 'sw-plumes', 'sw-scenery', 'battle-sim', 'battle-ui', 'battle-main']);
-const BUILD = 31;   // F3 面板顯示的版號；同時當作腳本網址參數，避免瀏覽器讀到舊快取
+const V3_FILES = new Set(['sw-gov', 'sw-bench', 'sw-settings', 'sw-fleet', 'sw-gunner', 'sw-rts', 'sw-clash', 'sw-fx', 'sw-breakup', 'fpv-audio', 'battle-render', 'sw-trails', 'sw-plumes', 'sw-scenery', 'battle-sim', 'battle-ui', 'battle-main']);
+const BUILD = 32;   // F3 面板顯示的版號；同時當作腳本網址參數，避免瀏覽器讀到舊快取
 window.SW2.BUILD = BUILD;
-const FILES = ['sw-assets', 'sw-env', 'sw-fx', 'sw-fleet', 'sw-breakup', 'fpv-audio', 'battle-core', 'battle-render', 'sw-trails', 'sw-plumes', 'sw-scenery', 'battle-sim', 'battle-ui', 'sw-rts', 'sw-clash', 'sw-gunner', 'sw-settings', 'sw-bench', 'battle-main'];
+const FILES = ['sw-assets', 'sw-env', 'sw-fx', 'sw-fleet', 'sw-breakup', 'fpv-audio', 'battle-core', 'battle-render', 'sw-trails', 'sw-plumes', 'sw-scenery', 'battle-sim', 'battle-ui', 'sw-rts', 'sw-clash', 'sw-gunner', 'sw-gov', 'sw-settings', 'sw-bench', 'battle-main'];
 for (const f of FILES) {
   await new Promise((res, rej) => { const s = document.createElement('script'); s.src = (V3_FILES.has(f) ? BASE3 : BASE2) + f + '.js?b=' + BUILD; s.onload = res; s.onerror = () => rej(new Error('載入失敗：' + f)); document.body.appendChild(s); });
 }
@@ -108,7 +111,7 @@ window.SW2.snap = () => {
     requestAnimationFrame(loop); n++; const t = performance.now();
     if (t - t0 > 500) { fps = n * 1000 / (t - t0); n = 0; t0 = t; if (on) {
       const D = window.battleDebug, r = window.SW2.renderer, ps = r.getPixelRatio();
-      el.textContent = `v3 build ${BUILD} · ${window.SW2.backend} · ${window.SW2.QUALITY}\n${fps.toFixed(1)} fps · ${(1000 / Math.max(fps, 1)).toFixed(1)} ms · cpu ${window.swPerf ? window.swPerf.cpu.toFixed(1) + ' ms (' + Object.entries(window.swPerf.seg).map(([k, v]) => k + ' ' + v.toFixed(1)).join(' ') + ')' : ''}\n${Math.round(innerWidth * ps)}×${Math.round(innerHeight * ps)} (×${ps})\n${gpuName || 'GPU: n/a'}\nships ${D ? D.allies.length + D.enemies.length : 0} · particles ${D && D.fx ? D.fx.particleCount : 0}\nsounds ${window.FPVAudio.stats.voices}/${window.FPVAudio.stats.max} (peak ${window.FPVAudio.stats.peak})\n` + (window.battleKnobs ? (k => `[F4] 解析度比例 ×${k.res}   [F5] 抗鋸齒 ${k.msaa ? k.msaa + '×' : '關'}\n[F6] 泛光 ${k.bloom ? '開' : '關'}   [F7] 體積光 ${k.cinema ? '開' : '關'}   [F8] 護盾/損傷特效 ${window.G.lite ? '關' : '開'}\n[F9] 艦隊規模 ×${window.G.fleetScale}（增援即時生效；初始艦隊需重新開始）\n[F10] 即時陰影 ${k.shadow ? '開' : '關'}`)(window.battleKnobs.get()) : '');
+      el.textContent = `v3 build ${BUILD} · ${window.SW2.backend} · ${window.SW2.TIER_NAME}\n${fps.toFixed(1)} fps · ${(1000 / Math.max(fps, 1)).toFixed(1)} ms · cpu ${window.swPerf ? window.swPerf.cpu.toFixed(1) + ' ms (' + Object.entries(window.swPerf.seg).map(([k, v]) => k + ' ' + v.toFixed(1)).join(' ') + ')' : ''}\n${Math.round(innerWidth * ps)}×${Math.round(innerHeight * ps)} (×${ps})${window.swGov ? ' · 3D ' + Math.round(window.swGov.scale * 100) + '%' + (window.swGov.lodK < 1 ? ' · LOD ' + window.swGov.lodK : '') : ''}\n${gpuName || 'GPU: n/a'}\nships ${D ? D.allies.length + D.enemies.length : 0} · particles ${D && D.fx ? D.fx.particleCount : 0}\nsounds ${window.FPVAudio.stats.voices}/${window.FPVAudio.stats.max} (peak ${window.FPVAudio.stats.peak})\n` + (window.battleKnobs ? (k => `[F4] 解析度比例 ×${k.res}   [F5] 抗鋸齒 ${k.msaa ? k.msaa + '×' : '關'}\n[F6] 泛光 ${k.bloom ? '開' : '關'}   [F7] 體積光 ${k.cinema ? '開' : '關'}   [F8] 護盾/損傷特效 ${window.G.lite ? '關' : '開'}\n[F9] 艦隊規模 ×${window.G.fleetScale}（增援即時生效；初始艦隊需重新開始）\n[F10] 即時陰影 ${k.shadow ? '開' : '關'}`)(window.battleKnobs.get()) : '');
     } }
   })();
 })();
