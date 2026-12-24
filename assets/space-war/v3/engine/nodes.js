@@ -7,11 +7,12 @@
  */
 import * as W from 'three/webgpu';
 import {
-  Fn, float, vec2, vec3, vec4, uniform, attribute, varying, positionLocal, positionView, normalView, cameraPosition, cameraViewMatrix, cameraProjectionMatrix,
+  Fn, float, vec2, vec3, vec4, uniform, attribute, varying, positionLocal, positionGeometry, positionView, normalView, cameraPosition, cameraViewMatrix, cameraProjectionMatrix,
   modelViewMatrix, uv, mix, smoothstep, exp, pow, length, normalize, cross, dot, clamp, max, min, abs, select, sin, cos, acos, asin, atan, fract, floor, mod,
-  Discard, If, materialColor, materialEmissive, cubeTexture, oneMinus, fwidth, step, viewportSize
+  Discard, If, texture, materialColor, materialEmissive, cubeTexture, oneMinus, fwidth, step, viewportSize
 } from 'three/tsl';
 import { hash3, fbm3, fbm2, vn2, pointSpriteClip } from './tsl-lib.js';
+import { detailTexture } from './cabin-mat.js';
 
 const ADD = W.AdditiveBlending;
 function fxMaterial(o) {
@@ -385,15 +386,20 @@ export function rimize(nm) {   // v3 build 9：艦艇輪廓光（上緣冷藍、
 }
 const dmgTime = uniform(0);
 export const damageTime = dmgTime;
-export function damageize(nm) {   // 每個實例的 aDmg（0~1）：艦體燒黑，裂縫發出熔岩般的橘光
-  const dmg = attribute('aDmg', 'float'), vDmg = varying(dmg, 'vDmg');
-  const n1 = fbm3(positionLocal.mul(0.55));
-  const shade = oneMinus(smoothstep(0.05, 0.85, vDmg).mul(float(0.3).add(n1.mul(0.7))).mul(0.88));
-  const cr0 = oneMinus(abs(fbm3(positionLocal.mul(0.42).add(3.1)).mul(2.0).sub(1.0)));
-  const cr = smoothstep(0.9, 0.985, cr0.mul(float(0.75).add(fbm3(positionLocal.mul(1.3)).mul(0.25))));
-  const pulse = sin(dmgTime.mul(5.0).add(positionLocal.x.mul(0.4))).mul(0.25).add(0.75);
-  nm.colorNode = (nm.colorNode || materialColor).mul(vec4(shade, shade, shade, 1.0));
-  nm.emissiveNode = (nm.emissiveNode || materialEmissive).add(vec3(3.2, 0.7, 0.1).mul(cr).mul(smoothstep(0.3, 0.8, vDmg)).mul(pulse));
+export function damageize(nm) {   // v3 build 44：每個實例的 aDmg。0～1＝受損程度（焦痕→熔融裂縫→大片燃燒），1～2＝瀕死（燈光閃滅、內部透光）
+  const dmg = attribute('aDmg', 'float'), vDmg = varying(dmg, 'vDmg'), t = detailTexture(), pl = positionGeometry;
+  const st = Fn(() => {   // 回傳 (變暗, 裂縫光, 燈光倍率, 內部透光)；未受損直接跳過取樣
+    const o = vec4(1.0, 0.0, 1.0, 0.0).toVar();
+    If(vDmg.greaterThan(0.02), () => {
+      const s1 = texture(t, pl.xz.mul(0.030).add(pl.y.mul(0.021))).level(0), s2 = texture(t, pl.zy.mul(0.017).add(pl.x.mul(0.023))).level(0), k = min(vDmg, 1.0), n = s1.w.mul(0.55).add(s2.z.mul(0.45));
+      const scorch = smoothstep(oneMinus(k).mul(0.62).add(0.18), oneMinus(k).mul(0.62).add(0.36), n), ridge = oneMinus(abs(s2.w.mul(2.0).sub(1.0))), crack = smoothstep(0.93, 1.0, ridge.add(s1.x.mul(0.05))).mul(smoothstep(0.30, 0.75, k)), core = smoothstep(oneMinus(k).mul(0.55).add(0.52), oneMinus(k).mul(0.55).add(0.70), n.add(s1.y.mul(0.05))).mul(smoothstep(0.45, 0.9, k));
+      const die = max(vDmg.sub(1.0), 0.0), fl = step(0.45, fract(sin(floor(dmgTime.mul(17.0)).add(floor(pl.z.mul(0.35)).mul(3.1))).mul(43758.5)));
+      o.assign(vec4(oneMinus(scorch.mul(0.86)), crack.mul(1.1).add(core.mul(0.6).mul(sin(dmgTime.mul(6.0).add(pl.z.mul(0.9)).add(n.mul(20.0))).mul(0.3).add(0.7))), mix(float(1.0), fl.mul(oneMinus(die.mul(0.85))), step(0.001, die)), die.mul(smoothstep(0.42, 0.75, s2.z)).mul(sin(dmgTime.mul(23.0).add(pl.z.mul(0.5))).mul(0.4).add(0.6))));
+    });
+    return o;
+  })();
+  nm.colorNode = (nm.colorNode || materialColor).mul(vec4(vec3(st.x), 1.0));
+  nm.emissiveNode = (nm.emissiveNode || materialEmissive).mul(st.z).add(vec3(2.6, 0.58, 0.09).mul(st.y)).add(vec3(3.0, 1.1, 0.3).mul(st.w));
   return nm;
 }
 export function tombize(nm, albedoK) {   // 鐵墓：本體壓暗，只留一圈紅色菲涅爾輪廓光

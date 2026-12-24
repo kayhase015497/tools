@@ -53,5 +53,9 @@ function setScenery(on) {
   cube.value = on ? SCENERY.skies.clash : SCENERY.skies.base;
   starMat.uniforms.uPlanet.value = on ? 1 : 0;
   if (SCENERY.group) SCENERY.group.visible = on;
+  // v3 build 44：金屬反射改用這個模式真正的天空；行星一側給一點藍紫色反光
+  if (on && !SCENERY.env) { try { const pm = new THREE.PMREMGenerator(renderer), rt = pm.fromCubemap(SCENERY.skies.clash); SCENERY.env = rt.texture; window.SW2.envTex = rt.texture; for (const k in fleet.kinds) for (const me of fleet.kinds[k].meshes) if (me.material.envMap) { me.material.envMap = rt.texture; me.material.envMapIntensity = 0.55; me.material.needsUpdate = true; } } catch (e) { console.warn('會戰環境反射建立失敗，沿用原本的', e); } }
+  if (on) { const d = window.SW2.nodes.PLANET.dir; if (d) { const v = d.value || d; if (v && isFinite(v.x)) lights.rim.position.set(v.x, v.y, v.z).multiplyScalar(400); } lights.rim.color.set(0x6a7cff); lights.rim.intensity = 0.95 * Math.PI; }
+  scene.fog = on ? new THREE.FogExp2(0x0a1026, 0.000034) : null;   // 遠處偏藍、偏灰的空氣透視，只有會戰模式（劇情與自由模式的鐵墓維持原樣）
   if (on && SCENERY.dustMat) SCENERY.dustMat.uniforms.scale.value = innerHeight * renderer.getPixelRatio() / (2 * Math.tan(THREE.MathUtils.degToRad(FOV) / 2));
 }

@@ -158,7 +158,8 @@ function fire(src, ox, oy, oz, dx, dy, dz, spd, dmg, w, len, col, life) {
   shots.push({ x: ox, y: oy, z: oz, vx: dx * spd, vy: dy * spd, vz: dz * spd, life: life || 3, dmg: src.side === 'e' ? dmg * G.enemyDmg : dmg, side: src.side, w, len, col, src, spd });
 }
 function impact(x, y, z, big, col) {
-  if (!fx) return; const c = col || [1, 0.8, 0.5];
+  if (!fx) return; const c = col || [1, 0.8, 0.5]; const dc = Math.hypot(x - camera.position.x, y - camera.position.y, z - camera.position.z);
+  if (dc < 1400) for (let i = 0; i < 5; i++) { const sp = rnd(18, 60) * (1 + big * .1); fx.emit(x, y, z, rnd(-1, 1) * sp, rnd(-1, 1) * sp, rnd(-1, 1) * sp, 1.6, rnd(.8, 1.2), rnd(.3, .6), rnd(.5, 1.1), rnd(.3, .9), 1.1); }   // 近處看得到的裝甲碎屑
   fx.emit(x, y, z, 0, 0, 0, 1, 0.95, 0.85, big * 5, 0.09, 0, 0, 1.3);                      // 命中瞬間的亮閃
   fx.emit(x, y, z, 0, 0, 0, c[0], c[1], c[2], big * 14, 0.18, 0, 1);
   const n = 6 + Math.min(10, Math.floor(big));
@@ -186,36 +187,30 @@ function stepShields(dt) {
   f(allies); f(enemies);
 }
 /* 艦體損傷：受損的主力艦冒煙、噴火花、起火，重傷時偶爾發生小型二次爆炸（艦體的焦黑與裂縫發光在 sw-fleet 的材質裡） */
-let dmgFxBudget = 0;
+/* v3 build 44：固定傷口（每艦 3 處），沿航跡拖出煙與火；只處理鏡頭附近最多 7 艘 */
+let dmgFxT = 0;
 function stepDamageFx(dt) {
-  if (!fx.smoke || G.lite) return;
-  dmgFxBudget = 0;   // 每幀最多讓 6 艘受損艦冒煙起火（體積煙霧填充成本高，離鏡頭遠的不處理）
-  const f = (list) => {
-    for (let i = 0; i < list.length; i++) {
-      const s = list[i]; if (s.dead || s.d.hp < 2500 || s.isPlayer) continue;
-      const dm = 1 - s.hp / s.hpMax; if (dm < 0.3) continue;
-      if (Math.abs(s.x - camera.position.x) > 9000 || Math.abs(s.z - camera.position.z) > 9000 || Math.abs(s.y - camera.position.y) > 9000) continue;
-      if (++dmgFxBudget > 6) return;
-      const k = clamp((dm - 0.3) / 0.7, 0, 1), R = s.rad * 0.8;
-      if (Math.random() < dt * (0.5 + 1.2 * k)) {                              // 傷口冒煙
-        const u = rnd(-0.5, 0.8), a = rnd(0, TAU), c = Math.sqrt(1 - u * u);
-        fx.smoke(s.x + Math.cos(a) * c * R, s.y + u * R, s.z + Math.sin(a) * c * R, s.vx * 0.2 + rnd(-8, 8), s.vy * 0.2 + rnd(6, 20), s.vz * 0.2 + rnd(-8, 8), R * 0.1, R * rnd(0.3, 0.55), rnd(2.5, 4.5), [0.04, 0.03, 0.03], 0.4, 1.3);
-      }
-      if (k > 0.35 && Math.random() < dt * (0.6 + 2.0 * k)) {                       // 火舌與火花
-        const u = rnd(-0.5, 0.8), a = rnd(0, TAU), c = Math.sqrt(1 - u * u), px = s.x + Math.cos(a) * c * R, py = s.y + u * R, pz = s.z + Math.sin(a) * c * R;
-        fx.fire(px, py, pz, rnd(-6, 6), rnd(4, 16), rnd(-6, 6), R * 0.06, R * rnd(0.12, 0.22), rnd(0.4, 0.9), s.side === 'e' ? [0.75, 0.3, 1.0] : [1.0, 0.5, 0.12], 1.2, 1);
-        for (let j = 0; j < 3; j++) fx.emit(px, py, pz, rnd(-1, 1) * R * 0.3, rnd(-0.2, 1) * R * 0.3, rnd(-1, 1) * R * 0.3, 1, rnd(0.5, 0.8), 0.25, Math.max(2, R * 0.015), rnd(0.5, 1.4), 1.2);
-      }
-      if (k > 0.7 && Math.random() < dt * 0.12 * k) {                           // 重傷：小型二次爆炸
-        const a = rnd(0, TAU), px = s.x + Math.cos(a) * R * 0.7, pz = s.z + Math.sin(a) * R * 0.7, py = s.y + rnd(-0.3, 0.5) * R;
-        fx.explode(px, py, pz, clamp(s.d.boom * 0.12, 0.8, 2.2), s.side === 'e', clamp(R / 160, 1, 6)); FPVAudio.explode(2, { x: px, y: py, z: pz });
-      }
+  dmgFxT -= dt; if (dmgFxT > 0) return; const D = 0.11; dmgFxT = D; let n = 0; const c = camera.position;
+  for (const list of [allies, enemies]) for (const s of list) {
+    if (s.dead || s.hidden || s.d.hp < 2500 || s.kind === 'moon') continue; const dm = s.doomed ? 1 : 1 - s.hp / s.hpMax; if (dm < .32) continue; const dc = Math.hypot(s.x - c.x, s.y - c.y, s.z - c.z); if (dc > 8000) continue; if (++n > 7) return;
+    if (!s.wounds) { s.wounds = []; for (let i = 0; i < 3; i++) s.wounds.push([rnd(-.7, .7), rnd(.1, .8) * (i % 2 ? 1 : -1), rnd(-.75, .75)]); } if (!hullSetup(s)) continue; const B = _hb, k = clamp((dm - .32) / .6, 0, 1), nw = 1 + Math.floor(k * 2.4), e = s.side === 'e';
+    for (let i = 0; i < nw && i < 3; i++) { const w = s.wounds[i], l = Math.hypot(w[0], w[1], w[2]) || 1, ax = w[0] / l * B.rx * .8, ay = w[1] / l * B.ry * .8, az = w[2] / l * B.rz * .8, x = s.x + B.ex.x * ax + B.ey.x * ay + B.ez.x * az, y = s.y + B.ex.y * ax + B.ey.y * ay + B.ez.y * az, z = s.z + B.ex.z * ax + B.ey.z * ay + B.ez.z * az, r = Math.min(60, s.rad * .16) * (.6 + k * .7);
+      const ox = (x - s.x) / s.rad, oy = (y - s.y) / s.rad, oz = (z - s.z) / s.rad, f = dc > 4500 ? .4 : 1;
+      if (Math.random() < .42 * f) fx.smoke(x, y, z, s.vx * .25 + ox * r * .5, s.vy * .25 + oy * r * .5, s.vz * .25 + oz * r * .5, r * .3, r * rnd(1.4, 2.4), rnd(2.4, 4.2), e ? [.32, .12, .5] : [.5, .2, .06], .5, .85);
+      if (k > .22 && Math.random() < .55 * f) fx.boom(x, y, z, s.vx * .7 + ox * r * .6, s.vy * .7 + oy * r * .6, s.vz * .7 + oz * r * .6, r * rnd(.7, 1.15), rnd(.7, 1.1), e ? 1 : 0, 0, .9);
+      if (Math.random() < .5 * f) for (let j = 0; j < 3; j++) fx.emit(x, y, z, ox * rnd(20, 70) + rnd(-20, 20), oy * rnd(20, 70) + rnd(-20, 20), oz * rnd(20, 70) + rnd(-20, 20), e ? .9 : 1.3, e ? .4 : .7, e ? 1.4 : .25, rnd(1.2, 2.6), rnd(.5, 1.3), 1.2);
+      if (i === 0 && dm < .6 && Math.random() < .3 * f) fx.emit(x, y, z, ox * 60, oy * 60, oz * 60, .16, .18, .2, r * .9, .7, 1.4, 0, 1.8);   // 漏氣
     }
-  };
-  f(allies); f(enemies);
+  }
+}
+/* 大艦瀕死：先是內部接連殉爆、燈光閃滅，最後才斷裂 */
+function doomShip(s, src) {
+  const L = clamp(s.rad / 260, .9, 3.2); s.doomed = true; s.hp = 1; s.doomT = G.t; s.doomL = L; const n = Math.round(3 + L * 2.4), e = s.side === 'e', U = clamp(s.scale * .3, 2, 10);
+  for (let i = 0; i < n; i++) fx.later(L * Math.pow(i / n, .75), () => { if (s.dead || !hullSetup(s)) return; const B = _hb, a = rnd(-.6, .6) * B.rx, b = rnd(-.5, .7) * B.ry, c = rnd(-.85, .85) * B.rz, x = s.x + B.ex.x * a + B.ey.x * b + B.ez.x * c, y = s.y + B.ex.y * a + B.ey.y * b + B.ez.y * c, z = s.z + B.ex.z * a + B.ey.z * b + B.ez.z * c; fx.explode(x, y, z, 1.6 + L * .5, e, U * .55); boomLight(x, y, z, 1.6, e ? [.7, .4, 1] : [1, .6, .3]); FPVAudio.explode(4, { x, y, z }); });
+  fx.later(L, () => { if (!s.dead) killShip(s, src); });
 }
 function damage(s, dmg, x, y, z, src) {
-  if (s.dead) return;
+  if (s.dead || s.doomed) return;
   if (s.isPlayer) { hurtPlayer(dmg, x, y, z); return; }
   if (src && (src === G.gunShip || (src === player.ship && !player.dead))) markHit(false);
   if (src) { const k = src.kind + '>' + s.kind; DBG.hits[k] = (DBG.hits[k] || 0) + 1; DBG.dmg[k] = (DBG.dmg[k] || 0) + dmg; }
@@ -223,7 +218,7 @@ function damage(s, dmg, x, y, z, src) {
   if (s.sh > 0) { dmg = shieldAbsorb(s, dmg, x, y, z); if (dmg <= 0) return; }
   s.hp -= dmg; s.hitT = G.t;
   if (s.side === 'a' && s.hp > 0 && s.hp < s.hpMax * 0.5 && !s.hitCalled) { s.hitCalled = true; radioSay(s, 'hit'); }
-  if (s.hp <= 0) killShip(s, src);
+  if (s.hp <= 0) { if (s.d.boom >= 6 && G.doom === 0) doomShip(s, src); else killShip(s, src); }
 }
 /* v3 build 10：玩家命中／擊墜回饋（HUD 標記由 battle-ui 畫） */
 const HITMARK = { t: -9, kill: -9, snd: -9 };
@@ -425,7 +420,7 @@ function stepVLS(m, dt) {
   const fl = m.age - m.t1 < 0.35 ? 1.5 : 1, fk = rnd(0.8, 1.25), bx = m.x - m.fx * 9, by = m.y - m.fy * 9, bz = m.z - m.fz * 9, Lf = 36 * fl * fk;
   fx.beam(bx, by, bz, bx - m.fx * Lf, by - m.fy * Lf, bz - m.fz * Lf, { color: [1, 0.5, 0.16], width: 4.4 * fl, dur: Math.max(dt * 1.8, 0.04), len: 0 });
   fx.beam(bx, by, bz, bx - m.fx * Lf * 0.45, by - m.fy * Lf * 0.45, bz - m.fz * Lf * 0.45, { color: [1, 0.93, 0.8], width: 1.5 * fl, dur: Math.max(dt * 1.8, 0.04), len: 0 });
-  fx.emit(bx, by, bz, 0, 0, 0, 1, 0.8, 0.5, 9 * fl, 0.05, 0, 0);
+  fx.emit(bx, by, bz, 0, 0, 0, 1, 0.8, 0.5, 9 * fl, 0.05, 0, 0); mslSmoke(m, dt, 1.7);
   // 尾焰軌跡：沿飛行路徑連續放小顆發光粒子（壽命短、亮度隨壽命平方衰減、尺寸漸縮）→ 越遠離彈尾越暗，拉出漸隱的尾焰；另有很淡的細煙
   const nT = Math.max(1, Math.round(dt * 90));
   for (let j = 0; j < nT; j++) { const f = j / nT, tx = m.x - m.vx * dt * f - m.fx * 10, ty = m.y - m.vy * dt * f - m.fy * 10, tz = m.z - m.vz * dt * f - m.fz * 10;
@@ -433,6 +428,9 @@ function stepVLS(m, dt) {
   if (fx.smoke && !G.lite && Math.random() < dt * 22) fx.smoke(m.x - m.fx * 12, m.y - m.fy * 12, m.z - m.fz * 12, rnd(-3, 3), rnd(-3, 3), rnd(-3, 3), 2.2, 8, 1.5, [0.55, 0.55, 0.58], 0.4, 0.3);
   return m.life > 0;
 }
+/* 近處的飛彈留下會彎曲擴散的煙跡（螺旋微擾，8 秒內散去） */
+const nearK = (m) => clamp(Math.hypot(m.x - camera.position.x, m.y - camera.position.y, m.z - camera.position.z) / 260, .12, 1);   // 剛離機的飛彈尾焰不要糊滿畫面
+function mslSmoke(m, dt, k) { m.sm = (m.sm || 0) - dt; if (m.sm > 0) return; const d = Math.hypot(m.x - camera.position.x, m.y - camera.position.y, m.z - camera.position.z); if (d > 3200 || d < 70) { m.sm = .05; return; } m.sm = d < 1200 ? .035 : .075; const a = (m.life || 0) * 9; fx.smoke(m.x, m.y, m.z, Math.cos(a) * 3.5 + rnd(-1, 1), Math.sin(a) * 3.5 + rnd(-1, 1), rnd(-2, 2), 1.4 * k, rnd(6, 10) * k, rnd(2.2, 3.4), [.55, .42, .32], .6, .42); }
 function stepMissile(m, dt) {
   if (m.vls) return stepVLS(m, dt);
   const tg = m.tgt;
@@ -444,8 +442,8 @@ function stepMissile(m, dt) {
   } else { if (missileLost(m, dt)) return false; m.spd = Math.min(m.spd + 330 * dt, 340); m.vx = m.fx * m.spd; m.vy = m.fy * m.spd; m.vz = m.fz * m.spd; }
   m.x += m.vx * dt; m.y += m.vy * dt; m.z += m.vz * dt; m.life -= dt;
   const mk = m.big ? 6 : 1;   // 艦載飛彈體型大，拖尾與彈頭光點跟著放大才看得見
-  fx.emit(m.x, m.y, m.z, rnd(-2, 2), rnd(-2, 2), rnd(-2, 2), 1, 0.7, 0.35, 5 * mk, 0.7 + (mk > 1 ? 0.8 : 0), 1.5);
-  fx.emit(m.x, m.y, m.z, 0, 0, 0, 1, 1, 0.9, 4 * mk, 0.05, 0, 0);
+  fx.emit(m.x, m.y, m.z, rnd(-2, 2), rnd(-2, 2), rnd(-2, 2), 1, 0.7, 0.35, 5 * mk * nearK(m), 0.7 + (mk > 1 ? 0.8 : 0), 1.5); mslSmoke(m, dt, 1);
+  fx.emit(m.x, m.y, m.z, 0, 0, 0, 1, 1, 0.9, 4 * mk * nearK(m), 0.05, 0, 0);
   return m.life > 0;
 }
 
@@ -587,7 +585,7 @@ function aiCapital(s, dt) {
     const tg = s.tgt && !s.tgt.dead ? s.tgt : null;
     if (tg) { const dist = Math.hypot(tg.x - s.x, tg.y - s.y, tg.z - s.z); turnToward(s, tg.x, tg.y, tg.z, dt, d.turn || 0.06); moveFwd(s, dist > 1500 ? d.spd : d.spd * 0.3, dt); } else moveFwd(s, d.spd * 0.5, dt);
   }
-  if (d.noGun) return;
+  if (d.noGun || s.doomed) return;
   const manned = s === G.gunShip;   // 砲手操作中的艦：主砲與飛彈交給玩家，防空火網照舊自動
   const isFgt = (e) => e.d.cls === 'fgt', isBig = (e) => e.d.cls !== 'fgt';
   // 主力光束砲（藍：聯軍／紅：反物質軍團）：瞬發的粗光束，優先打大型目標；月球艦改發範圍轟炸的光束泡
@@ -870,8 +868,8 @@ function playerFire() {
   const T_ = P.target;
   if (T_ && !T_.dead) { const l = leadPoint({ x: gun.x, y: gun.y, z: gun.z }, T_, 1900, V3); const ang = V3.clone().sub(P.pos).normalize().dot(V2); if (ang > 0.985) { tx_ = l.x; ty_ = l.y; tz_ = l.z; } }
   V3.set(tx_ - gun.x, ty_ - gun.y, tz_ - gun.z).normalize();
-  fire(s, gun.x, gun.y, gun.z, V3.x, V3.y, V3.z, 1900 + P.vel.length() * 0.3, 16, 0.5, 34, [0.3, 0.72, 1], 2.1);
-  FPVAudio.fire('player', { pan: gunSide < 2 ? -0.35 : 0.35 });
+  fire(s, gun.x, gun.y, gun.z, V3.x, V3.y, V3.z, 1900 + P.vel.length() * 0.3, 16, 0.42, 26, s.kind === 'ifgt' ? [1.5, 0.42, 0.22] : [0.35, 0.95, 1.6], 2.1);
+  FPVAudio.fire('player', { pan: gunSide < 2 ? -0.35 : 0.35 }); muzzleFx(gun, s.kind);
 }
 /* 飛彈補給：剩 2 發以下開始亮 HUD 並導引到最近的補給艦（HSS／無畏艦／仙舟無畏艦），靠近停留 2 秒補滿 */
 const RESUPPLY_TIME = 2.0, SUPPLY_KINDS = ['hss', 'xzd'];
@@ -895,7 +893,7 @@ function playerMissile() {
   const P = player; if (P.missiles <= 0 || !P.target || P.target.dead) return;
   P.mslCd = 0.8; P.missiles--; V2.set(0, 0, 1).applyQuaternion(P.q);
   shots.push({ homing: true, x: P.pos.x + V2.x * 12, y: P.pos.y - 3, z: P.pos.z + V2.z * 12, vx: P.vel.x, vy: P.vel.y, vz: P.vel.z, fx: V2.x, fy: V2.y, fz: V2.z, spd: Math.max(150, P.vel.length()), life: 9, dmg: 420, side: 'a', src: P.ship, tgt: P.target });
-  FPVAudio.missile(); HANDS.act('missile');
+  FPVAudio.missile(); HANDS.act('missile'); muzzleFx(null, P.ship.kind);
 }
 function cycleTarget(mode) {
   const prev = player.target, P = player;
