@@ -20,7 +20,7 @@ function launchAllowed() { return G.mode !== 'script' && LAUNCH.pref !== 'off' &
 LAUNCH.home = () => allies.find((s) => s.kind === 'hss' && !s.dead) || null;
 /* 開始出擊。full＝完整版（首次）；短版直接從軌道上充能開始 */
 function launchBegin(full) {
-  const P = player, h = LAUNCH.home(); if (!h) return false; if (!HANGAR.ready) buildHangarBox();
+  const P = player, h = LAUNCH.home(); if (!h || !HANGAR.ready) return false; hangarParked();
   const kind = P.orig && !P.orig.dead ? P.orig.kind : Math.random() < 0.5 ? 'fgt' : 'ifgt';
   const s = mkShip(kind, h.x, h.y, h.z, 0); allies.splice(allies.indexOf(s), 1); s.q = P.q; s.hidden = true; s.isPlayer = false; P.ship = s;
   P.dead = false; P.target = null; P.w.set(0, 0, 0); P.vel.set(0, 0, 0); P.thr = 0; P.boost = false; P.shield = P.shieldMax; P.hull = P.hullMax; P.energy = P.heat = 100; P.missiles = 8; P.needSupply = false; P.resT = 0; P.resting = false; P.supplyTgt = null;
@@ -71,7 +71,9 @@ function launchStep(dt) {
 function launchView(dt) {
   const L = LAUNCH; if (!L.on) { for (const l of hangarLight) l.intensity = 0; hangarFill.intensity = 0; return; }
   const a = fleet.kinds[player.ship.kind].anchors.HP_COCKPIT || _la.set(0, 0, 0), R = HANGAR.root;
-  R.position.set(-L.x - a.x, -L.y - a.y, -L.z - a.z); R.visible = true; hangarSet(L.lit, L.wave, L.door, L.st === 'boot' || L.st === 'lift' ? L.y : 0);
+  R.position.set(-L.x - a.x, -L.y - a.y, -L.z - a.z); R.visible = true; const low = L.st === 'boot' || L.st === 'lift', U = HU(); U.uRoot.value.copy(R.position); hangarSet(L.lit, L.wave, L.door, low ? L.y : 0); hangarAnimate(dt);
+  HANGAR.bay.visible = low; HANGAR.rail.visible = L.y > -16; U.uStart.value = low ? smooth(clamp((L.y + 24) / 14, 0, 1)) : 1; U.uRed.value = L.st === 'lift' || (L.st === 'doors' && L.t < 2.8) ? 1 : 0; U.uBay.value = L.st === 'boot' ? clamp(0.25 + L.t * 0.3, 0, 1) : 1;
+  HANGAR.N.Carriage.position.z = L.z; HANGAR.N.Carriage.visible = !low;
   // 兩盞燈架光：依位置在前後燈架之間循環，彈射時會一明一暗掃過艙內
   const gap = 20, z = L.z, onRail = L.y > -4; for (let i = 0; i < 2; i++) { const gz = (Math.floor(z / gap) + i) * gap, lit = L.lit > gz || !onRail; hangarLight[i].position.set(0, (onRail ? 12 : 8) - L.y * 0 - a.y, gz - z - a.z); hangarLight[i].intensity = (lit ? (onRail ? 0.75 : 0.5) : 0.03) * Math.PI * (1 - Math.min(1, Math.abs(gz - z) / 26)); }
   const boot = L.st === 'boot' ? clamp(L.t / 3, 0.08, 1) : 1; hangarFill.intensity = (onRail ? 0.10 : 0.16) * Math.PI; cockKey.intensity = clamp((z + 60) / 60, 0, 1) * cockKey.intensity; cockFill.intensity = 0.45 * Math.PI * boot;
@@ -85,7 +87,7 @@ const LAUNCH_STR = {
 for (const l in LAUNCH_STR) LAUNCH_STR[l].lab.forEach((t, i) => { STR[l]['lnch' + i] = t; });
 function drawLaunchHud() {
   const L = LAUNCH, S = LAUNCH_STR[G.lang], cx = W / 2, y = H * 0.24; hx.save(); hx.textAlign = 'center'; hx.textBaseline = 'middle'; hx.shadowColor = '#000'; hx.shadowBlur = 6;
-  const key = L.st === 'ready' && L.charge > 0 ? 'spool' : L.st; hx.fillStyle = L.st === 'ready' && L.charge === 0 ? 'rgba(255,217,138,' + (0.65 + 0.35 * Math.sin(L.t * 6)) + ')' : '#bfeaff'; hx.font = '15px "Space Mono","Noto Sans TC",monospace'; hx.fillText(S[key], cx, y);
+  const key = L.st === 'ready' && L.charge > 0 ? 'spool' : L.st; hx.fillStyle = L.st === 'ready' && L.charge === 0 ? 'rgba(255,217,138,' + (0.65 + 0.35 * Math.sin(L.t * 6)) + ')' : '#bfeaff'; hx.font = '15px "Space Mono","Noto Sans TC",monospace'; { const c = hx.fillStyle, tw = hx.measureText(S[key]).width + 34; hx.fillStyle = 'rgba(4,8,16,.62)'; hx.fillRect(cx - tw / 2, y - 14, tw, L.charge > 0 || L.st === 'shoot' ? (L.st === 'shoot' ? 64 : 42) : 28); hx.fillStyle = c; } hx.fillText(S[key], cx, y);
   if (L.charge > 0 || L.st === 'shoot') { const w = 220, p = L.st === 'shoot' ? clamp(1 + L.z / RAIL.len, 0, 1) : L.charge; hx.fillStyle = 'rgba(143,230,255,.18)'; hx.fillRect(cx - w / 2, y + 16, w, 5); hx.fillStyle = L.st === 'shoot' ? '#ffd98a' : '#8fe6ff'; hx.fillRect(cx - w / 2, y + 16, w * p, 5); if (L.st === 'shoot') hx.fillText(Math.round(L.v) + ' m/s', cx, y + 38); }
   hx.font = '11px "Space Mono","Noto Sans TC",monospace'; hx.fillStyle = 'rgba(200,220,240,.55)'; hx.fillText(S.skip, cx, H - 26); hx.restore();
 }

@@ -1,31 +1,43 @@
-/* sw-hangar.js — v3 build 34：黑塔空間站的發射甲板（畫在近身場景）
+/* sw-hangar.js — v3 build 38：黑塔空間站的發射甲板（畫在近身場景；模型 hangar_v3.glb，由 build_hangar.py 產生）
  *
- * 軌道座標（公尺）：原點＝艦首出口中心，+Z 朝艦外，+Y 上；軌道從 z=-300 到 0。
- * 整備區在軌道下方（y≈-30，z≈-325），升降台把戰機送上軌道起點。 */
+ * 軌道座標（公尺）：原點＝艦首出口中心，+Z 朝艦外，+Y 上；軌道從 z=-300 到 0，甲板 y=-4.5。
+ * 整備區在下層（地板 y=-33.5），升降台把戰機送上軌道起點。左舷是大觀景窗，看得到真正的戰場。 */
 'use strict';
-const RAIL = { len: 300, z0: -318, bayY: -29, y: 6 };   // y：軌道線高於 HP_GUIDE_1 的高度（讓戰機在導引光束上方）
-const HANGAR = { root: new THREE.Group(), lift: null, doorL: null, doorR: null, lamps: [], ready: false, door: 0 };
+const RAIL = { len: 300, z0: -318, bayY: -29, y: 6, floor: -4.5, bayFloor: -33.5 };
+const HANGAR = { root: new THREE.Group(), N: {}, ready: false, arms: [], carts: [], t: 0, bay: null, rail: null };
 HANGAR.root.visible = false; cockScene.add(HANGAR.root);
 const hangarLight = [0, 1].map(() => { const l = new THREE.PointLight(0xbfe8ff, 0, 60); cockScene.add(l); return l; });
 const hangarFill = new THREE.HemisphereLight(0xbcd2ff, 0x3a3226, 0); cockScene.add(hangarFill);
-function buildHangarBox() {   // 白模：B12 由 Blender 模型取代
-  const M = (c, r) => new THREE.MeshStandardMaterial({ color: c, roughness: r || 0.6, metalness: 0.3 }), wall = M(0x8b919c), dark = M(0x23262e), gold = M(0x9a7434, 0.4);
-  const box = (p, m, x, y, z, w, h, d) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.frustumCulled = false; p.add(b); return b; };
-  const R = HANGAR.root, L = RAIL.len;
-  box(R, dark, 0, -5, -L / 2, 34, 1, L); box(R, wall, 0, 15, -L / 2, 34, 1, L); box(R, wall, -17, 5, -L / 2, 1, 20, L); box(R, wall, 17, 5, -L / 2, 1, 20, L);
-  for (let z = -L; z < 0; z += 20) { box(R, gold, -16, 5, z, 1.6, 20, 1.6); box(R, gold, 16, 5, z, 1.6, 20, 1.6); box(R, gold, 0, 14, z, 34, 1.6, 1.6); }
-  box(R, dark, 0, 5, RAIL.z0 - 14, 34, 22, 1); for (const s of [-1, 1]) { box(R, wall, s * 17, 5, -L - 16, 1, 20, 32); box(R, dark, s * 13.5, -5, -L - 16, 7, 1, 32); }
-  box(R, wall, 0, 15, -L - 16, 34, 1, 32);
-  box(R, dark, 0, -36, -325, 70, 1, 60); box(R, wall, -35, -20, -325, 1, 34, 60); box(R, wall, 35, -20, -325, 1, 34, 60); box(R, wall, 0, -20, -355, 70, 34, 1); box(R, wall, 0, -20, -295, 70, 34, 1);
-  for (const s of [-1, 1]) box(R, wall, s * 22.5, -6, -325, 25, 1, 60);
-  HANGAR.lift = box(R, gold, 0, -35, RAIL.z0, 18, 0.8, 22);
-  HANGAR.doorL = box(R, dark, 8.5, 5, -286, 17, 19, 2); HANGAR.doorR = box(R, dark, -8.5, 5, -286, 17, 19, 2);
-  const strip = (col, g, list) => { const geos = list.map(([x, y, z, w, h, d]) => new THREE.BoxGeometry(w, h, d).translate(x, y, z)); const P = [], I = []; for (const q of geos) { const b = P.length / 3; P.push(...q.attributes.position.array); for (const i of q.index.array) I.push(i + b); }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setIndex(I); const m = new THREE.Mesh(geo, SW2.nodes.railLightMaterial(col, g)); m.frustumCulled = false; R.add(m); HANGAR.lamps.push(m.material.uniforms); };
-  const A = [], B = []; for (let z = -L + 5; z < 0; z += 10) { A.push([-7, -4.4, z, 0.5, 0.2, 7], [7, -4.4, z, 0.5, 0.2, 7]); B.push([-16.2, 7, z, 0.3, 0.6, 7], [16.2, 7, z, 0.3, 0.6, 7], [0, 14.3, z, 6, 0.3, 1]); }
-  strip([0.2, 0.85, 1], 4, A); strip([1, 0.86, 0.6], 2.2, B); HANGAR.ready = true;
+const HU = () => SW2.cabinMat.HGU;
+function hangarInit() {
+  return CABIN.load('hangar_v3.glb', null, { mat: (m) => SW2.cabinMat.hangarMat(m.name) }).then((r) => {
+    const R = HANGAR.root, N = r.nodes; HANGAR.N = N; HANGAR.rail = new THREE.Group(); HANGAR.bay = new THREE.Group(); R.add(HANGAR.rail, HANGAR.bay);
+    // 發射道模組 ×14（-280..0）
+    N.Mod.updateMatrixWorld(true); N.Mod.children.slice().forEach((me) => { const im = new THREE.InstancedMesh(me.geometry, me.material, 14); im.frustumCulled = false; for (let i = 0; i < 14; i++) im.setMatrixAt(i, new THREE.Matrix4().makeTranslation(0, 0, -280 + i * 20)); HANGAR.rail.add(im); });
+    [N.Mouth, N.Start, N.Door_L, N.Door_R, N.Carriage].forEach((n) => HANGAR.rail.add(n)); [N.Bay, N.Table].forEach((n) => HANGAR.bay.add(n)); R.add(N.Lift); HANGAR.doorX = N.Door_L.position.x;
+    hangarProps(N); HANGAR.ready = true;
+  });
 }
+/* 停放的友軍戰機、機械臂、搬運車、光束霧 */
+function hangarProps(N) {
+  // 機械臂：吊在頂樑下，共 4 支
+  for (const [x, z, ph] of [[-23, -325, 0], [23, -325, 2.1], [-12.5, -345, 4.0], [12.5, -345, 5.2]]) { const g = N.Arm0.clone(), a1 = N.Arm1.clone(), a2 = N.Arm2.clone(), a3 = N.Arm3.clone(); g.position.set(x, -9.6, z); a1.position.set(0, -1.0, 0); a2.position.set(0, 0, 4.4); a3.position.set(0, 0, 3.5); g.add(a1); a1.add(a2); a2.add(a3); HANGAR.bay.add(g); HANGAR.arms.push({ g, a1, a2, a3, ph, x, z }); }
+  for (let i = 0; i < 3; i++) { const c = N.Cart.clone(); HANGAR.bay.add(c); HANGAR.carts.push({ c, ph: i / 3 }); }
+  const mat = SW2.cabinMat.shaftMat(), cone = (x, y, z, r0, r1, h) => { const g = new THREE.CylinderGeometry(r0, r1, h, 18, 1, true); g.translate(0, -h / 2, 0); const uv_ = g.attributes.uv; for (let i = 0; i < uv_.count; i++) uv_.setY(i, 1 - uv_.getY(i)); const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); m.renderOrder = 12; m.frustumCulled = false; return m; };
+  for (const x of [-19, 19]) for (const z of [-350, -334, -318, -302]) HANGAR.bay.add(cone(x, -9.7, z, 1.2, 5.5, 22)); for (const z of [-332, -304]) HANGAR.rail.add(cone(0, 14.2, z, 3.4, 8, 18));
+}
+/* 停機位：等艦隊材質準備好才建立（共用艦隊的模型與材質） */
+function hangarParked() {
+  if (HANGAR.parked || !assets) return; HANGAR.parked = []; const slots = [[-23, -338, 0.0, 'fgt'], [-23, -312, 0.0, 'ifgt'], [23, -338, 0, 'ifgt'], [23, -312, 0, 'fgt']];
+  for (const kind of ['fgt', 'ifgt']) { const K = fleet.kinds[kind], list = slots.filter((s) => s[3] === kind); for (const src of K.meshes) HANGAR.bay.add(shipClone(src, list.map((s) => new THREE.Matrix4().makeTranslation(s[0], RAIL.bayFloor + 4.35, s[1])))); }
+}
+/* 用艦隊的零件做近身場景的實體（InstancedMesh，損傷屬性歸零） */
+function shipClone(src, mats) { const g = src.geometry.clone(); g.setAttribute('aDmg', new THREE.InstancedBufferAttribute(new Float32Array(mats.length), 1)); const im = new THREE.InstancedMesh(g, src.material, mats.length); mats.forEach((m, i) => im.setMatrixAt(i, m)); im.frustumCulled = false; return im; }
 function hangarSet(lit, wave, door, liftY) {
-  for (const u of HANGAR.lamps) { u.uLit.value = lit; u.uWave.value = wave; }
-  if (HANGAR.doorL) { HANGAR.doorL.position.x = 8.5 + door * 17; HANGAR.doorR.position.x = -8.5 - door * 17; } if (HANGAR.lift) HANGAR.lift.position.y = liftY - 6;
+  const U = HU(), N = HANGAR.N; U.uLit.value = lit; U.uWave.value = wave; N.Door_L.position.x = HANGAR.doorX + door * 9.6; N.Door_R.position.x = -HANGAR.doorX - door * 9.6; N.Lift.position.y = RAIL.bayFloor + (liftY - RAIL.bayY);
+}
+function hangarAnimate(dt) {
+  HANGAR.t += dt; const t = HANGAR.t;
+  for (const a of HANGAR.arms) { const s = t * 0.32 + a.ph, k = (n, f) => Math.sin(s * f + n) + 0.35 * Math.sin(s * f * 2.7 + n * 3); a.g.rotation.y = 0.9 * k(0, .7); a.a1.rotation.x = 0.95 + 0.28 * k(1, 1); a.a2.rotation.x = 0.55 + 0.42 * k(2, 1.13); a.a3.rotation.x = 0.3 * k(3, 1.4); a.a3.rotation.z = 0.8 * k(4, .8); }
+  for (const c of HANGAR.carts) { const P_ = [[-12.8, -357], [-12.8, -293], [12.8, -293], [12.8, -357]], per = (t * 0.018 + c.ph) % 1 * 4, i = per | 0, f = smooth(clamp((per - i) * 1.12, 0, 1)), a = P_[i], b = P_[(i + 1) % 4]; c.c.position.set(lerp(a[0], b[0], f), RAIL.bayFloor, lerp(a[1], b[1], f)); const h = Math.atan2(b[0] - a[0], b[1] - a[1]); let dh = h - c.c.rotation.y; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); c.c.rotation.y += dh * Math.min(1, dt * 3); }
 }

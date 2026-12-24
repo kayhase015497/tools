@@ -12,7 +12,7 @@ CABIN.load = function (file, parent, o) {
   return new Promise((res, rej) => new THREE.GLTFLoader().load(CABIN_BASE + file + '?b=' + SW2.BUILD, (g) => {
     const nodes = {}; g.scene.traverse((n) => {
       if (n.name) nodes[n.name] = n;
-      if (n.isMesh) { n.frustumCulled = !!o.cull; n.material = cabinMaterial(n.material, o); if (o.shadow) { const t = /_(c_decal|c_glass|c_screen|c_neon|c_warn|c_scr_.)$/.test(n.material.name || ''); n.castShadow = !t && n.material.isMeshStandardNodeMaterial; n.receiveShadow = true; } }
+      if (n.isMesh) { n.frustumCulled = !!o.cull; n.material = o.mat ? o.mat(n.material) : cabinMaterial(n.material, o); if (o.shadow) { const t = /_(c_decal|c_glass|c_screen|c_neon|c_warn|c_scr_.)$/.test(n.material.name || ''); n.castShadow = !t && n.material.isMeshStandardNodeMaterial; n.receiveShadow = true; } }
     });
     if (parent) parent.add(g.scene); res({ scene: g.scene, nodes, animations: g.animations });
   }, undefined, rej));
