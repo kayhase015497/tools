@@ -17,7 +17,7 @@ def rot(rx=0, ry=0, rz=0):
 class Kit:
     def __init__(self, sub=0.09):
         self.g = {}; self.nodes = {'Root': (None, Vector((0, 0, 0)))}; self.node = 'Root'; self.sub = sub
-        self.X = Matrix.Identity(4); self.stack = []; self.mirror = False
+        self.X = Matrix.Identity(4); self.stack = []; self.mirror = False; self.lit = False
     # ── 節點與座標框 ──
     def part(self, name, pivot=(0, 0, 0), parent='Root'):
         self.nodes[name] = (parent, Vector(pivot)); self.node = name; return self
@@ -119,21 +119,25 @@ class Kit:
     def bolt(self, c, nrm=(0, 1, 0), rad=0.004, mat='c_metal'):
         self.lathe([(rad * 1.25, 0), (rad * 1.25, rad * 0.3), (rad * 0.8, rad * 0.75), (0, rad * 0.75)], mat, c, nrm, 6)
     # ── 輸出 ──
-    def bake_ao(self, dist=0.35, rays=28, strength=1.25, skip=('c_glass', 'c_decal')):
+    def bake_ao(self, dist=0.35, rays=28, strength=1.25, skip=('c_glass', 'c_decal'), repeat=(), lamps=None):
+        """repeat：環境遮蔽時另外加入的平移複本（模組化走道的鄰居）；lamps：[(位置, 強度)…]，烘成頂點色 A（含陰影）"""
         V, F = [], []
         for (n, m), G in self.g.items():
             if m in skip: continue
             b = len(V); V += [tuple(p) for p in G['v']]; F += [[b + i for i in f] for f in G['f']]
+        if repeat:
+            V0, F0 = list(V), list(F)
+            for off in repeat: b = len(V); V += [(v[0] + off[0], v[1] + off[1], v[2] + off[2]) for v in V0]; F += [[b + i for i in f] for f in F0]
         bvh = BVHTree.FromPolygons(V, F); dirs = []
         for i in range(rays):
             z = 1 - (i + .5) / rays; rr = math.sqrt(1 - z * z); a = i * 2.39996; dirs.append(Vector((rr * math.cos(a), rr * math.sin(a), z)))
         for G in self.g.values():
-            G['ao'] = []; cache = {}
+            G['ao'] = []; G['lt'] = []; cache = {}
             for f in G['f']:
                 p = [G['v'][i] for i in f]; nr = Vector((0, 0, 0))
                 for i in range(len(p)): a, b = p[i], p[(i + 1) % len(p)]; nr += Vector(((a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y)))
-                if nr.length < 1e-14: G['ao'].append([1.0] * len(f)); continue
-                nr.normalize(); q = Vector((0, 0, 1)).rotation_difference(nr); cen = sum(p, Vector()) / len(p); out = []
+                if nr.length < 1e-14: G['ao'].append([1.0] * len(f)); G['lt'].append([0.0] * len(f)); continue
+                nr.normalize(); q = Vector((0, 0, 1)).rotation_difference(nr); cen = sum(p, Vector()) / len(p); out = []; lo = []
                 for i, v in zip(f, p):
                     k = (i, round(nr.x, 1), round(nr.y, 1), round(nr.z, 1))
                     if k not in cache:
@@ -141,9 +145,15 @@ class Kit:
                         for d in dirs:
                             t = bvh.ray_cast(o, q @ d, dist)
                             if t[0] is not None: h += 1 - t[3] / dist
-                        cache[k] = max(0.0, 1 - h / rays * strength)
-                    out.append(cache[k])
-                G['ao'].append(out)
+                        L = 0.0
+                        for lp, li in lamps or ():
+                            dv = lp - o; r2 = dv.length_squared; dn = dv.normalized(); c = nr.dot(dn)
+                            if c <= 0.01 or li * c / r2 < 0.004: continue
+                            t = bvh.ray_cast(o, dn, math.sqrt(r2) - .35)
+                            if t[0] is None: L += li * c / r2
+                        cache[k] = (max(0.0, 1 - h / rays * strength), min(1.0, math.sqrt(L / 4)))
+                    out.append(cache[k][0]); lo.append(cache[k][1])
+                G['ao'].append(out); G['lt'].append(lo)
     def build(self, colors, smooth_deg=38):
         """建立 Blender 物件。colors：{材質名: (r,g,b)}（只供檢視；遊戲端依名稱給材質）"""
         E = {}; C = lambda p: Vector((p.x, -p.z, p.y))
@@ -158,7 +168,7 @@ class Kit:
             e, piv = E[node]; me = bpy.data.meshes.new(node + '_' + mat); me.from_pydata([C(p - piv) for p in G['v']], [], G['f']); me.materials.append(mats[mat])
             col = me.color_attributes.new('Color', 'FLOAT_COLOR', 'CORNER'); uvl = me.uv_layers.new(name='UVMap'); li = 0
             for pi, poly in enumerate(me.polygons):
-                for k, l in enumerate(poly.loop_indices): col.data[l].color = (G['ao'][pi][k] if 'ao' in G else 1, G['w'][pi], G['r'][pi], 1); uvl.data[l].uv = G['uv'][pi][k]
+                for k, l in enumerate(poly.loop_indices): col.data[l].color = (G['ao'][pi][k] if 'ao' in G else 1, G['w'][pi], G['r'][pi], G['lt'][pi][k] if self.lit else 1); uvl.data[l].uv = G['uv'][pi][k]
             me.shade_smooth(); me.set_sharp_from_angle(angle=math.radians(smooth_deg)); o = bpy.data.objects.new(node + '_' + mat, me); bpy.context.scene.collection.objects.link(o); o.parent = e
             me.calc_loop_triangles(); tris += len(me.loop_triangles)
         self.E = E; return tris
