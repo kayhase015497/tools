@@ -14,6 +14,14 @@ for (const [key, prop] of [['head', 'k'], ['shake', 'shakeK'], ['fov', 'fovK']])
 function povNoise(t, s) { return (Math.sin(t * 1.0 + s * 12.9) + Math.sin(t * 2.13 + s * 4.1) * 0.6 + Math.sin(t * 3.71 + s * 7.7) * 0.35) / 1.95; }
 const softLim = (v, m) => m * Math.tanh(v / m);
 function povReset() { for (let i = 0; i < 3; i++) POV.p[i] = POV.pv[i] = POV.r[i] = POV.rv[i] = 0; POV.a.set(0, 0, 0); POV.extA.set(0, 0, 0); POV.g = 0; }
+/* 駕駛員的呼吸與結構聲：高 G 或重傷時聽得到喘息，G 力突變時艙體吱嘎 */
+const BODY = { br: 2, i: 0, cr: 0, g0: 0 };
+function povSounds(dt) {
+  const P = player, low = 1 - clamp(P.hull / P.hullMax / .4, 0, 1), st = clamp((POV.g - 3.5) / 5, 0, 1) + low * .8 + (LAUNCH.on && LAUNCH.st === 'shoot' ? .7 : 0); BODY.br -= dt * (1 + st * .8);
+  if (st > .15 && BODY.br < 0) { BODY.br = lerp(2.1, 1.15, clamp(st, 0, 1)); FPVAudio.play('breath', { vol: .35 + .4 * Math.min(1, st), wet: .05, max: 1 }); }
+  BODY.cr -= dt; if (Math.abs(POV.g - BODY.g0) > 2.6 && BODY.cr < 0) { BODY.cr = rnd(1.2, 2.4); FPVAudio.play('creak', { vol: clamp(.25 + POV.g * .04, 0, .7), wet: .08, max: 1 }); } BODY.g0 += (POV.g - BODY.g0) * Math.min(1, dt * 1.2);
+  for (let i = 0; i < shots.length; i++) { const b = shots[i]; if (b.side !== 'e' || b.nm || b.homing) continue; const dx = b.x - P.pos.x, dy = b.y - P.pos.y, dz = b.z - P.pos.z; if (dx * dx + dy * dy + dz * dz < 2500) { b.nm = 1; FPVAudio.play('near_miss', { pos: b, vol: .8, ref: 60, delay: false, wet: .05, max: 1 }); } }   // 擦身而過的曳光
+}
 /* 外力衝擊：機身座標的速度增量（中彈、夾具鎖定、離軌） */
 function povKick(x, y, z, rp, ry, rr) { POV.pv[0] += x; POV.pv[1] += y; POV.pv[2] += z; POV.rv[0] += rp || 0; POV.rv[1] += ry || 0; POV.rv[2] += rr || 0; }
 /* 按住中鍵轉頭、滾輪前傾、視線微微偏向鎖定目標 */
@@ -24,6 +32,7 @@ function povLook(dt) {
 }
 /* q＝機身姿態、vel＝世界速度、w＝機身角速度 */
 function povUpdate(dt, q, vel, w, ship) {
+  if (dt > 0 && !G.paused) povSounds(dt);
   if (!(dt > 0)) dt = 0.001; dt = Math.min(dt, 0.05); POV.t += dt;
   if (POV.lastShip !== ship) { POV.lastShip = ship; POV.lastV.copy(vel); povReset(); }
   V.copy(vel).sub(POV.lastV).divideScalar(dt); POV.lastV.copy(vel); if (V.length() > 900) V.set(0, 0, 0);   // 瞬移不算

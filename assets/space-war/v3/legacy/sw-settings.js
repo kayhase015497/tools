@@ -35,4 +35,5 @@
   qr.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; try { localStorage.setItem('sw-tier', b.dataset.v); } catch (x) {} window.SW2.TIER_NAME = b.dataset.v; applyTier(TIER_NAMES.indexOf(b.dataset.v)); setSel('#b-tiersel', b.dataset.v); });
   $('#b-keys').before(qr); $('#b-q').style.display = 'none'; setTimeout(() => setSel('#b-tiersel', window.SW2.TIER_NAME));
   $('#b-keys').before(row); applyLang(G.lang); setSel('#b-mode', selMode); setSel('#b-rolesel', selRole); setSel('#b-voicesel', VOICE_SEL);
+  document.getElementById('b-title').addEventListener('click', (e) => { if (e.target.closest('button')) FPVAudio.ui(); });
 })();

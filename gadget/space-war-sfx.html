@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>太空戰音效試聽</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet"/>
+<style>
+  * { box-sizing: border-box; margin: 0; } body { background: #0b0f1a; color: #e2e8f0; font-family: 'Noto Sans TC', sans-serif; padding: clamp(14px, 3vw, 36px); }
+  .swsfx-h { font-size: clamp(20px, 3vw, 30px); margin-bottom: 6px; } .swsfx-p { color: #94a3b8; font-size: 14px; line-height: 1.8; max-width: 760px; }
+  .swsfx-bar { position: sticky; top: 0; background: #0b0f1a; padding: 12px 0; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; z-index: 2; border-bottom: 1px solid rgba(143,230,255,.2); margin-bottom: 14px; }
+  .swsfx-b { font: 13px 'Space Mono', 'Noto Sans TC', monospace; color: #8fe6ff; background: #0f1830; border: 1px solid rgba(143,230,255,.3); padding: 7px 12px; cursor: pointer; border-radius: 4px; } .swsfx-b:hover { background: #17264a; }
+  .swsfx-g { margin: 18px 0 6px; font-size: 15px; color: #ffd98a; } .swsfx-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 8px; }
+  .swsfx-row { display: flex; align-items: center; gap: 8px; background: #101728; border-radius: 6px; padding: 7px 9px; } .swsfx-n { flex: 1; font: 12px 'Space Mono', monospace; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .swsfx-n small { color: #64748b; }
+  .swsfx-v { font-size: 12px; padding: 4px 8px; border-radius: 4px; border: 1px solid #334155; background: none; color: #94a3b8; cursor: pointer; } .swsfx-v.on[data-v="留"] { background: #14532d; color: #bbf7d0; } .swsfx-v.on[data-v="改"] { background: #713f12; color: #fde68a; } .swsfx-v.on[data-v="換"] { background: #7f1d1d; color: #fecaca; }
+</style>
+</head>
+<body>
+<h1 class="swsfx-h">太空戰音效試聽</h1>
+<p class="swsfx-p">按名稱播放，右邊選「留／改／換」，選擇會記在這個瀏覽器。聽完按「複製結果」貼給 Claude，就會照單調整。</p>
+<div class="swsfx-bar"><button class="swsfx-b" id="copy">複製結果</button><button class="swsfx-b" id="stop">全部停止</button><span id="count" class="swsfx-p"></span></div>
+<div id="root"></div>
+<script>
+const BASE = '../assets/space-war/fpv/sfx3/', GROUPS = [['爆炸', /^explosion|capital_death/], ['武器', /blaster|cannon|beam_fire|missile|lance/], ['命中與警告', /hit|shield|kill|lock|alarm|near_miss/], ['引擎與飛行', /^eng_|afterburner|flyby|hum_capital/], ['座艙', /switch|harness|canopy|breath|creak|boot|glass|decomp|ui_/], ['機庫、彈射、降落', /clamp|blastdoor|lift|charge|catapult|railout|steam|dock|klaxon|drone|hangar|tool|step|respawn/]];
+const KEY = 'sw-sfx-votes'; let votes = {}; try { votes = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {} const live = new Set();
+function play(n) { const a = new Audio(BASE + n + '.mp3'); live.add(a); a.onended = () => live.delete(a); a.play(); }
+function stat() { const c = { 留: 0, 改: 0, 換: 0 }; Object.values(votes).forEach((v) => c[v]++); document.getElementById('count').textContent = `留 ${c['留']}　改 ${c['改']}　換 ${c['換']}`; }
+fetch(BASE + 'manifest.json').then((r) => r.json()).then((man) => { const rest = new Set(Object.keys(man)); const root = document.getElementById('root');
+  for (const [g, re] of [...GROUPS, ['其他', /./]]) { const ns = [...rest].filter((n) => re.test(n)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })); if (!ns.length) continue; ns.forEach((n) => rest.delete(n)); const h = document.createElement('h2'); h.className = 'swsfx-g'; h.textContent = g + '（' + ns.length + '）'; const l = document.createElement('div'); l.className = 'swsfx-list';
+    for (const n of ns) { const row = document.createElement('div'); row.className = 'swsfx-row'; const p = document.createElement('button'); p.className = 'swsfx-b swsfx-n'; p.innerHTML = '▶ ' + n + ' <small>' + man[n] + 's</small>'; p.onclick = () => play(n); row.append(p); for (const v of ['留', '改', '換']) { const b = document.createElement('button'); b.className = 'swsfx-v' + (votes[n] === v ? ' on' : ''); b.dataset.v = v; b.textContent = v; b.onclick = () => { if (votes[n] === v) delete votes[n]; else votes[n] = v; localStorage.setItem(KEY, JSON.stringify(votes)); row.querySelectorAll('.swsfx-v').forEach((x) => x.classList.toggle('on', votes[n] === x.dataset.v)); stat(); }; row.append(b); } l.append(row); }
+    root.append(h, l); } stat(); });
+document.getElementById('stop').onclick = () => { live.forEach((a) => a.pause()); live.clear(); };
+document.getElementById('copy').onclick = (e) => { const by = { 換: [], 改: [], 留: [] }; Object.entries(votes).forEach(([n, v]) => by[v].push(n)); navigator.clipboard.writeText('太空戰音效評分\n' + Object.entries(by).map(([v, l]) => v + '：' + (l.join('、') || '無')).join('\n')).then(() => { e.target.textContent = '已複製'; setTimeout(() => { e.target.textContent = '複製結果'; }, 1500); }); };
+</script>
+</body>
+</html>

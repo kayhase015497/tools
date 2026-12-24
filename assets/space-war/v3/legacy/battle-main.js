@@ -12,7 +12,7 @@ function frame(now) {
   if (running) {
     stepWorld(dt);
     if (G.role === 'commander' && G.doom === 0) updateCommanderCamera(dt);
-    FPVAudio.engine(G.role === 'pilot' ? clamp(player.vel.length() / 300, 0, 1) : G.role === 'gunner' ? 0.12 : 0, G.role === 'pilot' && player.boost);
+    FPVAudio.engine(G.role === 'pilot' ? clamp(player.vel.length() / 300, 0, 1) : G.role === 'gunner' ? 0.12 : 0, G.role === 'pilot' && player.boost, G.role === 'pilot' && !player.dead ? (LAUNCH.on ? Math.max(0, LAUNCH.charge) * .8 + (LAUNCH.st === 'shoot' ? .3 : 0) : player.thr) : 0);
   }
   PERF.mark('sim');
   placeCamera(dt); FPVAudio.listener(camera); if (G.started) FPVAudio.hum(allies, enemies);
