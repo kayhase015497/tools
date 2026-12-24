@@ -801,6 +801,7 @@ function awacsLifecycle() {
 /* ═════════ 玩家：飛行、武器、支援呼叫、重生 ═════════ */
 function spawnPlayer(where) {   // 'front'：環形陣上的 HSS 旁｜'hss'：從 HSS 機庫起飛
   const P = player, hss = allies.find((s) => s.kind === 'hss' && !s.dead);
+  if (where === 'hss' && launchAllowed() && launchBegin(LAUNCH.pref === 'auto' && LAUNCH.count === 0)) return;   // v3 build 34：彈射出擊
   if (where === 'hss' && hss) { V.set(hss.x - TOMB_POS.x, hss.y - TOMB_POS.y, hss.z - TOMB_POS.z).normalize(); P.pos.set(hss.x + V.x * 760 + rnd(-200, 200), hss.y + V.y * 760 + rnd(-100, 100), hss.z + V.z * 760 + rnd(-200, 200)); }
   else { const q = ringPos(7400, 0.25, 0.05); P.pos.set(q[0], q[1], q[2]); }
   V.set(TOMB_POS.x - P.pos.x, TOMB_POS.y - P.pos.y, TOMB_POS.z - P.pos.z).normalize(); P.q.setFromUnitVectors(AXZ, V); P.vel.copy(V).multiplyScalar(60); P.w.set(0, 0, 0);
@@ -822,6 +823,7 @@ function playerDie() {
 function stepPlayer(dt) {
   const k = input.keys, P = player;
   if (G.role !== 'pilot') return;
+  if (LAUNCH.on) { launchStep(dt); return; }
   if (P.dead) { if (G.impacted) return; P.respawn -= dt; if (P.respawn <= 0) spawnPlayer('hss'); return; }
   const live = G.control;
   const sens = 0.0016, inv = P.invert ? -1 : 1;
@@ -932,7 +934,7 @@ function seizeControl(s) {   // 玩家接手一架戰機
 }
 function setRole(role, choice) {   // choice（切到飛行員時）：'orig' 回原機｜'hss' 從 HSS 重新起飛
   if (G.role === role && !choice) return;
-  const P = player;
+  const P = player; launchAbort(false);
   if (role !== 'gunner') G.gunShip = null;
   if (role === 'commander') {
     if (P.ship && !P.dead && P.ship.isPlayer) releaseToAI(P.ship);
@@ -1001,6 +1003,6 @@ function initWorld() {
   for (let i = 0; i < 2; i++) { spawnWave(); nextWave = G.t + 28; }
   if (G.mode === 'script') nextWave = T.REVEAL + 14;
   if (G.mode === 'clash') { spawnWave(); nextWave = G.t + 40; }
-  if (G.role === 'pilot') seizeControl(player.orig);
+  if (G.role === 'pilot') { if (LAUNCH.pref === 'off' || G.mode === 'script') seizeControl(player.orig); else { const o = player.orig; allies.splice(allies.indexOf(o), 1); player.orig = null; spawnPlayer('hss'); } }
   else if (G.role === 'gunner') { const sh = gunPick([]); if (sh) gunMan(sh); }
 }

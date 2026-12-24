@@ -27,7 +27,7 @@ const BENCH_SCENES = [
   { id: 'station', name: 'Station close-up', init() { setRole('commander'); const h = allies.find((a) => a.kind === 'hss'); benchCam(h.x, h.y, h.z, 2300, 2.6, 1.3); }, step() { ccT.az += 0.002; } }
 ];
 function benchStart() {
-  benchSeed(20261224); radioSay = () => {}; FPVAudio.init = () => null; G.fleetScale = +(Q.get('scale') || 2);
+  benchSeed(20261224); radioSay = () => {}; LAUNCH.pref = 'off'; FPVAudio.init = () => null; G.fleetScale = +(Q.get('scale') || 2);
   selMode = 'clash'; selRole = 'commander'; $('#b-go').click(); player.missiles = 8;
   benchWarp(30); benchNext();
 }
