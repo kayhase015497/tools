@@ -34,7 +34,7 @@ const LAUNCH_RADIO = {
   ready: ['HSS CONTROL', 'Doors open, lane is clear. Push the throttle when ready.', '閘門開啟，航道淨空。準備好就推油門。', '扉オープン、進路クリア。準備できたらスロットルを。', '문 개방, 항로 확보. 준비되면 스로틀을 밀어라.'],
   out: ['HSS CONTROL', 'Good launch. Good hunting.', '順利離艦，祝你狩獵愉快。', '発進成功。健闘を祈る。', '발진 성공. 무운을 빈다.']
 };
-function launchRadio(k) { const r = LAUNCH_RADIO[k], d = document.createElement('div'); d.innerHTML = '<b></b><span></span>'; d.children[0].textContent = r[0]; ['en', 'zh', 'ja', 'ko'].forEach((l, i) => { d.dataset[l] = r[1 + i]; }); d.children[1].textContent = d.dataset[G.lang]; radioEl.appendChild(d); while (radioEl.children.length > 6) radioEl.firstChild.remove(); setTimeout(() => d.classList.add('out'), 7000); setTimeout(() => d.remove(), 8200); FPVAudio.play('lock_tick', { vol: 0.5, wet: 0.05 }); }
+function launchRadio(k) { const r = LAUNCH_RADIO[k], d = document.createElement('div'); d.innerHTML = '<b></b><span></span>'; d.children[0].textContent = r[0]; ['en', 'zh', 'ja', 'ko'].forEach((l, i) => { d.dataset[l] = r[1 + i]; }); d.children[1].textContent = d.dataset[G.lang]; radioEl.appendChild(d); while (radioEl.children.length > 6) radioEl.firstChild.remove(); setTimeout(() => d.classList.add('out'), 7000); setTimeout(() => d.remove(), 8200); voxControl(k); FPVAudio.play('lock_tick', { vol: 0.5, wet: 0.05 }); }
 const cueLater = [];   // [時間, 函式]：依本階段經過的時間觸發，暫停時也會停
 function cue(at, fn) { cueLater.push([at, fn]); }
 function launchCue(st) {
