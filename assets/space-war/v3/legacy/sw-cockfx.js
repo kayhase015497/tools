@@ -43,7 +43,7 @@ Object.assign(HAND_ACTS, {
 });
 function dyingStart() {
   const P = player; if (DYING.on || P.dead) return; const calm = POV.k + POV.shakeK < 0.05; let kinds = ['face', 'both', 'breach']; if (calm) kinds = ['face'];
-  DYING.on = true; DYING.type = DYING.force || kinds[DYING.n++ % kinds.length]; DYING.t = 0; DYING.out = false; DYING.side = Math.random() < .5 ? 1 : -1; DYING.dur = DYING.type === 'breach' ? 3.1 : 2.6; DYING.spin.set(rnd(-.5, .5), rnd(-.4, .4), rnd(.7, 1.3) * (Math.random() < .5 ? -1 : 1)); HANDS.acts.length = 0;
+  if (WALK.on) walkEnd(); DYING.on = true; DYING.type = DYING.force || kinds[DYING.n++ % kinds.length]; DYING.t = 0; DYING.out = false; DYING.side = Math.random() < .5 ? 1 : -1; DYING.dur = DYING.type === 'breach' ? 3.1 : 2.6; DYING.spin.set(rnd(-.5, .5), rnd(-.4, .4), rnd(.7, 1.3) * (Math.random() < .5 ? -1 : 1)); HANDS.acts.length = 0;
   if (DYING.type === 'face') { HANDS.act('dieFace'); HANDS.act('dieFaceL'); } else if (DYING.type === 'both') HANDS.act('dieBoth'); else { HANDS.act('dieBreach', 1.15); }
   FPVAudio.play('explosion_med', { vol: .9, wet: .1 }); cam.shake = 1.4; hurtK = 1; POV.look.y = POV.look.p = 0;
 }

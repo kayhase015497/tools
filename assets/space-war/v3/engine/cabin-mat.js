@@ -3,7 +3,7 @@
  * 模型只帶頂點色（R＝環境遮蔽、G＝磨損邊、B＝每件隨機值），漆面顆粒、刮痕、污漬、露出的金屬邊由著色器用
  * 一張執行期產生的 256² 無縫雜訊圖做三平面投影計算：貼再近都不會糊，也沒有貼圖下載量。 */
 import * as W from 'three/webgpu';
-import { Fn, float, vec2, vec3, vec4, uniform, attribute, texture, uv, positionGeometry, normalGeometry, abs, pow, dot, mix, smoothstep, clamp, max, sin, fract, step, bumpMap, time, exp, oneMinus, positionWorld, cameraPosition, normalWorld, normalize, length } from 'three/tsl';
+import { Fn, float, vec2, vec3, vec4, uniform, attribute, texture, uv, positionGeometry, normalGeometry, abs, pow, dot, mix, smoothstep, clamp, max, sin, fract, step, bumpMap, time, exp, oneMinus, positionWorld, cameraPosition, normalWorld, normalize, length, positionLocal } from 'three/tsl';
 
 let _tex = null;
 export function detailTexture() {   // R 細顆粒｜G 刮痕｜B 污漬（低頻）｜A 中頻
@@ -85,8 +85,9 @@ export function crackTexture() {   // 亮度＝裂紋出現的先後（越亮越
 }
 
 /* ── v3 build 38：機庫材質。光照已烘進頂點色 A，這裡只做：依區域／軌道燈開關調光、面材細節、地板的燈帶倒影 ── */
-export const HGU = { uRoot: uniform(new W.Vector3()), uLit: uniform(-400), uWave: uniform(-400), uStart: uniform(1), uBay: uniform(1), uRed: uniform(0) };
-const HP = Fn(() => positionWorld.sub(HGU.uRoot));
+export const HGU = { uRoot: uniform(new W.Vector3()), uLit: uniform(-400), uWave: uniform(-400), uStart: uniform(1), uBay: uniform(1), uRed: uniform(0), uRot: uniform(new W.Vector2(1, 0)) };
+const toRail = Fn(([v]) => vec3(v.x.mul(HGU.uRot.x).add(v.z.mul(HGU.uRot.y)), v.y, v.z.mul(HGU.uRot.x).sub(v.x.mul(HGU.uRot.y))));   // 近身座標 → 軌道方向（降落時機身是掉頭的）
+const HP = Fn(() => toRail(positionWorld.sub(HGU.uRoot)));
 const lampOn = Fn(([p]) => { const rail = smoothstep(HGU.uLit.add(1.0), HGU.uLit.sub(3.0), p.z); return mix(mix(rail, HGU.uStart, step(p.z, -286.0)), HGU.uBay, step(p.y, -7.0)); });
 const waveAt = Fn(([z]) => exp(pow(z.sub(HGU.uWave).div(13.0), 2.0).negate()));
 const LAMPC = vec3(1.0, 0.92, 0.80);
@@ -97,11 +98,11 @@ export function hangarMat(name) {
     m = new W.MeshBasicNodeMaterial({ fog: false }); m.toneMapped = false;
     m.colorNode = name === 'h_red' ? vec3(3.2, 0.12, 0.05).mul(float(0.08).add(HGU.uRed.mul(pow(sin(time.mul(5.0).add(p.x.mul(0.2))).mul(0.5).add(0.5), 3.0)))) : name === 'h_lamp' ? LAMPC.mul(float(0.02).add(lampOn(p).mul(1.7))) : vec3(0.12, 0.72, 1.0).mul(float(0.05).add(lampOn(p).mul(1.0)).add(waveAt(p.z).mul(step(-7.0, p.y)).mul(4.5)));
   } else {
-    const q = P[name] || P.h_wall, vc = attribute('color', 'vec4'), ao = vc.x, d = tri(q[6]), dust = tri(q[6] * 0.23), n = normalize(normalWorld), v = normalize(positionWorld.sub(cameraPosition)), on = lampOn(p);
+    const q = P[name] || P.h_wall, vc = attribute('color', 'vec4'), ao = vc.x, d = tri(q[6]), dust = tri(q[6] * 0.23), n = toRail(normalize(normalWorld)), v = toRail(normalize(positionWorld.sub(cameraPosition))), on = lampOn(p);
     m = new W.MeshBasicNodeMaterial({ fog: false }); m.toneMapped = false;
     const chip = smoothstep(0.50, 0.60, vc.y.mul(0.40 * q[5] + 0.06).add(d.w.mul(0.60))).mul(vc.y), grime = float(1.0).sub(oneMinus(ao).mul(0.35)).mul(float(0.80).add(dust.z.mul(0.40)));
     const alb = mix(vec3(q[0], q[1], q[2]).mul(float(0.88).add(vc.z.mul(0.18))).mul(grime).mul(float(0.94).add(d.x.sub(0.5).mul(0.2))), vec3(0.32, 0.33, 0.35), chip);
-    const lt = vc.w.mul(vc.w).mul(4.0).mul(on), amb = ao.mul(ao).mul(float(0.018).add(on.mul(0.12))), wv = waveAt(p.z).mul(step(-7.0, p.y)).mul(ao).mul(0.30);
+    const lt = vc.w.mul(vc.w).mul(4.0).mul(on), amb = ao.mul(ao).mul(float(0.018).add(on.mul(mix(float(0.12), float(0.24), step(p.y, -7.0))))), wv = waveAt(p.z).mul(step(-7.0, p.y)).mul(ao).mul(0.30);
     let col = alb.mul(LAMPC.mul(lt.mul(0.46)).add(vec3(0.62, 0.78, 1.0).mul(amb)).add(vec3(0.10, 0.55, 0.85).mul(wv)).add(vec3(1.0, 0.10, 0.04).mul(HGU.uRed.mul(pow(sin(time.mul(5.0)).mul(0.5).add(0.5), 3.0)).mul(ao).mul(0.22))));
     const R = v.sub(n.mul(dot(v, n).mul(2.0))), F = pow(oneMinus(max(dot(v.negate(), n), 0.0)), 5.0).mul(0.9).add(q[4] > 0.6 ? 0.30 : 0.045), gl = clamp(float(1.0).sub(q[3]).sub(dust.z.sub(0.5).mul(0.5)), 0.05, 1.0);
     if (name === 'h_floor' || name === 'h_metal' || name === 'h_gold') {   // 倒影：反射線打到側牆燈帶、頂燈、地面霓虹的解析近似
@@ -118,3 +119,12 @@ export function hangarMat(name) {
 const min2 = (a, b) => mix(b, a, step(a, b)), select2 = (ry, py) => mix(float(400.0), float(14.6).sub(py).div(max(ry, 1e-3)), step(1e-3, ry));
 /* 薄霧光錐：便宜的加色面片，沿光軸淡出、斜看時變淡 */
 export function shaftMat() { const m = additive(new W.MeshBasicNodeMaterial({ side: W.DoubleSide, fog: false })); m.toneMapped = false; const p = HP(), n = normalize(normalWorld), v = normalize(positionWorld.sub(cameraPosition)), u = uv(), nz = texture(detailTexture(), vec2(p.x.add(p.z).mul(0.03), p.y.mul(0.02).add(time.mul(0.006)))).z; m.colorNode = vec4(LAMPC.mul(pow(abs(dot(n, v)), 2.0)).mul(pow(oneMinus(u.y), 1.6)).mul(smoothstep(0.0, 0.08, u.y)).mul(nz.mul(0.9).add(0.25)).mul(lampOn(p)).mul(0.085), 1.0); return m; }
+/* 進場航道的發光框：亮光往艦首（z 變小）跑 */
+export function gateMat() { const m = new W.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: W.AdditiveBlending, fog: false }); m.toneMapped = false; const u = { uK: uniform(0), uOk: uniform(0), uT: uniform(0) }, z = positionLocal.z, w = pow(fract(z.div(944.0).add(u.uT.mul(0.45))), 6.0); m.colorNode = mix(vec3(0.10, 0.70, 1.0), vec3(0.15, 1.0, 0.45), u.uOk).mul(float(0.35).add(w.mul(2.6))).mul(u.uK); m.uniforms = u; return m; }
+/* 降落用的力場門：不透明的光幕（擋住後面的實心艦首），六角紋＋向外擴散的波紋 */
+export function fieldMat(uK) {
+  const m = new W.MeshBasicNodeMaterial({ transparent: true, side: W.DoubleSide, fog: false }); m.toneMapped = false; const q = uv().sub(0.5).mul(vec2(34.0, 22.0)), r = length(q.mul(vec2(0.62, 1.0))), e = max(abs(q.x).div(17.0), abs(q.y).div(11.0));
+  const g = vec2(q.x.mul(0.9), q.y.mul(0.9).add(step(1.0, q.x.mul(0.9).mod(2.0)).mul(0.5))), c = abs(fract(g).sub(0.5)), hex = smoothstep(0.40, 0.49, max(c.x, c.y)), wv = pow(sin(r.mul(1.1).sub(time.mul(5.0))).mul(0.5).add(0.5), 4.0), lane = exp(abs(q.x).mul(-0.16)).mul(exp(abs(q.y.add(3.5)).mul(-0.22)));
+  m.colorNode = vec3(0.015, 0.06, 0.09).add(vec3(0.10, 0.62, 0.95).mul(hex.mul(0.35).add(wv.mul(0.28)).add(lane.mul(0.85)))).add(vec3(0.6, 1.3, 1.6).mul(smoothstep(0.94, 0.985, e))); m.opacityNode = uK.mul(smoothstep(1.0, 0.99, e)); return m;
+}
+export function holoMat() { const m = additive(new W.MeshBasicNodeMaterial({ fog: false })); m.toneMapped = false; const v = normalize(positionWorld.sub(cameraPosition)), f = pow(oneMinus(abs(dot(normalize(normalWorld), v))), 1.5); m.colorNode = vec4(vec3(1.0).mul(float(0.45).add(f.mul(1.1))).mul(float(0.88).add(sin(positionWorld.y.mul(260.0).add(time.mul(9.0))).mul(0.12))), 1.0); return m; }

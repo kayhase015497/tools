@@ -32,7 +32,12 @@ function hangarParked() {
   for (const kind of ['fgt', 'ifgt']) { const K = fleet.kinds[kind], list = slots.filter((s) => s[3] === kind); for (const src of K.meshes) HANGAR.bay.add(shipClone(src, list.map((s) => new THREE.Matrix4().makeTranslation(s[0], RAIL.bayFloor + 4.35, s[1])))); }
 }
 /* 用艦隊的零件做近身場景的實體（InstancedMesh，損傷屬性歸零） */
-function shipClone(src, mats) { const g = src.geometry.clone(); g.setAttribute('aDmg', new THREE.InstancedBufferAttribute(new Float32Array(mats.length), 1)); const im = new THREE.InstancedMesh(g, src.material, mats.length); mats.forEach((m, i) => im.setMatrixAt(i, m)); im.frustumCulled = false; return im; }
+const SHIP_MATS = new Map();
+function shipCloneMat(s) {   // 機庫近看用：保留貼圖，但不要戰場上的彩色輪廓光與受損效果
+  if (SHIP_MATS.has(s)) return SHIP_MATS.get(s); const m = new THREE.MeshStandardNodeMaterial(); for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'side', 'transparent', 'opacity', 'depthWrite', 'vertexColors']) if (s[k] != null) m[k] = s[k];
+  if (s.color) m.color.copy(s.color); if (s.emissive) m.emissive.copy(s.emissive); m.emissiveIntensity = Math.min(1.2, s.emissiveIntensity || 1); m.roughness = s.roughness == null ? .5 : s.roughness; m.metalness = Math.min(.6, s.metalness || 0); if (SW2.envTex) { m.envMap = SW2.envTex; m.envMapIntensity = .35; } if (s.name === 'v3_glass') { m.color.set(0x0a1420); m.roughness = .1; m.transparent = false; } SHIP_MATS.set(s, m); return m;
+}
+function shipClone(src, mats) { const g = src.geometry; const im = new THREE.InstancedMesh(g, shipCloneMat(src.material), mats.length); mats.forEach((m, i) => im.setMatrixAt(i, m)); im.frustumCulled = false; return im; }
 function hangarSet(lit, wave, door, liftY) {
   const U = HU(), N = HANGAR.N; U.uLit.value = lit; U.uWave.value = wave; N.Door_L.position.x = HANGAR.doorX + door * 9.6; N.Door_R.position.x = -HANGAR.doorX - door * 9.6; N.Lift.position.y = RAIL.bayFloor + (liftY - RAIL.bayY);
 }
