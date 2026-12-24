@@ -302,7 +302,7 @@ function placeCamera(dt) {
     speedFx += ((P.boost ? 1 : sp01 * 0.22) - speedFx) * Math.min(1, dt * 3);
     if (cam.mode === 'cockpit' && !P.dead) {
       fleet.anchorWorld(s, 'HP_COCKPIT', V); camera.position.copy(V);
-      _eye.copy(V); POV.rumble += ((P.boost ? 1 : sp01 * 0.15) - POV.rumble) * Math.min(1, dt * 4); povLook(dt); povUpdate(dt, P.q, P.vel, P.w, s); fovT -= POV.lean / 0.15 * 24; povApply(P.q, _eye); cabinLight(P.q); if (LAUNCH.on && LAUNCH.st === 'shoot') fovT += 15 * clamp(LAUNCH.t / 2.2, 0, 1) * POV.fovK;
+      _eye.copy(V); POV.rumble += ((P.boost ? 1 : sp01 * 0.15) - POV.rumble) * Math.min(1, dt * 4); povLook(dt); povUpdate(dt, P.q, P.vel, P.w, s); fovT -= POV.lean / 0.15 * 24; povApply(P.q, _eye); cabinLight(P.q); if (LAUNCH.on && LAUNCH.ext) launchExtCam(dt); if (LAUNCH.on && LAUNCH.st === 'shoot') fovT += 15 * clamp(LAUNCH.t / 2.2, 0, 1) * POV.fovK;
     } else {
       V2.set(0, 0, 1).applyQuaternion(P.q); V3.set(0, 1, 0).applyQuaternion(P.q);
       V.copy(P.pos).addScaledVector(V2, -42).addScaledVector(V3, 11);

@@ -376,7 +376,7 @@ addEventListener('keydown', (e) => {
   if (code === 'KeyP' || (code === 'Escape' && G.role === 'commander')) setPaused(!G.paused);
   if (!G.control) return;
   if (DYING.on && G.role === 'pilot') { if (code === 'Space' || code === 'Enter') dyingEnd(); return; }
-  if (LAUNCH.on && G.role === 'pilot') { if (code === 'Space' || code === 'Enter') launchRelease(true); return; }
+  if (LAUNCH.on && G.role === 'pilot') { if (code === 'Space' || code === 'Enter') launchRelease(true); if (code === 'KeyV') { LAUNCH.ext = !LAUNCH.ext; _ex.set(12, 4, LAUNCH.st === 'shoot' || LAUNCH.st === 'ready' ? -14 : 12); } return; }
   if (G.role === 'pilot') {
     if (code === 'KeyT') cycleTarget('reticle'); if (code === 'KeyY') cycleTarget('next'); if (code === 'KeyU') cycleTarget('awacs');
     if (code === 'KeyV') { cam.mode = cam.mode === 'cockpit' ? 'chase' : 'cockpit'; if (player.ship) player.ship.hidden = cam.mode === 'cockpit' && !player.dead; chaseInit = false; }

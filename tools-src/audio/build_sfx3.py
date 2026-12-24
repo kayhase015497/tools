@@ -437,7 +437,87 @@ def alarm():
     return master(reverb(st(y, 0.4), 0.7, 0.22, 4000), 0.65, 1.6, 0.2, 0.1)
 
 
+# ───────────────────────── 座艙、機庫、彈射（v3 build 39） ─────────────────────────
+def loopify(y, d, xf):
+    """把長 d+xf 的聲音做成 d 秒無縫循環，尾端再重複開頭 0.4 秒（遊戲端循環 0.2～d+0.2，避開 mp3 首尾空白）。"""
+    y = st(y); a = np.linspace(0, 1, N(xf))[:, None]; b = y[:N(d)].copy(); b[:N(xf)] = b[:N(xf)] * np.sin(a * np.pi / 2) + y[N(d):N(d) + N(xf)] * np.cos(a * np.pi / 2)
+    b = np.stack([hp(np.tile(b[:, c], 3), 40)[len(b):2 * len(b)] for c in range(2)], 1); b = sat(b / (np.max(np.abs(b)) + 1e-9), 1.3) * 0.8
+    return np.concatenate([b, b[:N(0.4)]])
+def knock(d, base, tau=0.12, body=0.5, click=0.6):
+    """短促的機械敲擊：金屬共振＋悶身體＋觸點"""
+    y = metal(d, base, 14, tau) * 0.7; place(y, unit(lp(brown(0.12), 420) * env(0.12, 0.001, 0.03)), 0, body); place(y, unit(hp(white(0.006), 1800) * env(0.006, 0.0002, 0.0015)), 0, click); return y
+def servo(d, f0, f1, q=14):
+    """伺服馬達：窄帶噪聲跟著轉速走，加齒輪顆粒"""
+    c = lambda t: f0 + (f1 - f0) * np.sin(np.pi * min(1, t / d)) ** 0.6; y = unit(sweep(pink(d), c, q=q)) + 0.4 * unit(sweep(pink(d), lambda t: c(t) * 2.03, q=q)) + 0.25 * unit(sweep(white(d), lambda t: c(t) * 5.1, q=6))
+    return y * env(d, 0.05, 0.12, max(0.01, d - 0.2)) * lfo(d, 40, 0.25)
+def steam(d, f=5200):
+    y = unit(sweep(white(d), lambda t: f * (0.55 + 0.45 * np.exp(-t / 0.2)), q=0.9)) * env(d, 0.012, d * 0.28, d * 0.12) * lfo(d, 30, 0.3); return y
+def s_clamp():
+    d = 1.6; y = np.zeros(N(d)); place(y, servo(0.35, 300, 900), 0, 0.35); place(y, knock(0.9, 95, 0.35, 1.0, 0.8), 0.34, 1.0); place(y, knock(0.7, 210, 0.22, 0.4, 0.9), 0.41, 0.7); place(y, sat(drop(0.4, 120, 48, 0.05) * env(0.4, 0.002, 0.10), 2), 0.34, 0.6); place(y, steam(0.7), 0.5, 0.22)
+    return master(reverb(st(y, 0.5), 1.8, 0.34, 3600), 0.92, 1.8, 0.35, 0.3)
+def s_blastdoor():
+    d = 4.2; y = np.zeros(N(d)); place(y, knock(0.8, 70, 0.4, 1.0, 0.7), 0, 0.9); place(y, steam(1.1, 4200), 0.05, 0.4); g = unit(lp(brown(2.7), 260)) * lfo(2.7, 9, 0.5) * env(2.7, 0.25, 0.25, 2.1); place(y, g, 0.35, 0.55); place(y, servo(2.7, 140, 330, 7), 0.35, 0.35)
+    scr = sweep(metal(2.7, 240, 16, 0.5, exc=grains(2.7, 90, 60, (200, 2200), (0.004, 0.02), 99)[:, 0]), lambda t: 1500); place(y, unit(scr) * env(2.7, 0.3, 0.3, 2.0), 0.35, 0.28); place(y, knock(0.9, 60, 0.5, 1.2, 0.5), 3.0, 1.0)
+    return master(reverb(st(y, 0.6), 2.6, 0.40, 3200), 0.9, 1.7, 0.35, 0.5)
+def s_lift():
+    d = 5.0; y = servo(4.3, 120, 260, 9) * 0.6 + 0; y = np.concatenate([y, np.zeros(N(d) - len(y))]); place(y, unit(lp(brown(4.3), 180)) * env(4.3, 0.4, 0.3, 3.5) * lfo(4.3, 6, 0.3), 0, 0.5); [place(y, knock(0.3, rng.uniform(150, 260), 0.08, 0.5, 0.4), t, 0.14) for t in np.arange(0.4, 4.1, 0.41)]; place(y, knock(0.6, 110, 0.2), 0, 0.5)
+    return master(reverb(st(y, 0.5), 2.0, 0.34, 3000), 0.8, 1.5, 0.3, 0.4)
+def s_charge():
+    d = 1.9; t = T(d); r = np.clip(t / 1.7, 0, 1); y = unit(sweep(pink(d), lambda s: 160 * (18 ** min(1, s / 1.7)), q=5)) * r ** 0.8 + 0.5 * unit(sweep(pink(d), lambda s: 330 * (15 ** min(1, s / 1.7)), q=9)) * r ** 1.4; g = grains(d, 20, 420, (2500, 9000), (0.001, 0.006), 99)[:, 0] * r ** 2
+    y = y * (1 + 0.4 * np.sin(2 * np.pi * np.cumsum(10 + 46 * r ** 2) / SR)) + unit(g) * 0.5 + unit(lp(brown(d), 160)) * r * 0.5; y *= np.minimum(1, (d - t) / 0.05)
+    return master(reverb(st(y, 0.6), 1.2, 0.26, 5000), 0.85, 1.5, 0.2, 0.05)
+def s_catapult():
+    d = 3.8; t = T(d); y = np.zeros(N(d)); place(y, sat(drop(0.8, 170, 40, 0.07) * env(0.8, 0.002, 0.22), 2.4), 0, 0.9); place(y, knock(0.6, 130, 0.2, 0.8, 1.0), 0, 0.8)
+    ro = unit(sweep(pink(d), lambda s: 420 + 2600 * min(1, s / 3) ** 1.3)) * env(d, 0.06, 0.25, 2.85) * lfo(d, 22, 0.45); wh = unit(sweep(pink(d), lambda s: 190 * (9.5 ** min(1, s / 3)), q=11)) * env(d, 0.15, 0.12, 2.85); tk = np.zeros(N(d)); p = 0.0
+    while p < 3.0: place(tk, bp(white(0.012), 900, 5200) * env(0.012, 0.0003, 0.003), p, 1.0); p += 20.0 / max(12, 66.7 * p) * 0.5 if p > 0.25 else 0.12      # 經過軌道接縫：越來越密
+    y += ro * 0.85 + wh * 0.42 + unit(tk) * 0.45 + unit(grains(d, 150, 380, (3000, 10000), (0.001, 0.007), 99)[:, 0]) * env(d, 0.1, 0.2, 2.8) * 0.4
+    return master(reverb(st(y, 0.8), 1.6, 0.26, 4200), 0.95, 1.9, 0.4, 0.25)
+def s_railout():
+    d = 2.2; y = np.zeros(N(d)); place(y, unit(sweep(pink(1.4), lambda s: 5200 * np.exp(-s / 0.35) + 180)) * env(1.4, 0.004, 0.32), 0, 1.0); place(y, sat(drop(0.7, 170, 52, 0.05) * env(0.7, 0.002, 0.10), 2.0), 0, 0.42); place(y, steam(1.2, 6500), 0.02, 0.7); place(y, metal(1.2, 180, 18, 0.35), 0, 0.35)
+    return master(reverb(st(y, 0.9), 2.4, 0.34, 3600), 0.92, 1.8, 0.3, 0.5)
+def s_steam(i):
+    return master(reverb(st(steam(1.3 + 0.3 * i, 4300 + 900 * i), 0.6), 1.2, 0.24, 6000), 0.6, 1.2, 0.1, 0.3)
+def s_boot():
+    d = 3.4; y = np.zeros(N(d)); place(y, knock(0.25, 620, 0.05, 0.3, 1.0), 0, 0.7); t = T(3.0); h = unit(sweep(pink(3.0), lambda s: 90 + 260 * min(1, s / 1.6), q=6)) * np.clip(t / 1.2, 0, 1) * env(3.0, 0.2, 0.5, 1.9); place(y, h, 0.15, 0.5); place(y, unit(sweep(white(3.0), lambda s: 1800 + 3800 * min(1, s / 1.5), q=8)) * np.clip(t / 1.4, 0, 1) * env(3.0, 0.2, 0.5, 1.9), 0.15, 0.16)
+    for k, at in enumerate((0.75, 0.92, 1.02, 1.35, 1.62, 1.7, 2.1)): place(y, knock(0.12, rng.uniform(900, 1700), 0.02, 0.1, 0.8), at, 0.25)
+    for k, f in enumerate((660, 990, 1320)): place(y, metal(0.3, f, 4, 0.06) * 0.7 + np.sin(2 * np.pi * f * T(0.3)) * env(0.3, 0.003, 0.05) * 0.3, 2.35 + k * 0.10, 0.28)
+    return master(reverb(st(y, 0.4), 0.5, 0.16, 5000), 0.7, 1.3, 0.2, 0.3)
+def s_switch(i):
+    y = np.zeros(N(0.22)); place(y, knock(0.16, 780 + 260 * i, 0.018, 0.35, 1.0), 0, 0.9); place(y, knock(0.10, 1500 + 300 * i, 0.010, 0.1, 0.7), 0.028 + 0.006 * i, 0.5); return master(reverb(st(y, 0.2), 0.22, 0.12, 6000), 0.6, 1.3, 0.0, 0.03)
+def s_step(i):
+    d = 0.55; y = np.zeros(N(d)); place(y, knock(0.4, 105 + 14 * i, 0.10, 1.1, 0.35), 0, 0.9); place(y, unit(bp(white(0.06), 300, 2400) * env(0.06, 0.002, 0.015)), 0.004, 0.35); place(y, knock(0.3, 240 + 22 * i, 0.07, 0.5, 0.5), 0.075 + 0.006 * i, 0.38)
+    return master(reverb(st(y, 0.3), 1.1, 0.22, 3400), 0.7, 1.5, 0.15, 0.1)
+def s_harness():
+    d = 1.1; y = np.zeros(N(d)); [place(y, knock(0.2, f, 0.03, 0.2, 1.0), a, g) for f, a, g in ((1300, 0, .7), (900, .06, .8), (2100, .34, .4))]; place(y, unit(bp(white(0.6), 700, 5200)) * env(0.6, 0.08, 0.12, 0.2) * lfo(0.6, 26, 0.7), 0.12, 0.28); return master(reverb(st(y, 0.4), 0.35, 0.14, 5500), 0.6, 1.3, 0.1, 0.1)
+def s_canopy():
+    d = 2.6; y = np.zeros(N(d)); place(y, knock(0.4, 260, 0.1, 0.7, 0.9), 0, 0.8); place(y, steam(0.8, 5600), 0.04, 0.45); place(y, servo(1.9, 210, 460, 10), 0.25, 0.5); place(y, knock(0.5, 170, 0.18, 0.9, 0.7), 2.05, 0.8); return master(reverb(st(y, 0.5), 1.1, 0.24, 4500), 0.75, 1.5, 0.2, 0.2)
+def s_breath(i):
+    d = 1.5; y = unit(sweep(pink(d), lambda s: (900 if i == 1 else 620) + 700 * np.sin(np.pi * min(1, s / 1.2)), q=1.3)) * np.sin(np.pi * np.clip(T(d) / (1.15 if i == 1 else 1.4), 0, 1)) ** 1.5; y += 0.35 * unit(bp(white(d), 2600, 6800)) * np.sin(np.pi * np.clip(T(d) / 1.1, 0, 1)) ** 2; return master(reverb(st(y, 0.2), 0.18, 0.10, 5000), 0.35, 1.1, 0.0, 0.1)
+def s_decomp():
+    d = 3.2; y = unit(sweep(pink(d), lambda s: 380 + 5200 * np.exp(-((s - 0.12) / 0.5) ** 2))) * env(d, 0.02, 0.8, 0.5) * lfo(d, 14, 0.5); place(y, unit(sweep(white(2.6), lambda s: 2400 * np.exp(-s / 1.1) + 500, q=7)) * env(2.6, 0.05, 0.8), 0.05, 0.35); out = st(y, 0.8); g = grains(1.6, 160, 20, (1800, 9000), (0.002, 0.012), 0.5); out[:len(g)] += unit(g) * 0.7; return master(reverb(out, 1.0, 0.2, 5000), 0.95, 1.9, 0.35, 0.4)
+def s_crack():
+    d = 0.9; g = grains(0.7, 380, 25, (2600, 11000), (0.0008, 0.006), 0.22); out = np.zeros((N(d), 2)); out[:len(g)] = unit(g); out += st(np.concatenate([unit(metal(0.5, 1900, 16, 0.08)), np.zeros(N(d) - N(0.5))]) * 0.4, 0.6); return master(reverb(out, 0.5, 0.16, 8000), 0.75, 1.6, 0.1, 0.1)
+def s_dock():
+    d = 2.6; y = np.zeros(N(d)); place(y, knock(0.8, 85, 0.3, 1.2, 0.8), 0, 1.0); place(y, servo(1.7, 520, 90, 6)[::-1], 0.05, 0.6); place(y, unit(sweep(pink(1.7), lambda s: 2800 * np.exp(-s / 0.6) + 200)) * env(1.7, 0.01, 0.5), 0.03, 0.6); place(y, knock(0.7, 120, 0.25, 0.9, 0.7), 1.75, 0.8); return master(reverb(st(y, 0.6), 2.0, 0.34, 3600), 0.9, 1.7, 0.3, 0.4)
+def s_klaxon():
+    d = 1.15; ex = sat(pink(0.62) * 3, 2); y = np.zeros(N(d)); f = 311; place(y, unit(modal(ex, [f, f * 1.26, f * 2.01, f * 3.02], [0.05, 0.045, 0.03, 0.02], [1, .8, .5, .3])) * env(0.62, 0.02, 0.05, 0.5), 0, 0.9); return master(reverb(st(y, 0.4), 2.2, 0.42, 2600), 0.55, 1.6, 0.2, 0.3)
+def s_drone():
+    d = 3.0; L = d + 0.8; y = unit(sweep(pink(L), lambda s: 470 + 40 * np.sin(2 * np.pi * s / d), q=12)) + 0.5 * unit(sweep(pink(L), lambda s: 960 + 70 * np.sin(2 * np.pi * s / d), q=12)) + 0.35 * unit(hp(white(L), 3200)) * lfo(L, 30, 0.4); return loopify(st(y * lfo(L, 18, 0.2), 0.5), d, 0.8)
+def s_hangar_amb():
+    d = 12.0; L = d + 2.0; y = unit(lp(brown(L), 210, 2)) * lfo(L, 0.8, 0.3) * 0.6 + unit(sweep(pink(L), lambda s: 320 + 60 * np.sin(2 * np.pi * s / d), q=4)) * 0.18 + unit(hp(pink(L), 2400)) * 0.05
+    for t in np.arange(0.7, 13.2, 1.55): place(y, reverb(st(knock(0.5, rng.uniform(140, 620), 0.12, 0.5, 0.5)), 2.4, 0.7, 2600)[:, 0], t + rng.uniform(-.4, .4), rng.uniform(0.05, 0.16))
+    [place(y, servo(1.4, rng.uniform(180, 320), rng.uniform(420, 700)), t, 0.07) for t in (2.2, 6.1, 9.7)]; return loopify(st(y, 0.6, 19), d, 2.0)
+def s_tool():
+    d = 1.4; y = np.zeros(N(d)); place(y, servo(0.9, 700, 1500, 9), 0, 0.5); [place(y, knock(0.12, 1100, 0.02, 0.1, 1.0), t, 0.3) for t in np.arange(0.9, 1.25, 0.045)]; return master(reverb(st(y, 0.4), 1.2, 0.26, 5000), 0.6, 1.4, 0.1, 0.1)
+
+
 SOUNDS = {}
+for _i in (1, 2, 3): SOUNDS['switch_%d' % _i] = lambda i=_i: s_switch(i)
+for _i in (1, 2, 3, 4): SOUNDS['step_%d' % _i] = lambda i=_i: s_step(i)
+for _i in (1, 2): SOUNDS['steam_%d' % _i] = lambda i=_i: s_steam(i); SOUNDS['breath_%d' % _i] = lambda i=_i: s_breath(i)
+for _n, _f in (('clamp', s_clamp), ('blastdoor', s_blastdoor), ('lift', s_lift), ('charge', s_charge), ('catapult', s_catapult), ('railout', s_railout), ('boot', s_boot), ('harness', s_harness), ('canopy', s_canopy), ('decomp', s_decomp), ('glass_crack', s_crack),
+               ('dock', s_dock), ('klaxon', s_klaxon), ('drone', s_drone), ('hangar_amb', s_hangar_amb), ('tool', s_tool)): SOUNDS[_n] = _f
+CABIN_SOUNDS = list(SOUNDS)
 for _i in range(1, 4):
     SOUNDS['blaster_%d' % _i] = lambda i=_i: blaster(i)
     SOUNDS['cannon_%d' % _i] = lambda i=_i: ion_cannon(i)
@@ -461,6 +541,7 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     mp = os.path.join(a.out, 'manifest.json')
     manifest = json.load(open(mp)) if a.names and os.path.exists(mp) else {}
+    if a.names == ['cabin']: a.names = CABIN_SOUNDS
     for name in (a.names or list(SOUNDS)):
         rng = np.random.default_rng(abs(hash_name(name)))          # 每個聲音固定種子：重建某一個不影響其他
         x = SOUNDS[name]()

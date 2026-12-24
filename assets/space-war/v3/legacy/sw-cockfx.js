@@ -53,12 +53,12 @@ function dyingStep(dt) {   // 由 stepPlayer 呼叫：戰機失控打轉，不�
   cam.shake = Math.max(cam.shake * Math.exp(-dt * 5), .28); HANDS.hit = Math.max(HANDS.hit, .5);
   if (Math.random() < dt * 14) nfxSparks(rnd(-.5, .5), rnd(-.5, -.25), rnd(.5, .85), 10, .9); if (Math.random() < dt * 3) { cam.shake = Math.min(1.5, cam.shake + .5); povKick(rnd(-.4, .4), rnd(-.3, .3), rnd(-.3, .2), rnd(-1, 1) * .6, rnd(-1, 1) * .6, rnd(-1, 1)); FPVAudio.play('hit_hull', { vol: .8, wet: .1 }); }
   if (D.type === 'breach') {
-    const g = D.side; if (t > .35 && !BREACH.g.visible) { BREACH.set(g); GLASS.crackT = 1; cam.shake = 1.6; hurtK = 1; POV.rumble = 1.4; povKick(-g * .9, .1, -.2, .2, -g * 1.6, g * 1.4); nfxSparks(g * .5, -.2, .25, 90, 2.6, -g * 1.2); fx.emit(P.pos.x, P.pos.y, P.pos.z, 0, 0, 0, 1, .8, .5, 60, .2, 0, 1); FPVAudio.play('explosion_big', { vol: 1, wet: .05 }); FPVAudio.play('flyby', { vol: 1, rate: .7, wet: .1 }); }
+    const g = D.side; if (t > .35 && !BREACH.g.visible) { BREACH.set(g); GLASS.crackT = 1; cam.shake = 1.6; hurtK = 1; POV.rumble = 1.4; povKick(-g * .9, .1, -.2, .2, -g * 1.6, g * 1.4); nfxSparks(g * .5, -.2, .25, 90, 2.6, -g * 1.2); fx.emit(P.pos.x, P.pos.y, P.pos.z, 0, 0, 0, 1, .8, .5, 60, .2, 0, 1); FPVAudio.play('explosion_big', { vol: 1, wet: .05 }); FPVAudio.play('decomp', { vol: 1, wet: .05 }); FPVAudio.scene('hush'); }
     if (t > .35) { for (let i = 0; i < 5; i++) { const x = rnd(-.5, .5), y = rnd(-.6, .4), z = rnd(-.1, .8), dx = g * .52 - x, dy = -.24 - y, dz = .22 - z; NFX.emit(x, y, z, dx * 1.7, dy * 1.7, dz * 1.7, .55, .62, .7, rnd(.003, .009), .55, 0, 0); } BREACH.torn.material.uniforms.uHeat.value = 1.0 * Math.exp(-(t - .35) * .7); }
     const k = clamp((t - 1.0) / 1.15, 0, 1), e = k * k * (1.6 - .6 * k); POV.ext = POV.ext || new THREE.Vector3(); POV.ext.set(g * 1.35 * e, -.12 * Math.sin(e * 3) + .12 * e, .10 * e); POV.look.y = g * smooth(clamp((t - .4) / 1.1, 0, 1)) * (1.15 + e * .2) - g * smooth(clamp((t - 2.05) / .7, 0, 1)) * 2.6; POV.look.p = .12 * Math.sin(t * 3); POV.roll = g * e * 1.2;
     if (t > 2.05 && !D.out) { D.out = true; s.hidden = false; }   // 已在艙外：改看自己的戰機外觀
     if (D.out) { const q = t - 2.05; POV.ext.set(g * (6 + q * 13), 1.6 + q * 4, 5 + q * 5); }
-  } else { POV.look.p = lerp(POV.look.p, D.type === 'both' ? -.05 : .04, dt * 3); if (t > 1.2) GLASS.crackT = Math.max(GLASS.crackT, .8); if (t > D.dur - .5) P.fire = 1; }
+  } else { POV.look.p = lerp(POV.look.p, D.type === 'both' ? -.05 : .04, dt * 3); if (t > 1.2 && GLASS.crackT < .8) { GLASS.crackT = .8; FPVAudio.play('glass_crack', { vol: 1, wet: .05 }); } if (t > D.dur - .5) P.fire = 1; }
   if (t >= D.dur) dyingEnd();
 }
 function dyingEnd() { const D = DYING; if (!D.on) return; D.on = false; BREACH.set(0); flashVeil('#ffe9d0', 1, .9); playerDie(); player.respawn = 3.2; POV.look.y = POV.look.p = 0; POV.roll = 0; if (POV.ext) POV.ext.set(0, 0, 0); HANDS.acts.length = 0; POV.rumble = 0; GLASS.crackT = 0; }
