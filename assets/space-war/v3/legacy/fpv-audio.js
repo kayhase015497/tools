@@ -36,7 +36,7 @@
   const VARIANTS = { blaster: 3, enemy_blaster: 2, cannon: 3, hit_hull: 3, switch: 3, step: 4, steam: 2, breath: 2, creak: 2, near_miss: 2, ui: 3, shield_hit: 2, flyby: 2, missile_launch: 3 };
 
   /* 爆炸：3（深沉）與 8（悶轟）本體就是低頻，不用；其餘 8 種性格 × 3 種大小＝24 個檔案，洗牌輪播，全部播過才會重複 */
-  const BOOMS = [1, 2, 4, 5, 6, 7, 9, 10], bags = {}; let lastBoom = 0;
+  const BOOMS = [1, 2, 4, 5, 6, 7, 9, 10], bags = {}; let lastBoom = 0, boomT = -9, boomG = 0;
   function pickBoom(name) {
     let b = bags[name]; if (!b || !b.length) { b = bags[name] = BOOMS.slice(); for (let i = b.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [b[i], b[j]] = [b[j], b[i]]; } }
     let i = b.length - 1; if (b[i] === lastBoom && i > 0) i--; lastBoom = b.splice(i, 1)[0]; return name + '_' + lastBoom;   // 不同大小之間也不連續出現同一種性格
@@ -113,7 +113,7 @@
       gain *= 1 / (1 + Math.pow(sp.dist / ref, 1.15)); pan = sp.pan; behind = sp.behind; if (!isFinite(sp.x + sp.dist)) return null; if (refScale === 1 && sp.dist < 900 && hrtf < 14) dir = sp;   // 近處音源用真正的方位定位（耳機聽得出前後上下），名額有限
       cutoff = clamp(16000 / (1 + sp.dist / (ref * 2.2)), 600, 16000); if (behind) cutoff *= 0.55;
       if (o.floor) cutoff = Math.max(cutoff, o.floor);   // 爆炸保留高頻，十種性格才分得出來
-      if (o.delay !== false && refScale === 1) delay = Math.min(1.8, Math.max(0, sp.dist - 60) / SPEED);
+      if (o.delay !== false && refScale === 1) delay = Math.min(o.dmax || 1.8, Math.max(0, sp.dist - 60) / SPEED);
     }
     if (o.cutoff) cutoff = Math.min(cutoff, o.cutoff);
     delay += o.extra || 0;
@@ -157,17 +157,22 @@
       if (!rate('f_' + kind, 0.02)) return;
       return play(kind === 'enemy' ? 'enemy_blaster' : 'blaster', { pos, vol: kind === 'enemy' ? 0.7 : 0.5, ref: 160, max: 6 });
     },
-    cannon(pos) { if (rate('cannon', 0.05)) play('cannon', { pos, vol: 1.1, ref: 700, max: 5, wet: 0.3 }); },
-    explode(size, pos) {
-      const kind = size < 2 ? 'small' : size < 8 ? 'med' : 'big', ref = kind === 'small' ? 260 : kind === 'med' ? 700 : 1800;
+    cannon(pos) { if (rate('cannon', 0.3)) play('cannon', { pos, vol: 0.8, ref: 600, max: 2, wet: 0.1 }); },
+    /* build 51：mine＝玩家親手擊毀，一定播、立刻播、不受距離衰減；其他爆炸依「到耳音量」決定，太小聲的不播，不再隨機丟掉近處的爆炸 */
+    explode(size, pos, mine) {
+      const kind = size < 2 ? 'small' : size < 8 ? 'med' : 'big';
       if (!pos) return play('explosion_' + kind, { vol: 1, wet: 0.06, max: 4, cinema: size >= 14 });
-      // 混戰中每秒十次爆炸會糊成一片：每個時間窗的第一聲當「主角」（大聲、原音直出），其餘小聲，而且隔一小段時間才放一個
-      const lead = rate('lead_' + kind, kind === 'small' ? 0.45 : kind === 'med' ? 0.7 : 1.2);
-      if (!lead && !rate('bg_boom', 0.14)) return;
-      play('explosion_' + kind, { pos, ref, wet: 0.06, jitter: 0.06, floor: lead ? 16000 : 6000, vol: (kind === 'big' ? 1.6 : 1.2) * (lead ? 1.9 : 0.45), max: lead ? 5 : 3 });
+      if (mine) {
+        const k = kind === 'small' && Math.random() < 0.6 ? 'med' : kind; play('explosion_' + k, { pos, ref: 6000, delay: false, wet: 0.06, jitter: 0.06, floor: 16000, vol: kind === 'big' ? 1.9 : 1.6, max: 6 });
+        if (kind === 'big') play('explosion_med', { pos, ref: 6000, delay: false, wet: 0.06, jitter: 0.06, floor: 16000, vol: 1.1, max: 6, extra: 0.45 + Math.random() * 0.3 });
+        return;
+      }
+      const ref = kind === 'small' ? 520 : kind === 'med' ? 1000 : 2400, base = kind === 'big' ? 1.6 : 1.2, g = base / (1 + Math.pow(Math.hypot(pos.x - L.x, pos.y - L.y, pos.z - L.z) / (ref * refScale), 1.15)), t = ctx ? ctx.currentTime : 0;
+      if (g < 0.09 || (t - boomT < 0.16 && g < boomG * 1.3)) return; boomT = t; boomG = g;   // 同一瞬間只留最大聲的，避免糊成一片
+      play('explosion_' + kind, { pos, ref, wet: 0.06, jitter: 0.06, floor: 9000, dmax: 0.35, vol: base, max: 5 });
     },
     hit() { play('hit_hull', { vol: 1, wet: 0.15 }); }, shield() { play('shield_hit', { vol: 1, wet: 0.2 }); },
-    missile() { play('missile_launch', { vol: 1, wet: 0.2 }); },
+    missile(pos) { if (!pos) return play('missile_launch', { vol: 1, wet: 0.12 }); if (rate('msl', 0.12)) play('missile_launch', { pos, vol: 0.8, ref: 260, wet: 0.12, max: 2 }); },   // 有位置＝艦隊的飛彈，依距離衰減
     lance(pos) { play('lance', { vol: 1, wet: 0.45, max: 2, cinema: true }); },
     battleFade(sec) {   // 把戰鬥音效（砲火、爆炸、引擎…）在 sec 秒內淡出並停止，只留音樂與台詞；劇情演出音效不受影響
       if (!ctx || quiet) return; quiet = true; const t = ctx.currentTime; sfxBus.gain.cancelScheduledValues(t); sfxBus.gain.setValueAtTime(sfxBus.gain.value, t); sfxBus.gain.linearRampToValueAtTime(0, t + (sec || 1.5));
