@@ -6,7 +6,7 @@
 'use strict';
 const CABIN = { eye: new THREE.Vector3(), nodes: {}, rest: {}, ready: false, parts: [] };
 cockCam.near = 0.05; cockCam.far = 600; cockCam.updateProjectionMatrix();
-const CABIN_BASE = '../assets/space-war/models/';
+const CABIN_BASE = '../assets/space-war/models/pack/';
 CABIN.load = function (file, parent, o) {
   o = o || {};
   return new Promise((res, rej) => new THREE.GLTFLoader().load(CABIN_BASE + file + '?b=' + SW2.BUILD, (g) => {
@@ -22,7 +22,7 @@ function cabinMaterial(m, o) { return /^[cgh]_/.test(m.name || '') ? SW2.cabinMa
 CABIN.init = function () {
   return CABIN.load('cockpit_v3.glb', cockRoot, { shadow: true }).then((r) => {
     CABIN.nodes = r.nodes; for (const k in r.nodes) CABIN.rest[k] = r.nodes[k].position.clone(); CABIN.ready = true; mfdInit();
-    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; const c = cockKey.shadow.camera; c.left = c.bottom = -1.35; c.right = c.top = 1.35; c.near = 0.5; c.far = 12; cockKey.shadow.mapSize.set(2048, 2048); cockKey.shadow.bias = -0.0006; cockKey.shadow.normalBias = 0.006; cockKey.castShadow = TIER > 0 && Q.get('sh') !== '0'; cockScene.add(cockKey.target); cockKey.target.position.set(0, -0.3, 0.35);
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; const c = cockKey.shadow.camera; c.left = c.bottom = -1.35; c.right = c.top = 1.35; c.near = 0.5; c.far = 12; cockKey.shadow.mapSize.set(2048, 2048); cockKey.shadow.bias = -0.0006; cockKey.shadow.normalBias = 0.006; cockKey.castShadow = TIER > 0 && Q.get('sh') !== '0'; cockScene.add(cockKey.target); cockKey.target.position.set(0, -0.3, 0.35);
   });
 };
 /* 太陽照進座艙：把世界的陽光方向換到機身座標，機身轉向時光影會掃過儀表板 */

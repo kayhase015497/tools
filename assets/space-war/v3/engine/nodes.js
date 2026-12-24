@@ -399,7 +399,7 @@ export function damageize(nm) {   // v3 build 44：每個實例的 aDmg。0～1�
     return o;
   })();
   nm.colorNode = (nm.colorNode || materialColor).mul(vec4(vec3(st.x), 1.0));
-  nm.emissiveNode = (nm.emissiveNode || materialEmissive).mul(st.z).add(vec3(2.6, 0.58, 0.09).mul(st.y)).add(vec3(3.0, 1.1, 0.3).mul(st.w));
+  nm.emissiveNode = (nm.emissiveNode || materialEmissive).mul(st.z).add(vec3(2.1, 0.46, 0.07).mul(st.y)).add(vec3(3.0, 1.1, 0.3).mul(st.w));
   return nm;
 }
 export function tombize(nm, albedoK) {   // 鐵墓：本體壓暗，只留一圈紅色菲涅爾輪廓光
