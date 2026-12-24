@@ -148,8 +148,8 @@ function escortPoint(hostKind) {
 function launchFighters() {   // 從 HSS 機庫起飛的戰機：聯軍的空中戰力持續補充
   const live = allies.filter((s) => isFgtKind(s.kind) && !s.dead && !s.isPlayer).length, hss = allies.find((s) => s.kind === 'hss' && !s.dead);
   if (!hss || live >= 36 * FSC()) return;
-  V.set(hss.x - TOMB_POS.x, hss.y - TOMB_POS.y, hss.z - TOMB_POS.z).normalize();   // 機庫在 HSS 背向鐵墓的一側
-  for (let k = 0; k < 3; k++) { const f = mkFighter(Math.random() < 0.5 ? 'fgt' : 'ifgt', hss.x + V.x * 700 + rnd(-120, 120), hss.y + V.y * 700 + rnd(-60, 60), hss.z + V.z * 700 + rnd(-120, 120), 0); faceTomb(f); f.thr = 0.8; }
+  // v3 build 39：從艦首的三條航道彈射出擊（數量不變，間隔 0.35 秒）
+  [-29, 0, 29].forEach((x, k) => fx.later(k * 0.35, () => { if (hss.dead || (x === 0 && LAUNCH.on)) x = 12; if (!hss.dead) railFighter(hss, x, 5, Math.random() < 0.5 ? 'fgt' : 'ifgt'); }));
 }
 
 /* ═════════ 彈道、傷害、爆炸 ═════════ */
