@@ -510,8 +510,24 @@ def s_hangar_amb():
 def s_tool():
     d = 1.4; y = np.zeros(N(d)); place(y, servo(0.9, 700, 1500, 9), 0, 0.5); [place(y, knock(0.12, 1100, 0.02, 0.1, 1.0), t, 0.3) for t in np.arange(0.9, 1.25, 0.045)]; return master(reverb(st(y, 0.4), 1.2, 0.26, 5000), 0.6, 1.4, 0.1, 0.1)
 
+def s_eng_idle():
+    d = 4.0; L = d + 1.0; y = unit(sweep(pink(L), lambda t: 128 + 5 * np.sin(2 * np.pi * t / d), q=7)) * .8 + unit(sweep(pink(L), lambda t: 262 + 9 * np.sin(2 * np.pi * t / d), q=10)) * .4 + unit(sweep(pink(L), lambda t: 1180 + 30 * np.sin(2 * np.pi * t / d), q=14)) * .12 + unit(lp(brown(L), 170)) * .35; return loopify(st(y * lfo(L, 5, .12), .4), d, 1.0)
+def s_eng_thrust():
+    d = 4.0; L = d + 1.0; y = unit(bp(pink(L), 150, 900, 1)) * lfo(L, 16, .3) + unit(sweep(pink(L), lambda t: 520 + 20 * np.sin(2 * np.pi * t / d), q=5)) * .5 + unit(hp(pink(L), 1500)) * lfo(L, 40, .3) * .22; return loopify(st(sat(y, 1.4), .55), d, 1.0)
+def s_eng_ab():
+    d = 4.0; L = d + 1.0; y = unit(bp(pink(L), 110, 1500, 1)) * lfo(L, 24, .5) + unit(sweep(pink(L), lambda t: 330, q=3)) * lfo(L, 9, .4) * .6 + unit(hp(white(L), 2200)) * lfo(L, 55, .5) * .30; return loopify(st(sat(y, 2.4), .7), d, 1.0)
+def s_creak(i):
+    d = 1.5; ex = grains(d, 26, 6, (90, 900), (.008, .04), .6)[:, 0]; y = unit(metal(d, 130 + 45 * i, 16, .5, exc=ex)) * env(d, .12, .5) + unit(sweep(metal(d, 420 + 90 * i, 10, .3, exc=ex), lambda t: 1600 - 600 * t)) * .3; return master(reverb(st(y, .5), .5, .16, 3500), .55, 1.6, .1, .3)
+def s_near_miss(i):
+    d = .7; c = .22; y = unit(sweep(white(d), lambda t: 900 + 5200 * np.exp(-((t - c) / .07) ** 2), q=1.6)) * np.exp(-np.abs(T(d) - c) / .055) + unit(sweep(pink(d), lambda t: 700 - 420 * np.tanh((t - c) / .05), q=8)) * np.exp(-np.abs(T(d) - c) / .09) * .7; return master(reverb(st(y, .5), .6, .16, 6000), .75, 1.6, .1, .1)
+def s_ui(i):
+    f = (740, 1180, 520)[i - 1]; d = .22; y = np.zeros(N(d)); place(y, knock(.1, f * 1.9, .012, .05, .5), 0, .5); place(y, metal(.18, f, 4, .05) * .6 + np.sin(2 * np.pi * f * T(.18)) * env(.18, .002, .035) * .35, .012, .7); return master(reverb(st(y, .3), .25, .12, 6500), .5, 1.2, 0, .03)
+
 
 SOUNDS = {}
+for _n, _f in (('eng_idle', s_eng_idle), ('eng_thrust', s_eng_thrust), ('eng_ab', s_eng_ab)): SOUNDS[_n] = _f
+for _i in (1, 2): SOUNDS['creak_%d' % _i] = lambda i=_i: s_creak(i); SOUNDS['near_miss_%d' % _i] = lambda i=_i: s_near_miss(i)
+for _i in (1, 2, 3): SOUNDS['ui_%d' % _i] = lambda i=_i: s_ui(i)
 for _i in (1, 2, 3): SOUNDS['switch_%d' % _i] = lambda i=_i: s_switch(i)
 for _i in (1, 2, 3, 4): SOUNDS['step_%d' % _i] = lambda i=_i: s_step(i)
 for _i in (1, 2): SOUNDS['steam_%d' % _i] = lambda i=_i: s_steam(i); SOUNDS['breath_%d' % _i] = lambda i=_i: s_breath(i)
