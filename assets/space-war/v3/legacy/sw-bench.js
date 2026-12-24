@@ -53,7 +53,7 @@ function benchFrame(raw, cpu) {
 function benchStat(a) { if (!a.length) return null; const s = a.slice().sort((x, y) => x - y), k = Math.max(1, Math.round(s.length * 0.05)); return { avg: a.reduce((x, y) => x + y, 0) / a.length, worst: s.slice(-k).reduce((x, y) => x + y, 0) / k }; }
 function benchText() {
   const f = (o) => (o ? o.avg.toFixed(1) + '/' + o.worst.toFixed(1) : 'n/a'), pr = SW2.renderer.getPixelRatio(), k = battleKnobs.get();
-  const L_ = ['SW v3 build ' + SW2.BUILD + ' · ' + SW2.backend + ' · ' + SW2.QUALITY + ' · fleet x' + G.fleetScale, (SW2.gpuName || 'GPU n/a') + ' · ' + Math.round(innerWidth * pr) + 'x' + Math.round(innerHeight * pr) + ' · aa ' + (k.msaa || 'fxaa'), 'avg / worst 5% (ms)'];
+  const L_ = ['SW v3 build ' + SW2.BUILD + ' · ' + SW2.backend + ' · ' + SW2.TIER_NAME + ' · fleet x' + G.fleetScale, (SW2.gpuName || 'GPU n/a') + ' · ' + Math.round(innerWidth * pr) + 'x' + Math.round(innerHeight * pr) + ' · aa ' + (k.msaa || 'fxaa'), 'avg / worst 5% (ms)'];
   for (const r of BENCH.out) {
     const n = r.c.length, a = benchStat(r.f);
     L_.push(r.id.padEnd(9) + (a ? (1000 / a.avg).toFixed(0) : '-').padStart(4) + ' fps  frame ' + f(a) + '  cpu ' + f(benchStat(r.c)) + '  gpu ' + f(benchStat(r.g)), '  ' + Object.keys(r.seg).map((s) => s + ' ' + (r.seg[s] / n).toFixed(1)).join('  ') + '  | draws ' + r.draws + ' tris ' + (r.tris / 1e6).toFixed(2) + 'M ships ' + r.ships);

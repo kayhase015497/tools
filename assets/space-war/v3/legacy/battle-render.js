@@ -270,16 +270,9 @@ function resize() {
   const pr = renderer.getPixelRatio(); hudCv.width = W * pr; hudCv.height = H * pr; hx.setTransform(pr, 0, 0, pr, 0, 0);
   const ps = (H * pr) / (2 * Math.tan(THREE.MathUtils.degToRad(FOV) / 2)); dustMat.uniforms.uScale.value = ps;
   if (fx) fx.setPixelScale(ps); if (fleet) fleet.setPixelScale(ps);
-  if (post) post.setSize(W, H); starMat.uniforms.uPR.value = renderer.getPixelRatio();
+  if (post) post.setSize(W, H); starMat.uniforms.uPR.value = renderer.getPixelRatio() * GOV.scale;
 }
 addEventListener('resize', resize);
-/* 效能守門員：畫面持續卡頓時，依序關閉電影感後處理 → 降低解析度 → 關泛光／精簡特效，並在左上角提示 */
-function degradeQuality(stage) {
-  if (stage === 1) { if (post && post.cinema) { post.cinema.enabled = false; post.u.uCinema.value = 0; } else renderer.setPixelRatio(1); }
-  else if (stage === 2) { renderer.setPixelRatio(1); resize(); }
-  else if (stage >= 3) { if (post) post.bloom.enabled = false; G.lite = true; }
-  say('Performance mode ' + stage + ': reducing effects', '效能模式 ' + stage + '：自動降低特效', true);
-}
 const proj = new THREE.Vector3();
 function toScreen(x, y, z) { proj.set(x, y, z).project(camera); return { x: (proj.x * 0.5 + 0.5) * W, y: (-proj.y * 0.5 + 0.5) * H, z: proj.z, ok: proj.z < 1 && proj.z > -1 }; }
 function pixelsPerRad() { return H / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))); }
@@ -410,9 +403,8 @@ function setupRender(a) {
     const me = new THREE.Mesh(p.geometry, m); me.frustumCulled = false; cockRoot.add(me); });
   Object.keys(fleet.kinds).forEach((k) => fleet.kinds[k].meshes.forEach((me) => { if (me.material.emissive && me.material.emissive.r + me.material.emissive.g + me.material.emissive.b > 0.01) me.material.emissiveIntensity = 1.2; me.material.envMapIntensity = 0.28; if (window.SW2.envTex) me.material.envMap = window.SW2.envTex; }));
   // 高畫質：FXAA（F5 可改用 4× MSAA）+ 泛光 + 電影感；低畫質：只有最終合成（調色／暈邊／顆粒），不開泛光與電影感
-  knobs.msaa = 0; knobs.bloom = QUALITY === 'high'; knobs.cinema = false;   // v2 預設：體積光關閉（F7 可開）
-  rebuildPost();
-  buildDoomVisuals(); resize();
+  knobs.cinema = false;   // v2 預設：體積光關閉（F7 可開）
+  buildDoomVisuals(); applyTier(TIER);
 }
 
 /* ── 即時陰影（F10，預設關閉）：主光的陰影相機跟著「鏡頭前方約 1.5 km」移動，涵蓋約 ±3 km；大艦的艦橋、砲塔、尾翼會在自己的艦體上投影 ── */
@@ -432,8 +424,8 @@ function updateShadows() {
 /* ── 效能旋鈕（F3 面板顯示；F4 解析度、F5 抗鋸齒、F6 泛光、F7 體積光、F8 護盾／損傷特效） ── */
 const knobs = { res: QUALITY === 'high' ? 1.5 : 1.25, msaa: 0, bloom: false, cinema: false, shadow: false };
 function rebuildPost() {   // v2：拿掉拉絲光與鏡頭鬼影（座艙裡像玻璃反光，太擋畫面）；保留體積光
-  post = FPVPost.create(renderer, scene, camera, cockScene, cockCam, { width: innerWidth, height: innerHeight, samples: knobs.msaa, fxaa: QUALITY === 'high' && !knobs.msaa, hdrBloom: true, strength: 0.42, threshold: 1.15, radius: 0.55, bloom: knobs.bloom, cinema: knobs.cinema, streak: 0, ghost: 0 });
-  post.u.uContrast.value = 1.15; post.u.uGrain.value = 0.03; post.u.uVig.value = 0.5; post.u.uSat.value = 1.15;
+  post = FPVPost.create(renderer, scene, camera, cockScene, cockCam, { width: innerWidth, height: innerHeight, samples: knobs.msaa, fxaa: TIER > 0 && !knobs.msaa, hdrBloom: true, strength: 0.42, threshold: 1.15, radius: 0.55, bloom: knobs.bloom, cinema: knobs.cinema, streak: 0, ghost: 0 });
+  post.u.uContrast.value = 1.15; post.u.uGrain.value = 0.03; post.u.uVig.value = 0.5; post.u.uSat.value = 1.15; govApply();
 }
 function setKnob(name, v) {
   if (name === 'res') { knobs.res = v; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, v)); resize(); rebuildPost(); }

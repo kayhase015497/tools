@@ -88,14 +88,13 @@ function applyLang(l) {
   const endLines = $('#b-end').querySelectorAll('.b-end-line'); STR[l].endA.forEach((x, i) => { if (endLines[i]) endLines[i].textContent = x; });
 }
 function renderKeys() { const keys = selRole === 'pilot' ? L().keysPilot : selRole === 'gunner' ? L().keysGunner : L().keysCmd; $('#b-keys').innerHTML = (keys || []).map((k) => '<span>' + k + '</span>').join(''); }
-function setQLabel() { const b = $('#b-q'); if (b) b.textContent = QUALITY === 'high' ? L().qHigh : L().qLow; }
+function setQLabel() {}
 function setSel(btnGroup, val) { document.querySelectorAll(btnGroup + ' button').forEach((b) => b.classList.toggle('on', b.dataset.v === val)); }
 document.querySelectorAll('#b-mode button').forEach((b) => b.addEventListener('click', () => { selMode = b.dataset.v; setSel('#b-mode', selMode); $('#b-hint-t').textContent = selMode === 'script' ? L().hintScript : selMode === 'clash' ? L().hintClash : L().hintFree; }));
 document.querySelectorAll('#b-rolesel button').forEach((b) => b.addEventListener('click', () => { selRole = b.dataset.v; setSel('#b-rolesel', selRole); renderKeys(); }));
 document.querySelectorAll('#b-langsel button').forEach((b) => b.addEventListener('click', () => applyLang(b.dataset.v)));
 function applyVoice(v) { VOICE_SEL = v; try { localStorage.setItem('sw-voice', v); } catch (e) {} applyCueLang(G.lang); setSel('#b-voicesel', v); }   // 配音語言與介面語言分開選
 document.querySelectorAll('#b-voicesel button').forEach((b) => b.addEventListener('click', () => applyVoice(b.dataset.v)));
-$('#b-q').addEventListener('click', () => { QUALITY = QUALITY === 'high' ? 'low' : 'high'; try { localStorage.setItem('sw-q', QUALITY); } catch (e) {} setQLabel(); });
 function uiRoleChanged() {
   document.body.classList.toggle('role-cmd', G.role === 'commander'); document.body.classList.toggle('role-pilot', G.role === 'pilot'); document.body.classList.toggle('role-gunner', G.role === 'gunner');
   if (G.role === 'commander') { if (document.exitPointerLock && document.pointerLockElement) document.exitPointerLock(); selected.length = 0; const o = player.orig; if (o && !o.dead) { ccT.tx = o.x; ccT.tz = o.z; ccT.ty = 0; } else { ccT.tx = 0; ccT.tz = -3500; } ccT.dist = 9000; chooseEl.classList.remove('on'); }
