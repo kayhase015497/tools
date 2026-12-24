@@ -576,7 +576,8 @@ function aiCapital(s, dt) {
       wx = s.hx - s.x; wy = s.hy - s.y; wz = s.hz - s.z; const l = Math.hypot(wx, wy, wz) || 1; wx /= l; wy /= l; wz /= l; sp = Math.min(sp, l * 0.3);
       { const tt = nearest(s, enemies, 1e9); face = tt || TOMB_POS; }
     }
-    if (face) turnToward(s, face.x, face.y, face.z, dt, d.turn || 0.06);
+    if (LAND.req && s.kind === 'hss') { s.wh = (s.wh || 0) * Math.exp(-dt * 1.5); s.wp = (s.wp || 0) * Math.exp(-dt * 1.5); s.h += s.wh * dt; }   // 有戰機要降落：空間站穩住姿態，航道不會掃動
+    else if (face) turnToward(s, face.x, face.y, face.z, dt, d.turn || 0.06);
     const k = 1 - Math.exp(-dt * 0.5);
     s.vx += (wx * sp - s.vx) * k; s.vy += (wy * sp - s.vy) * k; s.vz += (wz * sp - s.vz) * k;
     s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.p *= 0.99;
@@ -825,8 +826,10 @@ function stepPlayer(dt) {
   if (G.role !== 'pilot') return;
   if (LAUNCH.on) { launchStep(dt); return; }
   if (DYING.on) { dyingStep(dt); return; }
+  if (!P.dead && LAND.req && landStep(dt)) return;
   if (P.dead) { if (G.impacted) return; P.respawn -= dt; if (P.respawn <= 0) spawnPlayer('hss'); return; }
-  const live = G.control;
+  if (WALK.on) walkStep(dt);
+  const live = G.control && !WALK.on;
   const sens = 0.0016, inv = P.invert ? -1 : 1;
   let tx = live ? clamp(input.my * sens / dt * inv, -1.7, 1.7) : 0, ty = live ? clamp(-input.mx * sens / dt, -1.5, 1.5) : 0;
   if (live) { tx += ((k.ArrowUp ? 1 : 0) - (k.ArrowDown ? 1 : 0)) * -1.2 * inv; ty += ((k.ArrowLeft ? 1 : 0) - (k.ArrowRight ? 1 : 0)) * 1.1; }
@@ -936,7 +939,7 @@ function seizeControl(s) {   // 玩家接手一架戰機
 }
 function setRole(role, choice) {   // choice（切到飛行員時）：'orig' 回原機｜'hss' 從 HSS 重新起飛
   if (G.role === role && !choice) return;
-  const P = player; launchAbort(false); dyingCancel();
+  const P = player; walkEnd(); launchAbort(false); dyingCancel();
   if (role !== 'gunner') G.gunShip = null;
   if (role === 'commander') {
     if (P.ship && !P.dead && P.ship.isPlayer) releaseToAI(P.ship);
