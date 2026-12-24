@@ -400,7 +400,7 @@ addEventListener('mouseup', (e) => {
 cv.addEventListener('wheel', (e) => { if (G.role !== 'pilot' || !G.started || G.paused) return; e.preventDefault(); POV.leanT = clamp(POV.leanT - Math.sign(e.deltaY) * 0.25, 0, 1); }, { passive: false });
 addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('mousemove', (e) => {
-  if (document.pointerLockElement === cv && G.role === 'pilot') { input.mx += e.movementX; input.my += e.movementY; return; }
+  if (document.pointerLockElement === cv && G.role === 'pilot') { if (POV.free && cam.mode === 'cockpit' && !WALK.on) { POV.mx += e.movementX; POV.my += e.movementY; } else { input.mx += e.movementX; input.my += e.movementY; } return; }   // 按住中鍵時的移動量只給頭部，不進操縱桿（飛行程式每步會清掉 input.mx）
 });
 document.addEventListener('pointerlockchange', () => { if (G.started && G.role !== 'commander' && document.pointerLockElement !== cv && !G.paused && !G.choosing && G.doom === 0 && !(G.mode === 'clash' && CLASH.result) && !PHOTO.on && !DIR.on) setPaused(true); });   // 會戰結算時放開滑鼠不要跳暫停選單
 $('#b-c-all').addEventListener('click', () => selectGroup(1)); $('#b-c-charge').addEventListener('click', orderCharge); $('#b-c-hold').addEventListener('click', orderHold); $('#b-c-tomb').addEventListener('click', orderTomb);

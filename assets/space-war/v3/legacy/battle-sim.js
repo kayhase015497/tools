@@ -801,7 +801,7 @@ function awacsLifecycle() {
 /* ═════════ 玩家：飛行、武器、支援呼叫、重生 ═════════ */
 function spawnPlayer(where) {   // 'front'：環形陣上的 HSS 旁｜'hss'：從 HSS 機庫起飛
   const P = player, hss = allies.find((s) => s.kind === 'hss' && !s.dead);
-  if (where === 'hss' && launchAllowed() && launchBegin(LAUNCH.pref === 'auto' && LAUNCH.count === 0)) return;   // v3 build 34：彈射出擊
+  if (where === 'hss' && launchAllowed() && launchBegin(LAUNCH.pref === 'auto' && LAUNCH.count === 0 && G.mode !== 'script')) return;   // v3 build 34：彈射出擊
   if (where === 'hss' && hss) { V.set(hss.x - TOMB_POS.x, hss.y - TOMB_POS.y, hss.z - TOMB_POS.z).normalize(); P.pos.set(hss.x + V.x * 760 + rnd(-200, 200), hss.y + V.y * 760 + rnd(-100, 100), hss.z + V.z * 760 + rnd(-200, 200)); }
   else { const q = ringPos(7400, 0.25, 0.05); P.pos.set(q[0], q[1], q[2]); }
   V.set(TOMB_POS.x - P.pos.x, TOMB_POS.y - P.pos.y, TOMB_POS.z - P.pos.z).normalize(); P.q.setFromUnitVectors(AXZ, V); P.vel.copy(V).multiplyScalar(60); P.w.set(0, 0, 0);

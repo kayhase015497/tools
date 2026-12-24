@@ -23,7 +23,7 @@ function walkPath(P_, u, endY) { let i = 0; while (i < P_.length - 2 && u > P_[i
 function walkStep(dt) {
   const W_ = WALK, k = input.keys, L = LAUNCH, bay = W_.mode === 'bay'; W_.t += dt; const a = launchAnchor(), ox = -L.x - a.x, oy = -L.y - a.y, oz = -L.z - a.z, floorN = bay ? bayFloorY(2.3, L.z + .35 + a.z) + oy + EYE_H : 0;
   if (W_.st === 'rise' || W_.st === 'sit') {
-    const dur = bay ? 3.8 : 1.7, u = clamp(W_.t / dur, 0, 1), q = walkPath(bay ? PATH_BAY : PATH_CAB, W_.st === 'rise' ? u : 1 - u, bay ? floorN : null); W_.n.set(q[0], q[1], q[2]); W_.yaw = q[3]; W_.pitch = q[4]; input.mx = input.my = 0; if (bay && Math.floor(W_.t * 3.2) !== Math.floor((W_.t - dt) * 3.2) && u > .55 && u < .95) FPVAudio.play('step', { vol: .5, rate: 1.25, wet: .2 });
+    const dur = bay ? 3.8 : 1.7, u = clamp(W_.t / dur, 0, 1), q = walkPath(bay ? PATH_BAY : PATH_CAB, W_.st === 'rise' ? u : 1 - u, bay ? floorN : null); W_.n.set(q[0], q[1], q[2]); W_.yaw = q[3]; W_.pitch = q[4]; if (W_.st === 'sit' && W_.s0 && u < .22) { const e = smooth(u / .22); W_.n.lerpVectors(W_.s0, W_.n, e); W_.yaw = W_.y0 + Math.atan2(Math.sin(q[3] - W_.y0), Math.cos(q[3] - W_.y0)) * e; W_.pitch = lerp(W_.p0, q[4], e); } input.mx = input.my = 0; if (bay && Math.floor(W_.t * 3.2) !== Math.floor((W_.t - dt) * 3.2) && u > .55 && u < .95) FPVAudio.play('step', { vol: .5, rate: 1.25, wet: .2 });
     if (u >= 1) { if (W_.st === 'sit') { FPVAudio.play('harness', { vol: .8, wet: .05 }); walkEnd(); return; } W_.st = 'free'; if (bay) W_.p.set(W_.n.x - ox, W_.n.y - oy, W_.n.z - oz); else W_.p.copy(W_.n); }
     return;
   }
@@ -57,29 +57,36 @@ function walkHands(dt) {
 }
 /* ── 互動點 ── */
 const WALK_STR = {
-  en: { rise: 'LEAVING SEAT', seat: '[F] Climb in', cabSeat: '[F] Back to the seat', ship: (n) => '[E] Take this fighter · ' + n, table: '[E] Command the fleet   [G] Man ship guns', con: '[E] Launch a fighter wing', conCd: 'Wing on the rail…', door: 'BRIDGE — LOCKED', help: 'WASD walk · Shift run · mouse look', cabin: 'The ship holds course. You cannot fly from here.', took: 'Fighter assigned', key: '<b>F</b> leave the seat (walk in the hangar or the aft cabin)' },
-  zh: { rise: '離開座位', seat: '[F] 登機', cabSeat: '[F] 回到座位', ship: (n) => '[E] 改開這架・' + n, table: '[E] 指揮艦隊　[G] 操作艦炮', con: '[E] 派出一隊戰機', conCd: '戰機上軌中…', door: '艦橋——封閉中', help: 'WASD 走動・Shift 跑步・滑鼠環顧', cabin: '戰機保持航向，在這裡無法操作', took: '已換乘', key: '<b>F</b> 離開座位（機庫走動，或進後艙）' },
-  ja: { rise: '離席', seat: '[F] 搭乗', cabSeat: '[F] 席に戻る', ship: (n) => '[E] この機体に乗り換え · ' + n, table: '[E] 艦隊を指揮　[G] 艦砲を操作', con: '[E] 戦闘機隊を発進', conCd: '発進準備中…', door: '艦橋——閉鎖中', help: 'WASD 移動 · Shift 走る · マウスで見回す', cabin: '機体は進路を維持中。ここからは操縦できない', took: '乗り換え完了', key: '<b>F</b> 席を立つ（格納庫・後部区画を歩く）' },
-  ko: { rise: '자리에서 일어남', seat: '[F] 탑승', cabSeat: '[F] 자리로 돌아가기', ship: (n) => '[E] 이 전투기로 교체 · ' + n, table: '[E] 함대 지휘   [G] 함포 조작', con: '[E] 전투기 편대 출격', conCd: '레일 준비 중…', door: '함교 — 폐쇄', help: 'WASD 이동 · Shift 달리기 · 마우스 시점', cabin: '기체는 항로를 유지합니다. 여기서는 조종할 수 없습니다', took: '교체 완료', key: '<b>F</b> 자리에서 일어나기(격납고·후방 선실)' }
+  en: { rise: 'LEAVING SEAT', seat: '[F] Climb in', mine: 'YOUR FIGHTER', cabSeat: '[F] Back to the seat', ship: (n) => '[E] Take this fighter · ' + n, table: '[E] Command the fleet   [G] Man ship guns', con: '[E] Launch a fighter wing', conCd: 'Wing on the rail…', door: 'BRIDGE — LOCKED', help: 'WASD walk · Shift run · mouse look', cabin: 'The ship holds course. You cannot fly from here.', took: 'Fighter assigned', key: '<b>F</b> leave the seat (walk in the hangar or the aft cabin)' },
+  zh: { rise: '離開座位', seat: '[F] 登機', mine: '你的戰機', cabSeat: '[F] 回到座位', ship: (n) => '[E] 改開這架・' + n, table: '[E] 指揮艦隊　[G] 操作艦炮', con: '[E] 派出一隊戰機', conCd: '戰機上軌中…', door: '艦橋——封閉中', help: 'WASD 走動・Shift 跑步・滑鼠環顧', cabin: '戰機保持航向，在這裡無法操作', took: '已換乘', key: '<b>F</b> 離開座位（機庫走動，或進後艙）' },
+  ja: { rise: '離席', seat: '[F] 搭乗', mine: '自機', cabSeat: '[F] 席に戻る', ship: (n) => '[E] この機体に乗り換え · ' + n, table: '[E] 艦隊を指揮　[G] 艦砲を操作', con: '[E] 戦闘機隊を発進', conCd: '発進準備中…', door: '艦橋——閉鎖中', help: 'WASD 移動 · Shift 走る · マウスで見回す', cabin: '機体は進路を維持中。ここからは操縦できない', took: '乗り換え完了', key: '<b>F</b> 席を立つ（格納庫・後部区画を歩く）' },
+  ko: { rise: '자리에서 일어남', seat: '[F] 탑승', mine: '내 전투기', cabSeat: '[F] 자리로 돌아가기', ship: (n) => '[E] 이 전투기로 교체 · ' + n, table: '[E] 함대 지휘   [G] 함포 조작', con: '[E] 전투기 편대 출격', conCd: '레일 준비 중…', door: '함교 — 폐쇄', help: 'WASD 이동 · Shift 달리기 · 마우스 시점', cabin: '기체는 항로를 유지합니다. 여기서는 조종할 수 없습니다', took: '교체 완료', key: '<b>F</b> 자리에서 일어나기(격납고·후방 선실)' }
 };
 for (const l in WALK_STR) STR[l].keysPilot.push(WALK_STR[l].key);
 let conT = -99;
 const HOTS = [
-  { x: 2.6, z: -317, r: 2.6, near: true, t: (S) => S.seat, f() { WALK.st = 'sit'; WALK.t = 0; FPVAudio.play('canopy', { vol: .8, wet: .1, extra: 1.6 }); } },
+  { x: 0, z: -317, r: 8, near: true, t: (S) => S.seat, f() { walkSit(); FPVAudio.play('canopy', { vol: .8, wet: .1, extra: 1.6 }); } },
   ...[[-23, -338, 'fgt'], [-23, -312, 'ifgt'], [23, -338, 'ifgt'], [23, -312, 'fgt']].map(([x, z, kind]) => ({ x, z, r: 6.5, on: () => player.ship.kind !== kind, t: (S) => S.ship(DEF[kind].name), e() { const s = player.ship; s.kind = kind; s.d = DEF[kind]; launchMe(true); hudNote(WALK_STR[G.lang].took + ' · ' + DEF[kind].name, '#7dffb0'); FPVAudio.lock(true); } })),
   { x: -22, z: -297.5, r: 4.2, t: (S) => S.table, e() { setRole('commander'); }, g() { setRole('gunner'); } },
   ...[[-13.8, -303], [13.8, -303], [-13.8, -333], [13.8, -333]].map(([x, z]) => ({ x, z, r: 2.3, t: (S) => (G.t - conT < 14 ? S.conCd : S.con), e() { if (G.t - conT < 14) return; conT = G.t; FPVAudio.play('switch', { vol: .9 }); FPVAudio.play('klaxon', { vol: .4, extra: .3 }); fx.later(2.2, () => { const h = LAUNCH.home(); if (!h) return; FPVAudio.play('catapult', { vol: .3, wet: .6, cutoff: 700 }); [-29, 29, 0].forEach((q, i) => fx.later(i * .5, () => { if (!h.dead && allies.filter((s) => isFgtKind(s.kind)).length < 60 * FSC()) railFighter(h, q, 5, i % 2 ? 'fgt' : 'ifgt'); })); }); } })),
   { x: 0, z: -292.5, r: 5, t: (S) => S.door }
 ];
 function walkHot() { let best = null, bd = 1e9; const p = WALK.p; for (const h of HOTS) { const d = Math.hypot(p.x - h.x, p.z - h.z); if (d < h.r && d < bd && (!h.on || h.on())) { bd = d; best = h; } } WALK.hot = best; }
+function walkSit() { const W_ = WALK; W_.st = 'sit'; W_.t = 0; W_.vx = W_.vz = 0; W_.s0 = W_.n.clone(); W_.y0 = W_.yaw; W_.p0 = W_.pitch; }
 function walkKey(code) {
-  if (code === 'KeyF') { if (!WALK.on) { if (walkStart()) return true; return false; } if (WALK.st === 'free') { if (WALK.mode === 'bay') { if (WALK.hot && WALK.hot.f) WALK.hot.f(); } else if (WALK.p.z > -1.75) { WALK.st = 'sit'; WALK.t = 0; } } return true; }
+  if (code === 'KeyF') { if (!WALK.on) { if (walkStart()) return true; return false; } if (WALK.st === 'free') { if (WALK.mode === 'bay') { if (WALK.hot && WALK.hot.f) WALK.hot.f(); } else if (WALK.p.z > -1.75) walkSit(); } return true; }
   if (!WALK.on) return false; const h = WALK.hot; if (WALK.st === 'free' && h) { if (code === 'KeyE' && h.e) h.e(); if (code === 'KeyG' && h.g) h.g(); } return code !== 'Tab' && code !== 'KeyP';
 }
 function drawWalkHud() {
   const S = WALK_STR[G.lang], cx = W / 2, cy = H / 2, bay = WALK.mode === 'bay'; hx.save(); hx.textAlign = 'center'; hx.textBaseline = 'middle'; hx.shadowColor = '#000'; hx.shadowBlur = 5; if (WALK.st === 'free') { hx.fillStyle = 'rgba(220,240,255,.6)'; hx.fillRect(cx - 1, cy - 1, 2.5, 2.5); }
   const t = WALK.st !== 'free' ? '' : bay ? (WALK.hot ? WALK.hot.t(S) : '') : WALK.p.z > -1.75 ? S.cabSeat : ''; if (t) { hx.font = '14px "Space Mono","Noto Sans TC",monospace'; const w = hx.measureText(t).width + 30, y = cy + 90; hx.fillStyle = 'rgba(4,8,16,.72)'; hx.fillRect(cx - w / 2, y - 15, w, 30); hx.strokeStyle = 'rgba(143,230,255,.5)'; hx.strokeRect(cx - w / 2, y - 15, w, 30); hx.fillStyle = '#dff4ff'; hx.fillText(t, cx, y + 1); }
+  if (bay && WALK.st === 'free') drawSeatMark(S);
   hx.font = '11px "Space Mono","Noto Sans TC",monospace'; hx.fillStyle = 'rgba(200,220,240,.55)'; hx.fillText(bay ? S.help : S.cabin, cx, H - 26); if (hudMsgT > 0) { hudMsgT -= .016; hx.fillStyle = hudMsgCol; hx.font = '13px "Space Mono"'; hx.fillText(hudMsg, cx, cy + 130); } if (!bay) { bar(18, H - 60, 170, 8, player.shield / player.shieldMax, '#4aa8ff', 'SHIELD'); bar(18, H - 36, 170, 8, player.hull / player.hullMax, player.hull / player.hullMax < .35 ? '#ff4466' : '#7dffb0', 'HULL'); } hx.restore();
+}
+/* 走遠了也找得到自己的戰機：指向登機位置的標記，出了畫面就貼在邊緣 */
+function drawSeatMark(S) {
+  const L = LAUNCH, d = Math.hypot(WALK.p.x, WALK.p.z + 317); if (WALK.hot && WALK.hot.near) return; V.set(-L.x, RAIL.bayFloor + 3.4 - L.y, -317 - L.z).applyQuaternion(player.q).add(player.pos); V2.copy(V).sub(camera.position).applyQuaternion(QT.copy(camera.quaternion).invert()); const f = H / 2 / Math.tan(camera.fov * Math.PI / 360), fr = V2.z < -.1; let x = fr ? V2.x / -V2.z * f : Math.sign(V2.x || 1) * 1e4, y = fr ? -V2.y / -V2.z * f : 0; const mx = W / 2 - 90, my = H / 2 - 80, out = !fr || Math.abs(x) > mx || Math.abs(y) > my; x = W / 2 + clamp(x, -mx, mx); y = H / 2 + clamp(y, -my, my);
+  hx.fillStyle = '#ffd98a'; hx.font = '12px "Space Mono","Noto Sans TC",monospace'; const a = out ? (x < W / 2 ? '◀ ' : '') : '▼ ', b = out && x >= W / 2 ? ' ▶' : ''; hx.fillText(a + S.mine + ' · ' + Math.round(d) + ' m' + b, x, y);
 }
 /* ── 戰況桌：即時的立體戰場縮影 ── */
 const HOLO = { g: null, m: null, N: 420 };
