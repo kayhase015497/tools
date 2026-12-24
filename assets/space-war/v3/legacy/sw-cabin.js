@@ -12,24 +12,23 @@ CABIN.load = function (file, parent, o) {
   return new Promise((res, rej) => new THREE.GLTFLoader().load(CABIN_BASE + file + '?b=' + SW2.BUILD, (g) => {
     const nodes = {}; g.scene.traverse((n) => {
       if (n.name) nodes[n.name] = n;
-      if (n.isMesh) { n.frustumCulled = !!o.cull; n.material = cabinMaterial(n.material, o.panel || 0); }
+      if (n.isMesh) { n.frustumCulled = !!o.cull; n.material = cabinMaterial(n.material, o); if (o.shadow) { const t = /_(c_decal|c_glass|c_screen|c_neon|c_warn|c_scr_.)$/.test(n.material.name || ''); n.castShadow = !t && n.material.isMeshStandardNodeMaterial; n.receiveShadow = true; } }
     });
     if (parent) parent.add(g.scene); res({ scene: g.scene, nodes, animations: g.animations });
   }, undefined, rej));
 };
-const CABIN_MATS = new Map();
-function cabinMaterial(m, panelK) {
-  if (CABIN_MATS.has(m)) return CABIN_MATS.get(m);
-  if (m.color) m.color.convertSRGBToLinear(); if (m.emissive) m.emissive.convertSRGBToLinear();
-  const em = m.emissive && m.emissive.r + m.emissive.g + m.emissive.b > 0.01, nm = window.SW2.nodes.toNode(renderer, m);
-  if (panelK && !em) window.SW2.nodes.panelize(nm, panelK);
-  if (window.SW2.envTex) { nm.envMap = window.SW2.envTex; nm.envMapIntensity = 0.5; }
-  CABIN_MATS.set(m, nm); return nm;
-}
+/* 材質依名稱對應（v3/engine/cabin-mat.js）；不認得的名稱維持模型自帶的 */
+function cabinMaterial(m, o) { return /^[cgh]_/.test(m.name || '') ? SW2.cabinMat.cabinMat(m.name, o) : prepMaterial(m, 0); }
+CABIN.init = function () {
+  return CABIN.load('cockpit_v3.glb', cockRoot, { shadow: true }).then((r) => {
+    CABIN.nodes = r.nodes; for (const k in r.nodes) CABIN.rest[k] = r.nodes[k].position.clone(); CABIN.ready = true; mfdInit();
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; const c = cockKey.shadow.camera; c.left = c.bottom = -1.35; c.right = c.top = 1.35; c.near = 0.5; c.far = 12; cockKey.shadow.mapSize.set(2048, 2048); cockKey.shadow.bias = -0.0006; cockKey.shadow.normalBias = 0.006; cockKey.castShadow = TIER > 0 && Q.get('sh') !== '0'; cockScene.add(cockKey.target); cockKey.target.position.set(0, -0.3, 0.35);
+  });
+};
 /* 太陽照進座艙：把世界的陽光方向換到機身座標，機身轉向時光影會掃過儀表板 */
 const _sl = new THREE.Vector3(), _iq = new THREE.Quaternion();
 function cabinLight(q) {
-  _iq.copy(q).invert(); _sl.copy(SUN_DIR).applyQuaternion(_iq); cockKey.position.copy(_sl).multiplyScalar(8);
+  _iq.copy(q).invert(); _sl.copy(SUN_DIR).applyQuaternion(_iq); cockKey.position.copy(_sl).multiplyScalar(6).add(cockKey.target.position);
   // 座艙頂與地板會擋光：陽光從機腹方向來時漸暗
   cockKey.intensity = 2.1 * Math.PI * clamp(0.55 + _sl.y * 1.1 + Math.max(0, _sl.z) * 0.35, 0, 1);
 }

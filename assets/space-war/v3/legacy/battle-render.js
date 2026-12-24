@@ -20,10 +20,10 @@ let W = 1, H = 1, post = null, hurtK = 0, fovCur = FOV, speedFx = 0;
 const cockScene = new THREE.Scene(), cockCam = new THREE.PerspectiveCamera(FOV, 1, 0.05, 20);
 cockCam.rotation.y = Math.PI;
 const cockRoot = new THREE.Group(); cockScene.add(cockRoot);
-cockScene.add(new THREE.HemisphereLight(0x9fb4ff, 0x1a1030, 1.5));
+cockScene.add(new THREE.HemisphereLight(0xaeb6c8, 0x1c1820, 0.75));
 const cockKey = new THREE.DirectionalLight(0xd8e8ff, 2.2); cockKey.position.set(0.4, 1, -0.6); cockScene.add(cockKey);
 // v3 build 9：儀表的青色底光＋爆炸閃光照進座艙
-const cockFill = new THREE.PointLight(0x35c8ff, 2.4, 4); cockFill.position.set(0, -0.35, 0.75); cockScene.add(cockFill);
+const cockFill = new THREE.PointLight(0x35c8ff, 0.45, 4); cockFill.position.set(0, -0.35, 0.75); cockScene.add(cockFill);
 const cockFlash = new THREE.DirectionalLight(0xffaa66, 0); cockScene.add(cockFlash);
 const _fl = new THREE.Vector3();
 function updateCockFlash() {
@@ -344,7 +344,7 @@ function frameUpdate(dt) {
   sky.position.copy(camera.position); stars.position.copy(camera.position); sky.material.uniforms.uTime.value = G.t; hurtK *= Math.exp(-dt * 2.6); updateBoomLights(dt);
   dustMat.uniforms.uCam.value.copy(camera.position); dust.visible = G.role !== 'commander';
   gridMesh.visible = G.role === 'commander' && G.doom === 0; auraLine.visible = gridMesh.visible && G.tomb;
-  cockRoot.visible = cockpitVisible(); if (cockRoot.visible) updateCockFlash(); launchView(dt);
+  cockRoot.visible = cockpitVisible(); if (cockRoot.visible) { updateCockFlash(); cabinRig(dt); } launchView(dt);
   if (tombMeshes) tombMeshes.rotation.y = Math.sin(G.t * 0.05) * 0.03;
   mobius.userData.mats.forEach((m) => { m.uniforms.uTime.value = G.t; }); { const pu = 1 + 0.06 * Math.sin(G.t * 1.7); ringCore.scale.setScalar(6200 * pu); ringCore2.scale.setScalar(1500 * pu); } mobius.rotation.x = Math.sin(G.t * 0.07) * 0.06; mobius.rotation.y = Math.sin(G.t * 0.05) * 0.08;   // 只輕微晃動，始終正對聯軍陣線
   updateDoomVisuals(dt); updateShocks(dt); updateTrails(dt); updatePlumes(); updateMissileViz(); updateBubbleViz(); updateShieldViz(); updateShadows();
@@ -397,8 +397,6 @@ function setupRender(a) {
     tombArms = buildTombArms(armParts); if (tombArms) tombMeshes.add(tombArms.pitch);
     tombMeshes.position.copy(TOMB_POS); tombMeshes.scale.setScalar(TOMB_SCALE); scene.add(tombMeshes);
   }
-  if (a.cockpit) a.cockpit.parts.forEach((p) => { const m = p.material; if (m.emissive && m.emissive.r + m.emissive.g + m.emissive.b > 0.01) m.emissiveIntensity = 2.2; else if (m.color) { m.color.r = Math.max(m.color.r, 0.028); m.color.g = Math.max(m.color.g, 0.036); m.color.b = Math.max(m.color.b, 0.055); m.roughness = Math.min(m.roughness, 0.45); m.metalness = Math.min(m.metalness, 0.5); }   // v3：死黑的儀表板提到看得出結構
-    const me = new THREE.Mesh(p.geometry, m); me.frustumCulled = false; cockRoot.add(me); });
   Object.keys(fleet.kinds).forEach((k) => fleet.kinds[k].meshes.forEach((me) => { if (me.material.emissive && me.material.emissive.r + me.material.emissive.g + me.material.emissive.b > 0.01) me.material.emissiveIntensity = 1.2; me.material.envMapIntensity = 0.28; if (window.SW2.envTex) me.material.envMap = window.SW2.envTex; }));
   // 高畫質：FXAA（F5 可改用 4× MSAA）+ 泛光 + 電影感；低畫質：只有最終合成（調色／暈邊／顆粒），不開泛光與電影感
   knobs.cinema = false;   // v2 預設：體積光關閉（F7 可開）
@@ -407,7 +405,7 @@ function setupRender(a) {
 
 /* ── 即時陰影（F10，預設關閉）：主光的陰影相機跟著「鏡頭前方約 1.5 km」移動，涵蓋約 ±3 km；大艦的艦橋、砲塔、尾翼會在自己的艦體上投影 ── */
 function setupShadows(on) {
-  renderer.shadowMap.enabled = on; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  
   const L = lights.key; L.castShadow = on;
   if (on) { const c = L.shadow.camera; c.left = c.bottom = -3000; c.right = c.top = 3000; c.near = 1; c.far = 12000; L.shadow.mapSize.set(2048, 2048); L.shadow.bias = -0.0004; L.shadow.normalBias = 2; if (!L.target.parent) scene.add(L.target); }
   if (fleet) Object.keys(fleet.kinds).forEach((k) => fleet.kinds[k].meshes.forEach((me) => { me.castShadow = on; me.receiveShadow = on; me.material.needsUpdate = true; }));

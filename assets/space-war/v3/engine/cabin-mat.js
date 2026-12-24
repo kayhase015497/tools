@@ -1,0 +1,59 @@
+/* cabin-mat.js — v3 build 35：近身場景的材質（座艙、手套、機庫）
+ *
+ * 模型只帶頂點色（R＝環境遮蔽、G＝磨損邊、B＝每件隨機值），漆面顆粒、刮痕、污漬、露出的金屬邊由著色器用
+ * 一張執行期產生的 256² 無縫雜訊圖做三平面投影計算：貼再近都不會糊，也沒有貼圖下載量。 */
+import * as W from 'three/webgpu';
+import { Fn, float, vec2, vec3, vec4, uniform, attribute, texture, uv, positionGeometry, normalGeometry, abs, pow, dot, mix, smoothstep, clamp, max, sin, fract, step, bumpMap, time, exp, normalView, positionViewDirection, oneMinus } from 'three/tsl';
+
+let _tex = null;
+export function detailTexture() {   // R 細顆粒｜G 刮痕｜B 污漬（低頻）｜A 中頻
+  if (_tex) return _tex; const N = 256, D = new Uint8Array(N * N * 4); let s = 12345; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const lat = (n) => { const a = new Float32Array(n * n); for (let i = 0; i < a.length; i++) a[i] = rnd(); return (x, y) => { x *= n / N; y *= n / N; const xi = x | 0, yi = y | 0; let fx = x - xi, fy = y - yi; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy); const g = (i, j) => a[(j % n) * n + (i % n)]; return (g(xi, yi) * (1 - fx) + g(xi + 1, yi) * fx) * (1 - fy) + (g(xi, yi + 1) * (1 - fx) + g(xi + 1, yi + 1) * fx) * fy; }; };
+  const L4 = lat(4), L8 = lat(8), L16 = lat(16), L32 = lat(32), L64 = lat(64), L128 = lat(128), scr = new Float32Array(N * N);
+  for (let k = 0; k < 260; k++) { let x = rnd() * N, y = rnd() * N; const a = rnd() < 0.7 ? rnd() * 0.5 - 0.25 : rnd() * 6.28, len = 8 + rnd() * rnd() * 90, v = 0.25 + rnd() * 0.75; for (let i = 0; i < len; i++) { x += Math.cos(a); y += Math.sin(a); const q = ((y | 0) & 255) * N + ((x | 0) & 255); scr[q] = Math.max(scr[q], v * Math.sin(i / len * 3.14)); } }
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = (y * N + x) * 4; D[i] = 255 * (L128(x, y) * 0.55 + L64(x, y) * 0.45); D[i + 1] = 255 * scr[y * N + x]; D[i + 2] = 255 * (L4(x, y) * 0.5 + L8(x, y) * 0.3 + L16(x, y) * 0.2); D[i + 3] = 255 * (L16(x, y) * 0.4 + L32(x, y) * 0.35 + L64(x, y) * 0.25); }
+  _tex = new W.DataTexture(D, N, N, W.RGBAFormat); _tex.wrapS = _tex.wrapT = W.RepeatWrapping; _tex.magFilter = W.LinearFilter; _tex.minFilter = W.LinearMipmapLinearFilter; _tex.generateMipmaps = true; _tex.anisotropy = 4; _tex.needsUpdate = true; return _tex;
+}
+const tri = (scale) => { const t = detailTexture(), p = positionGeometry.mul(scale), n = pow(abs(normalGeometry), vec3(4.0)), w = n.div(max(dot(n, vec3(1.0)), 1e-4)); return texture(t, p.zy).mul(w.x).add(texture(t, p.xz).mul(w.y)).add(texture(t, p.xy).mul(w.z)); };
+
+/* 全域參數：強調色（星槎青／IPC 橘）、通電程度、警示、受損 */
+export const CABU = { accent: uniform(new W.Vector3(0.16, 0.82, 1.0)), power: uniform(1), alarm: uniform(0), damage: uniform(0), tint: uniform(new W.Vector3(1, 1, 1)) };
+// 名稱: [r,g,b, 粗糙, 金屬, 磨損強度, 細節尺度]
+const P = {
+  c_paint: [0.034, 0.039, 0.054, 0.50, 0.30, 1.0, 2.2], c_panel: [0.095, 0.107, 0.135, 0.44, 0.45, 0.8, 2.2], c_ivory: [0.60, 0.57, 0.50, 0.40, 0.05, 0.7, 2.2], c_gold: [0.60, 0.37, 0.11, 0.30, 1.0, 0.3, 3],
+  c_rubber: [0.013, 0.013, 0.015, 0.74, 0.0, 0.0, 5], c_fabric: [0.040, 0.046, 0.064, 0.93, 0.0, 0.0, 6], c_metal: [0.42, 0.43, 0.46, 0.30, 1.0, 0.2, 4], c_btn: [0.30, 0.31, 0.33, 0.48, 0.0, 0.5, 6], c_red: [0.42, 0.018, 0.014, 0.42, 0.0, 0.7, 4],
+  g_armor: [0.105, 0.120, 0.105, 0.42, 0.45, 1.3, 5], g_plate: [0.055, 0.060, 0.070, 0.40, 0.55, 1.2, 5], g_under: [0.014, 0.015, 0.018, 0.82, 0.0, 0.0, 9],
+  h_wall: [0.50, 0.51, 0.53, 0.46, 0.10, 0.5, 0.16], h_dark: [0.055, 0.060, 0.075, 0.48, 0.45, 0.7, 0.2], h_floor: [0.075, 0.080, 0.092, 0.55, 0.35, 0.6, 0.12], h_gold: [0.55, 0.34, 0.10, 0.34, 0.9, 0.4, 0.3], h_metal: [0.34, 0.35, 0.38, 0.36, 1.0, 0.3, 0.3], h_hazard: [0.62, 0.36, 0.03, 0.55, 0.0, 0.8, 0.25]
+};
+const cache = new Map();
+export function cabinMat(name, o) {
+  o = o || {}; const key = name + (o.skin ? 's' : ''); if (cache.has(key)) return cache.get(key); let m;
+  const vc = attribute('color', 'vec4'), ao = vc.x, wearV = vc.y, rv = vc.z;
+  if (name === 'c_neon' || name === 'c_warn' || name === 'h_neon') {
+    m = new W.MeshBasicNodeMaterial({ fog: false }); m.toneMapped = false;
+    m.colorNode = name === 'c_warn' ? mix(vec3(0.05, 0.02, 0.005), vec3(2.6, 0.85, 0.12), CABU.alarm.mul(float(0.55).add(sin(time.mul(9.0).add(rv.mul(3.0))).mul(0.45)))) : CABU.accent.mul(CABU.power).mul(float(1.5).sub(CABU.damage.mul(step(0.5, fract(time.mul(7.3).add(rv.mul(5.0))))).mul(1.1)));
+  } else if (name === 'c_screen') {   // 側面小螢幕：會捲動的讀數線條
+    m = new W.MeshBasicNodeMaterial({ fog: false }); m.toneMapped = false; const u = uv(), row = u.y.mul(7.0).floor(), len = fract(sin(row.mul(12.98).add(time.mul(0.6).floor().mul(0.37))).mul(437.5)), bar = step(u.x, len.mul(0.8).add(0.1)).mul(step(0.25, fract(u.y.mul(7.0)))).mul(step(0.04, u.x));
+    m.colorNode = mix(vec3(0.004, 0.012, 0.016), CABU.accent.mul(0.55), bar.mul(0.8)).mul(CABU.power);
+  } else if (name === 'c_decal' || name === 'h_decal') {
+    m = new W.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); const t = new W.TextureLoader().load(new URL('../tex/decals.png', import.meta.url).href); t.flipY = false; t.anisotropy = 8;
+    const a = texture(t, uv()).a, wear = smoothstep(0.16, 0.34, tri(name === 'h_decal' ? 0.4 : 9).a); m.colorNode = name === 'h_decal' ? vec3(0.42, 0.42, 0.44) : vec3(0.55, 0.56, 0.58); m.opacityNode = a.mul(wear).mul(0.85); m.roughness = 0.6; m.metalness = 0;
+  } else {
+    const q = P[name] || P.c_paint, metalBase = q[4], d = tri(q[6]), dust = tri(q[6] * 0.31);
+    m = new W.MeshStandardNodeMaterial(); const base = vec3(q[0], q[1], q[2]).mul(name === 'c_paint' || name === 'c_panel' ? CABU.tint : vec3(1));
+    const chip = q[5] > 0 ? smoothstep(0.52, 0.62, wearV.mul(0.42 * Math.min(1, q[5]) + 0.1).add(d.w.mul(0.62)).add(wearV.mul(0.02))).mul(wearV) : float(0), scratch = d.y.mul(q[5] > 0 ? 0.5 : 0.0).mul(smoothstep(0.35, 0.7, dust.z)), bare = clamp(chip.add(scratch.mul(0.45)), 0, 1).mul(metalBase >= 1 ? 0.0 : 1.0);
+    let col = base.mul(float(0.82).add(rv.mul(0.22)).add(dust.z.sub(0.5).mul(0.35)).add(d.x.sub(0.5).mul(0.16)));
+    let bump = null;
+    if (name === 'c_fabric' || name === 'g_under') { const g = uniform(name === 'c_fabric' ? 900 : 1500), pw = positionGeometry.mul(g), wv = sin(pw.x.add(pw.y)).mul(sin(pw.z.sub(pw.y))); col = col.mul(float(0.85).add(wv.mul(0.18))); }
+    m.colorNode = mix(col, vec3(0.30, 0.31, 0.33), bare).mul(mix(float(0.42), float(1), ao));
+    m.roughnessNode = clamp(float(q[3]).add(dust.z.sub(0.5).mul(0.34)).add(d.x.sub(0.5).mul(0.14)).sub(bare.mul(0.12)), 0.12, 1.0); m.metalnessNode = mix(float(metalBase), float(1.0), bare); m.aoNode = ao;
+    if (window.SW2.envTex) { m.envMap = window.SW2.envTex; m.envMapIntensity = o.env != null ? o.env : name[0] === 'h' ? 0.12 : 0.55; }
+  }
+  m.name = name; m.vertexColors = false; cache.set(key, m); return m;
+}
+/* 螢幕：畫布貼圖直接當發光面，加掃描線與邊緣暗角 */
+export function screenMat(canvasTex) {
+  const m = new W.MeshBasicNodeMaterial({ fog: false }); m.toneMapped = false; const u = uv(), c = texture(canvasTex, u).rgb, e = u.sub(0.5), vg = oneMinus(dot(e, e).mul(0.7));
+  const nz = fract(sin(dot(u.mul(vec2(91.7, 57.3)).add(time.mul(3.1).floor()), vec2(12.9898, 78.233))).mul(43758.5)), glitch = CABU.damage.mul(step(0.93, fract(time.mul(1.7).add(u.y.mul(2.0).floor().mul(0.31)))));
+  m.colorNode = c.mul(1.25).add(vec3(0.004, 0.010, 0.014)).mul(float(0.93).add(sin(u.y.mul(700.0)).mul(0.07))).mul(vg).mul(CABU.power).mul(oneMinus(glitch.mul(0.7))).add(CABU.accent.mul(nz.mul(glitch).mul(0.35))); return m;
+}
