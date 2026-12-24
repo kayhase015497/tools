@@ -223,10 +223,10 @@ function damage(s, dmg, x, y, z, src) {
 /* v3 build 10：玩家命中／擊墜回饋（HUD 標記由 battle-ui 畫） */
 const HITMARK = { t: -9, kill: -9, snd: -9 };
 function markHit(kill) {
-  if (kill) { HITMARK.kill = HITMARK.t = G.t; FPVAudio.play('kill_confirm', { vol: 0.9, wet: 0.05, max: 2 }); return; }
+  if (kill) { HITMARK.kill = HITMARK.t = G.t; return; }
   HITMARK.t = G.t; if (G.t - HITMARK.snd > 0.09) { HITMARK.snd = G.t; FPVAudio.play('hit_tick', { vol: 0.55, wet: 0, max: 3 }); }
 }
-/* 大艦殉爆：橫向鏡頭光條＋兩道衝擊環＋專屬的重低音 */
+/* 大艦殉爆：橫向鏡頭光條＋兩道衝擊環 */
 function capitalFlash(s) {
   const R = Math.max(60, s.rad || 60), col = s.side === 'e' ? [1.0, 0.55, 1.0] : [1.0, 0.8, 0.55];
   const rx = V.set(1, 0, 0).applyQuaternion(camera.quaternion);
@@ -234,7 +234,6 @@ function capitalFlash(s) {
   fx.beam(s.x - rX * L, s.y - rY * L, s.z - rZ * L, s.x + rX * L, s.y + rY * L, s.z + rZ * L, { color: [col[0] * 0.8, col[1] * 0.8, col[2] * 1.3], width: R * 0.07, dur: 0.55, len: 0 });
   fx.emit(s.x, s.y, s.z, 0, 0, 0, col[0], col[1], col[2], R * 9, 1.1, 0, 2, 4);
   fx.later(0.5, () => fx.emit(s.x, s.y, s.z, 0, 0, 0, 0.6, 0.75, 1, R * 7, 1.4, 0, 2, 5));
-  FPVAudio.play('capital_death', { pos: { x: s.x, y: s.y, z: s.z }, vol: 1.5, ref: 2200, wet: 0.35, max: 2 });
 }
 function killShip(s, src) {
   if (s.dead) return; s.dead = true; s.hidden = false;
@@ -254,7 +253,7 @@ function killShip(s, src) {
     for (let i = 0; i < n; i++) { const dx = rnd(-1, 1) * s.rad, dy = rnd(-0.5, 0.5) * s.rad, dz = rnd(-1, 1) * s.rad; fx.later(0.2 + i * rnd(0.15, 0.4), () => fx.explode(s.x + dx, s.y + dy, s.z + dz, d.boom * rnd(0.3, 0.8), s.side === 'e', U * 0.7)); }
     if (G.doom === 0) say(d.name + ' destroyed' + (s.side === 'a' ? ' · ' + s.cs : ''), d.name + ' 被擊毀' + (s.side === 'a' ? ' · ' + s.cs : ''), s.side === 'a');
   }
-  FPVAudio.explode(d.boom, s);
+  FPVAudio.explode(d.boom, s, s.side === 'e' && !!src && (src === player.ship || src === G.gunShip));
   if (s.side === 'a' && !s.isPlayer && G.doom === 0) radioSay(s, 'final');
   if (s.kind === 'awacs' && G.doom === 0) { say('IPC SID lost — datalink degraded, units on local control', '戰略投資部專用艦失去聯繫——資料鏈降級，各單位改為自主作戰', true); G.awacsPending = G.t + rnd(55, 80); for (const u of allies) u.awTgt = null; player.suggest = null; }
   if (s === player.ship) { if (s.isPlayer) return; }
@@ -644,7 +643,7 @@ function fireShipMissiles(s, tg, spec) {   // 垂直發射：從艦背沿艦艇�
       fx.emit(sx, sy, sz, 0, 0, 0, 0.9, 0.9, 1, 70, 0.22, 0, 0, 1); if (fx.smoke && !G.lite) fx.smoke(sx, sy, sz, ux * 20, uy * 20, uz * 20, 8, 30, 1.8, [0.85, 0.85, 0.88], 0.6, 0.6);   // 發射口閃光與噴煙
     });
   }
-  FPVAudio.missile();
+  FPVAudio.missile({ x: s.x, y: s.y, z: s.z });
 }
 /** 光束砲：持續照射目標約 2 秒、每 0.2 秒結算一次傷害；命中點持續噴出同色粒子與橘色熔融火光 */
 const beams = [], BEAM_DUR = 2.0, BEAM_TICK = 0.2;
