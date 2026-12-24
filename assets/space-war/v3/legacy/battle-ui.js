@@ -342,6 +342,7 @@ function drawHud(dt) {
   hx.clearRect(0, 0, W, H);
   if (!G.started || G.doom > 0 || document.body.classList.contains('hud-off')) return;
   drawFlare();
+  if (G.role === 'pilot' && LAUNCH.on) { drawLaunchHud(); return; }
   if (G.role === 'pilot') { drawPilotHud(dt); drawHitMark(); } else if (G.role === 'gunner') { gunnerHud(dt); drawHitMark(); } else drawCommanderHud(dt);
 }
 
@@ -373,6 +374,7 @@ addEventListener('keydown', (e) => {
   if (code === 'KeyM') { musicOn = !musicOn; FPVAudio.music(musicOn); }
   if (code === 'KeyP' || (code === 'Escape' && G.role === 'commander')) setPaused(!G.paused);
   if (!G.control) return;
+  if (LAUNCH.on && G.role === 'pilot') { if (code === 'Space' || code === 'Enter') launchRelease(true); return; }
   if (G.role === 'pilot') {
     if (code === 'KeyT') cycleTarget('reticle'); if (code === 'KeyY') cycleTarget('next'); if (code === 'KeyU') cycleTarget('awacs');
     if (code === 'KeyV') { cam.mode = cam.mode === 'cockpit' ? 'chase' : 'cockpit'; if (player.ship) player.ship.hidden = cam.mode === 'cockpit' && !player.dead; chaseInit = false; }

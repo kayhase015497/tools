@@ -42,7 +42,7 @@ const GUIDES = (() => {
     if (!fleet) return; const K = fleet.kinds.hss; if (!K || !K.anchors.HP_GUIDE_1) return;
     let n = 0;
     for (const s of allies) {
-      if (s.kind !== 'hss' || s.dead || s.hidden) continue;
+      if (s.kind !== 'hss' || s.dead || (s.hidden && !LAUNCH.on)) continue;
       let m = pool[n]; if (!m) { m = pool[n] = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = 4; scene.add(m); }
       const c = Math.cos(s.h), sn = Math.sin(s.h), cp = Math.cos(s.p), sp = Math.sin(s.p), roll = s.roll || 0, cr = Math.cos(roll), sr = Math.sin(roll);
       cx.set(c, 0, -sn); cy_.set(-sn * sp, cp, -c * sp); cz.set(sn * cp, sp, c * cp);

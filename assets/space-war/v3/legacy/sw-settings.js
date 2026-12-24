@@ -23,6 +23,8 @@
       set(inp.value); inp.addEventListener('input', () => set(+inp.value, true)); inp.addEventListener('change', () => inp.blur()); lab.append(name, inp, num); pr.appendChild(lab); ins.push(set);
     });
     const b = document.createElement('button'); b.className = 'b-btn'; b.type = 'button'; b.dataset.i = 'pov3'; b.addEventListener('click', () => { const off = POV.k + POV.shakeK + POV.fovK > 0; ins.forEach((f) => f(off ? 0 : 100, true)); }); pr.appendChild(b); $('#b-keys').before(pr); }
+  { const lr = document.createElement('div'); lr.className = 'b-grp'; lr.id = 'b-launchsel'; lr.innerHTML = '<label data-i="lnch0"></label>' + ['auto', 'short', 'off'].map((v, i) => `<button class="b-btn" data-v="${v}" data-i="lnch${i + 1}" type="button"></button>`).join('');
+    lr.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; LAUNCH.pref = b.dataset.v; try { localStorage.setItem('sw-launch', b.dataset.v); } catch (x) {} setSel('#b-launchsel', b.dataset.v); }); $('#b-keys').before(lr); setTimeout(() => setSel('#b-launchsel', LAUNCH.pref)); }
   // v3 build 32：畫質檔位（取代舊的高／低切換鈕）
   const QT_ = { en: ['GRAPHICS', 'Low', 'Medium', 'High', 'Ultra'], zh: ['畫質', '低', '中', '高', '極高'], ja: ['画質', '低', '中', '高', '最高'], ko: ['화질', '낮음', '중간', '높음', '최고'] };
   for (const l in QT_) QT_[l].forEach((t, i) => { STR[l]['tier' + i] = t; });

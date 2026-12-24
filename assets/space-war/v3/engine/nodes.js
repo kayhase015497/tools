@@ -414,3 +414,12 @@ export function breakMaterial(ember) {
   m.uniforms = { uBurn };
   return m;
 }
+
+/* v3 build 34：發射軌道燈——沿 Z（軌道座標，出口＝0）由近到遠點亮，並有往出口跑的充能脈衝 */
+export function railLightMaterial(color, gain) {
+  const m = new W.MeshBasicNodeMaterial({ fog: false }); m.toneMapped = false;
+  const uLit = uniform(-400), uWave = uniform(-400), uK = uniform(1), z = positionLocal.z;
+  const on = smoothstep(uLit.add(1.0), uLit.sub(3.0), z), wave = exp(pow(z.sub(uWave).div(16.0), 2.0).negate());
+  m.colorNode = vec3(color[0], color[1], color[2]).mul(float(0.015).add(on.mul(0.55)).add(wave.mul(1.6).mul(on)).mul(uK).mul(gain || 3.0));
+  m.uniforms = { uLit, uWave, uK }; return m;
+}
