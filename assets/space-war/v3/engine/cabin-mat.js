@@ -128,3 +128,10 @@ export function fieldMat(uK) {
   m.colorNode = vec3(0.015, 0.06, 0.09).add(vec3(0.10, 0.62, 0.95).mul(hex.mul(0.35).add(wv.mul(0.28)).add(lane.mul(0.85)))).add(vec3(0.6, 1.3, 1.6).mul(smoothstep(0.94, 0.985, e))); m.opacityNode = uK.mul(smoothstep(1.0, 0.99, e)); return m;
 }
 export function holoMat() { const m = additive(new W.MeshBasicNodeMaterial({ fog: false })); m.toneMapped = false; const v = normalize(positionWorld.sub(cameraPosition)), f = pow(oneMinus(abs(dot(normalize(normalWorld), v))), 1.5); m.colorNode = vec4(vec3(1.0).mul(float(0.45).add(f.mul(1.1))).mul(float(0.88).add(sin(positionWorld.y.mul(260.0).add(time.mul(9.0))).mul(0.12))), 1.0); return m; }
+/* 交通艇：小型外部船隻，標準受光材質＋發光窗與噴口 */
+export function tugMat(name) {
+  const k = 'tug_' + name; if (cache.has(k)) return cache.get(k); const C = { t_hull: [.42, .41, .38, .5, .1], t_dark: [.045, .05, .062, .5, .4], t_gold: [.45, .26, .07, .4, .7] }[name]; let m; const vc = attribute('color', 'vec4');
+  if (!C) { m = new W.MeshBasicNodeMaterial({ fog: false }); m.toneMapped = false; m.colorNode = name === 't_win' ? vec3(1.5, 1.05, 0.55) : vec3(0.5, 1.5, 2.6); }
+  else { m = new W.MeshStandardNodeMaterial(); m.colorNode = vec3(C[0], C[1], C[2]).mul(mix(float(0.35), float(1), vc.x)).mul(float(0.85).add(vc.z.mul(0.3))); m.roughness = C[3]; m.metalness = C[4]; if (window.SW2.envTex) { m.envMap = window.SW2.envTex; m.envMapIntensity = 0.35; } }
+  cache.set(k, m); return m;
+}

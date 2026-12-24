@@ -72,6 +72,19 @@ function cockFxUpdate(dt) {
   for (const m of GLASS.meshes) m.visible = TIER > 0 || U.uCrack.value > .02; if (DYING.on && DYING.out) cockRoot.visible = false;
   cockFire.intensity = DYING.on ? (2.4 + povNoise(POV.t * 23, 2) * 1.2) * Math.PI * clamp(DYING.t, 0, 1) : low * (.5 + .4 * povNoise(POV.t * 9, 4));
   if (low > .25 && !DYING.on && running3()) { sparkT -= dt; if (sparkT < 0) { sparkT = rnd(.8, 3) / (.4 + low); nfxSparks(rnd(-.55, .55), rnd(-.5, -.3), rnd(.6, .85), 16, .8); } }
-  NFX.update(running3() ? dt : 0);
+  muzzleUpdate(dt); NFX.update(running3() ? dt : 0);
 }
 const running3 = () => G.started && !G.paused;
+
+/* ── v3 build 45：開火時砲口閃光照亮座艙與雙手；高速時有微塵掠過艙罩 ── */
+const MUZ = { k: 0, side: 0, c: [0.3, 0.8, 1.4] };
+function muzzleFx(gun, kind) {
+  if (!cockpitVisible() || LAUNCH.on) return; const a = fleet.kinds[kind].anchors.HP_COCKPIT; if (!gun) { MUZ.k = 1.3; MUZ.c = [1.6, .9, .45]; MUZ.side = 0; for (let i = 0; i < 14; i++) NFX.emit(rnd(-.3, .3), -2.4, 3 + rnd(0, 2), rnd(-3, 3), rnd(-2, 2), rnd(10, 40), .35, .3, .26, rnd(.4, .9), rnd(.3, .7), 2, 0, 1.4); return; }
+  V.set(gun.x - player.pos.x, gun.y - player.pos.y, gun.z - player.pos.z).applyQuaternion(QT.copy(player.q).invert()).sub(a); const c = kind === 'ifgt' ? [1.9, .55, .25] : [.4, 1.2, 2.0]; MUZ.c = c; MUZ.k = Math.min(1, MUZ.k + .55); MUZ.side = V.x; const z = Math.max(V.z, .8) + 1.2;
+  NFX.emit(V.x, V.y, z, 0, 0, 0, c[0], c[1], c[2], rnd(.8, 1.3), .055, 0, 1); NFX.emit(V.x, V.y, z + .5, 0, 0, 60, c[0] * .6, c[1] * .6, c[2] * .6, .55, .05, 0, 0);
+}
+let mDust = 0;
+function muzzleUpdate(dt) {
+  MUZ.k *= Math.exp(-dt * 22); if (MUZ.k > .02) { const k = Math.min(1.2, MUZ.k); cockFlash.color.setRGB(MUZ.c[0], MUZ.c[1], MUZ.c[2]); cockFlash.position.set(MUZ.side * .8, .15, 2.2); cockFlash.intensity = Math.max(cockFlash.intensity, k * 2.2); }
+  const v = player.vel.length(); if (v > 120 && !LAUNCH.on && !DYING.on && running3()) { mDust += dt * Math.min(46, v * .11); while (mDust > 1) { mDust--; const a = rnd(0, TAU), r = rnd(1.3, 7); NFX.emit(Math.cos(a) * r, Math.sin(a) * r, 42, 0, 0, -v * .55, .22, .25, .32, rnd(.012, .035), 1.1, 0, 0); } }
+}

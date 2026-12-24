@@ -1,8 +1,8 @@
 /* sw-plumes.js — v3 build 10：大艦引擎噴焰（單一實例化網格）；build 18 加黑塔空間站艦首導引光束 */
 'use strict';
 const PLUMES = (() => {
-  const CAP = 1800, COL = { frig: [1.3, 0.8, 0.3], cruis: [0.3, 0.9, 1.7], hss: [1.6, 1.1, 0.35], xzd: [0.55, 1.1, 1.6], ipc: [1.7, 0.6, 0.18], whale: [0.9, 0.3, 1.7], awacs: [1.6, 0.5, 0.18] };
-  const SIZE = { frig: 3.4, cruis: 5.5, hss: 15, xzd: 16, ipc: 5.5, whale: 8, awacs: 5.5 };
+  const CAP = 1800, COL = { frig: [1.3, 0.8, 0.3], cruis: [0.3, 0.9, 1.7], hss: [1.6, 1.1, 0.35], xzd: [0.55, 1.1, 1.6], ipc: [1.7, 0.6, 0.18], whale: [0.9, 0.3, 1.7], awacs: [1.6, 0.5, 0.18], fgt: [0.3, 0.9, 1.7], ifgt: [1.7, 0.6, 0.18], fly: [0.9, 0.3, 1.7] };
+  const SIZE = { frig: 3.4, cruis: 5.5, hss: 15, xzd: 16, ipc: 5.5, whale: 8, awacs: 5.5, fgt: 1.5, ifgt: 1.5, fly: 1.3 };
   const mk = (n) => new THREE.InstancedBufferAttribute(new Float32Array(CAP * n), n).setUsage(THREE.DynamicDrawUsage);
   const A = { aA: mk(3), aD: mk(3), aColor: mk(3), aP: mk(2) };
   const geo = window.SW2.nodes.quadGeometry(CAP, A), mat = window.SW2.nodes.plumeMaterial();
@@ -13,7 +13,7 @@ const PLUMES = (() => {
     let n = 0; const c = camera.position, R2 = (G.role === 'commander' ? 40000 : 22000) ** 2;
     for (const list of [allies, enemies]) for (const s of list) {
       const base = SIZE[s.kind]; if (!base || s.dead || s.hidden) continue;
-      const dx = s.x - c.x, dy = s.y - c.y, dz = s.z - c.z; if (dx * dx + dy * dy + dz * dz > R2) continue;
+      const dx = s.x - c.x, dy = s.y - c.y, dz = s.z - c.z; if (dx * dx + dy * dy + dz * dz > (base < 2 ? 1.7e6 : R2)) continue;
       const K = fleet.kinds[s.kind]; if (!K) continue;
       const en = names[s.kind] || (names[s.kind] = Object.keys(K.anchors).filter((k) => k.indexOf('HP_ENGINE') === 0));
       if (s.q) f.set(0, 0, 1).applyQuaternion(s.q); else { const cp = Math.cos(s.p); f.set(Math.sin(s.h) * cp, Math.sin(s.p), Math.cos(s.h) * cp); }
