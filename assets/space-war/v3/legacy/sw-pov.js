@@ -1,0 +1,49 @@
+/* sw-pov.js — v3 build 33：駕駛員的「頭」
+ *
+ * 頭部是一顆掛在彈簧上的質量：加速被壓向椅背、急停往前傾、轉彎時頭略落後於機身。
+ * 輸出 POV.pos（公尺，機身座標：+X 左、+Y 上、+Z 前）與 POV.rot（俯仰／偏航／滾轉，弧度），主相機與座艙相機共用。
+ * 三個強度（頭部晃動／震動／視野拉伸）存在瀏覽器；全部歸零＝固定鏡頭。 */
+'use strict';
+const POV = {
+  k: 1, shakeK: 1, fovK: 1,
+  p: [0, 0, 0], pv: [0, 0, 0], r: [0, 0, 0], rv: [0, 0, 0], a: new THREE.Vector3(), lastV: new THREE.Vector3(), lastShip: null,
+  pos: new THREE.Vector3(), rot: new THREE.Euler(0, 0, 0, 'YXZ'), q: new THREE.Quaternion(), look: { y: 0, p: 0 }, lean: 0, g: 0, t: 0, extA: new THREE.Vector3(), rumble: 0
+};
+for (const [key, prop] of [['head', 'k'], ['shake', 'shakeK'], ['fov', 'fovK']]) { try { const v = parseFloat(localStorage.getItem('sw-pov-' + key)); if (v >= 0 && v <= 1.5) POV[prop] = v; } catch (e) {} }
+/* 平滑噪聲（取代逐幀亂數，不會有高頻抖動） */
+function povNoise(t, s) { return (Math.sin(t * 1.0 + s * 12.9) + Math.sin(t * 2.13 + s * 4.1) * 0.6 + Math.sin(t * 3.71 + s * 7.7) * 0.35) / 1.95; }
+const softLim = (v, m) => m * Math.tanh(v / m);
+function povReset() { for (let i = 0; i < 3; i++) POV.p[i] = POV.pv[i] = POV.r[i] = POV.rv[i] = 0; POV.a.set(0, 0, 0); POV.extA.set(0, 0, 0); POV.g = 0; }
+/* 外力衝擊：機身座標的速度增量（中彈、夾具鎖定、離軌） */
+function povKick(x, y, z, rp, ry, rr) { POV.pv[0] += x; POV.pv[1] += y; POV.pv[2] += z; POV.rv[0] += rp || 0; POV.rv[1] += ry || 0; POV.rv[2] += rr || 0; }
+/* q＝機身姿態、vel＝世界速度、w＝機身角速度 */
+function povUpdate(dt, q, vel, w, ship) {
+  if (!(dt > 0)) dt = 0.001; dt = Math.min(dt, 0.05); POV.t += dt;
+  if (POV.lastShip !== ship) { POV.lastShip = ship; POV.lastV.copy(vel); povReset(); }
+  V.copy(vel).sub(POV.lastV).divideScalar(dt); POV.lastV.copy(vel); if (V.length() > 900) V.set(0, 0, 0);   // 瞬移不算
+  V.applyQuaternion(QT.copy(q).invert()); POV.a.lerp(V, 1 - Math.exp(-dt * 14)); const ax = POV.a.x + POV.extA.x, ay = POV.a.y + POV.extA.y, az = POV.a.z + POV.extA.z;
+  POV.g += (Math.hypot(ax, ay, az) / 9.8 + Math.hypot(w.x, w.y) * vel.length() / 9.8 * 0.3 - POV.g) * Math.min(1, dt * 3);
+  const tp = [-ax * 0.00030, -ay * 0.00026, -az * 0.00036], tr = [w.x * 0.030 + az * 0.00012, w.y * 0.036, w.z * 0.022 - w.y * 0.018];   // 目標偏移：慣性力方向相反；轉向時視線略往機頭轉的反向落後
+  const n = Math.max(1, Math.ceil(dt / 0.012)), h = dt / n;
+  for (let s = 0; s < n; s++) for (let i = 0; i < 3; i++) {
+    POV.pv[i] += ((tp[i] - POV.p[i]) * 90 - POV.pv[i] * 13) * h; POV.p[i] += POV.pv[i] * h;
+    POV.rv[i] += ((-tr[i] - POV.r[i]) * 110 - POV.rv[i] * 15) * h; POV.r[i] += POV.rv[i] * h;
+  }
+  const K = POV.k, tm = Math.min(1, cam.shake), sh = (tm * tm * 0.7 + tm * 0.3) * POV.shakeK, rb = POV.rumble * POV.shakeK, t = POV.t;
+  const nz = (s, f) => povNoise(t * f, s);
+  POV.pos.set(softLim(POV.p[0], 0.07) * K + nz(1, 34) * sh * 0.022 + nz(4, 71) * rb * 0.0028, softLim(POV.p[1], 0.06) * K + nz(2, 31) * sh * 0.022 + nz(5, 77) * rb * 0.0034 + Math.sin(t * 1.5) * 0.0016 * K, softLim(POV.p[2], 0.10) * K + nz(3, 29) * sh * 0.015 + POV.lean);
+  POV.rot.set(softLim(POV.r[0], 0.075) * K + nz(6, 27) * sh * 0.018 + nz(8, 63) * rb * 0.0011 + POV.look.p, softLim(POV.r[1], 0.085) * K + nz(7, 25) * sh * 0.018 + POV.look.y, softLim(POV.r[2], 0.09) * K + nz(9, 23) * sh * 0.022);
+  POV.q.setFromEuler(POV.rot);
+}
+const POV_FLIP = new THREE.Quaternion().setFromAxisAngle(AXY, Math.PI), _pq = new THREE.Quaternion();
+/* 把頭部姿態套到「主相機（世界）」與「座艙相機（機身座標）」。eye＝世界座標的眼睛基準點 */
+function povApply(q, eye) {
+  camera.position.copy(POV.pos).applyQuaternion(q).add(eye); camera.quaternion.copy(q).multiply(POV.q).multiply(POV_FLIP);
+  cockCam.position.copy(CABIN.eye).add(POV.pos); cockCam.quaternion.copy(POV.q).multiply(POV_FLIP);
+}
+/* 機頭指向的螢幕位置（準星跟著機身，不跟著頭） */
+const _nv = new THREE.Vector3();
+function noseScreen() { if (cam.mode !== 'cockpit') return { x: W / 2, y: H / 2, ok: true }; _nv.set(0, 0, 1).applyQuaternion(player.q).multiplyScalar(3000).add(camera.position); return toScreen(_nv.x, _nv.y, _nv.z); }
+
+const POV_STR = { en: ['Head motion', 'Shake', 'FOV stretch', 'Reduce motion'], zh: ['頭部晃動', '震動', '視野拉伸', '減少暈眩'], ja: ['頭の揺れ', '振動', '視野の伸び', '酔い軽減'], ko: ['머리 흔들림', '진동', '시야 확장', '멀미 감소'] };
+for (const l in POV_STR) POV_STR[l].forEach((t, i) => { STR[l]['pov' + i] = t; });

@@ -144,7 +144,7 @@ function drawPilotHud(dt) {
   const P = player, cx = W / 2, cy = H / 2, sc = Math.min(W, H) / 720, S = L();
   hx.font = '11px "Space Mono", monospace'; hx.textBaseline = 'middle';
   if (P.dead) { hx.fillStyle = 'rgba(255,255,255,.8)'; hx.textAlign = 'center'; hx.font = '16px "Space Mono"'; hx.fillText(S.youLost + ' ' + Math.ceil(Math.max(0, P.respawn)), cx, cy); return; }
-  hx.strokeStyle = 'rgba(143,255,230,.85)'; hx.lineWidth = 1.5; hx.beginPath(); hx.arc(cx, cy, 14 * sc, 0, TAU); hx.moveTo(cx - 24 * sc, cy); hx.lineTo(cx - 8 * sc, cy); hx.moveTo(cx + 8 * sc, cy); hx.lineTo(cx + 24 * sc, cy); hx.moveTo(cx, cy - 24 * sc); hx.lineTo(cx, cy - 8 * sc); hx.stroke();
+  const nz = noseScreen(); if (nz.ok) { const cx = nz.x, cy = nz.y; hx.strokeStyle = 'rgba(143,255,230,.85)'; hx.lineWidth = 1.5; hx.beginPath(); hx.arc(cx, cy, 14 * sc, 0, TAU); hx.moveTo(cx - 24 * sc, cy); hx.lineTo(cx - 8 * sc, cy); hx.moveTo(cx + 8 * sc, cy); hx.lineTo(cx + 24 * sc, cy); hx.moveTo(cx, cy - 24 * sc); hx.lineTo(cx, cy - 8 * sc); hx.stroke(); }   // 準星跟著機頭
   if (P.vel.length() > 8) { V.copy(P.vel).normalize().multiplyScalar(500).add(P.pos); const v = toScreen(V.x, V.y, V.z); if (v.ok) { hx.strokeStyle = 'rgba(255,230,120,.9)'; hx.beginPath(); hx.arc(v.x, v.y, 6 * sc, 0, TAU); hx.moveTo(v.x - 12 * sc, v.y); hx.lineTo(v.x - 6 * sc, v.y); hx.moveTo(v.x + 6 * sc, v.y); hx.lineTo(v.x + 12 * sc, v.y); hx.moveTo(v.x, v.y - 6 * sc); hx.lineTo(v.x, v.y - 12 * sc); hx.stroke(); } }
   const cand = []; for (let i = 0; i < enemies.length; i++) { const e = enemies[i]; if (e.dead) continue; const d = Math.hypot(e.x - P.pos.x, e.y - P.pos.y, e.z - P.pos.z); if (d < 5500) cand.push({ e, d }); }
   cand.sort((a, b) => a.d - b.d); let n = 0; const pxr = pixelsPerRad();
@@ -333,7 +333,7 @@ function updateHudDom(dt) {
 function drawHitMark() {   // v3 build 10：命中（白）／擊墜（紅、較大）的斜角標記
   const a = G.t - HITMARK.t, k = G.t - HITMARK.kill, kill = k >= 0 && k < 0.6, p = kill ? k / 0.6 : a / 0.18;
   if (!(p >= 0 && p < 1) || (G.role === 'pilot' && player.dead)) return;
-  const cx = W / 2, cy = H / 2, r0 = (kill ? 14 : 9) + p * (kill ? 10 : 3), r1 = r0 + (kill ? 16 : 8);
+  const nz = G.role === 'pilot' ? noseScreen() : { x: W / 2, y: H / 2, ok: true }; if (!nz.ok) return; const cx = nz.x, cy = nz.y, r0 = (kill ? 14 : 9) + p * (kill ? 10 : 3), r1 = r0 + (kill ? 16 : 8);
   hx.save(); hx.globalAlpha = 1 - p * p; hx.strokeStyle = kill ? '#ff4d5e' : '#ffffff'; hx.lineWidth = kill ? 3.5 : 2; hx.beginPath();
   for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { hx.moveTo(cx + sx * r0 * 0.707, cy + sy * r0 * 0.707); hx.lineTo(cx + sx * r1 * 0.707, cy + sy * r1 * 0.707); }
   hx.stroke(); hx.restore();
