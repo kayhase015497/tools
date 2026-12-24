@@ -10,23 +10,27 @@ function governor(raw) {   // raw = 實際幀間隔(ms)；持續 > 42 ms（約 2
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  governor(now - lastT);
-  const dt = Math.min(0.05, (now - lastT) / 1000 || 0.016); lastT = now;
+  const raw = now - lastT; if (!BENCH.on) governor(raw);
+  const dt = BENCH.on ? 1 / 60 : Math.min(0.05, raw / 1000 || 0.016); lastT = now;
   if (!assetsReady) return;
+  if (BENCH.on && BENCH.i < 0) { benchStart(); return; }
+  PERF.begin();
   const running = G.started && !G.paused && !G.choosing;
   if (running) {
     stepWorld(dt);
     if (G.role === 'commander' && G.doom === 0) updateCommanderCamera(dt);
     FPVAudio.engine(G.role === 'pilot' ? clamp(player.vel.length() / 300, 0, 1) : G.role === 'gunner' ? 0.12 : 0, G.role === 'pilot' && player.boost);
   }
+  PERF.mark('sim');
   placeCamera(dt); FPVAudio.listener(camera); if (G.started) FPVAudio.hum(allies, enemies);
   fleet.update(allies, enemies);
   for (const s of allies) { s.sel = false; s.ring = false; }
   if (G.role === 'commander') for (const s of selected) { if (!s.dead) { s.sel = true; s.ring = s.d.hp > 1000; } }
-  frameUpdate(dt);
+  frameUpdate(dt); PERF.mark('fleet');
   if (G.started) { fx.update(running ? dt : 0); trails(dt, running); }
-  render(); drawHud(dt);
+  PERF.mark('fx'); render(); PERF.mark('render'); drawHud(dt);
   if (G.started) updateHudDom(dt);
+  PERF.mark('hud'); const cpu = PERF.end(); if (BENCH.on) benchFrame(raw, cpu);
 }
 let trT = 0;
 function trails(dt, running) {   // 戰機尾焰：鏡頭附近的戰機在引擎噴口留下會擴散的光點
@@ -69,6 +73,6 @@ window.battleDebug = { G, player, allies, enemies, shots, input, DBG, cc, ccT, s
   warp(sec, aim) { const n = Math.round(sec / 0.05); for (let i = 0; i < n; i++) { if (aim) { if (!player.target || player.target.dead) player.target = enemies.filter((e) => e.kind === 'fly').sort((a, b) => Math.hypot(a.x - player.pos.x, a.z - player.pos.z) - Math.hypot(b.x - player.pos.x, b.z - player.pos.z))[0] || null; } stepWorld(0.05); fx.update(0.05); } },
   CLASH, killShip, setRole, selectGroup, orderMove, orderCharge, orderHold, orderFocus, orderTomb, callSupport, cycleTarget, issueOrder, awacsUnit, allocateTargets, setCam(m) { cam.mode = m; if (player.ship) player.ship.hidden = m === 'cockpit'; } };
 G.lite = true; try { G.fleetScale = Math.max(1, Math.min(5, +(Q.get('scale') || localStorage.getItem('sw2-scale') || 2) | 0)); } catch (e) { G.fleetScale = 2; }   // v2 預設：護盾泡泡、艦體損傷、受損冒煙起火全部關閉（F8 可開）
-window.G = G; window.battleKnobs = { get: () => knobs, set: setKnob };   // v2：F3 面板的效能旋鈕
+window.G = G; window.swPerf = PERF; window.battleKnobs = { get: () => knobs, set: setKnob };   // v2：F3 面板的效能旋鈕
 // 測試用：在同一個工作週期內走完一幀的「相機 → 艦隊矩陣 → 特效更新 → 繪製」（無頭瀏覽器的 requestAnimationFrame 太慢，截圖前呼叫它）
 window.__frameOnce = () => { placeCamera(0.016); fleet.update(allies, enemies); for (const s of allies) { s.sel = false; s.ring = false; } frameUpdate(0.016); fx.update(0.0001); render(); drawHud(0.016); };
