@@ -30,8 +30,7 @@ function updateCockFlash() {
   let best = 0, src = null;
   for (const p of BL) { const d = p.l.position.distanceTo(camera.position), w = p.k * p.size / (1 + (d / 350) ** 2); if (w > best) { best = w; src = p; } }
   cockFlash.intensity = Math.min(5, best * 2.2); if (!src) return;
-  cockFlash.color.copy(src.l.color); _fl.copy(src.l.position).sub(camera.position).normalize().applyQuaternion(_cq.copy(camera.quaternion).invert());
-  cockFlash.position.set(-_fl.x, _fl.y, -_fl.z);   // 座艙場景的相機繞 Y 轉了 180°
+  cockFlash.color.copy(src.l.color); cockFlash.position.copy(_fl.copy(src.l.position).sub(camera.position).normalize().applyQuaternion(_cq.copy(player.q).invert()));
 }
 const _cq = new THREE.Quaternion();
 
@@ -281,7 +280,7 @@ function pixelsPerRad() { return H / (2 * Math.tan(THREE.MathUtils.degToRad(came
 const cam = { x: 0, y: 0, z: 0, mode: 'cockpit', shake: 0 };
 const cc = { az: 0.45, pol: 1.0, dist: 24000, tx: 0, ty: TOMB_POS.y, tz: TOMB_POS.z };       // 指揮官相機（目前）：預設看整個環形陣
 const ccT = { az: 0.45, pol: 1.0, dist: 24000, tx: 0, ty: TOMB_POS.y, tz: TOMB_POS.z };      // 指揮官相機（目標，輸入改這裡）
-let chasePos = new THREE.Vector3(), chaseInit = false;
+const _eye = new THREE.Vector3(); let chasePos = new THREE.Vector3(), chaseInit = false;
 function placeCamera(dt) {
   let fovT = FOV;
   if (G.doom > 0) {            // 過場：從艦隊後上方望向鐵墓；巨劍降下時鏡頭跟著下移，衝擊後拉開看衝擊波掃來
@@ -299,12 +298,11 @@ function placeCamera(dt) {
     camera.position.set(cc.tx + D * sp * Math.sin(cc.az), cc.ty + D * cp, cc.tz + D * sp * Math.cos(cc.az)); camera.up.set(0, 1, 0); camera.lookAt(cc.tx, cc.ty, cc.tz); fovT = 50;
   } else {
     const P = player, s = P.ship; if (!s) return;
-    const sp01 = clamp(P.vel.length() / 300, 0, 1); fovT = FOV + (P.boost ? 9 : 0) + sp01 * 3;
+    const sp01 = clamp(P.vel.length() / 300, 0, 1); fovT = FOV + ((P.boost ? 9 : 0) + sp01 * 3) * POV.fovK;
     speedFx += ((P.boost ? 1 : sp01 * 0.22) - speedFx) * Math.min(1, dt * 3);
     if (cam.mode === 'cockpit' && !P.dead) {
       fleet.anchorWorld(s, 'HP_COCKPIT', V); camera.position.copy(V);
-      QT.copy(P.q).multiply(QT2.setFromAxisAngle(AXY, Math.PI)); camera.quaternion.copy(QT);
-      cockRoot.rotation.set(-P.w.x * 0.012, -P.w.y * 0.012, -P.w.z * 0.01); cockRoot.position.set(P.w.y * 0.004, -P.w.x * 0.004, 0);
+      _eye.copy(V); POV.rumble += ((P.boost ? 1 : sp01 * 0.15) - POV.rumble) * Math.min(1, dt * 4); povUpdate(dt, P.q, P.vel, P.w, s); povApply(P.q, _eye); cabinLight(P.q);
     } else {
       V2.set(0, 0, 1).applyQuaternion(P.q); V3.set(0, 1, 0).applyQuaternion(P.q);
       V.copy(P.pos).addScaledVector(V2, -42).addScaledVector(V3, 11);
@@ -315,7 +313,7 @@ function placeCamera(dt) {
   fovCur += (fovT - fovCur) * Math.min(1, dt * 4);
   if (Math.abs(camera.fov - fovCur) > 0.05) { camera.fov = fovCur; camera.updateProjectionMatrix(); }
   if (Math.abs(cockCam.fov - camera.fov) > 0.05) { cockCam.fov = camera.fov; cockCam.updateProjectionMatrix(); }
-  if (cam.shake > 0.01) camera.position.add(V.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(cam.shake * (G.role === 'commander' ? 4 : 0.4)));
+  if (cam.shake > 0.01 && !(G.role === 'pilot' && cam.mode === 'cockpit' && !player.dead)) camera.position.add(V.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(cam.shake * (G.role === 'commander' ? 4 : 0.4)));
   cam.x = camera.position.x; cam.y = camera.position.y; cam.z = camera.position.z;
 }
 function cockpitVisible() { return !(typeof CLASH !== 'undefined' && CLASH.cine) && G.role === 'pilot' && cam.mode === 'cockpit' && !player.dead && G.started && G.doom === 0; }

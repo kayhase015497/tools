@@ -14,6 +14,15 @@
     inp.addEventListener('change', () => inp.blur());   // 放開就交還鍵盤，避免方向鍵繼續改音量
     lab.append(name, inp, num); row.appendChild(lab); FPVAudio.volume(kind, v);
   }
+  // v3 build 33：鏡頭感三個滑桿＋「減少暈眩」一鍵歸零
+  { const pr = document.createElement('div'); pr.id = 'b-pov'; pr.className = 'b-grp'; pr.style.cssText = row.style.cssText; const ins = [];
+    [['head', 'k'], ['shake', 'shakeK'], ['fov', 'fovK']].forEach(([key, prop], i) => {
+      const lab = document.createElement('label'); lab.style.cssText = 'display:flex;align-items:center;gap:8px;'; const name = document.createElement('span'); name.dataset.i = 'pov' + i;
+      const inp = document.createElement('input'); inp.type = 'range'; inp.min = 0; inp.max = 150; inp.step = 10; inp.value = Math.round(POV[prop] * 100); inp.style.cssText = 'width:110px;accent-color:#8fe6ff;';
+      const num = document.createElement('b'); num.style.cssText = 'font-family:"Space Mono",monospace;min-width:4ch;text-align:right;'; const set = (v, save) => { inp.value = v; num.textContent = v + '%'; POV[prop] = v / 100; if (save) try { localStorage.setItem('sw-pov-' + key, v / 100); } catch (e) {} };
+      set(inp.value); inp.addEventListener('input', () => set(+inp.value, true)); inp.addEventListener('change', () => inp.blur()); lab.append(name, inp, num); pr.appendChild(lab); ins.push(set);
+    });
+    const b = document.createElement('button'); b.className = 'b-btn'; b.type = 'button'; b.dataset.i = 'pov3'; b.addEventListener('click', () => { const off = POV.k + POV.shakeK + POV.fovK > 0; ins.forEach((f) => f(off ? 0 : 100, true)); }); pr.appendChild(b); $('#b-keys').before(pr); }
   // v3 build 32：畫質檔位（取代舊的高／低切換鈕）
   const QT_ = { en: ['GRAPHICS', 'Low', 'Medium', 'High', 'Ultra'], zh: ['畫質', '低', '中', '高', '極高'], ja: ['画質', '低', '中', '高', '最高'], ko: ['화질', '낮음', '중간', '높음', '최고'] };
   for (const l in QT_) QT_[l].forEach((t, i) => { STR[l]['tier' + i] = t; });
