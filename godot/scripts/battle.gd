@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 50   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 51   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -92,6 +92,7 @@ class BShip:
 	var fx_t := 0.0
 	var set_home := false
 	var shield_fx_t := -9.0
+	var acc := 0.0
 	var fl: Array = []        # 防空砲塔（flak.gd）
 	var fl_c: Array = []
 	var fl_t := 0.0
@@ -158,6 +159,10 @@ var glow_mm: MultiMesh
 var fxe: Node3D
 var fxc: FxCore              # Build 50：GPU 特效核心
 var flak: Flak
+var tick_n := 0
+var vg_view := false
+var vg: VGeo                # Build 51：虛擬幾何
+var vg_kinds := {}
 # ───── 指揮官模式 ─────
 var role := "pilot"          # "pilot"／"commander"
 var cc := {"az": 0.6, "pol": 1.0, "dist": 6000.0, "tx": 0.0, "ty": 1200.0, "tz": -7000.0}   # 軌道鏡頭（目前值）
@@ -273,7 +278,7 @@ func _ready() -> void:
 	rng.seed = Time.get_ticks_msec()
 	randomize()
 	var ld := "--lookdev" in OS.get_cmdline_user_args()
-	if ld:   # 固定種子：每次拍的開局都一樣
+	if ld or "--seed" in OS.get_cmdline_user_args():   # 固定種子：每次拍的開局都一樣
 		seed(4242)
 		rng.seed = 4242
 	for a_ in OS.get_cmdline_user_args():
@@ -371,7 +376,7 @@ func opt_defaults(preset: int) -> Dictionary:
 		"explosion_budget": p >= 1, "explosion_max": [14, 8, 5][p], "particle_density": [1.0, 0.8, 0.5][p], "engine_glow": true,
 		"wreck_max": [14, 8, 4][p], "wreck_life": [60.0, 40.0, 20.0][p],
 		"radar": true, "mouse_sens": 1.0, "invert_y": false,
-		"music": 1.0, "sfx": 1.0, "voice": 1.0, "fleet_scale": [2, 2, 1][p],
+		"music": 1.0, "sfx": 1.0, "voice": 1.0, "fleet_scale": [2, 2, 1][p], "backdrop": [3, 2, 1][p], "vg_tau": [0.8, 1.2, 2.0][p],
 		"post_grade": 1.0, "post_ca": [0.22, 0.18, 0.0][p], "post_streak": [0.45, 0.3, 0.0][p], "post_vignette": 0.25,
 	}
 
@@ -396,6 +401,7 @@ func apply_quality(q: int) -> void:   # 預設檔位（標題選單 GRAPHICS、F
 	note("GRAPHICS: " + (["HIGH", "BALANCED", "LOW"] as Array)[q])
 
 func apply_settings() -> void:
+	_apply_vg()
 	var vp := get_viewport()
 	var q: int = int(opt["preset"])
 	quality = q if q < 3 else 1
@@ -438,6 +444,11 @@ func apply_settings() -> void:
 		post_mat.set_shader_parameter("streak", float(opt["post_streak"]))
 		post_mat.set_shader_parameter("vignette", float(opt["post_vignette"]))
 	Lighting.apply(self, bool(opt["lighting_v1"]), ([2, 1, 0] as Array)[int(opt["shadows"])])
+
+func _apply_vg() -> void:
+	if vg != null:
+		vg.tau = float(opt.get("vg_tau", 1.2))
+		setup_backdrop(int(opt.get("backdrop", 2)))
 
 func resume_game() -> void:
 	bpaused = false
@@ -1197,6 +1208,10 @@ func _make_tomb_b() -> void:
 	tomb_light = l
 
 func _load_fleets() -> void:
+	vg = VGeo.new()
+	add_child(vg)
+	if "--no-vg" in OS.get_cmdline_user_args() or not vg.load_data("res://data/vgeo/ships.vg"):
+		print("[vgeo] off")
 	for kind in KMODEL.keys():
 		var spec: Array = KMODEL[kind]
 		var model: String = spec[0]
@@ -1223,13 +1238,37 @@ func _load_fleets() -> void:
 		root.queue_free()
 		var cap: int = int(spec[3])
 		var parts: Array = []
+		if vg.ok:   # 材質齊全就走虛擬幾何；有特殊材質（玻璃穹頂等）的艦種沿用一般繪製
+			var src := {}
+			for p in parts_src:
+				_convert_materials(p["mesh"], model)
+				for si in range((p["mesh"] as Mesh).get_surface_count()):
+					var mt_ := (p["mesh"] as Mesh).surface_get_material(si)
+					if mt_ != null:
+						src[mt_.resource_name] = mt_
+			if vg.add_kind(kind, model, src, cap, 0 if kind == "moon" else Lighting.SHADOW_MASK):
+				vg_kinds[kind] = true
+				var rest: Array = []   # 虛擬幾何不處理的特殊材質（玻璃穹頂）：抽出來用一般方式畫
+				for p in parts_src:
+					var am := ArrayMesh.new()
+					var me := p["mesh"] as Mesh
+					for si in range(me.get_surface_count()):
+						if not (me.surface_get_material(si) is BaseMaterial3D):
+							am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, me.surface_get_arrays(si))
+							am.surface_set_material(am.get_surface_count() - 1, me.surface_get_material(si))
+					if am.get_surface_count() > 0:
+						rest.append({"mesh": am, "local": p["local"]})
+				parts_src = rest
+			else:
+				print("[vgeo] skip ", kind, " ", src.keys())
 		for p in parts_src:
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.mesh = p["mesh"]
 			mm.use_custom_data = true
 			mm.instance_count = cap
-			_convert_materials(mm.mesh, model)
+			if not vg_kinds.has(kind):
+				_convert_materials(mm.mesh, model)
 			mm.visible_instance_count = 0
 			var mmi := MultiMeshInstance3D.new()
 			mmi.multimesh = mm
@@ -1303,6 +1342,7 @@ func _render_glows() -> void:
 			var f: Dictionary = fleets[s.kind]
 			var bs := basis_of(s)
 			var len_m: float = float(KMODEL[s.kind][1]) * s.k
+			var far_: bool = s.pos.distance_squared_to(cam.global_position) > 3.6e7 * (1.0 if len_m < 100.0 else 9.0)
 			var thr: float = clampf(s.thr + (0.5 if (s.is_player and pl["boost"]) else 0.0), 0.0, 1.5)
 			var d := maxf(len_m * 0.05, 1.6) * (0.55 + 0.8 * thr) * (0.85 + 0.3 * sin(gt * 9.0 + float(s.id)))
 			var col: Color = ENGINE_GLOW[s.kind]
@@ -1313,6 +1353,8 @@ func _render_glows() -> void:
 				glow_mm.set_instance_transform(n, Transform3D(Basis.IDENTITY * d, wp))
 				glow_mm.set_instance_color(n, col)
 				n += 1
+				if far_:   # 遠處只留一個光點
+					break
 				fxe.add_trail(wp, bs.z, d * (2.5 + 7.0 * thr), d * 0.28, Color(col, 1.0) * 0.9)
 	glow_mm.visible_instance_count = n
 	fxe.end_trails()
@@ -1855,6 +1897,7 @@ func fsc() -> int:
 	return clampi(int(opt.get("fleet_scale", 2)), 1, 4)
 
 func _init_world() -> void:
+	_apply_vg()
 	var S := fsc()
 	mk_ring("hss", 8200.0, 0.0, 0.05)
 	mk_ring("xzd", 8900.0, 0.4, -0.06)
@@ -1972,6 +2015,49 @@ func _spawn_wave() -> void:
 	if revealed or game_mode == "free":
 		say("Antimatter Legion wave %d emerging from the Irontomb" % w, "反物質軍團第 %d 波自鐵墓外圍湧出" % w, true)
 
+## 遠景艦隊（Build 51，只在會戰）：由顯示卡計算飛行，CPU 只負責偶爾在那邊放光束與爆炸
+var bg_n := 0
+var bg_fx_t := 0.0
+func setup_backdrop(level: int) -> void:   # 0 關、1 約 700 艘、2 約 2600、3 約 7000
+	if vg == null or not vg.ok:
+		return
+	vg.bg.clear()
+	bg_n = 0
+	if level <= 0 or game_mode != "clash":
+		return
+	vg.bg_area = Vector4(1500.0, 1200.0, -30000.0, 13000.0)
+	var m: Array = [[], [90, 36, 24, 60, 220, 270], [260, 110, 80, 190, 900, 1060], [620, 260, 200, 460, 2500, 2960]][clampi(level, 0, 3)]
+	var add := func(kind: String, n: int, mode: int, spd: float, side: float) -> void:
+		var f: Dictionary = fleets[kind]
+		var c: Vector3 = f["center"]
+		vg.bg.append({"kind": kind, "count": n, "mode": mode, "seed": float(vg.bg.size()) * 3.7 + 1.0, "spd": spd, "side": side, "groups": 14.0, "mdl": Vector4(c.x, c.y, c.z, f["sc"])})
+		bg_n += n
+	add.call("frig", m[0], 1, 22.0, 1.0)
+	add.call("cruis", m[1], 1, 16.0, 1.0)
+	add.call("ipc", m[2], 1, 16.0, 1.0)
+	add.call("whale", m[3], 1, 16.0, -1.0)
+	add.call("fgt", m[4], 0, 1.0, 1.0)
+	add.call("fly", m[5], 0, 1.0, -1.0)
+func _backdrop_fx(dt: float) -> void:
+	if bg_n == 0:
+		return
+	bg_fx_t -= dt
+	if bg_fx_t > 0.0:
+		return
+	bg_fx_t = 0.03
+	var A := vg.bg_area
+	var c := Vector3(A.x, A.y, A.z)
+	for i in range(clampi(bg_n / 700, 1, 8)):
+		var x := rr(-1.2, 1.2) * A.w
+		var a := c + Vector3(x, rr(-0.42, 0.42) * A.w, 900.0 + rr(0.0, 0.7) * rr(0.0, 1.0) * A.w)
+		var b := c + Vector3(x + rr(-0.2, 0.2) * A.w, rr(-0.42, 0.42) * A.w, -900.0 - rr(0.0, 0.7) * rr(0.0, 1.0) * A.w)
+		var foe := randf() < 0.45
+		fxc.beam(b if foe else a, a if foe else b, Color(1.4, 0.35, 2.2) if foe else ([Color(0.5, 1.2, 2.2), Color(2.2, 0.5, 0.4)][randi() % 2] as Color), rr(9.0, 22.0), rr(0.5, 1.4))
+		if randf() < 0.10:
+			var p := b if randf() < 0.5 else a
+			fxc.boom(p, Vector3.ZERO, rr(120.0, 420.0), rr(2.0, 4.0), 1 if p == b else 0)
+			fxc.emit(p, Vector3.ZERO, Color(2.4, 1.8, 1.2), rr(900.0, 2400.0), 0.22, 0.0, 1)
+
 static func halton(i: int, b: int) -> float:
 	var f := 1.0
 	var r := 0.0
@@ -1985,7 +2071,7 @@ static func halton(i: int, b: int) -> float:
 func _clash_strike() -> void:
 	if wave < 2 or hss_at == Vector3.ZERO:
 		return
-	var n := roundi((1 + wave / 3) * (1.0 + (fsc() - 1) * 0.8) * 2.0)
+	var n := roundi((1 + wave / 3) * (1.0 + (fsc() - 1) * 0.8) * 1.6)
 	var base := randf() * TAU
 	for i in range(n):
 		var a := base + i * 0.5
@@ -2939,22 +3025,26 @@ func _separate_caps() -> void:
 		for s in list:
 			if not s.dead and float(s.d["hp"]) > 1000.0:
 				L.append(s)
-	for i in range(L.size()):
+	for i in range(tick_n % 3, L.size(), 3):   # Build 51：每幀只處理三分之一
+		var a: BShip = L[i]
+		if a == moon_ship:
+			continue
+		var ap: Vector3 = a.pos
+		var ar: float = a.rad
 		for j in range(i + 1, L.size()):
-			var a: BShip = L[i]
 			var b: BShip = L[j]
-			if a == moon_ship or b == moon_ship:
-				continue
-			var dv := b.pos - a.pos
-			var mn := (a.rad + b.rad) * 0.85
+			var dv := b.pos - ap
+			var mn := (ar + b.rad) * 0.85
 			var d2 := dv.length_squared()
-			if d2 < mn * mn and d2 > 1.0:
+			if d2 < mn * mn and d2 > 1.0 and b != moon_ship:
 				var dd := sqrt(d2)
-				var push := (mn - dd) * 0.12 / dd
+				var push := (mn - dd) * 0.3 / dd
 				a.pos -= dv * push
+				ap = a.pos
 				b.pos += dv * push
 	for list in [allies, enemies]:
-		for u in list:
+		for ui in range(tick_n % 3, list.size(), 3):
+			var u: BShip = list[ui]
 			if u != moon_ship and not u.dead and not u.is_player:
 				u.pos = moon_push(u.pos, u.rad)
 
@@ -3526,6 +3616,7 @@ func _process(delta: float) -> void:
 		_allocate_targets()
 	var t0 := Time.get_ticks_usec()
 	flak.tick(dt)
+	_backdrop_fx(dt)
 	_build_grid()
 	_pf("grid", t0)
 	t0 = Time.get_ticks_usec()
@@ -3539,22 +3630,29 @@ func _process(delta: float) -> void:
 		awacs_pending = 0.0
 		var ns := mk_ship("awacs", Vector3(rr(-800, 800), 700.0, 3600.0), PI)
 		say(ns.cs + " online — datalink restored, taking over target allocation", ns.cs + " 上線——資料鏈恢復，接管目標分配")
-	for s in allies:
-		if s.dead or s.is_player:
-			continue
-		if is_fg(s.kind):
-			ai_fighter(s, dt)
-		elif s.kind == "awacs":
-			ai_awacs(s, dt)
-		else:
-			ai_capital(s, dt)
-	for s in enemies:
-		if s.dead:
-			continue
-		if s.kind == "fly":
-			ai_fighter(s, dt)
-		else:
-			ai_capital(s, dt)
+	# Build 51：遠處的艦分幀輪流思考（每 2～3 幀一次，時間累積），中間的幀只依速度前進；近處每幀都算
+	tick_n += 1
+	var cp_ := cam.global_position
+	for list in [allies, enemies]:
+		for s in list:
+			if s.dead or s.is_player:
+				continue
+			var d2: float = s.pos.distance_squared_to(cp_)
+			var stride := 1 if d2 < 9.0e6 or s == gun_ship else (2 if d2 < 4.9e7 else 3)
+			s.acc += dt
+			if stride > 1 and (tick_n + s.id) % stride != 0:
+				s.pos += s.vel * dt
+				continue
+			var ad: float = s.acc
+			s.acc = 0.0
+			if ad > dt:
+				s.pos -= s.vel * (ad - dt)   # 先退回補間的位移，再用完整時間算一次
+			if s.d["cls"] == "fgt":
+				ai_fighter(s, ad)
+			elif s.kind == "awacs":
+				ai_awacs(s, ad)
+			else:
+				ai_capital(s, ad)
 	_pf("ai", t0)
 	t0 = Time.get_ticks_usec()
 	_separate_caps()
@@ -3773,6 +3871,18 @@ func _render_ships() -> void:
 			if not by_kind.has(s.kind):
 				by_kind[s.kind] = []
 			by_kind[s.kind].append(s)
+	if vg.ok:
+		vg.begin()
+		for kind in vg_kinds:
+			vg.start_kind(kind)
+			var fv: Dictionary = fleets[kind]
+			var csc: float = fv["sc"]
+			var cen: Vector3 = fv["center"]
+			for s in by_kind.get(kind, []):
+				var bs2: Basis = basis_of(s) * (csc * s.k)
+				vg.push(kind, Transform3D(bs2, s.pos - bs2 * cen), csc * s.k, float(s.id % 97) / 97.0, 0.0)
+		vg.bg_t = gt
+		vg.finish(cam, float(get_viewport().get_visible_rect().size.y) * get_viewport().scaling_3d_scale)
 	for kind in fleets.keys():
 		var f: Dictionary = fleets[kind]
 		var arr: Array = by_kind.get(kind, [])
@@ -3993,6 +4103,10 @@ func _input(e: InputEvent) -> void:
 				note("DYNAMIC RESOLUTION: " + ("ON" if gov_on else "OFF"))
 			KEY_F4:
 				apply_quality((quality + 1) % 3)
+			KEY_F6:   # Build 51：以顏色顯示虛擬幾何的叢集
+				vg_view = not vg_view
+				vg.set_view(vg_view)
+				note("VGEO clusters %s" % str(vg.stats()["clusters"]))
 			KEY_F5:
 				opt["lighting_v1"] = not bool(opt["lighting_v1"])
 				opt["preset"] = 3
