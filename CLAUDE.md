@@ -63,7 +63,7 @@ tools/
 
 ## 太空戰專案目標（使用者 2026-10-24 指定，務必記住）
 - **以網頁 v2 版（`gadget/space-war-battle-v2.html`）為基礎，大幅提升畫面品質。** 玩法、劇本、UI 以 v2 為基礎。
-- **2026-12-24 起主線是網頁 v3**（`gadget/space-war-battle-v3.html`），`docs/space-war/ROADMAP-AAA.md` 的 30 批已完成（build 49），目前 build 61。**2026-12-25 使用者下令 Godot 版（`godot/`）跟上並推到 3A 上限**：G1～G9 已完成（目前 Godot build 63），見 `docs/space-war/GODOT-AAA-PLAN.md`；兩版都等試玩回饋。
+- **2026-12-24 起主線是網頁 v3**（`gadget/space-war-battle-v3.html`），`docs/space-war/ROADMAP-AAA.md` 的 30 批已完成（build 49），目前 build 62。**2026-12-25 使用者下令 Godot 版（`godot/`）跟上並推到 3A 上限**：G1～G9 已完成（目前 Godot build 64），見 `docs/space-war/GODOT-AAA-PLAN.md`；兩版都等試玩回饋。
 - **鐵墓是靜止的、沒有肢體語言**，只有末日毀滅全場時舉劍（使用者 2026-12-25 指定）；不要替它加動作。
 - 分工：Claude 自行實作、驗證、合併，使用者只負責試玩並回饋（記在 `docs/space-war/FEEDBACK-CHECKLIST.md`）；版號看 F3 面板的 `v3 build N`（Godot 看 HUD 右上）。
 - 網頁 v3 改模型後要重新打包：`tools-src/pack/pack_glb.mjs` → `models/pack/`；改材質後跑 `tools-src/test/space-war/wgsl.js` 驗證 WebGPU。
