@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 53   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 54   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -259,6 +259,7 @@ var menu_t := 0.0
 var sky_doom := 0.0
 var cabin: Cabin   # Build 52：近身場景（座艙、雙手）
 var nose_c := Vector2.ZERO
+var death: Death         # Build 54：第一人稱擊毀演出
 var launch: Launch   # Build 53：彈射出擊與降落
 var radio_lines: Array = []
 var radio_gate := 0.0
@@ -378,7 +379,7 @@ func opt_defaults(preset: int) -> Dictionary:
 		"shadows": [2, 0, 0][p], "lighting_v1": true, "bloom": p < 2, "bloom_strength": 1.0,
 		"explosion_budget": p >= 1, "explosion_max": [14, 8, 5][p], "particle_density": [1.0, 0.8, 0.5][p], "engine_glow": true,
 		"wreck_max": [14, 8, 4][p], "wreck_life": [60.0, 40.0, 20.0][p],
-		"radar": true, "mouse_sens": 1.0, "invert_y": false, "pov_head": 1.0, "pov_shake": 1.0, "pov_fov": 1.0, "cockpit_start": true, "launch": 0,
+		"radar": true, "mouse_sens": 1.0, "invert_y": false, "pov_head": 1.0, "pov_shake": 1.0, "pov_fov": 1.0, "cockpit_start": true, "launch": 0, "death_fx": true, "pilot_voice": 0,
 		"music": 1.0, "sfx": 1.0, "voice": 1.0, "fleet_scale": [2, 2, 1][p], "backdrop": [3, 2, 1][p], "vg_tau": [0.8, 1.2, 2.0][p],
 		"post_grade": 1.0, "post_ca": [0.22, 0.18, 0.0][p], "post_streak": [0.45, 0.3, 0.0][p], "post_vignette": 0.25,
 	}
@@ -495,6 +496,8 @@ func _governor(dt_real: float) -> void:
 func set_role(r: String) -> void:
 	if r == role and not pl.is_empty():
 		return
+	if death != null:
+		death.cancel()
 	if launch != null and launch.on:   # 離開座艙前先完成離艦
 		launch.release(true)
 	var selected_prev: Array = selected.duplicate()
@@ -1347,7 +1350,7 @@ func _render_glows() -> void:
 	var n := 0
 	for list in [allies, enemies]:
 		for s in list:
-			if s.dead or s.hidden or (s.is_player and (pl["dead"] or cam_mode == 1)):
+			if s.dead or s.hidden or (s.is_player and (pl["dead"] or (cam_mode == 1 and not death.out))):
 				continue
 			if not ENGINE_GLOW.has(s.kind) or (ENGINE_GLOW[s.kind] as Color).v <= 0.0 or not fleets.has(s.kind):
 				continue
@@ -1417,11 +1420,12 @@ func _make_cockpit() -> void:
 	add_child(cabin)
 	cabin.setup(self)
 	launch = Launch.new(self)
+	death = Death.new(self)
 
 func walking() -> bool:
 	return false
 func dying() -> bool:
-	return false
+	return death != null and death.on
 func radio_push(cs: String, text: String) -> void:
 	radio_lines.append({"t": Time.get_ticks_msec() / 1000.0, "cs": cs, "text": text, "cat": "ctrl", "life": 8.0})
 	while radio_lines.size() > 6:
@@ -1675,6 +1679,8 @@ func _audio_tick(dt: float) -> void:
 	_hum_fill(dt)
 	if cp_lp != null:   # 駕駛艙視點：外部音效悶一些（自己的武器／引擎仍是 2D 聲，同樣走 SFX 匯流排但感覺像艙內回音）
 		var want := 7500.0 if (cam_mode == 1 and role == "pilot") else 20500.0
+		if death.on and death.hush > 0.0:   # 失壓後外面幾乎沒有聲音
+			want = 700.0 if death.hush < 2.0 else 260.0
 		cp_cut = lerpf(cp_cut, want, 1.0 - exp(-dt * 6.0))
 		cp_lp.cutoff_hz = cp_cut
 	var mi := AudioServer.get_bus_index("Music")
@@ -2457,7 +2463,7 @@ func _kill(s: BShip, src: BShip) -> void:
 		pl["orig"] = null
 
 func _hurt_player(dmg: float) -> void:
-	if pl["dead"]:
+	if pl["dead"] or dying():
 		return
 	pl["last_hit"] = gt
 	cam_shake = minf(1.6, cam_shake + dmg * 0.02 + 0.2)
@@ -2474,15 +2480,21 @@ func _hurt_player(dmg: float) -> void:
 		pl["hull"] -= dmg
 		hurt_k = minf(1.0, hurt_k + 0.3 + dmg * 0.01)
 		if pl["hull"] <= 0.0:
-			_player_die()
+			if cabin != null and cabin.on and bool(opt.get("death_fx", true)) and doom == 0 and result == "":
+				pl["hull"] = 1.0
+				death.start()
+			else:
+				_player_die()
 
-func _player_die() -> void:
+func _player_die(quiet := false) -> void:
 	var s: BShip = pl["ship"]
 	pl["dead"] = true
 	pl["respawn"] = 5.0
 	deaths += 1
 	s.dead = true
-	Explosion.spawn(self, s.pos, 60.0, 0)
+	if not quiet:
+		Explosion.spawn(self, s.pos, 60.0, 0)
+		fxc.boom(s.pos, s.vel, 30.0, 2.4, 0)
 	say("Pilot lost. Re-deploying from the HSS hangar…", "飛行員陣亡，正從 HSS 機庫重新部署…", true)
 	if s.is_orig:
 		pl["orig"] = null
@@ -3357,6 +3369,9 @@ func _step_player(dt: float) -> void:
 		if P["respawn"] <= 0.0:
 			_spawn_player(true)
 		return
+	if death.on:
+		death.step(dt)
+		return
 	if launch.on:
 		launch.step(dt)
 		return
@@ -3920,7 +3935,7 @@ func _render_ships() -> void:
 	var by_kind := {}
 	for list in [allies, enemies]:
 		for s in list:
-			if s.dead or s.hidden or (s.is_player and (pl["dead"] or cam_mode == 1)):
+			if s.dead or s.hidden or (s.is_player and (pl["dead"] or (cam_mode == 1 and not death.out))):
 				continue
 			if not by_kind.has(s.kind):
 				by_kind[s.kind] = []
@@ -4016,6 +4031,7 @@ func _update_cam(dt: float) -> void:
 						cam.fov = 60.0
 						return
 	if cine_t >= 0.0:
+		death.cancel()
 		if launch.on:
 			launch.release(true)
 		cine_t += dt
@@ -4086,13 +4102,16 @@ func _update_cam(dt: float) -> void:
 			if pl["target"] != null and not pl["target"].dead:
 				to = s.q.inverse() * (pl["target"].pos - s.pos)
 			pv.free = _mb(MOUSE_BUTTON_MIDDLE)
-			pv.look_step(pdt, to)
+			if not death.on:
+				pv.look_step(pdt, to)
 			pv.update(pdt, s.q, pl["vel"], pl["w"], s, cam_shake)
 		cam.global_transform = Transform3D(bas * pv.basis() * Pov.FLIP, target_pos + bas * pv.pos)
 		cam.fov = 70.0 + (11.0 * fov_k + 3.0 * float(pl["thr"])) * pv.fov_k
 		launch.view(pdt)
 		if launch.on and launch.ext:
 			cam.global_transform = Transform3D(bas, s.pos + bas * cabin.anchor()) * launch.cam_near
+		if death.on:
+			death.camera(cam)
 		cabin.over = launch.cam_near if launch.on and launch.ext else null
 		cabin.update(pdt, cam)
 		var np := cam.global_position + bas.z * 3000.0
@@ -4171,6 +4190,9 @@ func _input(e: InputEvent) -> void:
 				if role == "pilot" and started and not bpaused:
 					launch.toggle_land()
 			KEY_SPACE:
+				if death.on and death.t > 0.8 and not bpaused:
+					death.finish()
+					return
 				if role == "pilot" and launch.on and not bpaused and not launch.st in ["arrest", "turn", "down", "parked"]:
 					launch.release(true)
 			KEY_Z:

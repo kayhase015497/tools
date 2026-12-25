@@ -44,6 +44,8 @@ func _draw_all() -> void:
 		return
 	if battle.pl.is_empty() or not battle.hud_on:
 		return
+	if battle.dying():
+		return
 	if battle.launch.on:
 		battle.launch.draw_hud(self)
 		_draw_feed(false)
