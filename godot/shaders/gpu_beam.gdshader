@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
-// FxCore 光束／曳光（Build 50）。每個實例的 4×3 矩陣當資料用：原點＝起點 A、x 軸＝B−A、y 軸＝(出生, 壽命, 半寬)、z 軸＝(曳光長度, 前緣亮度, –)
+// FxCore 光束／曳光（Build 50）。每個實例的 4×3 矩陣當資料用：原點＝起點 A、x 軸＝B−A、y 軸＝(出生, 壽命, 半寬)、z 軸＝(曳光長度, 前緣亮度, 1＝末段淡掉)
 // 長度 > 0：一段光從 A 飛到 B；＝0：整條光束，隨壽命淡出。
 uniform float now = 0.0;
 varying float v_a;
@@ -21,7 +21,7 @@ void vertex() {
 	v_uv = vec2(VERTEX.x + 0.5, v);
 	v_col = COLOR.rgb;
 	v_hot = Q.y;
-	v_a = (trav ? 1.0 : (1.0 - u) * (1.0 - u)) * min(1.0, T.z / w * 1.6);
+	v_a = (trav ? (Q.z > 0.5 ? 1.0 - smoothstep(0.62, 1.0, u) : 1.0) : (1.0 - u) * (1.0 - u)) * min(1.0, T.z / w * 1.6);
 	POSITION = (age < 0.0 || age > T.y) ? vec4(2.0, 2.0, 2.0, 1.0) : PROJECTION_MATRIX * (VIEW_MATRIX * vec4(p, 1.0));
 }
 

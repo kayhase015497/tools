@@ -3,7 +3,7 @@ extends Node3D
 ## 特效核心（Build 50）：與網頁 v3 的 fx.beam／fx.emit／fx.boom／fx.later 同一套介面，讓網頁版的演出可以直接照搬。
 ## 粒子只在發射時寫一次資料，位置、淡出全部由頂點著色器依時間算；CPU 每幀不逐顆更新。三個環形緩衝，滿了就覆蓋最舊的。
 
-const N_BEAM := 16384
+const N_BEAM := 36864
 const N_PART := 49152
 const N_BOOM := 768
 
@@ -56,8 +56,8 @@ func _put(nm: String, n: int, x: Vector3, y: Vector3, z: Vector3, o: Vector3, c:
 	_i[nm] = (i + 1) % n
 
 ## 光束：len_ > 0 是一段從 a 飛到 b 的曳光（飛行時間 dur），否則是整條淡出的光束
-func beam(a: Vector3, b: Vector3, col: Color, width: float, dur: float, len_: float = 0.0, delay: float = 0.0, hot: float = 0.0) -> void:
-	_put("beam", N_BEAM, b - a, Vector3(time + delay, dur, width), Vector3(len_, hot, 0.0), a, col)
+func beam(a: Vector3, b: Vector3, col: Color, width: float, dur: float, len_: float = 0.0, delay: float = 0.0, hot: float = 0.0, fade: bool = false) -> void:
+	_put("beam", N_BEAM, b - a, Vector3(time + delay, dur, width), Vector3(len_, hot, 1.0 if fade else 0.0), a, col)
 
 ## 粒子：type 0 柔光、1 星芒、2 震波、3 火星；grow > 0 會膨脹
 func emit(p: Vector3, v: Vector3, col: Color, size: float, life: float, drag: float = 0.0, type: int = 0, grow: float = 0.0, delay: float = 0.0) -> void:
