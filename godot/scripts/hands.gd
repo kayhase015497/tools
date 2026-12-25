@@ -98,6 +98,8 @@ func setup(root: Node3D) -> bool:
 		"flip": {"side": "L", "dur": 1.5, "w": func(t): return bell(t, .30, .62), "pose": func(P: Pose, t, _s):
 			var dn := sm(t, .38, .48)
 			free_pose(P, Vector3(.165, -.470 - dn * .012, .640 + dn * .008), Vector3(-.38, -.22, .9), Vector3(.15, .95, .28), "point")},
+		"restR": {"side": "R", "dur": 3.0, "w": func(t): return 1.0 - sm(t, .50, .82), "pose": func(P: Pose, _t, _s): free_pose(P, Vector3(-.165, -.525, .250), Vector3(.18, -.12, .97), Vector3(-.12, .98, .10), "relax")},
+		"restL": {"side": "L", "dur": 3.0, "w": func(t): return 1.0 - sm(t, .10, .35), "pose": func(P: Pose, _t, _s): free_pose(P, Vector3(.165, -.525, .250), Vector3(-.18, -.12, .97), Vector3(.12, .98, .10), "relax")},
 		"missile": {"side": "R", "dur": .45, "w": func(t): return bell(t, .25, .45), "pose": func(P: Pose, _t, _s): P.cur = CURL["thumb"]},
 		"brace": {"side": "RL", "dur": .5, "w": func(t): return bell(t, .12, .3) * .6, "pose": func(P: Pose, _t, _s): P.cur = CURL["fist"]},
 	}

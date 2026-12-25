@@ -341,6 +341,7 @@ const PAUSE_SPEC := {
 		["invert_y", "Invert pitch", "bool", null],
 		["radar", "Radar", "bool", null],
 		["cockpit_start", "Start in cockpit view [V]", "bool", null],
+		["launch", "Launch sequence", "enum", ["Full, then short", "Short", "Off"]],
 		["pov_head", "Head motion", "slider", [0.0, 1.5, 0.05, "%d%%", 100.0]],
 		["pov_shake", "Camera shake", "slider", [0.0, 1.5, 0.05, "%d%%", 100.0]],
 		["pov_fov", "FOV stretch", "slider", [0.0, 1.5, 0.05, "%d%%", 100.0]],
