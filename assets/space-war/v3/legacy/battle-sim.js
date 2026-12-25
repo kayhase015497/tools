@@ -613,21 +613,7 @@ function aiCapital(s, dt) {
       if (tg) fireShipMissiles(s, tg, d.msl);
     }
   }
-  // 速射砲（艦上的防空火網）：高射速的小口徑曳光彈，只打戰機與來襲飛彈
-  s.cd -= dt;
-  if (s.cd <= 0 && d.flak) {
-    const fl = d.flak; s.cd = fl.cd * rnd(0.7, 1.3);
-    let tg = randomTarget(s, foes, d.flakR || 1700, isFgt);
-    if (!tg && s.side === 'e' && player.ship && player.ship.isPlayer && !player.dead && Math.hypot(player.ship.x - s.x, player.ship.y - s.y, player.ship.z - s.z) < 1700) tg = player.ship;
-    if (tg) {
-      if (!tg.vx && tg.vx !== 0) tg.vx = tg.vy = tg.vz = 0;
-      const gun = fleet.gunWorld(s, V); const aim = leadPoint(gun2(gun), tg, fl.bs, V3);
-      aim.x += rnd(-1, 1) * 30; aim.y += rnd(-1, 1) * 30; aim.z += rnd(-1, 1) * 30;
-      V2.set(aim.x - gun.x, aim.y - gun.y, aim.z - gun.z).normalize();
-      fire(s, gun.x, gun.y, gun.z, V2.x, V2.y, V2.z, fl.bs, fl.dmg, fl.w, fl.len, fl.col, 2.2);
-      FPVAudio.fire(s.side === 'a' ? 'ally' : 'enemy', gun);
-    }
-  }
+  if (d.flak) flakStep(s, foes, dt);   // 防空彈幕：sw-flak.js
 }
 /** 艦載飛彈：一串追蹤飛彈自發射陣列依序射出（帶散布），沿用玩家飛彈的追蹤與爆炸 */
 function fireShipMissiles(s, tg, spec) {   // 垂直發射：從艦背沿艦艇「上方」冷發射，再二段點火轉向目標
