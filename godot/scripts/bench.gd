@@ -1,6 +1,6 @@
 class_name Bench
 extends Node
-## 效能測試（Build 58，F8 或暫停選單 GAME 頁）：在會戰裡依序跑六個固定場景，各約 6 秒，量平均與最差 1% 幀率、主畫面與座艙的 GPU 毫秒、CPU 毫秒。
+## 效能測試（Build 58，F8 或暫停選單 GAME 頁）：在會戰裡依序跑六個固定場景，各約 6 秒，量平均與最差 1% 幀率，並把一幀拆成：模擬腳本、繪製準備、其他（等顯示卡、驅動、引擎），以及兩個畫面的 GPU 毫秒（Build 67）。
 ## 結果顯示在畫面、複製到剪貼簿、寫入 user://bench.txt。
 
 const SEC := 6.0
@@ -54,7 +54,7 @@ func run() -> void:
 	RenderingServer.viewport_set_measure_render_time(near, true)
 	var sz := get_viewport().get_visible_rect().size
 	var head := "Godot build %d · %s · %dx%d · preset %s · AA %d · shadows %d · backdrop %d" % [b.BUILD, RenderingServer.get_video_adapter_name(), int(sz.x), int(sz.y), ["High", "Balanced", "Low", "Custom"][int(b.opt["preset"])], int(b.opt["aa"]), int(b.opt["shadows"]), b.bg_n]
-	out = head + "\nscene                 avg    1%low   GPU ms  cabin   CPU ms  ships\n"
+	out = head + " · debugger %s · Godot %s\nscene             avg 1%%low| frame|   sim render  other| gpu  cab | ships      (ms; other = GPU wait, driver, engine)\n" % ["ON" if EngineDebugger.is_active() else "off", Engine.get_version_info()["string"]]
 	var h = b.launch.home()
 	var hp: Vector3 = h.pos if h != null else Vector3.ZERO
 	for sc in [["cockpit combat", _cockpit], ["hangar launch", _hangar], ["armada wide", _wide], ["station close", _close], ["capital blasts", _blasts], ["commander view", _cmd]]:
@@ -69,6 +69,10 @@ func run() -> void:
 		var t := 0.0
 		var last := Time.get_ticks_usec()
 		var bt := 0.0
+		b.prof = {}
+		b.prof_on = true
+		var su := 0.0
+		var rc := 0.0
 		while t < SEC:
 			await get_tree().process_frame
 			var now := Time.get_ticks_usec()
@@ -79,7 +83,8 @@ func run() -> void:
 			g += RenderingServer.viewport_get_measured_render_time_gpu(main)
 			if b.cabin.on:
 				gc += RenderingServer.viewport_get_measured_render_time_gpu(near)
-			c += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+			su += RenderingServer.get_frame_setup_time_cpu()
+			rc += RenderingServer.viewport_get_measured_render_time_cpu(main) + (RenderingServer.viewport_get_measured_render_time_cpu(near) if b.cabin.on else 0.0)
 			b.pl["hull"] = b.pl["hull_max"]
 			if sc[0] == "capital blasts":
 				bt -= d
@@ -95,9 +100,18 @@ func run() -> void:
 			sum += x
 		var w := maxi(1, n / 100)
 		var ws := 0.0
+		b.prof_on = false
+		var parts := ""
+		for k in b.prof:   # 模擬腳本各段
+			var ms: float = float(b.prof[k]) / 1000.0 / n
+			c += ms * n
+			if ms >= 0.3:
+				parts += " %s %.1f" % [k, ms]
 		for i in range(w):
 			ws += T[n - 1 - i]
-		out += "%-20s %6.1f  %6.1f  %6.2f  %5.2f  %6.2f  %d\n" % [sc[0], n / sum, w / ws, g / n, gc / n, c / n, b.allies.size() + b.enemies.size() + b.bg_n]
+		var fr := sum / n * 1000.0
+		out += "%-16s %5.1f %5.1f | %5.1f | %5.1f %6.1f %6.1f | %4.1f %4.1f | %d\n" % [sc[0], n / sum, w / ws, fr, c / n, (su + rc) / n, maxf(0.0, fr - (c + su + rc) / n), g / n, gc / n, b.allies.size() + b.enemies.size()]
+		out += "    sim:%s · draws %d · objs %d\n" % [parts, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)]
 	b.lookdev = null
 	b.gov_on = _keep["gov"]
 	b._set_scale(_keep["scale"])

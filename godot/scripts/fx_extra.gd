@@ -151,7 +151,11 @@ func update(dt: float) -> void:
 		(e["m"] as ShaderMaterial).set_shader_parameter("t", e["t"])
 	_update_smoke()
 
+var smoke_n := 0
 func _update_smoke() -> void:
+	smoke_n += 1
+	if smoke_n % 2 == 1:   # 隔幀更新就夠（挑選與排序不便宜）
+		return
 	var cam_pos: Vector3 = battle.cam.global_position
 	var cands: Array = []   # [優先度（距離越小越優先）, 位置, 尺寸, 強度]
 	for list in [battle.allies, battle.enemies]:

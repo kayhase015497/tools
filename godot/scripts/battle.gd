@@ -4074,7 +4074,7 @@ func _process(delta: float) -> void:
 	if prof_on:
 		prof_n += 1
 		prof_t += dt
-		if prof_t >= 5.0:
+		if prof_t >= 5.0 and not bench.on:
 			var line := "[prof] frames=%d shots=%d ships=%d fps=%d |" % [prof_n, shots.size(), allies.size() + enemies.size(), Engine.get_frames_per_second()]
 			for k in prof.keys():
 				line += " %s=%.2fms" % [k, float(prof[k]) / 1000.0 / maxf(prof_n, 1)]
