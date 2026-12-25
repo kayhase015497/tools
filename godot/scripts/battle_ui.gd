@@ -335,6 +335,7 @@ const PAUSE_SPEC := {
 		["music", "Music", "slider", [0.0, 1.0, 0.05, "%d%%", 100.0]],
 		["sfx", "Sound effects", "slider", [0.0, 1.0, 0.05, "%d%%", 100.0]],
 		["voice", "Voice", "slider", [0.0, 1.0, 0.05, "%d%%", 100.0]],
+		["pilot_voice", "Pilot voice (breath, screams)", "enum", ["Male", "Female", "Off"]],
 	],
 	"CONTROLS": [
 		["mouse_sens", "Mouse sensitivity", "slider", [0.3, 3.0, 0.1, "x%.1f", 1.0]],
@@ -342,6 +343,7 @@ const PAUSE_SPEC := {
 		["radar", "Radar", "bool", null],
 		["cockpit_start", "Start in cockpit view [V]", "bool", null],
 		["launch", "Launch sequence", "enum", ["Full, then short", "Short", "Off"]],
+		["death_fx", "First-person death scenes", "bool", null],
 		["pov_head", "Head motion", "slider", [0.0, 1.5, 0.05, "%d%%", 100.0]],
 		["pov_shake", "Camera shake", "slider", [0.0, 1.5, 0.05, "%d%%", 100.0]],
 		["pov_fov", "FOV stretch", "slider", [0.0, 1.5, 0.05, "%d%%", 100.0]],

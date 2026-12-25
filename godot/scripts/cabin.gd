@@ -25,6 +25,9 @@ var nodes := {}
 var rest := {}
 var hands := Hands.new()
 var has_hands := false
+var hands_node: Node3D
+var plates: Array = []
+var fire_boost := 0.0   # 擊毀演出的火光
 var body: Node3D
 var nfx: FxCore
 var glass: ShaderMaterial
@@ -148,7 +151,7 @@ func setup(b) -> void:
 	for n in ck.find_children("*", "Node3D", true, false):
 		nodes[String(n.name)] = n
 		rest[String(n.name)] = (n as Node3D).position
-	for q in [[Vector3(0, -0.95, 1.30), Vector3(1.3, 1.0, 0.03)], [Vector3(0, -1.30, 0.55), Vector3(1.3, 0.03, 1.7)]]:   # 腳踏板前方與地板的封板（原模型這裡是空的）
+	for q in [[Vector3(0, -0.95, 1.30), Vector3(1.3, 1.0, 0.03)], [Vector3(0, -1.30, 0.90), Vector3(1.3, 0.03, 0.85)], [Vector3(0, -1.30, 0.03), Vector3(1.3, 0.03, 0.85)]]:   # 腳踏板前方與地板的封板（原模型這裡是空的）
 		var bm := BoxMesh.new()
 		bm.size = q[1]
 		var pm := StandardMaterial3D.new()
@@ -159,9 +162,11 @@ func setup(b) -> void:
 		var pi_ := MeshInstance3D.new()
 		pi_.mesh = bm
 		pi_.position = q[0]
-		root.add_child(pi_)
+		(nodes["Root"] as Node3D).add_child(pi_)
+		plates.append(pi_)   # 掛在座艙根節點：機頭折斷時前半會跟著飛走
 	body = part("body", root)
 	var h := part("hands", root)
+	hands_node = h
 	has_hands = hands.setup(h)
 	nfx = FxCore.new()
 	vp.add_child(nfx)
@@ -300,6 +305,11 @@ func apply_quality(q: int) -> void:
 	env.ssil_enabled = preset == 0
 	key.shadow_enabled = preset < 2
 
+func set_flash(d: Vector3, col: Color, k: float) -> void:
+	_flash_k = k
+	_flash_d = d.normalized()
+	flash.light_color = col
+
 func sparks(p: Vector3, n: int, sp: float, d := Vector3.ZERO) -> void:
 	for i in range(n):
 		nfx.emit(p, FxCore.rdir() * sp * randf_range(.3, 1.0) + d, Color(3.2, randf_range(1.2, 2.4), randf_range(.3, .9)), randf_range(.0025, .006), randf_range(.25, .9), 2.2, 3)
@@ -353,7 +363,9 @@ func update(dt: float, main_cam: Camera3D) -> void:
 		vp.size = size
 	vp.scaling_3d_scale = battle.get_viewport().scaling_3d_scale
 	cam.fov = main_cam.fov
-	cam.transform = over if over != null else Transform3D(pov.basis() * Pov.FLIP, pov.pos)
+	var dying: bool = battle.dying()
+	var drift: bool = dying and battle.death.free
+	cam.transform = Transform3D(Pov.FLIP, Vector3(0, sin(pov.t * 1.9) * .004, 0)) if drift else over if over != null else Transform3D(pov.basis() * Pov.FLIP, pov.pos)
 	var iq: Quaternion = s.q.inverse()
 	var iqb := Basis(iq)
 	env.sky_rotation = iqb.get_euler()
@@ -363,6 +375,9 @@ func update(dt: float, main_cam: Camera3D) -> void:
 	var sun: Vector3 = iq * (wk.global_transform.basis.z if wk != null else Vector3(0.4, 0.8, 0.3))
 	key.transform = Transform3D(Basis.looking_at(-sun, Vector3.UP if absf(sun.y) < 0.99 else Vector3.RIGHT), Vector3.ZERO)
 	key.light_energy = 2.1 * clampf(0.55 + sun.y * 1.1 + maxf(0.0, sun.z) * 0.35, 0.0, 1.0) * sun_k
+	if drift:   # 漂流時手由固定方向的陽光照亮
+		key.transform = Transform3D(Basis.looking_at(-Vector3(3, 4, -2), Vector3.UP), Vector3.ZERO)
+		key.light_energy = 1.8
 	# 附近的爆炸與砲口閃光
 	_flash_k *= exp(-dt * 6.0)
 	_muz *= exp(-dt * 22.0)
@@ -398,16 +413,19 @@ func update(dt: float, main_cam: Camera3D) -> void:
 	glass.set_shader_parameter("sun_k", sun_k)
 	glass.set_shader_parameter("crack", crack)
 	glass.set_shader_parameter("flash", Vector3(flash.light_color.r, flash.light_color.g, flash.light_color.b) * minf(.5, fe * .12))
-	fire_l.light_energy = low * maxf(0.0, .25 + .2 * Pov.noise(pov.t * 9.0, 4.0))
+	fire_l.shadow_enabled = fire_boost > 0.0 and preset < 2
+	fire_l.position = Vector3(0.3, -0.55, 0.5) if fire_boost <= 0.0 else Vector3(sin(pov.t * 13.0) * .12, -.52 + .04 * sin(pov.t * 21.0), .52)
+	fire_l.light_energy = fire_boost if fire_boost > 0.0 else low * maxf(0.0, .25 + .2 * Pov.noise(pov.t * 9.0, 4.0))
 	if dt > 0.0:
-		_sounds(dt, low)
-		if low > .25:
+		if not dying:
+			_sounds(dt, low)
+		if low > .25 and not dying:
 			_spark_t -= dt
 			if _spark_t < 0.0:
 				_spark_t = randf_range(.8, 3.0) / (.4 + low)
 				sparks(Vector3(randf_range(-.55, .55), randf_range(-.5, -.3), randf_range(.6, .85)), 16, .8)
 		var v := (P["vel"] as Vector3).length()   # 高速時微塵掠過艙罩
-		if v > 120.0 and dust_on:
+		if v > 120.0 and dust_on and not dying:
 			_dust += dt * minf(46.0, v * .11)
 			while _dust > 1.0:
 				_dust -= 1.0
@@ -425,7 +443,7 @@ var power := 1.0
 var dust_on := true
 func _rig(dt: float, P: Dictionary) -> void:   # 操縱桿、扳機、油門、踏板
 	var w: Vector3 = P["w"]
-	var live: bool = battle.control and not battle.bpaused
+	var live: bool = battle.control and not battle.bpaused and not battle.dying()
 	var a := 1.0 - exp(-dt * 16.0)
 	ctrl["sx"] += (clampf(w.x, -1.7, 1.7) * 0.15 - ctrl["sx"]) * a
 	ctrl["sz"] += (clampf(-w.y * 0.14 + w.z * 0.10, -0.3, 0.3) - ctrl["sz"]) * a
