@@ -18,7 +18,7 @@ LINES = {
   ('Full burner! Nobody gets past us!', '加力全開！一架都別放過去！', 'アフターバーナー全開！一機も通すな！', '애프터버너 전개! 한 놈도 통과시키지 마!', 'Rallying roar to the whole squadron, fierce and proud.')],
  'hit': [
   ("I'm hit! Still flying! Staying in the fight!", '我中彈了！還能飛！繼續作戰！', '被弾！まだ飛べる！戦闘を続ける！', '피격! 아직 날 수 있다! 계속 싸운다!', 'Shouted right after a violent impact, grunt of pain, then instantly hard and stubborn.'),
-  ('Shields down! Breaking off, cover me!', '護盾失效！我要脫離，掩護我！', 'シールド消失！離脱する、援護しろ！', '보호막 소실! 이탈한다, 엄호해!', 'Urgent, loud, commanding; an order, not a plea.'),
+  ('Shields down! Breaking off, cover me!', '護盾失效！我要脫離，掩護我！', 'シールド消失！離脱する、援護しろ！', '보호막이 나갔다! 빠진다, 뒤를 맡아!', 'Urgent, loud, commanding; an order, not a plea.'),
   ("Hull breach! I've got it, keep hitting them!", '艙體破裂！我來處理，你們繼續打！', '船体に穴！こっちで塞ぐ、攻撃を続けろ！', '선체 파손! 내가 막는다, 공격 계속해!', 'Gritting teeth over alarms and rushing air, angry and in control.'),
   ("Four on my tail! I'll drag them into your guns!", '四架咬住我！我把他們引進你們的火網！', '四機に食いつかれた！そっちの火線へ誘い込む！', '네 대가 붙었다! 너희 화망으로 끌고 가겠다!', 'High pressure, quick thinking, fierce resolve, shouting under G-force.'),
   ("Left wing's gone! I can still shoot!", '左翼斷了！武器還能用！', '左翼をやられた！まだ撃てる！', '왼쪽 날개를 잃었다! 아직 쏠 수 있다!', 'A hard grunt of pain, then furious defiance.'),
@@ -35,8 +35,8 @@ LINES = {
   ("I'm burning… keep firing… keep firing! Aaaaaagh!!", '我燒起來了……繼續打……繼續打！啊啊啊啊啊——！！', '火が回った……撃ち続けろ……撃ち続けろ！ぐああああああ——！！', '불이 붙었다…… 계속 쏴…… 계속 쏴! 크아아아아악——!!', 'Enduring terrible pain through clenched teeth, still commanding; ' + F),
   ("If I'm going, you're coming with me! Raaaaaaaagh!!", '要死，就一起死吧！喝啊啊啊啊啊啊——！！', '死ぬなら、お前も道連れだ！うおおおおおおおお——！！', '죽을 거면 너도 같이 간다! 으아아아아아아——!!', 'Ramming charge, wild fury and defiance; then a long, roaring battle cry held for several seconds. ')],
  'kill': [
-  ('Splash one. Next.', '確認擊落。下一個。', '一機撃墜。次。', '한 대 격추. 다음.', 'Flat, cool, professional; almost casual.'),
-  ('Good kill! Good kill!', '命中！確認擊毀！', '命中！撃破確認！', '명중! 격파 확인!', 'Loud, punchy confirmation, fierce satisfaction.'),
+  ('Splash one. Next.', '確認擊落。下一個。', '一機、落とした。次だ。', '한 대 격추. 다음.', 'Flat, cool, professional; almost casual.'),
+  ('Good kill! Good kill!', '命中！確認擊毀！', '当たった！仕留めたぞ！', '명중! 격파 확인!', 'Loud, punchy confirmation, fierce satisfaction.'),
   ("That's five. Drinks are on you.", '第五架了，今晚你請客。', 'これで五機目。今夜はおごりだぞ。', '다섯 대째다. 오늘 술은 네가 사.', 'Dry gallows humour between veterans, relaxed swagger, slight smirk.'),
   ('Scratch one! You picked the wrong fight!', '擊落！你們惹錯人了！', '撃墜！喧嘩を売る相手を間違えたな！', '격추! 상대를 잘못 골랐다!', 'Savage, triumphant roar at the enemy.'),
   ('That one was for my wingman.', '這架，是替我的僚機還的。', '今のは、僚機の分だ。', '방금 건, 내 윙맨 몫이다.', 'Low, cold, controlled anger; grief locked behind the teeth.'),
