@@ -1,40 +1,46 @@
-"""僚機無線電的台詞與演出指示（build 55）。畫面文字、語音、演出三者同一份來源；build_radio.py 會據此產生 sw-radio-lines.js。
-每句：(英, 中, 日, 韓, 情緒指示)。句序＝檔名編號，不要更動順序，只往後加。"""
-F = 'then the line ends in one long, raw, throat-tearing scream that keeps going for several seconds, rising in pitch. '
+"""僚機無線電的台詞與演出指示（build 63 重寫：軍人的決斷）。畫面文字、語音、演出三者同一份來源；build_radio.py 會據此產生 sw-radio-lines.js。
+每句：(英, 中, 日, 韓, 情緒指示)。句序＝檔名編號，只往後加。
+原則：情緒的強度不減，但人是「扛著」的——中彈先報狀況與打算，陣亡前還在下令；不哀求、不啜泣。
+五位聲線共用同一句，日文避免只適合單一性別的自稱（俺／私）。"""
+F = 'then the voice breaks into one long, raw, chest-deep roar held for several seconds. '
 LINES = {
  'lock': [
-  ('Tally ho — target locked!', '發現目標，已鎖定！', 'ターゲット発見、ロックした！', '표적 발견, 락온 완료!', 'Sharp, adrenaline-charged shout of discovery, fast and hungry for the fight.'),
-  ('Radar lock — engaging!', '雷達鎖定，開始攻擊！', 'レーダーロック、交戦開始！', '레이더 락온, 교전 개시!', 'Aggressive, clipped battle shout, teeth clenched, charging in.'),
-  ("I've got him in my sights…", '他在我的準星裡了……', '照準に捉えた……', '조준경에 잡았다……', 'Low, tense, predatory near-whisper, holding breath, barely contained excitement.'),
-  ('Locked on — fox two! Fox two!', '鎖定完成——飛彈發射！', 'ロックオン——フォックスツー！', '락온 완료——폭스 투!', 'Builds from tense to an explosive full-voiced shout as the missile is fired.')],
+  ("Tally one bandit. He's mine.", '目視敵機，這架交給我。', '敵機視認。こちらで仕留める。', '적기 육안 확인. 내가 맡는다.', 'Cool, sharp and certain; a hunter who has done this a hundred times.'),
+  ('Good lock. Engaging!', '鎖定完成，開始攻擊！', 'ロック完了、交戦する！', '락온 완료, 교전한다!', 'Crisp, clipped report, then a hard, aggressive commit.'),
+  ('Steady… steady… got you.', '穩住……穩住……抓到你了。', '落ち着け……そのまま……捉えた。', '침착하게…… 그대로…… 잡았다.', 'Low and controlled, slow breathing, icy focus; the last words land with quiet menace.'),
+  ('Fox two! Missile away!', '飛彈發射！看你往哪跑！', 'フォックスツー！ミサイル発射！', '폭스 투! 미사일 발사!', 'Loud, explosive, full-chested battle call.'),
+  ("Two bandits, twelve o'clock. I'll take the leader.", '十二點鐘方向，敵機兩架，我打長機。', '十二時方向、敵機二。長機をやる。', '열두 시 방향, 적기 둘. 선두를 친다.', 'Fast, precise tactical call, all business, decision already made.')],
  'pursue': [
-  ("On his tail — I'm pushing in!", '咬住他的尾巴了，衝上去！', '後ろに食らいついた、突っ込む！', '꼬리를 물었다, 밀어붙인다!', 'Straining against heavy G-force, grunting through clenched teeth, fierce and relentless.'),
-  ("Don't let him get away! After him!", '別讓他跑了！快追！', '逃がすな！追え！', '놓치지 마! 쫓아!', 'Yelling urgent orders to the squadron, voice hoarse, frantic pace.'),
-  ('Breaking left — stay on that bandit!', '左轉！緊咬那架敵機！', '左旋回！あの敵機を離すな！', '좌선회! 저 적기를 놓치지 마!', 'Grunting under crushing G-force during a hard turn, shouting with effort.'),
-  ('Closing in… almost… almost in range!', '正在逼近……快了……快進射程了！', '接近中……もう少し……射程に入る！', '접근 중…… 조금만 더…… 사거리에 들어간다!', 'Breath held, tension mounting word by word, ending in an excited burst.')],
+  ("I'm on his six. Not letting go.", '咬住他六點鐘了，甩不掉我的。', '背後を取った。逃がさない。', '놈의 여섯 시를 잡았다. 안 놓친다.', 'Growling through clenched teeth under heavy G-force, relentless.'),
+  ("Cut him off! I'll drive him to you!", '你去攔截！我把他趕過去！', '前を塞げ！そっちへ追い込む！', '앞을 막아! 그쪽으로 몰아넣겠다!', 'Barking orders to a wingman, loud, quick, fully in command.'),
+  ('Breaking left! Stay on my wing!', '左轉！跟緊我！', '左ブレイク！離れるな！', '좌로 브레이크! 바짝 붙어!', 'Hard shouted order, strained by a crushing turn but rock solid.'),
+  ('Closing. Eight hundred… five hundred… guns!', '接近中，八百……五百……開火！', '接近、八百……五百……撃て！', '접근 중, 팔백…… 오백…… 사격!', 'Tight, disciplined countdown, tension rising, then a violent barked order to fire.'),
+  ('Full burner! Nobody gets past us!', '加力全開！一架都別放過去！', 'アフターバーナー全開！一機も通すな！', '애프터버너 전개! 한 놈도 통과시키지 마!', 'Rallying roar to the whole squadron, fierce and proud.')],
  'hit': [
-  ("I'm hit! I'm hit! Systems failing!", '我中彈了！我中彈了！系統失靈！', '被弾した！被弾した！システム異常！', '맞았다! 맞았어! 시스템 이상!', 'Panicked shout right after a violent impact, gasping, voice cracking.'),
-  ('Taking fire! Shields are down!', '遭到攻擊！護盾沒了！', '攻撃を受けてる！シールドが消えた！', '공격받고 있다! 보호막이 나갔어!', 'Yelling over explosions, alarmed and breathless, almost screaming the last words.'),
-  ('Hull breach! I need cover, now!', '艙體破了！快來掩護我！', '船体が裂けた！援護を！早く！', '선체가 뚫렸다! 엄호해 줘, 빨리!', 'Desperate, furious demand for help, shouting at full volume.'),
-  ("They're all over me — somebody help me!", '他們全咬上我了——誰來救救我！', '囲まれた——誰か、誰か助けてくれ！', '놈들한테 포위됐다——누가 좀 살려줘!', 'Terrified, hyperventilating, begging, voice breaking into a near-sob scream.'),
-  ('Aaagh! My wing — they got my wing!', '呃啊！機翼——我的機翼被打斷了！', 'ぐあっ！翼が——翼をやられた！', '크아악! 날개가——날개를 맞았어!', 'Starts with a sharp scream of pain, then shocked, agonised shouting.'),
-  ("Cockpit's on fire! I can't see a thing!", '座艙起火了！我什麼都看不見！', 'コックピットが燃えてる！何も見えない！', '조종석에 불이 붙었어! 아무것도 안 보여!', 'Choking and coughing on smoke, blind panic, shouting in terror.')],
+  ("I'm hit! Still flying! Staying in the fight!", '我中彈了！還能飛！繼續作戰！', '被弾！まだ飛べる！戦闘を続ける！', '피격! 아직 날 수 있다! 계속 싸운다!', 'Shouted right after a violent impact, grunt of pain, then instantly hard and stubborn.'),
+  ('Shields down! Breaking off, cover me!', '護盾失效！我要脫離，掩護我！', 'シールド消失！離脱する、援護しろ！', '보호막 소실! 이탈한다, 엄호해!', 'Urgent, loud, commanding; an order, not a plea.'),
+  ("Hull breach! I've got it, keep hitting them!", '艙體破裂！我來處理，你們繼續打！', '船体に穴！こっちで塞ぐ、攻撃を続けろ！', '선체 파손! 내가 막는다, 공격 계속해!', 'Gritting teeth over alarms and rushing air, angry and in control.'),
+  ("Four on my tail! I'll drag them into your guns!", '四架咬住我！我把他們引進你們的火網！', '四機に食いつかれた！そっちの火線へ誘い込む！', '네 대가 붙었다! 너희 화망으로 끌고 가겠다!', 'High pressure, quick thinking, fierce resolve, shouting under G-force.'),
+  ("Left wing's gone! I can still shoot!", '左翼斷了！武器還能用！', '左翼をやられた！まだ撃てる！', '왼쪽 날개를 잃었다! 아직 쏠 수 있다!', 'A hard grunt of pain, then furious defiance.'),
+  ("Cockpit's on fire! Don't wait for me, go!", '座艙起火！別等我，往前衝！', 'コックピット火災！構うな、行け！', '조종석 화재! 기다리지 말고 가!', 'Coughing on smoke, voice rough, but giving a clear, forceful order.'),
+  ("Is that all you've got?! Come on!", '就這點本事？！再來啊！', 'その程度か？！かかってこい！', '그 정도냐?! 덤벼라!', 'Battered and furious, roaring a challenge at the enemy.')],
  'final': [
-  ("I'm going down… tell them… we held the line!", '我要墜毀了……告訴他們……我們守住了防線！', '墜ちる……伝えてくれ……戦線は、守り抜いたと！', '추락한다…… 전해줘…… 우리가 전선을 지켰다고!', 'Dying pilot, gasping in pain, fighting back tears, then a broken, defiant shout of pride at the end.'),
-  ("Can't hold it… it's been… an honor.", '撐不住了……能跟你們並肩作戰……是我的榮幸。', 'もう持たない……共に戦えて……光栄だった。', '더는 못 버텨…… 함께 싸워서…… 영광이었다.', 'Weak, trembling, sobbing quietly, struggling for every breath, a heartbreaking last goodbye.'),
-  ("Mayday! Mayday! I've lost control! Aaaaaaaagh!!", '求救！求救！我失去控制了！啊啊啊啊啊啊——！！', 'メーデー！メーデー！制御不能！うわああああああ——！！', '메이데이! 메이데이! 제어 불능! 으아아아아아악——!!', 'Sheer mortal terror, hyperventilating, frantic; ' + F),
-  ('Engines are gone… so long, everyone.', '引擎沒了……各位……再見了。', 'エンジンが死んだ……みんな……さらばだ。', '엔진이 죽었다…… 모두…… 잘 있어.', 'Shaky exhale, resigned, voice cracking with grief, choking back sobs, almost whispering the farewell.'),
-  ('Tell my wingmate… I kept… my promise…', '告訴我的僚機……我守住了……約定……', '僚機に伝えてくれ……約束は……守ったと……', '내 윙맨에게 전해줘…… 약속을…… 지켰다고……', 'Mortally wounded, coughing, whispering through tears, fading away with the last words.'),
-  ('No… no no no! Aaaaaaaaaagh!!', '不……不要、不要！啊啊啊啊啊啊啊——！！', 'いやだ……いやだ、いやだ！うわああああああああ——！！', '안 돼…… 안 돼, 안 돼! 으아아아아아아악——!!', 'Whimpering in disbelief, panic exploding; ' + F),
-  ("I can't eject! I can't get out! Aaaaaaaagh!!", '彈射失效！我出不去！啊啊啊啊啊啊——！！', '脱出できない！出られない！うああああああああ——！！', '탈출이 안 돼! 나갈 수가 없어! 으아아아아아악——!!', 'Slamming the jammed eject handle, crying in terror; ' + F),
-  ("Fire! I'm burning! Aaaaaaaaagh!!", '著火了！我燒起來了！啊啊啊啊啊啊——！！', '火が！体に火が！ぐああああああああ——！！', '불이야! 내 몸에 불이! 끄아아아아아악——!!', 'Being burned alive, unbearable agony; ' + F),
-  ("If I'm going, you're coming with me! Raaaaaaaagh!!", '要死，就一起死吧！喝啊啊啊啊啊啊——！！', '死ぬなら、お前も道連れだ！うおおおおおおおお——！！', '죽을 거면 너도 같이 간다! 으아아아아아아——!!', 'Kamikaze charge, wild fury and defiance, tears and rage; then a long, roaring battle cry held for several seconds. ')],
+  ("I'm going down. The line is yours now… hold it!", '我要墜毀了。防線交給你們了……守住！', '墜ちる。戦線は任せた……守り抜け！', '추락한다. 전선은 맡긴다…… 지켜내라!', 'Mortally wounded but unbroken; heavy breath, steady voice, the last words a fierce command.'),
+  ("Can't save her. It's been an honor, all of you.", '救不回來了。能與各位並肩作戰，是我的榮幸。', 'もう機体は戻らない。共に戦えて、光栄だった。', '기체는 틀렸다. 함께 싸워서 영광이었다.', 'Quiet, dignified farewell of a soldier at peace with it; low, warm, weighty, no tears.'),
+  ("Mayday! I've lost control! All units, stay clear! Aaaaaagh!!", '求救！失去控制！各機閃開！啊啊啊啊啊——！！', 'メーデー！制御不能！各機、離れろ！うおおおおお——！！', '메이데이! 제어 불능! 각 기, 비켜라! 으아아아아악——!!', 'Fighting a spinning aircraft with all their strength, shouting warnings to protect the others; ' + F),
+  ('Engines are dead. Go on without me. That is an order.', '引擎沒了。你們繼續打……這是命令。', 'エンジン停止。構わず行け……これは命令だ。', '엔진 정지. 나는 두고 가라…… 명령이다.', 'Grim, low, absolutely firm; a commander closing the discussion.'),
+  ('Tell my wingman… I kept my word.', '告訴我的僚機……我說到做到。', '僚機に伝えろ……約束は、果たしたと。', '내 윙맨에게 전해…… 약속은 지켰다고.', 'Badly wounded, short of breath, a trace of a proud smile, solid to the last word.'),
+  ("Ejection's jammed. Fine… I'll take a few of you with me!", '彈射失效。好……那我就多帶幾個走！', '脱出装置、故障。いいだろう……何機か道連れにしてやる！', '사출 불능. 좋다…… 몇 놈 더 데려가 주마!', 'Cold realisation, a short dark laugh, then rising into a savage battle shout.'),
+  ("Don't break formation! Don't look back! Go!", '不准散開！別回頭！衝過去！', '隊形を崩すな！振り返るな！行け！', '대형을 유지해! 돌아보지 마! 가!', 'Roaring final orders to the squadron over explosions, voice hoarse, iron will.'),
+  ("I'm burning… keep firing… keep firing! Aaaaaagh!!", '我燒起來了……繼續打……繼續打！啊啊啊啊啊——！！', '火が回った……撃ち続けろ……撃ち続けろ！ぐああああああ——！！', '불이 붙었다…… 계속 쏴…… 계속 쏴! 크아아아아악——!!', 'Enduring terrible pain through clenched teeth, still commanding; ' + F),
+  ("If I'm going, you're coming with me! Raaaaaaaagh!!", '要死，就一起死吧！喝啊啊啊啊啊啊——！！', '死ぬなら、お前も道連れだ！うおおおおおおおお——！！', '죽을 거면 너도 같이 간다! 으아아아아아아——!!', 'Ramming charge, wild fury and defiance; then a long, roaring battle cry held for several seconds. ')],
  'kill': [
-  ('Splash one! Woo!', '擊落一架！漂亮！', '一機撃墜！よし！', '한 대 격추! 좋았어!', 'Explosive triumphant whoop, high on adrenaline.'),
-  ('Target destroyed! Moving on!', '目標摧毀！下一個！', '目標撃破！次だ！', '표적 격파! 다음!', 'Fierce, breathless satisfaction, already hunting for the next target.'),
-  ("Got him! Who's next?!", '打中了！下一個是誰？！', '仕留めた！次は誰だ？！', '잡았다! 다음은 누구냐?!', 'Cocky, wild laughter in the voice, roaring a challenge.'),
-  ('Yes! Burn in hell!', '太好了！下地獄去吧！', 'よっしゃあ！地獄に落ちろ！', '좋았어! 지옥에나 떨어져라!', 'Savage, vengeful roar, screaming at the enemy.'),
-  ("That was for my wingman!", '這是為了我的僚機！', '今のは、僚機の仇だ！', '이건 내 윙맨의 복수다!', 'Raging and grieving at once, voice shaking, shouting through tears.')],
+  ('Splash one. Next.', '確認擊落。下一個。', '一機撃墜。次。', '한 대 격추. 다음.', 'Flat, cool, professional; almost casual.'),
+  ('Good kill! Good kill!', '命中！確認擊毀！', '命中！撃破確認！', '명중! 격파 확인!', 'Loud, punchy confirmation, fierce satisfaction.'),
+  ("That's five. Drinks are on you.", '第五架了，今晚你請客。', 'これで五機目。今夜はおごりだぞ。', '다섯 대째다. 오늘 술은 네가 사.', 'Dry gallows humour between veterans, relaxed swagger, slight smirk.'),
+  ('Scratch one! You picked the wrong fight!', '擊落！你們惹錯人了！', '撃墜！喧嘩を売る相手を間違えたな！', '격추! 상대를 잘못 골랐다!', 'Savage, triumphant roar at the enemy.'),
+  ('That one was for my wingman.', '這架，是替我的僚機還的。', '今のは、僚機の分だ。', '방금 건, 내 윙맨 몫이다.', 'Low, cold, controlled anger; grief locked behind the teeth.'),
+  ('Good work! Form up, more incoming!', '打得好！整隊，下一批要來了！', 'よくやった！隊形を組め、次が来るぞ！', '잘했다! 대형 갖춰라, 다음이 온다!', 'Strong commanding call, proud of the squad, already on the next fight.')],
 }
 CTRL = {
  'lift': ('Rail one is yours. Lifting you up.', '一號軌道歸你，正在送你上去。', '一番レールを使え。上げるぞ。', '일번 레일을 쓰게. 올려 보내지.', 'Focused and brisk.'),
@@ -44,10 +50,12 @@ CTRL = {
  'parked': ('Refit under way. Missiles and hull, coming up.', '開始整補，飛彈和船體馬上好。', '整備開始。ミサイルと船体、すぐ終わる。', '정비 시작. 미사일과 선체 금방 끝난다.', 'Hurried, practical.'),
  'drone': ('Hold steady. Loading missiles.', '請保持穩定，正在裝填飛彈。', '姿勢を保て。ミサイル装填中。', '자세 유지. 미사일 장전 중.', 'Tense, controlled, eyes on the clock.'),
 }
-CAST = [   # 五位僚機的聲線；每艘艦依編號固定一位
+CAST = [   # 五位僚機的聲線；每艘艦依編號固定一位。0 號（老鳥）是使用者認可的基準，不要改
  'A battle-hardened male fighter pilot in his forties with a rough, gravelly voice',
- 'A fiery young female fighter pilot in her twenties with a bright, strong voice',
- 'A cocky young male fighter pilot in his twenties with a clear tenor voice',
- 'A seasoned female fighter pilot in her thirties with a husky, mature voice',
- 'A big, powerful male fighter pilot in his thirties with a deep, booming baritone voice']
+ 'A tough female fighter ace in her mid thirties with a low, strong, steely chest voice',
+ 'A hard-nosed male flight leader in his mid thirties with a firm, low, slightly hoarse voice and dry swagger',
+ 'A veteran female wing commander in her forties with a husky, deep, authoritative voice',
+ 'A big, powerful male fighter pilot in his forties with a deep, booming baritone voice']
+MANNER = ('Combat veteran, trained and disciplined: full chest voice, clipped and decisive, in command of their own fear. Never pleading, never whimpering, never crying, never cute or youthful. '
+          'Intense, raw and realistic, like a Hollywood war film; not like reading.')
 CONTROL = 'A composed female flight controller in her thirties with a clear, authoritative voice, during a fierce battle'
