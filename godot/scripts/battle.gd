@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 60   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 61   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -1249,6 +1249,58 @@ func _tomb_skin(node: Node) -> void:   # Build 25：鐵墓外殼改用 tomb_hull
 				cache[key] = sm
 			m3.set_surface_override_material(si, cache[key])
 
+# Build 61：鐵墓的兩隻主臂（材質名 _aL／_aR）拆成獨立零件，繞肩膀轉動。平常完全靜止，只有末日舉劍、下刺（與網頁 v3 相同）
+var tomb_pitch: Node3D
+var tomb_arm := {}       # 1.0／-1.0（+X／-X 側）→ Node3D
+func _split_tomb_arms(root: Node3D) -> void:
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var m3 := mi as MeshInstance3D
+		var body := ArrayMesh.new()
+		var arms := {"_aL": ArrayMesh.new(), "_aR": ArrayMesh.new()}
+		var cy := {}
+		for si in range(m3.mesh.get_surface_count()):
+			var nm: String = m3.mesh.surface_get_material(si).resource_name
+			var to: ArrayMesh = arms.get(nm.right(3), body)
+			to.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, m3.mesh.surface_get_arrays(si))
+			to.surface_set_material(to.get_surface_count() - 1, m3.get_active_material(si))
+			if nm.begins_with("thorn_a"):   # 肩關節高度＝荊棘環中心
+				var bt := ArrayMesh.new()
+				bt.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, m3.mesh.surface_get_arrays(si))
+				cy[nm.right(3)] = bt.get_aabb().get_center().y
+		if cy.size() < 2:
+			continue
+		for si in range(m3.mesh.get_surface_count()):
+			m3.set_surface_override_material(si, null)
+		m3.mesh = body
+		tomb_pitch = Node3D.new()
+		tomb_pitch.position.y = cy["_aL"]
+		m3.add_child(tomb_pitch)
+		for k in arms:
+			var bb: AABB = (arms[k] as ArrayMesh).get_aabb()
+			var sg := signf(bb.get_center().x)
+			var px := bb.position.x if sg > 0.0 else bb.end.x   # 肩關節＝最靠近身體的一端
+			var g := Node3D.new()
+			g.position.x = px
+			tomb_pitch.add_child(g)
+			var am := MeshInstance3D.new()
+			am.mesh = arms[k]
+			am.position = Vector3(-px, -float(cy[k]), 0)
+			g.add_child(am)
+			var grip := Node3D.new()
+			grip.name = "Grip"
+			grip.position.x = sg * 83.0
+			g.add_child(grip)
+			tomb_arm[sg] = g
+		return
+
+func _pose_tomb_arms(raise: float, thrust: float) -> Vector3:   # 回傳雙手握劍處（世界座標）
+	if tomb_arm.size() < 2:
+		return TOMB_POS + Vector3(0, 6200, 0)
+	for sg in tomb_arm:
+		(tomb_arm[sg] as Node3D).rotation.z = float(sg) * deg_to_rad(99.7) * raise
+	tomb_pitch.rotation.x = deg_to_rad(40.0) * thrust
+	return ((tomb_arm[1.0] as Node3D).get_node("Grip") as Node3D).global_position.lerp(((tomb_arm[-1.0] as Node3D).get_node("Grip") as Node3D).global_position, 0.5)
+
 func _make_tomb_b() -> void:
 	var ps := load("res://assets/models/irontomb.glb") as PackedScene
 	var root := ps.instantiate() as Node3D
@@ -1259,6 +1311,7 @@ func _make_tomb_b() -> void:
 	root.scale = Vector3.ONE * s
 	root.position = TOMB_POS
 	_tomb_skin(root)
+	_split_tomb_arms(root)
 	Lighting.mark_caster(root)
 	var l := OmniLight3D.new()
 	l.light_color = Color(1.0, 0.16, 0.27)
@@ -3997,7 +4050,7 @@ func _update_doom_visuals(dt: float) -> void:
 	var th := pow(clampf((p - 0.4) / 0.6, 0.0, 1.0), 2.2)
 	var grow := _smooth((p - 0.15) / 0.3)
 	sword.visible = p > 0.12
-	var hands := Vector3(TOMB_POS.x, TOMB_POS.y + 6200.0 + (1.0 - th) * 1800.0, TOMB_POS.z + th * 900.0)   # 雙手位置（舉高 → 往前下方刺）
+	var hands := _pose_tomb_arms(raise, th)   # 雙臂舉到頭頂 → 握劍往前下方刺
 	var sc := 0.25 + 0.75 * grow
 	sword.scale = Vector3.ONE * sc
 	sword.position = Vector3(hands.x, hands.y - 9800.0 * sc, hands.z)
