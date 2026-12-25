@@ -46,6 +46,10 @@ func _draw_all() -> void:
 		return
 	if battle.dying():
 		return
+	if battle.walking():
+		battle.walk.draw_hud(self)
+		_draw_feed(false)
+		return
 	if battle.launch.on:
 		battle.launch.draw_hud(self)
 		_draw_feed(false)

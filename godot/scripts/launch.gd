@@ -7,10 +7,10 @@ extends RefCounted
 const T := {"boot": 4.0, "lift": 5.0, "doors": 4.0, "ready": 5.0, "spool": 1.6, "shoot": 3.0}
 const ACC := 2.0 * 300.0 / 9.0   # 300 m／3 s → 66.7 m/s²（6.8 G），離軌 200 m/s
 const STR := {
-	"en": {"boot": "SYSTEMS ONLINE", "lift": "LIFT TO LAUNCH RAIL", "doors": "BLAST DOORS OPENING", "ready": "PUSH THROTTLE TO LAUNCH [W]", "spool": "CATAPULT CHARGING", "shoot": "LAUNCH", "skip": "[Space] skip   [V] camera", "req": "LANDING REQUESTED · FOLLOW THE GATES  [L] AUTO-DOCK", "auto": "AUTO-DOCK ENGAGED  [L] CANCEL", "cancel": "LANDING CANCELLED", "arrest": "ARRESTED", "turn": "TURNTABLE", "down": "LOWERING TO BAY", "parked": "REFITTING", "again": "[W] LAUNCH AGAIN", "lane": "LANDING LANE", "hint": "[L] LAND AND REFIT"},
-	"zh": {"boot": "系統啟動", "lift": "升往發射軌道", "doors": "氣密門開啟", "ready": "推油門確認發射 [W]", "spool": "彈射器充能", "shoot": "出擊", "skip": "[Space] 跳過　[V] 視角", "req": "已要求降落・沿著光框飛入　[L] 自動降落", "auto": "自動降落中　[L] 取消", "cancel": "已取消降落", "arrest": "攔截成功", "turn": "轉盤掉頭", "down": "降至整備區", "parked": "整補中", "again": "[W] 再次出擊", "lane": "進場航道", "hint": "[L] 降落整補"},
-	"ja": {"boot": "システム起動", "lift": "発進レールへ上昇", "doors": "気密扉オープン", "ready": "スロットルを押して発進 [W]", "spool": "カタパルト充電中", "shoot": "発進", "skip": "[Space] スキップ　[V] 視点", "req": "着艦要請・光の枠に沿って進入　[L] 自動着艦", "auto": "自動着艦中　[L] 解除", "cancel": "着艦を中止", "arrest": "拘束完了", "turn": "ターンテーブル", "down": "整備区画へ降下", "parked": "整備中", "again": "[W] 再出撃", "lane": "進入レーン", "hint": "[L] 着艦して補給"},
-	"ko": {"boot": "시스템 가동", "lift": "발사 레일로 상승", "doors": "기밀문 개방", "ready": "스로틀을 밀어 발진 [W]", "spool": "사출기 충전 중", "shoot": "발진", "skip": "[Space] 건너뛰기   [V] 시점", "req": "착함 요청 · 빛의 틀을 따라 진입  [L] 자동 착함", "auto": "자동 착함 중  [L] 취소", "cancel": "착함 취소", "arrest": "포획 완료", "turn": "턴테이블", "down": "정비 구역으로 하강", "parked": "정비 중", "again": "[W] 재출격", "lane": "진입 항로", "hint": "[L] 착함 및 정비"},
+	"en": {"boot": "SYSTEMS ONLINE", "lift": "LIFT TO LAUNCH RAIL", "doors": "BLAST DOORS OPENING", "ready": "PUSH THROTTLE TO LAUNCH [W]", "spool": "CATAPULT CHARGING", "shoot": "LAUNCH", "skip": "[Space] skip   [V] camera", "req": "LANDING REQUESTED · FOLLOW THE GATES  [L] AUTO-DOCK", "auto": "AUTO-DOCK ENGAGED  [L] CANCEL", "cancel": "LANDING CANCELLED", "arrest": "ARRESTED", "turn": "TURNTABLE", "down": "LOWERING TO BAY", "parked": "REFITTING", "again": "[W] LAUNCH AGAIN   [F] LEAVE SEAT", "lane": "LANDING LANE", "hint": "[L] LAND AND REFIT"},
+	"zh": {"boot": "系統啟動", "lift": "升往發射軌道", "doors": "氣密門開啟", "ready": "推油門確認發射 [W]", "spool": "彈射器充能", "shoot": "出擊", "skip": "[Space] 跳過　[V] 視角", "req": "已要求降落・沿著光框飛入　[L] 自動降落", "auto": "自動降落中　[L] 取消", "cancel": "已取消降落", "arrest": "攔截成功", "turn": "轉盤掉頭", "down": "降至整備區", "parked": "整補中", "again": "[W] 再次出擊　[F] 離開座位", "lane": "進場航道", "hint": "[L] 降落整補"},
+	"ja": {"boot": "システム起動", "lift": "発進レールへ上昇", "doors": "気密扉オープン", "ready": "スロットルを押して発進 [W]", "spool": "カタパルト充電中", "shoot": "発進", "skip": "[Space] スキップ　[V] 視点", "req": "着艦要請・光の枠に沿って進入　[L] 自動着艦", "auto": "自動着艦中　[L] 解除", "cancel": "着艦を中止", "arrest": "拘束完了", "turn": "ターンテーブル", "down": "整備区画へ降下", "parked": "整備中", "again": "[W] 再出撃　[F] 席を立つ", "lane": "進入レーン", "hint": "[L] 着艦して補給"},
+	"ko": {"boot": "시스템 가동", "lift": "발사 레일로 상승", "doors": "기밀문 개방", "ready": "스로틀을 밀어 발진 [W]", "spool": "사출기 충전 중", "shoot": "발진", "skip": "[Space] 건너뛰기   [V] 시점", "req": "착함 요청 · 빛의 틀을 따라 진입  [L] 자동 착함", "auto": "자동 착함 중  [L] 취소", "cancel": "착함 취소", "arrest": "포획 완료", "turn": "턴테이블", "down": "정비 구역으로 하강", "parked": "정비 중", "again": "[W] 재출격   [F] 자리에서 일어나기", "lane": "진입 항로", "hint": "[L] 착함 및 정비"},
 }
 const RADIO := {
 	"lift": ["HSS CONTROL", "Rail 01 is yours. Lifting you up.", "一號軌道歸你，正在送你上去。", "1番レールを使え。上げるぞ。", "1번 레일을 쓰게. 올려 보내지."],
@@ -53,6 +53,10 @@ var amb: AudioStreamPlayer
 var req := false
 var auto := false
 var rel := Vector3.ZERO
+var lane_v := Vector3.ZERO
+var _o0 := Vector3.ZERO
+var _q0 := Basis.IDENTITY
+var _hold := 0
 var gates: Node3D
 var g_mat: ShaderMaterial
 var f_mat: ShaderMaterial
@@ -283,6 +287,7 @@ func pose() -> void:
 func release(skip: bool) -> void:
 	if not on:
 		return
+	battle.walk.end()
 	var P: Dictionary = battle.pl
 	var s = P["ship"]
 	if skip:
@@ -302,14 +307,7 @@ func release(skip: bool) -> void:
 			battle.fxc.emit(s.pos + Vector3(randf_range(-14, 14), randf_range(-8, 8), randf_range(-14, 14)), Q.z * randf_range(40, 170), Color(.10, .13, .16), randf_range(10, 26), randf_range(1, 2.2), 1.2, 0, 1.6)
 	if home_ != null and not home_.dead and (full or not skip):   # 兩架僚機從兩側航道同時離艦
 		for q in [-29.0, 29.0]:
-			var f = battle.mk_fighter("fgt" if randf() < .5 else "ifgt", O + Q * Vector3(q, 0, -30))
-			f.h = home_.h
-			f.p = home_.p
-			f.vel = Q.z * 200.0
-			f.spd = 200.0
-			f.mode = 1
-			f.mt = 3.0
-			f.bpos = f.pos + Q.z * 1500.0
+			rail_fighter(home_, q, -30.0, "fgt" if randf() < .5 else "ifgt")
 	battle.allies.append(s)
 	if P["orig"] == null or P["orig"].dead:
 		P["orig"] = s
@@ -322,10 +320,23 @@ func release(skip: bool) -> void:
 		cab.pov.kick(Vector3(0, 0, .9), Vector3(.35, 0, 0))
 	battle.ui.set_veil(Color.BLACK, 0.0, 0.2)
 
+## AI 戰機從艦首航道飛出
+func rail_fighter(h, x_: float, z_: float, kind: String) -> void:
+	rail_frame(h)
+	var f = battle.mk_fighter(kind, O + Q * Vector3(x_, 0, z_))
+	f.h = h.h
+	f.p = h.p
+	f.vel = Q.z * 200.0
+	f.spd = 200.0
+	f.mode = 1
+	f.mt = 3.0
+	f.bpos = f.pos + Q.z * 1500.0
+
 func step(dt: float) -> void:
 	var P: Dictionary = battle.pl
-	battle.mouse_dx = 0.0
-	battle.mouse_dy = 0.0
+	if not battle.walking():
+		battle.mouse_dx = 0.0
+		battle.mouse_dy = 0.0
 	if home_ == null or home_.dead or battle.result != "" or battle.doom > 0:
 		release(true)
 		return
@@ -413,6 +424,7 @@ func land_step(dt: float) -> bool:
 	if h == null:
 		req = false
 		auto = false
+		_hold = 0
 		return false
 	var P: Dictionary = battle.pl
 	var s = P["ship"]
@@ -420,6 +432,12 @@ func land_step(dt: float) -> bool:
 	var inv := Q.inverse()
 	rel = inv * (s.pos - O)
 	var l := rel
+	# 空間站轉向時整條航道會橫掃：算出「航道上這一點」的世界速度當前饋
+	var now_p := O + Q * l
+	lane_v = lane_v.lerp(((now_p - (_o0 + _q0 * l)) / maxf(dt, 0.001)).limit_length(90.0), minf(1.0, dt * 6.0)) if _hold > 0 else Vector3.ZERO
+	_hold = 1
+	_o0 = O
+	_q0 = Q
 	if auto:
 		var lat := Vector2(l.x, l.y).length()
 		var axis := l.z > -40.0 and lat < 45.0 + maxf(0.0, l.z) * .30
@@ -441,7 +459,7 @@ func land_step(dt: float) -> bool:
 			P["w"].z += clampf(atan2(up.x, up.y) * -1.6, -1.0, 1.0) * dt * 5.0
 			var sp := 150.0 if l.z > 600.0 else 105.0
 			var w := clampf((lat - 12.0) / 40.0, 0.0, 1.0) * clampf(1.0 - l.z / 420.0, 0.0, 1.0)
-			P["vel"] = (P["vel"] as Vector3).lerp(Q * Vector3(clampf(-l.x * .75, -70.0, 70.0), clampf(-l.y * .75, -70.0, 70.0), -sp * (1.0 - w)) + h.vel, minf(1.0, dt * 2.6))
+			P["vel"] = (P["vel"] as Vector3).lerp(Q * Vector3(clampf(-l.x * 1.0, -85.0, 85.0), clampf(-l.y * 1.0, -85.0, 85.0), -sp * (1.0 - w)) + lane_v, minf(1.0, dt * 3.2))
 		P["thr"] += ((.35 if ang > .6 else (.56 if axis and l.z < 700.0 else 1.0)) - P["thr"]) * minf(1.0, dt * 1.6)
 		battle.mouse_dx = 0.0
 		battle.mouse_dy = 0.0
@@ -551,6 +569,7 @@ func dock_step(dt: float) -> bool:
 					play("tool", .5)
 			var push: bool = battle._k(KEY_W) or battle._k(KEY_SHIFT)
 			if battle.walking():
+				battle.walk.step(dt)
 				armed = false
 			elif not push:
 				armed = true
@@ -606,8 +625,9 @@ func view(dt: float) -> void:   # 由 battle._update_cam 在 cabin.update 之前
 	_engines(dt)
 	if ext:
 		_ext_cam(dt)
-	cab.root.visible = not ext and not battle.walking()
-	_me(ext or battle.walking())
+	var outs: bool = battle.walk.outside()
+	cab.root.visible = not outs and (not ext or battle.walking())
+	_me(outs or (ext and not battle.walking()))
 
 func _me(v_: bool) -> void:
 	for k in me:
@@ -639,7 +659,7 @@ func _ext_cam(dt: float) -> void:
 	cam_near = Transform3D(Basis.IDENTITY, p).looking_at(look, Vector3.UP)
 
 func _engines(dt: float) -> void:   # 近身場景裡的引擎光
-	if dt <= 0.0 or not (ext or battle.walking()):
+	if dt <= 0.0 or not (ext or battle.walk.outside()):
 		return
 	var kd: String = battle.pl["ship"].kind
 	var f: Dictionary = battle.fleets[kd]

@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 54   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 55   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -259,6 +259,8 @@ var menu_t := 0.0
 var sky_doom := 0.0
 var cabin: Cabin   # Build 52：近身場景（座艙、雙手）
 var nose_c := Vector2.ZERO
+var walk: Walk           # Build 55：離開座位走動、補給無人機
+var f_t := 0.0
 var death: Death         # Build 54：第一人稱擊毀演出
 var launch: Launch   # Build 53：彈射出擊與降落
 var radio_lines: Array = []
@@ -498,6 +500,8 @@ func set_role(r: String) -> void:
 		return
 	if death != null:
 		death.cancel()
+	if walk != null:
+		walk.end()
 	if launch != null and launch.on:   # 離開座艙前先完成離艦
 		launch.release(true)
 	var selected_prev: Array = selected.duplicate()
@@ -1421,9 +1425,10 @@ func _make_cockpit() -> void:
 	cabin.setup(self)
 	launch = Launch.new(self)
 	death = Death.new(self)
+	walk = Walk.new(self)
 
 func walking() -> bool:
-	return false
+	return walk != null and walk.on
 func dying() -> bool:
 	return death != null and death.on
 func radio_push(cs: String, text: String) -> void:
@@ -3354,10 +3359,10 @@ func _allocate_targets() -> void:
 
 # ───────────── 玩家 ─────────────
 func _k(key: int) -> bool:
-	return control and Input.is_key_pressed(key)
+	return control and not walking() and Input.is_key_pressed(key)
 
 func _mb(btn: int) -> bool:
-	return control and Input.is_mouse_button_pressed(btn)
+	return control and not walking() and Input.is_mouse_button_pressed(btn)
 
 func _step_player(dt: float) -> void:
 	if pl.is_empty() or role != "pilot":
@@ -3375,6 +3380,10 @@ func _step_player(dt: float) -> void:
 	if launch.on:
 		launch.step(dt)
 		return
+	if walk.on:   # 飛行中起身：戰機保持航向，不能操作
+		walk.step(dt)
+		mouse_dx = 0.0
+		mouse_dy = 0.0
 	if launch.land_step(dt):
 		return
 	if autoplay:   # 測試用：自動鎖定最近敵機、對準並開火
@@ -3720,6 +3729,12 @@ func _process(delta: float) -> void:
 				ai_fighter(s, ad)
 			elif s.kind == "awacs":
 				ai_awacs(s, ad)
+			elif launch != null and launch.req and s.kind == "hss" and launch.rel.length() < 1600.0:   # 有戰機要降落：空間站鎖住航向
+				var h0 := Vector3(s.h, s.p, s.roll)
+				ai_capital(s, ad)
+				s.h = h0.x
+				s.p = h0.y
+				s.roll = h0.z
 			else:
 				ai_capital(s, ad)
 	_pf("ai", t0)
@@ -4032,6 +4047,7 @@ func _update_cam(dt: float) -> void:
 						return
 	if cine_t >= 0.0:
 		death.cancel()
+		walk.end()
 		if launch.on:
 			launch.release(true)
 		cine_t += dt
@@ -4104,15 +4120,20 @@ func _update_cam(dt: float) -> void:
 			pv.free = _mb(MOUSE_BUTTON_MIDDLE)
 			if not death.on:
 				pv.look_step(pdt, to)
+			if not launch.on and not death.on:
+				pv.rumble += ((1.0 if pl["boost"] else clampf((pl["vel"] as Vector3).length() / 300.0, 0.0, 1.0) * 0.15) - pv.rumble) * minf(1.0, pdt * 4.0)
 			pv.update(pdt, s.q, pl["vel"], pl["w"], s, cam_shake)
 		cam.global_transform = Transform3D(bas * pv.basis() * Pov.FLIP, target_pos + bas * pv.pos)
-		cam.fov = 70.0 + (11.0 * fov_k + 3.0 * float(pl["thr"])) * pv.fov_k
+		cam.fov = 70.0 + (11.0 * fov_k + 3.0 * float(pl["thr"])) * pv.fov_k - pv.lean / 0.15 * 24.0
 		launch.view(pdt)
 		if launch.on and launch.ext:
 			cam.global_transform = Transform3D(bas, s.pos + bas * cabin.anchor()) * launch.cam_near
 		if death.on:
 			death.camera(cam)
-		cabin.over = launch.cam_near if launch.on and launch.ext else null
+		walk.view(pdt)
+		if walk.on:
+			cam.global_transform = Transform3D(bas, s.pos + bas * cabin.anchor()) * walk.cam_t
+		cabin.over = walk.cam_t if walk.on else (launch.cam_near if launch.on and launch.ext else null)
 		cabin.update(pdt, cam)
 		var np := cam.global_position + bas.z * 3000.0
 		nose_c = Vector2(-9999, -9999) if cam.is_position_behind(np) else cam.unproject_position(np)
@@ -4138,7 +4159,17 @@ func _input(e: InputEvent) -> void:
 			gun_fov = clampf(gun_fov / 1.12, 14.0, 80.0)
 		elif wb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			gun_fov = clampf(gun_fov * 1.12, 14.0, 80.0)
+	if e is InputEventKey and (e as InputEventKey).keycode == KEY_F and not (e as InputEventKey).pressed and role == "pilot" and started and not bpaused and not walking() and not launch.on and Time.get_ticks_msec() - f_t < 220.0:
+		walk.start()   # 飛行中輕點 F＝起身進後艙（按住 F 仍是向下平移）
+		return
 	if e is InputEventKey and (e as InputEventKey).pressed and not (e as InputEventKey).echo:
+		if role == "pilot" and started and not bpaused:
+			if walk.key((e as InputEventKey).keycode):
+				return
+			if (e as InputEventKey).keycode == KEY_F:
+				f_t = Time.get_ticks_msec()
+				if launch.on and launch.st == "parked" and walk.start():
+					return
 		match (e as InputEventKey).keycode:
 			KEY_Q:
 				if role == "gunner": gun_cycle(-1)
