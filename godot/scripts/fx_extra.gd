@@ -24,6 +24,7 @@ func _ready() -> void:
 	tm.shader = load("res://shaders/trail.gdshader")
 	q.material = tm
 	trail_mm.mesh = q
+	trail_mm.custom_aabb = AABB(Vector3.ONE * -60000.0, Vector3.ONE * 120000.0)
 	trail_mm.instance_count = 3000
 	trail_mm.visible_instance_count = 0
 	var mi := MultiMeshInstance3D.new()

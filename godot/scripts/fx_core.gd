@@ -34,6 +34,7 @@ func _make(nm: String, n: int, sh: String, prio: int) -> void:
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	mm.mesh = q
+	mm.custom_aabb = AABB(Vector3.ONE * -60000.0, Vector3.ONE * 120000.0)   # Build 67：不設的話，每次改一格引擎都會把整批（上萬格）的外框重算一遍
 	mm.instance_count = n
 	mm.visible_instance_count = 0
 	var mi := MultiMeshInstance3D.new()

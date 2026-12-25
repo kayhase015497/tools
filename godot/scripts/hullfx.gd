@@ -171,6 +171,7 @@ func _build(h) -> void:
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.mesh = mi.mesh
+			mm.custom_aabb = AABB(Vector3.ONE * -60000.0, Vector3.ONE * 120000.0)
 			mm.instance_count = NT
 			var q := MultiMeshInstance3D.new()
 			q.multimesh = mm
@@ -210,6 +211,7 @@ func _build(h) -> void:
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	mm.mesh = qm
+	mm.custom_aabb = AABB(Vector3.ONE * -60000.0, Vector3.ONE * 120000.0)
 	mm.instance_count = NL
 	var T := [Color(1.3, .95, .55), Color(.5, .9, 1.4), Color(1.5, .12, .08), Color(1.1, 1.05, 1)]
 	for i in range(NL):
