@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 55   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 56   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -74,6 +74,10 @@ class BShip:
 	var sh_t := -99.0
 	var sh_down := 0.0
 	var dead := false
+	var doomed := false
+	var doom_t := 0.0
+	var doom_l := 1.0
+	var wounds: Array = []
 	var hidden := false   # 玩家在艦內時不畫這艘艦
 	var is_player := false
 	var is_orig := false
@@ -259,6 +263,7 @@ var menu_t := 0.0
 var sky_doom := 0.0
 var cabin: Cabin   # Build 52：近身場景（座艙、雙手）
 var nose_c := Vector2.ZERO
+var hfx: HullFx         # Build 56：艦體受損、瀕死、空間站交通
 var walk: Walk           # Build 55：離開座位走動、補給無人機
 var f_t := 0.0
 var death: Death         # Build 54：第一人稱擊毀演出
@@ -1426,6 +1431,9 @@ func _make_cockpit() -> void:
 	launch = Launch.new(self)
 	death = Death.new(self)
 	walk = Walk.new(self)
+	hfx = HullFx.new()
+	add_child(hfx)
+	hfx.setup(self)
 
 func walking() -> bool:
 	return walk != null and walk.on
@@ -2371,9 +2379,16 @@ func fire_shot(src: BShip, o: Vector3, dir: Vector3, spd: float, dmg: float, w: 
 	b.src = src
 	b.spd = spd
 	shots.append(b)
+	if src.rad > 40.0 and w > 2.0 and o.distance_squared_to(cam.global_position) < 2.5e7:   # Build 56：艦砲砲口焰
+		fxc.emit(o + dir * w * 2.0, src.vel, col * 1.6, w * 14.0, .09, 0.0, 1)
+		fxc.emit(o, dir * 60.0 + src.vel, col * .5, w * 5.0, .22, 2.0, 0, 1.2)
 
 func impact(pos: Vector3, big: float, col: Color) -> void:
 	_flash(pos, big * 6.0, 0.18, Color(1.0, 0.95, 0.85))
+	if pos.distance_squared_to(cam.global_position) < 9.0e6:   # Build 56：命中飛濺的裝甲碎屑
+		var away := (cam.global_position - pos).normalized()
+		for i_ in range(5):
+			fxc.emit(pos, (away * .6 + FxCore.rdir()) * rr(20.0, 90.0), Color(2.6, 1.7, .8), big * rr(.15, .35), rr(.3, .9), 1.0, 3)
 	if big >= 4.0 and randf() < 0.5:
 		_flash(pos, big * 12.0, 0.3, col)
 
@@ -2402,7 +2417,7 @@ func _step_shields(dt: float) -> void:
 				s.sh = minf(s.sh_max, s.sh + s.sh_max * 0.05 * dt)
 
 func damage(s: BShip, dmg: float, pos: Vector3, src: BShip) -> void:
-	if s.dead:
+	if s.dead or s.doomed:
 		return
 	if s.is_player:
 		_hurt_player(dmg)
@@ -2420,7 +2435,10 @@ func damage(s: BShip, dmg: float, pos: Vector3, src: BShip) -> void:
 		s.hit_called = true
 		radio_say(s, "hit")
 	if s.hp <= 0.0:
-		_kill(s, src)
+		if float(s.d["boom"]) >= 6.0 and doom == 0 and hfx != null:
+			hfx.doom(s, src)
+		else:
+			_kill(s, src)
 
 func _kill(s: BShip, src: BShip) -> void:
 	if s.dead:
@@ -2446,6 +2464,8 @@ func _kill(s: BShip, src: BShip) -> void:
 	if size >= 60.0:
 		fxe.heat_ring(s.pos, size)
 	var bm_: float = s.d["boom"]
+	if bm_ >= 3.0 and hfx != null:
+		hfx.capital_flash(s)
 	boom_sfx(s.pos, bm_, mine)
 	if bm_ >= 9.0 and s.pos.distance_to(cam.global_position) > 1800.0:   # 遠方大爆炸：晚一點到的低沉回響
 		var pos_: Vector3 = s.pos
@@ -3629,24 +3649,7 @@ func _call_support(type: String) -> void:
 
 # ───────────── 損傷特效：重傷的大艦冒小爆炸 ─────────────
 func _step_damage_fx(dt: float) -> void:
-	var budget := 0
-	for list in [allies, enemies]:
-		for s in list:
-			if s.dead or float(s.d["hp"]) < 2500.0 or s.is_player:
-				continue
-			var dm: float = 1.0 - s.hp / s.hp_max
-			if dm < 0.3:
-				continue
-			if cam.global_position.distance_to(s.pos) > 12000.0:
-				continue
-			budget += 1
-			if budget > 6:
-				return
-			s.fx_t -= dt
-			if s.fx_t <= 0.0:
-				s.fx_t = rr(1.5, 3.5) / (0.5 + dm)
-				var off: Vector3 = Vector3(rr(-1, 1), rr(-0.5, 0.5), rr(-1, 1)) * (s.rad * 0.6)
-				Explosion.spawn(self, s.pos + off, clampf(s.rad * 0.12, 10.0, 60.0), s.side, 0, false)
+	hfx.damage_fx(dt)
 
 # ───────────── 主迴圈 ─────────────
 func _process(delta: float) -> void:
@@ -3964,7 +3967,7 @@ func _render_ships() -> void:
 			var cen: Vector3 = fv["center"]
 			for s in by_kind.get(kind, []):
 				var bs2: Basis = basis_of(s) * (csc * s.k)
-				vg.push(kind, Transform3D(bs2, s.pos - bs2 * cen), csc * s.k, float(s.id % 97) / 97.0, 0.0)
+				vg.push(kind, Transform3D(bs2, s.pos - bs2 * cen), csc * s.k, float(s.id % 97) / 97.0, HullFx.dmg_of(s, gt))
 		vg.bg_t = gt
 		vg.finish(cam, float(get_viewport().get_visible_rect().size.y) * get_viewport().scaling_3d_scale)
 	for kind in fleets.keys():

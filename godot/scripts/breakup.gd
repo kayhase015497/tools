@@ -198,6 +198,17 @@ static func spawn(parent: Node, kind: String, xf: Transform3D, ship_vel: Vector3
 		trail.emitting = true
 		root.fx_nodes.append(trail)
 	root.transform = xf
+	# Build 56：內部火光——斷口之間的即時光源，隨燃燒閃爍、逐漸熄滅
+	if cam != null and cam.global_position.distance_to(xf.origin) < 9000.0:
+		var fl_ := OmniLight3D.new()
+		fl_.light_color = Color(ember.r, ember.g + 0.15, ember.b)
+		fl_.omni_range = span_w * 0.9 / maxf(sc, 1e-4) * sc
+		fl_.omni_attenuation = 1.2
+		fl_.position = ship_center
+		root.add_child(fl_)
+		var lt := root.create_tween()
+		lt.tween_method(func(v: float): fl_.light_energy = v * v * 7.0 * (0.75 + 0.25 * sin(v * 260.0) * sin(v * 97.0)), 1.0, 0.0, 14.0)
+		lt.tween_callback(fl_.queue_free)
 	Lighting.mark_caster(root)   # 斷片投影（粒子不受影響）
 	# 斷面燃燒餘燼：1 → 0（約 7 秒）
 	var tw := root.create_tween()
