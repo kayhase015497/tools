@@ -13,6 +13,7 @@ var _mm := {}
 var _mat := {}
 var _i := {"beam": 0, "part": 0, "boom": 0}
 var _hi := {"beam": 0, "part": 0, "boom": 0}
+var booms: Array = []     # 最近的爆炸 [位置, 半徑, 風格]，座艙用來打光
 var _q: Array = []        # 延遲事件 [時間, Callable]
 
 func _ready() -> void:
@@ -64,6 +65,8 @@ func emit(p: Vector3, v: Vector3, col: Color, size: float, life: float, drag: fl
 
 ## 爆炸火團：style 0 橘、1 紫、2 先橘後紫
 func boom(p: Vector3, v: Vector3, radius: float, life: float, style: int = 0, delay: float = 0.0, amp: float = 1.0) -> void:
+	if booms.size() < 24 and radius > 6.0:
+		booms.append([p, radius, style])
 	_put("boom", N_BOOM, v, Vector3(time + delay, life, 1.2), Vector3(radius, randf() * TAU, float(randi() % 2) + 10.0 * float(style)), p, Color(amp, 0, 0))
 
 func later(sec: float, fn: Callable) -> void:

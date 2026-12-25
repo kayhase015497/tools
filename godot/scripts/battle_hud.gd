@@ -56,12 +56,16 @@ func _draw_all() -> void:
 		draw_rect(Rect2(0, 0, 40, vp.y), Color(1, 0, 0, a))
 		draw_rect(Rect2(vp.x - 40, 0, 40, vp.y), Color(1, 0, 0, a))
 	if not P["dead"]:
-		# 準星
+		# 準星（駕駛艙視角跟著機頭，不跟著頭）
+		var sc_ := c
+		if battle.nose_c != Vector2.ZERO:
+			c = battle.nose_c
 		draw_arc(c, 18.0, 0, TAU, 32, Color(HUD_G, 0.6), 1.5)
 		draw_line(c + Vector2(-30, 0), c + Vector2(-10, 0), Color(HUD_G, 0.7), 1.5)
 		draw_line(c + Vector2(30, 0), c + Vector2(10, 0), Color(HUD_G, 0.7), 1.5)
 		draw_line(c + Vector2(0, -30), c + Vector2(0, -10), Color(HUD_G, 0.7), 1.5)
 		draw_line(c + Vector2(0, 30), c + Vector2(0, 10), Color(HUD_G, 0.7), 1.5)
+		c = sc_
 		# 附近敵機／敵艦小標記
 		var n := 0
 		for e in battle.enemies:
@@ -114,23 +118,27 @@ func _draw_all() -> void:
 			var sp3 = _project(sg.pos)
 			if sp3 != null:
 				draw_colored_polygon(PackedVector2Array([sp3 + Vector2(0, -9), sp3 + Vector2(9, 0), sp3 + Vector2(0, 9), sp3 + Vector2(-9, 0)]), Color(COL_T, 0.35))
-		# 左下：護盾／船體／能量
-		var bx := 24.0
-		var by := vp.y - 150.0
-		_bar(Vector2(bx, by), Vector2(220, 16), P["shield"] / P["shield_max"], Color(0.3, 0.65, 1.0, 0.85), "SHIELD")
-		_bar(Vector2(bx, by + 22), Vector2(220, 16), P["hull"] / P["hull_max"], Color(0.4, 1.0, 0.5, 0.85) if P["hull"] > P["hull_max"] * 0.35 else Color(1.0, 0.3, 0.3, 0.9), "HULL")
-		_bar(Vector2(bx, by + 44), Vector2(220, 10), P["energy"] / 100.0, Color(1.0, 0.8, 0.3, 0.8), "")
-		_bar(Vector2(bx, by + 58), Vector2(220, 10), P["heat"] / 100.0, Color(1.0, 0.5, 0.3, 0.8), "")
-		var spd: float = (P["vel"] as Vector3).length()
-		_txt(Vector2(bx, by + 92), "SPD %3.0f m/s   THR %3.0f%%%s" % [spd, P["thr"] * 100.0, "  BOOST" if P["boost"] else ""], 15)
-		var mcol := Color(1.0, 0.7, 0.2) if (P["need_supply"] and int(battle.gt * 3.0) % 2 == 0) else HUD_G
-		_txt(Vector2(bx, by + 110), "MSL %d" % P["missiles"], 15, mcol)
-		if P["need_supply"]:
-			var st = P.get("supply_tgt")
-			var extra := ""
-			if st != null:
-				extra = "  → %s %.0fm" % [st.d["name"], ship.pos.distance_to(st.pos)]
-			_txt(Vector2(bx + 80, by + 110), "RESUPPLY%s" % extra, 14, Color(1.0, 0.75, 0.3))
+		if not (battle.cabin != null and battle.cabin.on):   # 座艙螢幕已經有這些數字
+			# 左下：護盾／船體／能量
+			var bx := 24.0
+			var by := vp.y - 150.0
+			_bar(Vector2(bx, by), Vector2(220, 16), P["shield"] / P["shield_max"], Color(0.3, 0.65, 1.0, 0.85), "SHIELD")
+			_bar(Vector2(bx, by + 22), Vector2(220, 16), P["hull"] / P["hull_max"], Color(0.4, 1.0, 0.5, 0.85) if P["hull"] > P["hull_max"] * 0.35 else Color(1.0, 0.3, 0.3, 0.9), "HULL")
+			_bar(Vector2(bx, by + 44), Vector2(220, 10), P["energy"] / 100.0, Color(1.0, 0.8, 0.3, 0.8), "")
+			_bar(Vector2(bx, by + 58), Vector2(220, 10), P["heat"] / 100.0, Color(1.0, 0.5, 0.3, 0.8), "")
+			var spd: float = (P["vel"] as Vector3).length()
+			_txt(Vector2(bx, by + 92), "SPD %3.0f m/s   THR %3.0f%%%s" % [spd, P["thr"] * 100.0, "  BOOST" if P["boost"] else ""], 15)
+			var mcol := Color(1.0, 0.7, 0.2) if (P["need_supply"] and int(battle.gt * 3.0) % 2 == 0) else HUD_G
+			_txt(Vector2(bx, by + 110), "MSL %d" % P["missiles"], 15, mcol)
+			if P["need_supply"]:
+				var st = P.get("supply_tgt")
+				var extra := ""
+				if st != null:
+					extra = "  → %s %.0fm" % [st.d["name"], ship.pos.distance_to(st.pos)]
+				_txt(Vector2(bx + 80, by + 110), "RESUPPLY%s" % extra, 14, Color(1.0, 0.75, 0.3))
+		elif P["need_supply"]:
+			var st2 = P.get("supply_tgt")
+			_txt(Vector2(0, vp.y * 0.70), "RESUPPLY" + ("" if st2 == null else "  → %s %.0fm" % [st2.d["name"], ship.pos.distance_to(st2.pos)]), 16, Color(1.0, 0.75, 0.3), HORIZONTAL_ALIGNMENT_CENTER, vp.x)
 		# 雷達（右下）
 		if battle.radar_on:
 			_draw_radar(Vector2(vp.x - 110, vp.y - 120), 90.0, ship)

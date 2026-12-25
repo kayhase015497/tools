@@ -340,6 +340,10 @@ const PAUSE_SPEC := {
 		["mouse_sens", "Mouse sensitivity", "slider", [0.3, 3.0, 0.1, "x%.1f", 1.0]],
 		["invert_y", "Invert pitch", "bool", null],
 		["radar", "Radar", "bool", null],
+		["cockpit_start", "Start in cockpit view [V]", "bool", null],
+		["pov_head", "Head motion", "slider", [0.0, 1.5, 0.05, "%d%%", 100.0]],
+		["pov_shake", "Camera shake", "slider", [0.0, 1.5, 0.05, "%d%%", 100.0]],
+		["pov_fov", "FOV stretch", "slider", [0.0, 1.5, 0.05, "%d%%", 100.0]],
 	],
 }
 
