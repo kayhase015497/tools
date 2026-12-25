@@ -8,15 +8,18 @@ var slot_i := 0
 
 func _ready() -> void:
 	var core_mat := StandardMaterial3D.new()
+	core_mat.disable_fog = true
 	core_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	core_mat.albedo_color = Color(0.01, 0.0, 0.025, 0.96)
 	core_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	var ring_mat := StandardMaterial3D.new()
+	ring_mat.disable_fog = true
 	ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	ring_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	ring_mat.albedo_color = Color(0.16, 0.05, 0.34, 1.0)
 	ring_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var pm_mat := StandardMaterial3D.new()
+	pm_mat.disable_fog = true
 	pm_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	pm_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	pm_mat.albedo_color = Color(0.6, 0.25, 1.2, 1.0)

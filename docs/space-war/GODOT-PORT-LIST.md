@@ -1,6 +1,6 @@
 # Godot 移植清單（網頁 v3 build 31～49 的內容）
 
-> 等使用者下指令才動工。依「效果 ÷ 工作量」排序。模型原始檔在 `assets/space-war/models/`（未壓縮的 GLB，Godot 可直接匯入；`models/pack/` 是網頁專用的壓縮版，不要用）。
+> **已於 2026-12-25 全部完成（Godot build 50～58，見 `GODOT-AAA-PLAN.md`）**，以下保留作對照。依「效果 ÷ 工作量」排序。模型原始檔在 `assets/space-war/models/`（未壓縮的 GLB，Godot 可直接匯入；`models/pack/` 是網頁專用的壓縮版，不要用）。
 
 | 順序 | 項目 | 資產 | 要做的事 | 規模 |
 |---|---|---|---|---|
