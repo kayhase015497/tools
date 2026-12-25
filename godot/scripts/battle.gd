@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 64   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 65   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -386,20 +386,23 @@ func opt_defaults(preset: int) -> Dictionary:
 	var p := clampi(preset, 0, 2)
 	return {
 		"preset": p,
-		"res_scale": [1.0, 1.0, 0.8][p], "dyn_res": true, "aa": [2, 2, 1][p], "vsync": false, "fps_cap": 0,
+		"res_scale": [1.0, 1.0, 0.8][p], "dyn_res": true, "aa": [3, 1, 1][p], "vsync": false, "fps_cap": 0,
 		"shadows": [2, 0, 0][p], "lighting_v1": true, "bloom": p < 2, "bloom_strength": 1.0,
 		"explosion_budget": p >= 1, "explosion_max": [14, 8, 5][p], "particle_density": [1.0, 0.8, 0.5][p], "engine_glow": true,
 		"wreck_max": [14, 8, 4][p], "wreck_life": [60.0, 40.0, 20.0][p],
-		"radar": true, "mouse_sens": 1.0, "invert_y": false, "pov_head": 1.0, "pov_shake": 1.0, "pov_fov": 1.0, "cockpit_start": true, "launch": 0, "death_fx": true, "cinematics": true, "vol_fog": true, "vgeo": true, "motion_blur": [0.35, 0.3, 0.0][p], "pilot_voice": 0,
+		"radar": true, "mouse_sens": 1.0, "invert_y": false, "pov_head": 1.0, "pov_shake": 1.0, "pov_fov": 1.0, "cockpit_start": true, "launch": 0, "death_fx": true, "cinematics": true, "vol_fog": true, "vgeo": true, "motion_blur": 0.0, "pilot_voice": 0,
 		"music": 1.0, "sfx": 1.0, "voice": 1.0, "fleet_scale": [2, 2, 1][p], "backdrop": [3, 2, 1][p], "vg_tau": [0.8, 1.2, 2.0][p],
-		"post_grade": 1.0, "post_ca": [0.22, 0.18, 0.0][p], "post_streak": [0.45, 0.3, 0.0][p], "post_vignette": 0.25,
+		"post_grade": 1.0, "post_ca": [0.08, 0.06, 0.0][p], "post_streak": [0.45, 0.3, 0.0][p], "post_vignette": 0.25,
 	}
 
 func load_settings() -> void:
 	opt = opt_defaults(1)
 	var cf := ConfigFile.new()
 	if cf.load(SETTINGS_PATH) == OK:
+		var old: bool = int(cf.get_value("ui", "ver", 0)) < 65   # Build 65：清晰度相關的舊設定不沿用（使用者回報畫面很糊）
 		for k in opt.keys():
+			if old and k in ["aa", "motion_blur", "post_ca"]:
+				continue
 			if cf.has_section_key("g", k):
 				opt[k] = cf.get_value("g", k)
 	apply_settings()
@@ -408,6 +411,7 @@ func save_settings() -> void:
 	var cf := ConfigFile.new()
 	for k in opt.keys():
 		cf.set_value("g", k, opt[k])
+	cf.set_value("ui", "ver", BUILD)
 	if ui != null:
 		cf.set_value("ui", "lang", ui.sel_lang)
 	cf.save(SETTINGS_PATH)
@@ -432,6 +436,8 @@ func apply_settings() -> void:
 	var aa: int = int(opt["aa"])
 	vp.use_taa = aa == 2
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if aa == 1 else Viewport.SCREEN_SPACE_AA_DISABLED
+	if aa >= 3:   # MSAA 只處理幾何邊緣，再加 FXAA 收掉著色器裡的細鋸齒
+		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 	vp.msaa_3d = Viewport.MSAA_2X if aa == 3 else (Viewport.MSAA_4X if aa == 4 else Viewport.MSAA_DISABLED)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if opt["vsync"] else DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = int(FPS_CAPS[int(opt["fps_cap"])])
@@ -512,6 +518,7 @@ func resume_game() -> void:
 
 func _set_scale(v: float) -> void:
 	scale3d = clampf(v, 0.55, 1.0)
+	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if scale3d < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR   # 降解析度時用銳利化放大
 	get_viewport().scaling_3d_scale = scale3d
 
 func _governor(dt_real: float) -> void:
@@ -526,13 +533,18 @@ func _governor(dt_real: float) -> void:
 	gov_acc = 0.0
 	gov_n = 0
 	gov_t = 0.0
-	if avg > 0.030 and scale3d > 0.56:   # 平均 > 30 ms：降 3D 解析度
-		_set_scale(scale3d - 0.1)
+	# Build 65：只有「顯示卡」真的來不及時才降解析度（CPU 是瓶頸時降了只會變糊、不會變快），最低 77%；有餘裕就升回去
+	var rid := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(rid, true)
+	var gpu := RenderingServer.viewport_get_measured_render_time_gpu(rid) * 0.001
+	var top := float(opt["res_scale"])
+	if avg > 0.030 and gpu > 0.026 and scale3d > 0.78:
+		_set_scale(maxf(scale3d - 0.08, 0.77))
 		gov_up_t = 0.0
-	elif avg < 0.0165:
+	elif gpu > 0.0 and gpu < 0.018 and scale3d < top - 0.01:
 		gov_up_t += 2.0
-		if gov_up_t >= 10.0 and scale3d < 1.0:   # 連續 10 秒 < 16.5 ms：升回去
-			_set_scale(scale3d + 0.1)
+		if gov_up_t >= 6.0:
+			_set_scale(minf(scale3d + 0.08, top))
 			gov_up_t = 0.0
 	else:
 		gov_up_t = 0.0

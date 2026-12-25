@@ -539,7 +539,7 @@ const PAUSE_SPEC := {
 		["post_grade", "Color grading (cool shadows / warm highlights)", "slider", [0.0, 1.0, 0.05, "%d%%", 100.0]],
 		["post_ca", "Chromatic aberration", "slider", [0.0, 1.0, 0.05, "%d%%", 100.0]],
 		["post_streak", "Anamorphic lens streak", "slider", [0.0, 1.0, 0.05, "%d%%", 100.0]],
-		["motion_blur", "Camera motion blur", "slider", [0.0, 1.0, 0.05, "%d%%", 100.0]],
+		["motion_blur", "Motion blur while flying", "slider", [0.0, 1.0, 0.05, "%d%%", 100.0]],
 		["post_vignette", "Vignette", "slider", [0.0, 1.0, 0.05, "%d%%", 100.0]],
 	],
 	"EFFECTS": [
