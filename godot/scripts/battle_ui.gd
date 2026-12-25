@@ -321,6 +321,7 @@ const PAUSE_SPEC := {
 		["post_grade", "Color grading (cool shadows / warm highlights)", "slider", [0.0, 1.0, 0.05, "%d%%", 100.0]],
 		["post_ca", "Chromatic aberration", "slider", [0.0, 1.0, 0.05, "%d%%", 100.0]],
 		["post_streak", "Anamorphic lens streak", "slider", [0.0, 1.0, 0.05, "%d%%", 100.0]],
+		["motion_blur", "Camera motion blur", "slider", [0.0, 1.0, 0.05, "%d%%", 100.0]],
 		["post_vignette", "Vignette", "slider", [0.0, 1.0, 0.05, "%d%%", 100.0]],
 	],
 	"EFFECTS": [
@@ -343,6 +344,7 @@ const PAUSE_SPEC := {
 		["radar", "Radar", "bool", null],
 		["cockpit_start", "Start in cockpit view [V]", "bool", null],
 		["launch", "Launch sequence", "enum", ["Full, then short", "Short", "Off"]],
+		["cinematics", "Cinematic cameras", "bool", null],
 		["death_fx", "First-person death scenes", "bool", null],
 		["pov_head", "Head motion", "slider", [0.0, 1.5, 0.05, "%d%%", 100.0]],
 		["pov_shake", "Camera shake", "slider", [0.0, 1.5, 0.05, "%d%%", 100.0]],

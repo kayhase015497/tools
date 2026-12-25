@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 56   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 57   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -263,6 +263,7 @@ var menu_t := 0.0
 var sky_doom := 0.0
 var cabin: Cabin   # Build 52：近身場景（座艙、雙手）
 var nose_c := Vector2.ZERO
+var cine: Director       # Build 57：電影鏡頭、拍照模式
 var hfx: HullFx         # Build 56：艦體受損、瀕死、空間站交通
 var walk: Walk           # Build 55：離開座位走動、補給無人機
 var f_t := 0.0
@@ -386,7 +387,7 @@ func opt_defaults(preset: int) -> Dictionary:
 		"shadows": [2, 0, 0][p], "lighting_v1": true, "bloom": p < 2, "bloom_strength": 1.0,
 		"explosion_budget": p >= 1, "explosion_max": [14, 8, 5][p], "particle_density": [1.0, 0.8, 0.5][p], "engine_glow": true,
 		"wreck_max": [14, 8, 4][p], "wreck_life": [60.0, 40.0, 20.0][p],
-		"radar": true, "mouse_sens": 1.0, "invert_y": false, "pov_head": 1.0, "pov_shake": 1.0, "pov_fov": 1.0, "cockpit_start": true, "launch": 0, "death_fx": true, "pilot_voice": 0,
+		"radar": true, "mouse_sens": 1.0, "invert_y": false, "pov_head": 1.0, "pov_shake": 1.0, "pov_fov": 1.0, "cockpit_start": true, "launch": 0, "death_fx": true, "cinematics": true, "motion_blur": [0.35, 0.3, 0.0][p], "pilot_voice": 0,
 		"music": 1.0, "sfx": 1.0, "voice": 1.0, "fleet_scale": [2, 2, 1][p], "backdrop": [3, 2, 1][p], "vg_tau": [0.8, 1.2, 2.0][p],
 		"post_grade": 1.0, "post_ca": [0.22, 0.18, 0.0][p], "post_streak": [0.45, 0.3, 0.0][p], "post_vignette": 0.25,
 	}
@@ -1082,6 +1083,11 @@ func start_game(mode_: String, lang_: String, voice_: String, role_: String = "p
 		var o_: BShip = pl["orig"]
 		allies.erase(o_)
 		launch.begin(int(opt.get("launch", 0)) == 0, o_.kind)
+	if game_mode == "clash" and cine.enabled() and ("--opening" in OS.get_cmdline_user_args() or not "--demo-cam" in OS.get_cmdline_user_args()):
+		var full_ := launch.on and launch.full
+		cine.clash_opening(func():
+			if launch.on:
+				launch.state("boot" if full_ else "ready"))
 	if "--rts-demo" in OS.get_cmdline_user_args():   # 測試用：選取主力艦並下一道移動令，檢查 3D 指揮輔助線
 		select_group(3)
 		control = true
@@ -1359,7 +1365,7 @@ func _render_glows() -> void:
 	var n := 0
 	for list in [allies, enemies]:
 		for s in list:
-			if s.dead or s.hidden or (s.is_player and (pl["dead"] or (cam_mode == 1 and not death.out))):
+			if s.dead or s.hidden or (s.is_player and (pl["dead"] or (cam_mode == 1 and not death.out and not cine.on and not cine.photo))):
 				continue
 			if not ENGINE_GLOW.has(s.kind) or (ENGINE_GLOW[s.kind] as Color).v <= 0.0 or not fleets.has(s.kind):
 				continue
@@ -1434,6 +1440,9 @@ func _make_cockpit() -> void:
 	hfx = HullFx.new()
 	add_child(hfx)
 	hfx.setup(self)
+	cine = Director.new()
+	add_child(cine)
+	cine.setup(self)
 
 func walking() -> bool:
 	return walk != null and walk.on
@@ -2220,6 +2229,15 @@ func _end_clash(r: String) -> void:
 	var key := "winClash" if r == "win" else "loseClash"
 	var tx: String = str(tr_(key))
 	say(tx, tx, r == "lose")
+	if cine.enabled() and not ("--demo-cam" in OS.get_cmdline_user_args() and not "--opening" in OS.get_cmdline_user_args()):
+		death.cancel()
+		walk.end()
+		if launch.on:
+			launch.release(true)
+		cam_mode = 0
+		var hh_ := hss_at
+		fxc.later(1.2 if r == "win" else 2.4, func(): cine.clash_ending(r == "win", hh_, func(): ui.show_result(tx, r == "win")))
+		return
 	cine_t = 0.0
 	cine_text = tx
 	cine_at = hss_at
@@ -2466,6 +2484,7 @@ func _kill(s: BShip, src: BShip) -> void:
 	var bm_: float = s.d["boom"]
 	if bm_ >= 3.0 and hfx != null:
 		hfx.capital_flash(s)
+		cine.kill(s, mine)
 	boom_sfx(s.pos, bm_, mine)
 	if bm_ >= 9.0 and s.pos.distance_to(cam.global_position) > 1800.0:   # 遠方大爆炸：晚一點到的低沉回響
 		var pos_: Vector3 = s.pos
@@ -3379,10 +3398,10 @@ func _allocate_targets() -> void:
 
 # ───────────── 玩家 ─────────────
 func _k(key: int) -> bool:
-	return control and not walking() and Input.is_key_pressed(key)
+	return control and not walking() and not cine.on and Input.is_key_pressed(key)
 
 func _mb(btn: int) -> bool:
-	return control and not walking() and Input.is_mouse_button_pressed(btn)
+	return control and not walking() and not cine.on and Input.is_mouse_button_pressed(btn)
 
 func _step_player(dt: float) -> void:
 	if pl.is_empty() or role != "pilot":
@@ -3394,6 +3413,11 @@ func _step_player(dt: float) -> void:
 		if P["respawn"] <= 0.0:
 			_spawn_player(true)
 		return
+	if cine.on:   # 電影鏡頭播放中：玩家的機體不動作
+		mouse_dx = 0.0
+		mouse_dy = 0.0
+		if launch.on:
+			return
 	if death.on:
 		death.step(dt)
 		return
@@ -3653,6 +3677,11 @@ func _step_damage_fx(dt: float) -> void:
 
 # ───────────── 主迴圈 ─────────────
 func _process(delta: float) -> void:
+	if started and cine.photo:   # 拍照：時間停住
+		_render_ships()
+		_update_cam(delta)
+		bhud.queue_redraw()
+		return
 	if not started:
 		menu_cam(delta)
 		bhud.queue_redraw()
@@ -3666,7 +3695,7 @@ func _process(delta: float) -> void:
 		_commander_move(minf(delta, 0.1))
 	elif role == "gunner" and started:
 		_gun_tick(minf(delta, 0.1))
-	var dt := minf(delta, 0.2 if big_step else 0.05)
+	var dt := cine.time(minf(delta, 0.2 if big_step else 0.05), delta)
 	gt += dt
 	if game_mode == "script":
 		_script_tick(dt)
@@ -3953,7 +3982,7 @@ func _render_ships() -> void:
 	var by_kind := {}
 	for list in [allies, enemies]:
 		for s in list:
-			if s.dead or s.hidden or (s.is_player and (pl["dead"] or (cam_mode == 1 and not death.out))):
+			if s.dead or s.hidden or (s.is_player and (pl["dead"] or (cam_mode == 1 and not death.out and not cine.on and not cine.photo))):
 				continue
 			if not by_kind.has(s.kind):
 				by_kind[s.kind] = []
@@ -4017,6 +4046,10 @@ func _render_shots() -> void:
 	shot_mm.visible_instance_count = n
 
 func _update_cam(dt: float) -> void:
+	if cine != null and (cine.photo or cine.on):
+		if cine.camera(dt):
+			cabin_hide()
+			return
 	if not started or (lookdev != null and lookdev.cam_locked):
 		return
 	if "--void-demo" in OS.get_cmdline_user_args():   # 測試用：立刻召喚一波，鏡頭看向鐵墓前方的黑洞閃現
@@ -4143,6 +4176,8 @@ func _update_cam(dt: float) -> void:
 
 # ───────────── 輸入 ─────────────
 func _input(e: InputEvent) -> void:
+	if started and cine != null and cine.input(e):
+		return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not bpaused:
 		var mr := (e as InputEventMouseMotion).relative
 		if cabin != null and cabin.on and _mb(MOUSE_BUTTON_MIDDLE):   # 按住中鍵＝轉頭，不轉機身
