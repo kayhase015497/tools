@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 49   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 50   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -92,6 +92,9 @@ class BShip:
 	var fx_t := 0.0
 	var set_home := false
 	var shield_fx_t := -9.0
+	var fl: Array = []        # 防空砲塔（flak.gd）
+	var fl_c: Array = []
+	var fl_t := 0.0
 	var fly_prev := 1e9       # 上一次與鏡頭的距離（掠過音效偵測）
 
 class BShot:
@@ -153,6 +156,8 @@ var bhud: Control
 var shot_mm: MultiMesh
 var glow_mm: MultiMesh
 var fxe: Node3D
+var fxc: FxCore              # Build 50：GPU 特效核心
+var flak: Flak
 # ───── 指揮官模式 ─────
 var role := "pilot"          # "pilot"／"commander"
 var cc := {"az": 0.6, "pol": 1.0, "dist": 6000.0, "tx": 0.0, "ty": 1200.0, "tz": -7000.0}   # 軌道鏡頭（目前值）
@@ -282,6 +287,12 @@ func _ready() -> void:
 	_load_fleets()
 	_make_shot_render()
 	_make_glow()
+	fxc = FxCore.new()
+	add_child(fxc)
+	Explosion.core = fxc
+	flak = Flak.new()
+	flak.bt = self
+	flak.fx = fxc
 	fxe = load("res://scripts/fx_extra.gd").new()
 	fxe.battle = self
 	add_child(fxe)
@@ -330,6 +341,14 @@ func _ready() -> void:
 	prof_on = "--prof" in OS.get_cmdline_user_args()
 	autoplay = "--autoplay" in OS.get_cmdline_user_args()
 	big_step = "--bigstep" in OS.get_cmdline_user_args()
+	for a_ in args:   # 開發用：--dev=<絕對路徑.gd> 掛上測試腳本（extends Node，有 battle 變數），一次拍多個指定畫面
+		if a_.begins_with("--dev="):
+			var ds := GDScript.new()
+			ds.source_code = FileAccess.get_file_as_string(a_.substr(6))
+			if ds.reload() == OK:
+				var dn: Node = ds.new()
+				dn.set("battle", self)
+				add_child(dn)
 	print("[battle] ready allies=", allies.size(), " enemies=", enemies.size())
 
 
@@ -976,6 +995,10 @@ func _load_data() -> void:
 	var f := FileAccess.open("res://data/battle_data.json", FileAccess.READ)
 	data = JSON.parse_string(f.get_as_text())
 	f.close()
+	var g := FileAccess.open("res://data/radio.json", FileAccess.READ)   # Build 50：四語無線電（與語音同一份來源 tools-src/audio/radio_lines.py）
+	if g != null:
+		data["RADIO"] = JSON.parse_string(g.get_as_text())
+		g.close()
 
 func tr_(key: String) -> String:
 	var d: Dictionary = data["str"].get(lang, data["str"]["en"])
@@ -987,8 +1010,8 @@ func start_game(mode_: String, lang_: String, voice_: String, role_: String = "p
 	voice_sel = voice_
 	ui.sel_lang = lang_
 	started = true
-	enemy_hp = 0.8 if game_mode == "script" else 1.0
-	enemy_dmg = 0.75 if game_mode == "script" else 1.0
+	enemy_hp = 0.8 if game_mode == "script" else (2.22 if game_mode == "clash" else 1.0)   # 會戰平衡與網頁 v3 CLASH_BAL 相同
+	enemy_dmg = 0.75 if game_mode == "script" else (2.63 if game_mode == "clash" else 1.0)
 	tomb_on = game_mode != "clash"
 	if tomb_root != null:
 		tomb_root.visible = tomb_on
@@ -1215,7 +1238,7 @@ func _load_fleets() -> void:
 				Lighting.mark_caster(mmi)
 			add_child(mmi)
 			parts.append({"mm": mm, "local": p["local"]})
-		fleets[kind] = {"parts": parts, "guide": guide_pos, "sc": sc, "center": center, "cap": cap, "cockpit": cp_pos, "engines": eng}
+		fleets[kind] = {"parts": parts, "guide": guide_pos, "sc": sc, "center": center, "size": aabb.size, "cap": cap, "cockpit": cp_pos, "engines": eng}
 
 func _make_shot_render() -> void:
 	shot_mm = MultiMesh.new()
@@ -1372,14 +1395,14 @@ func _make_cam_hud() -> void:
 
 # ───────────── 音效（取樣檔與網頁版相同，由 tools-src/audio/build_sfx.py 合成） ─────────────
 func _make_audio() -> void:
-	for nm in ["blaster", "enemy_blaster", "cannon", "explosion_small", "explosion_med", "explosion_big", "hit_hull", "shield_hit", "flyby", "missile_launch"]:
+	for nm in ["blaster", "enemy_blaster", "cannon", "explosion_small", "explosion_med", "explosion_big", "hit_hull", "shield_hit", "flyby", "missile_launch", "breath", "creak", "near_miss", "steam", "step", "switch", "ui"]:
 		var arr: Array = []
 		for i in range(1, 11):   # 爆炸各 10 種；其他音效較少，不存在的編號自動略過
 			var path := "res://assets/sfx/%s_%d.mp3" % [nm, i]
 			if ResourceLoader.exists(path):
 				arr.append(load(path))
 		sfx[nm] = arr
-	for nm in ["lance", "lock_acquired", "lock_tick", "respawn", "alarm", "afterburner", "beam_fire", "capital_death", "hit_tick", "kill_confirm"]:
+	for nm in ["lance", "lock_acquired", "lock_tick", "respawn", "alarm", "afterburner", "beam_fire", "hit_tick", "blastdoor", "boot", "canopy", "catapult", "charge", "clamp", "decomp", "dock", "drone", "eng_ab", "eng_idle", "eng_thrust", "glass_crack", "hangar_amb", "harness", "klaxon", "lift", "railout", "tool"]:
 		var path2 := "res://assets/sfx/%s.mp3" % nm
 		if ResourceLoader.exists(path2):
 			sfx[nm] = [load(path2)]
@@ -1636,6 +1659,24 @@ func sfx_play(nm: String, pos: Variant = null, vol_db: float = 0.0, rate_gap: fl
 	victim.set_meta("score", score)
 	victim.play()
 
+## 爆炸聲（Build 50，同網頁 v3 build 51）：親手擊毀的一定播、立刻播、最大聲；其他依到耳音量取捨，同一瞬間只留最大聲的
+var _boom_t := -9.0
+var _boom_g := 0.0
+func boom_sfx(pos: Vector3, size: float, mine: bool = false) -> void:
+	var nm := "explosion_small" if size < 2.0 else ("explosion_med" if size < 8.0 else "explosion_big")
+	if mine:
+		sfx_play("explosion_med" if nm == "explosion_small" and randf() < 0.6 else nm, null, 1.0)
+		if nm == "explosion_big":
+			fxc.later(randf_range(0.45, 0.75), func(): sfx_play("explosion_med", null, -3.0))
+		return
+	var ref := 520.0 if size < 2.0 else (1000.0 if size < 8.0 else 2400.0)
+	var g := (1.6 if size >= 8.0 else 1.2) / (1.0 + pow(pos.distance_to(cam.global_position) / ref, 1.15))
+	if g < 0.09 or (gt - _boom_t < 0.16 and g < _boom_g * 1.3):
+		return
+	_boom_t = gt
+	_boom_g = g
+	sfx_play(nm, pos, 1.0, 0.0, ref)
+
 # ───────────── 小工具 ─────────────
 func rr(a: float, b: float) -> float:
 	return randf_range(a, b)
@@ -1704,10 +1745,56 @@ func radio_say(u: BShip, cat: String, force: bool = false) -> void:
 	radio_gate = now + 0.9
 	radio_last[u.id] = now
 	var arr: Array = data["RADIO"][cat]
-	var line: Array = arr[randi() % arr.size()]
-	radio_lines.append({"t": now, "cs": ("✕ " if cat == "final" else "") + u.cs, "text": str(line[1]) if lang == "zh" else str(line[0]), "cat": cat, "life": 11.0 if cat == "final" else 8.0})
+	var li := randi() % arr.size()
+	var line: Array = arr[li]
+	radio_lines.append({"t": now, "cs": ("✕ " if cat == "final" else "") + u.cs, "text": str(line[maxi(["en", "zh", "ja", "ko"].find(lang), 0)]), "cat": cat, "life": 11.0 if cat == "final" else 8.0})
+	_vox_say(u, cat, li, dist)
 	while radio_lines.size() > 6:
 		radio_lines.pop_front()
+
+# ── 僚機無線電語音（Build 50；網頁 v3 build 55 的情感演出，Qwen3-TTS）──
+var vox_on := true
+var vox_p: AudioStreamPlayer
+var vox_next := 0.0
+var vox_final := 0.0
+var vox_last: Array[String] = []
+func vox_lang() -> String:
+	return lang if voice_sel == "follow" else voice_sel
+func _vox_play(nm: String, db: float) -> bool:
+	if vox_p == null:
+		vox_p = AudioStreamPlayer.new()
+		vox_p.bus = "Voice"
+		add_child(vox_p)
+	var path := "res://assets/voice/radio/%s/%s.mp3" % [vox_lang(), nm]
+	if not ResourceLoader.exists(path):
+		return false
+	vox_p.stream = load(path)
+	vox_p.volume_db = db
+	vox_p.play()
+	return true
+## 陣亡句可以打斷一般通話，但至少隔 11 秒；劇情台詞播放時不插話；最近 8 句不重複
+func _vox_say(u: BShip, cat: String, i: int, dist: float) -> void:
+	if not vox_on or vox_lang() == "off" or (voice_player != null and voice_player.playing):
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	var fin := cat == "final"
+	if (now < vox_final or now < vox_next - 5.0) if fin else now < vox_next:
+		return
+	var key := cat + str(i)
+	if key in vox_last:
+		return
+	if not _vox_play("%s_%d" % [key, u.id % 5], (-1.0 if fin else (-2.0 if cat == "hit" else -3.0)) - 4.0 * clampf(dist / 9000.0, 0.0, 1.0)):
+		return
+	vox_last.append(key)
+	if vox_last.size() > 8:
+		vox_last.pop_front()
+	vox_next = now + (7.4 if fin else 2.6) + randf_range(2.8, 6.0)
+	if fin:
+		vox_final = now + randf_range(11.0, 16.0)
+func vox_control(k: String) -> void:   # 太空站管制
+	if vox_on and vox_lang() != "off" and not (voice_player != null and voice_player.playing):
+		_vox_play("ctrl_" + k, 0.0)
+		vox_next = maxf(vox_next, Time.get_ticks_msec() / 1000.0 + 4.5)
 
 func mk_ship(kind: String, pos: Vector3, h: float = 0.0, k: float = 1.0) -> BShip:
 	var d: Dictionary = DEF[kind]
@@ -1797,6 +1884,9 @@ func _init_world() -> void:
 	o.thr = 0.5
 	o.is_orig = true
 	_seize(o)
+	for a in allies:
+		if a.kind == "hss":
+			hss_at = a.pos
 	for i in range(2):
 		_spawn_wave()
 	next_wave = gt + 28.0
@@ -1848,18 +1938,25 @@ func _spawn_wave() -> void:
 	wave += 1
 	var w := wave
 	var S := fsc()
-	var n_w := roundi(float(mini(2 + w / 2, 8) + mini(4, w / 3)) * (1.0 + (S - 1) * 0.8))
-	var n_f := (mini(14 + w * 4, 70) + mini(30, w * 2)) * S
+	var free := game_mode == "free"
+	var cm := 1.5 if game_mode == "clash" else 1.0
+	var n_w := roundi(roundf((mini(2 + w / 2, 8) + (mini(4, w / 3) if free else 0)) * (1.0 + (S - 1) * 0.8)) * cm)
+	var n_f := roundi((mini(14 + w * 4, 70) + (mini(30, w * 2) if free else 0)) * S * cm)
 	var live := 0
 	for e in enemies:
 		if e.kind == "whale" and not e.dead:
 			live += 1
 	var live_f := enemies.size() - live
-	var az := rr(-0.5, 0.5)
+	# 敵軍均勻分布在鐵墓與聯軍陣線之間的整個正面空間（Halton 低差異點，不會擠成一團）
+	var off := randi() % 1000
+	var face := hss_at if hss_at != Vector3.ZERO else TOMB_POS + Vector3(0, 0, 8200)
+	var spot := func(i: int, r0: float, r1: float) -> Array:
+		var q := ring_pos(r0 + (r1 - r0) * halton(off + i, 5), -1.2 + 2.4 * halton(off + i, 2), -0.85 + 1.7 * halton(off + i, 3))
+		return [q, atan2(face.x - q.x, face.z - q.z)]
 	for i in range(n_w):
-		if float(live + i) >= 22.0 * (1.0 + (S - 1) * 0.8):
+		if float(live + i) >= (22.0 if free else 16.0) * (1.0 + (S - 1) * 0.8) * cm:
 			break
-		var q := _spot(rr(3300, 4000), 0.9, az)
+		var q: Array = spot.call(i, 3400.0, 7600.0)
 		var k := rr(0.8, 1.5)
 		var qp: Vector3 = q[0]
 		_void_in(qp, true, func():
@@ -1867,13 +1964,40 @@ func _spawn_wave() -> void:
 			s2.hp = s2.d["hp"] * k * enemy_hp
 			s2.hp_max = s2.hp)
 	for i in range(n_f):
-		if live_f + i >= 140 * S:
+		if live_f + i >= (140 if free else 110) * S * cm:
 			break
-		var q2 := _spot(rr(3000, 4200), 1.1, az)
+		var q2: Array = spot.call(i + 500, 3200.0, 7800.0)
 		var q2p: Vector3 = q2[0]
 		_void_in(q2p, false, func(): mk_fighter("fly", q2p, q2[1]))
 	if revealed or game_mode == "free":
 		say("Antimatter Legion wave %d emerging from the Irontomb" % w, "反物質軍團第 %d 波自鐵墓外圍湧出" % w, true)
+
+static func halton(i: int, b: int) -> float:
+	var f := 1.0
+	var r := 0.0
+	while i > 0:
+		f /= b
+		r += f * (i % b)
+		i = i / b
+	return r
+
+## 突擊隊（會戰第 2 波起）：母艦直接虛空躍遷到空間站旁，逼你回防
+func _clash_strike() -> void:
+	if wave < 2 or hss_at == Vector3.ZERO:
+		return
+	var n := roundi((1 + wave / 3) * (1.0 + (fsc() - 1) * 0.8) * 2.0)
+	var base := randf() * TAU
+	for i in range(n):
+		var a := base + i * 0.5
+		var rd := rr(1900.0, 2600.0)
+		var q := hss_at + Vector3(cos(a) * rd, rr(-700, 700), sin(a) * rd)
+		var h := atan2(hss_at.x - q.x, hss_at.z - q.z)
+		var k := rr(0.9, 1.4)
+		_void_in(q, true, func():
+			var s2 := mk_ship("whale", q, h, k)
+			s2.hp = s2.d["hp"] * k * enemy_hp
+			s2.hp_max = s2.hp)
+	say("Legion strike group jumping in on the Space Station!", "反物質軍團突擊隊躍遷至空間站旁！回防！", true)
 
 # 黑洞閃現（Build 33）：先在虛空撕開漩渦，延遲後才真正生成艦艇。大型艦完整特效（VoidFx 池），戰機只有紫色閃光＋錯開的出現時間（避免同一幀生成上百艘）
 var void_q: Array = []
@@ -1923,6 +2047,7 @@ func _clash_tick(dt: float) -> void:
 	if wave < CLASH_WAVES and gt >= next_wave:
 		next_wave = gt + 42.0
 		_spawn_wave()
+		_clash_strike()
 		if wave == CLASH_WAVES:
 			say("Final Legion wave inbound!", "反物質軍團最後一波來襲！", true)
 	var hss_alive := false
@@ -2161,10 +2286,7 @@ func _kill(s: BShip, src: BShip) -> void:
 	if s.dead:
 		return
 	s.dead = true
-	if float(s.d["boom"]) >= 9.0:
-		sfx_play("capital_death", s.pos, 3.0, 0.4, 1600.0)
-	if src != null and s.side == 1 and (src.is_player or src == gun_ship):
-		sfx_play("kill_confirm", null, -5.0, 0.1)
+	var mine := src != null and s.side == 1 and (src.is_player or src == gun_ship)
 	var length := float(KMODEL[s.kind][1]) * s.k if KMODEL.has(s.kind) else 100.0
 	if s.side == 1 and src != null and src.side == 0:
 		kills += 1
@@ -2184,12 +2306,10 @@ func _kill(s: BShip, src: BShip) -> void:
 	if size >= 60.0:
 		fxe.heat_ring(s.pos, size)
 	var bm_: float = s.d["boom"]
-	sfx_play("explosion_big" if bm_ >= 9.0 else ("explosion_med" if bm_ >= 3.0 else "explosion_small"), s.pos, 2.0 if bm_ >= 9.0 else 0.0, 0.05, 700.0 if bm_ >= 3.0 else 200.0)
-	var d_boom: float = s.pos.distance_to(cam.global_position)
-	if bm_ >= 3.0 and d_boom > 1800.0:   # 遠處爆炸：聲音比火光晚到（壓縮音速 1500 m/s）、再補一層低頻悶響
+	boom_sfx(s.pos, bm_, mine)
+	if bm_ >= 9.0 and s.pos.distance_to(cam.global_position) > 1800.0:   # 遠方大爆炸：晚一點到的低沉回響
 		var pos_: Vector3 = s.pos
-		var nm_: String = "explosion_big" if bm_ >= 9.0 else "explosion_med"
-		get_tree().create_timer(minf(d_boom / 1500.0, 3.5)).timeout.connect(func(): sfx_play(nm_, pos_, -7.0, 0.0, 1400.0))
+		fxc.later(minf(s.pos.distance_to(cam.global_position) / 1500.0, 2.5), func(): sfx_play("explosion_big", pos_, -7.0, 0.0, 1400.0))
 	if float(s.d["boom"]) >= 3.0:
 		say(str(s.d["name"]) + " destroyed" + (" · " + s.cs if s.side == 0 else ""), str(s.d["name"]) + " 被擊毀", s.side == 0)
 	if s.kind == "awacs":
@@ -2392,7 +2512,7 @@ func _step_vls(m: BShot, dt: float) -> bool:
 		if dist < tg.rad + 14.0:
 			Explosion.spawn(self, m.pos, 40.0, m.side, 0, false)
 			fxe.heat_ring(m.pos, 30.0)
-			sfx_play("explosion_small", m.pos, -2.0, 0.05, 500.0)
+			boom_sfx(m.pos, 1.4)
 			damage(tg, m.dmg, m.pos, m.src)
 			return false
 	else:
@@ -2417,7 +2537,7 @@ func _step_missile(m: BShot, dt: float) -> bool:
 		if dist < tg.rad + 14.0:
 			Explosion.spawn(self, m.pos, 40.0 if m.big else 28.0, m.side, 0, false)
 			fxe.heat_ring(m.pos, 30.0)
-			sfx_play("explosion_small", m.pos, -2.0, 0.05, 500.0)
+			boom_sfx(m.pos, 1.4)
 			damage(tg, m.dmg, m.pos, m.src)
 			return false
 	else:
@@ -2775,20 +2895,14 @@ func ai_capital(s: BShip, dt: float) -> void:
 					tg4 = random_target(s.pos, foes, rg, is_big, s.side)
 			if tg4 != null:
 				_fire_ship_missiles(s, tg4, ms)
-	# 速射砲：只打戰機
-	s.cd -= dt
-	if s.cd <= 0.0 and d.has("flak"):
-		var fl: Dictionary = d["flak"]
-		s.cd = float(fl["cd"]) * rr(0.7, 1.3)
-		var tg5 := random_target(s.pos, foes, float(s.d.get("flak_r", 1700.0)), is_fgt, s.side)
-		if tg5 == null and s.side == 1 and not pl.is_empty() and not pl["dead"] and s.pos.distance_to((pl["ship"] as BShip).pos) < 1700.0:
-			tg5 = pl["ship"]
-		if tg5 != null:
-			var gp := gun_pos(s)
-			var aim := lead_point(gp, tg5, float(fl["bs"])) + Vector3(rr(-1, 1), rr(-1, 1), rr(-1, 1)) * 30.0
-			fire_shot(s, gp, (aim - gp).normalized(), float(fl["bs"]), float(fl["dmg"]), float(fl["w"]), float(fl["len"]), fl["col"], 2.2)
-			if gp.distance_squared_to(cam.global_position) < 4000.0 * 4000.0:
-				sfx_play("blaster" if s.side == 0 else "enemy_blaster", gp, -6.0, 0.08, 400.0)
+	if d.has("flak"):
+		flak.step(s, foes, dt)
+
+func hull_ext(s: BShip) -> Vector3:   # 艦體半長（公尺，艦體座標）
+	var f: Dictionary = fleets.get(s.kind, {})
+	if f.is_empty():
+		return Vector3.ONE * s.rad * 0.4
+	return (f["size"] as Vector3) * (float(f["sc"]) * s.k * 0.46)
 
 func _awacs_unit() -> BShip:
 	for a in allies:
@@ -2866,7 +2980,7 @@ func _fire_beam(s: BShip, tg: BShip, spec: Dictionary) -> void:
 		(beam_pool[vis]["node"] as Node3D).visible = true
 	bbeams.append({"s": s, "tg": tg, "spec": spec, "age": 0.0, "tick": 0.0, "off": off, "vis": vis})
 	_flash(gun_pos(s), float(spec["w"]) * 7.0, 0.4, spec["col"])
-	sfx_play("cannon", s.pos, 0.0, 0.12, 900.0)
+	sfx_play("cannon", s.pos, -4.0, 0.3, 700.0)
 	if s == gun_ship:   # 能量海嘯只給砲手操作的艦與旗艦級
 		sfx_play("beam_fire", null, -2.0, 1.2)
 	elif s.d["cls"] == "cap":
@@ -3401,8 +3515,9 @@ func _process(delta: float) -> void:
 		next_wave = gt + maxf(13.0, 32.0 - wave * 1.8)
 		_spawn_wave()
 	if gt >= next_reinf:
-		next_reinf = gt + 11.0
-		_reinforce()
+		next_reinf = gt + (45.0 if game_mode == "clash" else 11.0)
+		if game_mode != "clash" or wave < CLASH_WAVES:
+			_reinforce()
 	if gt >= next_launch:
 		next_launch = gt + 7.0
 		_launch_fighters()
@@ -3410,6 +3525,7 @@ func _process(delta: float) -> void:
 		last_alloc = gt
 		_allocate_targets()
 	var t0 := Time.get_ticks_usec()
+	flak.tick(dt)
 	_build_grid()
 	_pf("grid", t0)
 	t0 = Time.get_ticks_usec()
@@ -3483,6 +3599,7 @@ func _process(delta: float) -> void:
 	if post_mat != null:   # 受擊色差脈衝（疊在設定的色差上）
 		var ca0: float = float(opt["post_ca"])
 		post_mat.set_shader_parameter("ca", ca0 + (hurt_k * 1.4 if ca0 > 0.0 else 0.0))
+	fxc.update(dt)
 	fxe.update(dt)
 	_void_tick(dt)
 	_pf("render", t0)
