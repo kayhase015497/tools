@@ -409,18 +409,6 @@ export function tombize(nm, albedoK) {   // 鐵墓：本體壓暗，只留一圈
   return nm;
 }
 
-/* v3 build 58：鐵墓精雕版材質。骨面有縱向裂紋與凹蝕、遮蔽來自頂點色；邊緣紅色逆光；往下半身漸漸沒入紅霧；掌心與胸腔的紫光隨心跳起伏 */
-const TOMBC = { armor: [.040, .026, .036, .15, .60], bone: [.115, .080, .096, .05, .62], dark: [.004, .002, .004, 0, .9], thorn: [.085, .036, .040, .1, .6], glow: [.05, .03, .16, 0, .35], core: [.6, .5, .8, 0, .3], hand: [.10, .06, .20, 0, .4] };
-const TOMBE = { glow: [.42, .20, 1.45], core: [3.4, 2.2, 3.4], hand: [.62, .22, 1.10] };
-export function tombMaterial(name) {
-  const q = TOMBC[name] || TOMBC.bone, e = TOMBE[name], m = new W.MeshStandardNodeMaterial(); m.name = name; const p = positionGeometry, t = detailTexture(), ao = attribute('color', 'vec4').x;
-  const d = texture(t, vec2(p.x.add(p.z).mul(0.055), p.y.mul(0.018))), f = texture(t, vec2(p.x.sub(p.z).mul(0.21), p.y.mul(0.13))), crack = smoothstep(0.80, 0.97, oneMinus(abs(d.w.mul(2.0).sub(1.0)))), pit = smoothstep(0.55, 0.75, f.z);
-  const occ = ao.mul(ao).mul(0.85).add(0.15); m.colorNode = vec3(q[0], q[1], q[2]).mul(float(0.72).add(d.z.mul(0.5))).mul(oneMinus(crack.mul(e ? 0 : 0.55))).mul(oneMinus(pit.mul(e ? 0 : 0.28))).mul(occ); m.metalness = q[3]; m.roughnessNode = clamp(float(q[4]).add(d.x.sub(0.5).mul(0.25)), 0.2, 1.0);
-  const nv = clamp(dot(normalize(normalView), normalize(positionView.negate())), 0.0, 1.0), rim = pow(oneMinus(nv), 2.8), mist = smoothstep(30.0, -115.0, p.y), beat = pow(sin(dmgTime.mul(1.15)).mul(0.5).add(0.5), 3.0).mul(0.45).add(0.72);
-  let em = vec3(2.6, 0.13, 0.24).mul(rim).mul(0.80).mul(occ).add(vec3(0.105, 0.012, 0.030).mul(mist)); if (e) em = em.mul(0.35).add(vec3(e[0], e[1], e[2]).mul(beat).mul(float(0.55).add(d.x.mul(0.35)).add(rim.mul(0.8))).mul(occ.mul(0.6).add(0.4)));
-  m.emissiveNode = em; m.envMapIntensity = 0.22; if (window.SW2.envTex) m.envMap = window.SW2.envTex; return m;
-}
-
 /* ───────── v3：艦艇斷面熔融材質（對應 Godot 的 ship_break.gdshader 熔融部分）：近黑底＋餘燼熱點自發光，uBurn 由 1 降到 0 ───────── */
 export function breakMaterial(ember) {
   const uBurn = uniform(1.0);
