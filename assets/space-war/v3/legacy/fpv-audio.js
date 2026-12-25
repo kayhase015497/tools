@@ -22,7 +22,7 @@
   const VER = (document.currentScript && new URL(document.currentScript.src).search) || '';   // 版號：音檔換了就不會沿用瀏覽器快取
   let ctx = null, master = null, sfxBus = null, cineBus = null, quiet = false, rvSend = null, buffers = {}, loading = null, eng = null, mus = null;
   let musicOn = true, muted = false, voices = 0, refScale = 1;
-  const perName = {}, lastT = {}; let vSrc = null, rSrc = null, rTok = 0; const vBuf = {};
+  const perName = {}, lastT = {}; let vSrc = null, rSrc = null, rTok = 0, pBus = null, pLoop = null; const pLoad = {}, pLive = new Set(); const vBuf = {};
   const L = { x: 0, y: 0, z: 0, q: null };
   const MAX_VOICES = 160, CAP_K = 5;       // 總上限；各音效上限＝原值 × CAP_K
   const PRI = { kill_confirm: 9, hit_tick: 8, capital_death: 8, beam_fire: 5, lance: 9, respawn: 9, alarm: 9, lock_acquired: 9, lock_tick: 8, hit_hull: 8, explosion_big: 8, afterburner: 7, explosion_med: 6, missile_launch: 5, shield_hit: 5, cannon: 5, explosion_small: 4, flyby: 4, blaster: 2, enemy_blaster: 1 };
@@ -94,7 +94,7 @@
     if (!ctx) return; const t = ctx.currentTime, dt = clamp(t - actT, 0, 0.2); actT = t; act *= Math.exp(-dt / 4);
     const cock = typeof global.cockpitVisible === 'function' && global.cockpitVisible();
     // 艙內的聲音永遠清楚；艙外的聲音依處境變悶：座艙隔著玻璃與艦體、機庫裡更悶、離艦後先靜再湧入
-    const inside = sceneMode === 'inside', since = t - sceneT, hush = sceneMode === 'hush' ? (since < 0.55 ? 0 : Math.min(1, (since - 0.55) / 1.7)) : 1; if (sceneMode === 'hush' && since > 2.4) sceneMode = 'space';
+    const inside = sceneMode === 'inside', since = t - sceneT, hush = sceneMode === 'hush' ? (since < 0.55 ? 0 : Math.min(1, (since - 0.55) / 1.7)) : sceneMode === 'vacuum' ? 0.02 : 1; if (sceneMode === 'hush' && since > 2.4) sceneMode = 'space';
     extBus.gain.setTargetAtTime((inside ? 0.22 : cock ? 0.92 : 1) * hush, t, hush < 1 ? 0.03 : 0.15); extLp.frequency.setTargetAtTime((inside ? 420 : cock ? 15000 : 20000) * Math.max(0.03, hush * hush), t, 0.12); extHi.gain.setTargetAtTime(inside ? -5 : cock ? -1.5 : 0, t, 0.15);
     const walk = typeof WALK !== 'undefined' && WALK.on && WALK.mode === 'bay', hg = inside ? (walk ? 1 : 0.45) : 0; spaces.hangar.gain.setTargetAtTime(hg, t, 0.3); spaces.cockpit.gain.setTargetAtTime(cock && !walk ? 1 : 0, t, 0.3); spaces.space.gain.setTargetAtTime(inside ? 0.05 : cock ? 0.55 : 1, t, 0.3);
     if (amb) amb.gain.setTargetAtTime(muted || quiet ? 0 : Math.min(0.1, act * 0.005), t, 0.6);
@@ -225,6 +225,14 @@
     flyby(pos) { play('flyby', { pos, vol: 1.1, ref: 90, delay: false, wet: 0.1, max: 3, sweep: true }); },
     respawn() { play('respawn', { vol: 0.7, max: 1 }); },
     get talking() { return !!vSrc; },
+    /* 駕駛自己的喘息、驚呼（頭盔內，不分距離）；cut 用來在爆炸瞬間硬切 */
+    pilotLoad(url) { if (!ctx || vBuf[url] || pLoad[url]) return pLoad[url]; return (pLoad[url] = fetch(url + VER).then((r) => r.arrayBuffer()).then((ab) => ctx.decodeAudioData(ab)).then((b) => { vBuf[url] = b; }).catch(() => { delete pLoad[url]; })); },
+    pilot(url, vol, delay) {
+      if (!ctx || ctx.state !== 'running' || muted || quiet) return; if (!vBuf[url]) { A.pilotLoad(url); return; } if (pBus === null) { pBus = ctx.createGain(); pBus.connect(voiceBus); } const t = ctx.currentTime;
+      const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = vBuf[url]; s.playbackRate.value = 0.97 + Math.random() * 0.06; g.gain.value = vol; s.connect(g); g.connect(pBus); s.start(t + (delay || 0)); pLive.add(s); s.onended = () => pLive.delete(s);
+    },
+    pilotCut(sec) { if (!ctx || !pBus) return; const t = ctx.currentTime, b = pBus; b.gain.setTargetAtTime(0, t, Math.max(0.01, sec / 3)); for (const s of pLive) { try { s.stop(t + sec + 0.05); } catch (e) {} } pLive.clear(); pBus = ctx.createGain(); pBus.connect(voiceBus); },
+    pilotLoop(url, vol) { if (!ctx) return; if (!url) { if (pLoop) { pLoop.g.gain.setTargetAtTime(0, ctx.currentTime, 0.05); try { pLoop.s.stop(ctx.currentTime + 0.3); } catch (e) {} pLoop = null; } return; } if (!vBuf[url] || muted) return; if (!pLoop) { pLoop = { s: ctx.createBufferSource(), g: ctx.createGain() }; pLoop.s.buffer = vBuf[url]; pLoop.s.loop = true; pLoop.g.gain.value = 0; pLoop.s.connect(pLoop.g); pLoop.g.connect(sfxBus); pLoop.s.start(); } pLoop.g.gain.setTargetAtTime(vol, ctx.currentTime, 0.1); },
     radioStop() { rTok++; if (rSrc) { rSrc.g.gain.setTargetAtTime(0, ctx.currentTime, 0.03); try { rSrc.s.stop(ctx.currentTime + 0.15); } catch (e) {} rSrc = null; } },
     /* 無線電通話：走台詞匯流排（語音滑桿、不受爆炸壓縮影響）；一次只有一句 */
     radio(url, vol, pan) {

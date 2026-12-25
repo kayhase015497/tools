@@ -4,6 +4,7 @@
  * 一張執行期產生的 256² 無縫雜訊圖做三平面投影計算：貼再近都不會糊，也沒有貼圖下載量。 */
 import * as W from 'three/webgpu';
 import { Fn, float, vec2, vec3, vec4, uniform, attribute, texture, uv, positionGeometry, normalGeometry, abs, pow, dot, mix, smoothstep, clamp, max, sin, fract, step, bumpMap, time, exp, oneMinus, positionWorld, cameraPosition, normalWorld, normalize, length, positionLocal } from 'three/tsl';
+import { fbm2 } from './tsl-lib.js';
 
 let _tex = null;
 export function detailTexture() {   // R 細顆粒｜G 刮痕｜B 污漬（低頻）｜A 中頻
@@ -134,4 +135,15 @@ export function tugMat(name) {
   if (!C) { m = new W.MeshBasicNodeMaterial({ fog: false }); m.toneMapped = false; m.colorNode = name === 't_win' ? vec3(1.5, 1.05, 0.55) : vec3(0.5, 1.5, 2.6); }
   else { m = new W.MeshStandardNodeMaterial(); m.colorNode = vec3(C[0], C[1], C[2]).mul(mix(float(0.35), float(1), vc.x)).mul(float(0.85).add(vc.z.mul(0.3))); m.roughness = C[3]; m.metalness = C[4]; if (window.SW2.envTex) { m.envMap = window.SW2.envTex; m.envMapIntensity = 0.35; } }
   cache.set(k, m); return m;
+}
+
+/* v3 build 56：座艙內的火舌（公告板；uv.y 由下往上）。雜訊往上捲、邊緣撕裂，底部白熱、頂端暗紅 */
+export function flameMat() {
+  const m = additive(new W.MeshBasicNodeMaterial({ side: W.DoubleSide, fog: false })); m.toneMapped = false; const u = { uK: uniform(0), uT: uniform(0) }, sd = attribute('aSeed', 'float');
+  m.colorNode = Fn(() => {
+    const q = uv(), x = q.x.sub(0.5), y = q.y, t = u.uT, sway = fbm2(vec2(y.mul(1.7).add(sd), t.mul(1.1).add(sd))).sub(0.47).mul(y).mul(0.9), X = x.add(sway);
+    const n = fbm2(vec2(X.mul(5.0).add(sd.mul(7.3)), y.mul(2.6).sub(t.mul(2.3)))), n2 = fbm2(vec2(X.mul(11.0).sub(sd.mul(3.1)), y.mul(5.0).sub(t.mul(3.6)))), h = y.div(u.uK.mul(0.85).add(0.08));
+    const w = oneMinus(smoothstep(0.10, 0.48, abs(X).mul(float(0.85).add(y.mul(0.8))))), f = clamp(n.mul(1.25).add(n2.mul(0.55)).add(0.18).sub(h.mul(0.95)), 0.0, 1.0).mul(w).mul(smoothstep(0.0, 0.05, y)).mul(oneMinus(smoothstep(0.62, 0.98, y))), e = smoothstep(0.05, 0.55, f);
+    const c = mix(vec3(0.55, 0.05, 0.0), vec3(2.3, 0.62, 0.07), smoothstep(0.05, 0.40, f)), c2 = mix(c, vec3(3.4, 2.2, 0.85), smoothstep(0.42, 0.85, f)); return vec4(c2.mul(e).mul(smoothstep(0.0, 0.12, u.uK)), 1.0);
+  })(); m.uniforms = u; return m;
 }

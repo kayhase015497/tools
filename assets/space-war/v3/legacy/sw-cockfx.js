@@ -42,17 +42,18 @@ Object.assign(HAND_ACTS, {
   dieBreach: { side: 'RL', dur: 2.7, w: (t) => smooth(clamp((t - .10) / .16, 0, 1)), pose(S, t, s) { const g = s === 'R' ? -1 : 1, D = DYING.side, k = smooth(clamp((t - .15) / .35, 0, 1)); freePose(S, -D * (.10 + k * .10) + g * .14, -.10 + k * .05 + Math.sin(t * 21 + g) * .02, .36 + k * .03, [-D * .62, .35, .70], [g * .3, .75, -.55], 'open', .16); } }
 });
 function dyingStart() {
-  const P = player; if (DYING.on || P.dead) return; const calm = POV.k + POV.shakeK < 0.05; let kinds = ['face', 'both', 'breach']; if (calm) kinds = ['face'];
-  if (WALK.on) walkEnd(); DYING.on = true; DYING.type = DYING.force || kinds[DYING.n++ % kinds.length]; DYING.t = 0; DYING.out = false; DYING.side = Math.random() < .5 ? 1 : -1; DYING.dur = DYING.type === 'breach' ? 3.1 : 2.6; DYING.spin.set(rnd(-.5, .5), rnd(-.4, .4), rnd(.7, 1.3) * (Math.random() < .5 ? -1 : 1)); HANDS.acts.length = 0;
-  if (DYING.type === 'face') { HANDS.act('dieFace'); HANDS.act('dieFaceL'); } else if (DYING.type === 'both') HANDS.act('dieBoth'); else { HANDS.act('dieBreach', 1.15); }
-  FPVAudio.play('explosion_med', { vol: .9, wet: .1 }); cam.shake = 1.4; hurtK = 1; POV.look.y = POV.look.p = 0;
+  const P = player; if (DYING.on || P.dead) return; const calm = POV.k + POV.shakeK < 0.05;
+  if (WALK.on) walkEnd(); DYING.on = true; DYING.type = DYING.force || diePick(calm); DYING.n++; DYING.t = 0; DYING.out = false; DYING.side = Math.random() < .5 ? 1 : -1; DYING.dur = DYING.type === 'breach' ? 3.1 : 2.6; DYING.spin.set(rnd(-.5, .5), rnd(-.4, .4), rnd(.7, 1.3) * (Math.random() < .5 ? -1 : 1)); HANDS.acts.length = 0;
+  if (DYING.type === 'face') { HANDS.act('dieFace'); HANDS.act('dieFaceL'); } else if (DYING.type === 'both') HANDS.act('dieBoth'); else if (DYING.type === 'breach') HANDS.act('dieBreach', 1.15);
+  dieBegin(); FPVAudio.play('explosion_med', { vol: .9, wet: .1 }); cam.shake = 1.4; hurtK = 1; POV.look.y = POV.look.p = 0;
 }
 function dyingStep(dt) {   // 由 stepPlayer 呼叫：戰機失控打轉，不接受操作
   const D = DYING, P = player; D.t += dt; const t = D.t; input.mx = input.my = 0; P.boost = false; P.hull = Math.max(1, P.hull); P.shield = 0;
-  P.w.lerp(D.spin, Math.min(1, dt * 1.6)); QT.setFromEuler(new THREE.Euler(P.w.x * dt, P.w.y * dt, P.w.z * dt)); P.q.multiply(QT).normalize(); P.vel.multiplyScalar(1 - dt * .12); P.pos.addScaledVector(P.vel, dt); const s = P.ship; s.x = P.pos.x; s.y = P.pos.y; s.z = P.pos.z; s.vx = P.vel.x; s.vy = P.vel.y; s.vz = P.vel.z;
-  cam.shake = Math.max(cam.shake * Math.exp(-dt * 5), .28); HANDS.hit = Math.max(HANDS.hit, .5);
-  if (Math.random() < dt * 14) nfxSparks(rnd(-.5, .5), rnd(-.5, -.25), rnd(.5, .85), 10, .9); if (Math.random() < dt * 3) { cam.shake = Math.min(1.5, cam.shake + .5); povKick(rnd(-.4, .4), rnd(-.3, .3), rnd(-.3, .2), rnd(-1, 1) * .6, rnd(-1, 1) * .6, rnd(-1, 1)); FPVAudio.play('hit_hull', { vol: .8, wet: .1 }); }
-  if (D.type === 'breach') {
+  P.w.lerp(D.spin, Math.min(1, dt * (D.def && D.def.calm ? .5 : 1.6))); QT.setFromEuler(new THREE.Euler(P.w.x * dt, P.w.y * dt, P.w.z * dt)); P.q.multiply(QT).normalize(); P.vel.multiplyScalar(1 - dt * .12); P.pos.addScaledVector(P.vel, dt); const s = P.ship; s.x = P.pos.x; s.y = P.pos.y; s.z = P.pos.z; s.vx = P.vel.x; s.vy = P.vel.y; s.vz = P.vel.z;
+  const quiet = D.def && D.def.calm || D.free; cam.shake = Math.max(cam.shake * Math.exp(-dt * 5), quiet ? .06 : .28); HANDS.hit = Math.max(HANDS.hit, quiet ? .12 : .5);
+  if (!quiet) { if (Math.random() < dt * 14) nfxSparks(rnd(-.5, .5), rnd(-.5, -.25), rnd(.5, .85), 10, .9); if (Math.random() < dt * 3) { cam.shake = Math.min(1.5, cam.shake + .5); povKick(rnd(-.4, .4), rnd(-.3, .3), rnd(-.3, .2), rnd(-1, 1) * .6, rnd(-1, 1) * .6, rnd(-1, 1)); FPVAudio.play('hit_hull', { vol: .8, wet: .1 }); } }
+  if (D.def) D.def.step(t, dt);
+  else if (D.type === 'breach') {
     const g = D.side; if (t > .35 && !BREACH.g.visible) { BREACH.set(g); GLASS.crackT = 1; cam.shake = 1.6; hurtK = 1; POV.rumble = 1.4; povKick(-g * .9, .1, -.2, .2, -g * 1.6, g * 1.4); nfxSparks(g * .5, -.2, .25, 90, 2.6, -g * 1.2); fx.emit(P.pos.x, P.pos.y, P.pos.z, 0, 0, 0, 1, .8, .5, 60, .2, 0, 1); FPVAudio.play('explosion_big', { vol: 1, wet: .05 }); FPVAudio.play('decomp', { vol: 1, wet: .05 }); FPVAudio.scene('hush'); }
     if (t > .35) { for (let i = 0; i < 5; i++) { const x = rnd(-.5, .5), y = rnd(-.6, .4), z = rnd(-.1, .8), dx = g * .52 - x, dy = -.24 - y, dz = .22 - z; NFX.emit(x, y, z, dx * 1.7, dy * 1.7, dz * 1.7, .55, .62, .7, rnd(.003, .009), .55, 0, 0); } BREACH.torn.material.uniforms.uHeat.value = 1.0 * Math.exp(-(t - .35) * .7); }
     const k = clamp((t - 1.0) / 1.15, 0, 1), e = k * k * (1.6 - .6 * k); POV.ext = POV.ext || new THREE.Vector3(); POV.ext.set(g * 1.35 * e, -.12 * Math.sin(e * 3) + .12 * e, .10 * e); POV.look.y = g * smooth(clamp((t - .4) / 1.1, 0, 1)) * (1.15 + e * .2) - g * smooth(clamp((t - 2.05) / .7, 0, 1)) * 2.6; POV.look.p = .12 * Math.sin(t * 3); POV.roll = g * e * 1.2;
@@ -61,15 +62,16 @@ function dyingStep(dt) {   // 由 stepPlayer 呼叫：戰機失控打轉，不�
   } else { POV.look.p = lerp(POV.look.p, D.type === 'both' ? -.05 : .04, dt * 3); if (t > 1.2 && GLASS.crackT < .8) { GLASS.crackT = .8; FPVAudio.play('glass_crack', { vol: 1, wet: .05 }); } if (t > D.dur - .5) P.fire = 1; }
   if (t >= D.dur) dyingEnd();
 }
-function dyingEnd() { const D = DYING; if (!D.on) return; D.on = false; BREACH.set(0); flashVeil('#ffe9d0', 1, .9); playerDie(); player.respawn = 3.2; POV.look.y = POV.look.p = 0; POV.roll = 0; if (POV.ext) POV.ext.set(0, 0, 0); HANDS.acts.length = 0; POV.rumble = 0; GLASS.crackT = 0; }
-function dyingCancel() { if (!DYING.on) return; DYING.on = false; BREACH.set(0); POV.look.y = POV.look.p = 0; POV.roll = 0; if (POV.ext) POV.ext.set(0, 0, 0); HANDS.acts.length = 0; GLASS.crackT = 0; }
+function dyingEnd() { const D = DYING; if (!D.on) return; D.on = false; BREACH.set(0); const boomed = D.boomed, dark = dieClean(true); if (!dark) flashVeil('#ffe9d0', 1, .9); playerDie(boomed); player.respawn = dark ? 1.6 : 3.2; POV.look.y = POV.look.p = 0; POV.roll = 0; if (POV.ext) POV.ext.set(0, 0, 0); HANDS.acts.length = 0; POV.rumble = 0; GLASS.crackT = 0; }
+function dyingCancel() { if (!DYING.on) return; DYING.on = false; BREACH.set(0); dieClean(false); POV.look.y = POV.look.p = 0; POV.roll = 0; if (POV.ext) POV.ext.set(0, 0, 0); HANDS.acts.length = 0; GLASS.crackT = 0; }
 
 /* 每幀：玻璃光照、裂紋、低血量火花 */
 const cockFire = new THREE.PointLight(0xff5a20, 0, 3); cockFire.position.set(.3, -.55, .5); cockScene.add(cockFire);
 let sparkT = 2;
 function cockFxUpdate(dt) {
   const P = player, U = GLASS.u, low = 1 - clamp(P.hull / P.hullMax / .4, 0, 1), inside = LAUNCH.on ? .12 : 1; U.uSun.value.copy(cockKey.position).sub(cockKey.target.position).normalize(); U.uSunK.value = inside; const c = Math.max(GLASS.crackT, low > .05 ? .35 + low * .4 : 0); U.uCrack.value += (c - U.uCrack.value) * Math.min(1, dt * (c > U.uCrack.value ? 14 : 3)); U.uFlash.value.set(cockFlash.color.r, cockFlash.color.g, cockFlash.color.b).multiplyScalar(Math.min(.5, cockFlash.intensity * .08));
-  for (const m of GLASS.meshes) m.visible = TIER > 0 || U.uCrack.value > .02; if (DYING.on && DYING.out) cockRoot.visible = false;
+  GLASS.meshes.forEach((m, i) => { m.visible = (TIER > 0 || U.uCrack.value > .02) && !(i === 0 && GLASS.broken); }); if (G.started) pilotLoad(); BITS.update(running3() ? dt : 0); if (DYING.on && DYING.out) cockRoot.visible = false;
+  if (DYING.free) { cockFire.intensity = 0; NFX.update(running3() ? dt : 0); return; }
   cockFire.intensity = DYING.on ? (2.4 + povNoise(POV.t * 23, 2) * 1.2) * Math.PI * clamp(DYING.t, 0, 1) : low * (.5 + .4 * povNoise(POV.t * 9, 4));
   if (low > .25 && !DYING.on && running3()) { sparkT -= dt; if (sparkT < 0) { sparkT = rnd(.8, 3) / (.4 + low); nfxSparks(rnd(-.55, .55), rnd(-.5, -.3), rnd(.6, .85), 16, .8); } }
   muzzleUpdate(dt); NFX.update(running3() ? dt : 0);

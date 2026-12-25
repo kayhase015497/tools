@@ -28,6 +28,7 @@ CABIN.init = function () {
 /* 太陽照進座艙：把世界的陽光方向換到機身座標，機身轉向時光影會掃過儀表板 */
 const _sl = new THREE.Vector3(), _iq = new THREE.Quaternion();
 function cabinLight(q) {
+  if (DYING.on && DYING.free) { cockKey.position.set(3, 4, -2).add(cockKey.target.position); cockKey.intensity = 1.8 * Math.PI; return; }
   _iq.copy(q).invert(); _sl.copy(SUN_DIR).applyQuaternion(_iq); cockKey.position.copy(_sl).multiplyScalar(6).add(cockKey.target.position);
   // 座艙頂與地板會擋光：陽光從機腹方向來時漸暗
   cockKey.intensity = 2.1 * Math.PI * clamp(0.55 + _sl.y * 1.1 + Math.max(0, _sl.z) * 0.35, 0, 1);

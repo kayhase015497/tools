@@ -35,7 +35,7 @@ export function beamMaterial() {
   const dirRaw = aB.sub(aA), L = length(dirRaw), dir = dirRaw.div(max(L, 1e-4));
   const trav = aP.w.greaterThan(0.0), head = u.mul(L.add(aP.w)), tail = head.sub(aP.w);
   const s = select(trav, aA.add(dir.mul(clamp(tail, 0.0, L))), aA), e = select(trav, aA.add(dir.mul(clamp(head, 0.0, L))), aB);
-  const alpha = select(trav, float(1.0), oneMinus(u).mul(oneMinus(u)));
+  const alpha = mix(oneMinus(u).mul(oneMinus(u)), float(1.0), step(1e-6, aP.w));   // 同 particleMaterial：不可把 age 只算在 select 的一個分支裡
   const mid = s.add(e).mul(0.5), toCam = cameraPosition.sub(mid), w = max(aP.z, length(toCam).mul(0.0022));
   const side = normalize(cross(dir, toCam).add(1e-5)).mul(w), v = positionLocal.y.add(0.5);
   const p = mix(s, e, v).add(side.mul(positionLocal.x.mul(2.0)));
@@ -62,7 +62,7 @@ export function particleMaterial(nz) {
   const mv = modelViewMatrix.mul(vec4(pw, 1.0)), px = clamp(size.mul(scale).div(max(nz || 1.0, mv.z.negate())), 0.0, 420.0);
   const m = fxMaterial();
   m.vertexNode = select(age.lessThan(0.0).or(age.greaterThan(aT.y)), vec4(2.0, 2.0, 2.0, 1.0), pointSpriteClip(mv.xyz, px, positionLocal.xy));
-  const vC = varying(vec4(aColor.rgb, select(aS.y.greaterThan(1.5), k, k.mul(k))), 'vPC'), vT = varying(aS.y, 'vPT');
+  const vC = varying(vec4(aColor.rgb, k.mul(mix(k, float(1.0), step(1.5, aS.y)))), 'vPC')   /* 不可用 select：age 會只在其中一個分支裡計算，其餘粒子的年齡恆為 0（build 43～55 的錯誤：火花不動也不熄） */, vT = varying(aS.y, 'vPT');
   m.colorNode = Fn(() => {
     const q = uv().sub(0.5), d = length(q);
     const soft = smoothstep(0.5, 0.0, d), a0 = soft.mul(soft).mul(1.4);

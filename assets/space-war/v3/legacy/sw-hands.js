@@ -80,6 +80,7 @@ function handsUpdate(dt) {
       _hs1.pos.copy(pos); _hs1.q.copy(q); _hs1.cur = null; _hs1.splay = 0; A.A.pose(_hs1, t, s); const w = A.A.w(t); pos.lerp(_hs1.pos, w); q.slerp(_hs1.q, w); if (_hs1.cur) for (let j = 0; j < 16; j++) want[j] = lerp(want[j], _hs1.cur[j], w); spl = lerp(spl, _hs1.splay, w);
     }
     if (HANDS.hit > .01) { const n = HANDS.hit * POV.shakeK; pos.x += povNoise(POV.t * 47, s === 'R' ? 3 : 8) * .006 * n; pos.y += povNoise(POV.t * 53, s === 'R' ? 5 : 9) * .007 * n; }
+    if (DYING.on && dt > 0) { const d = pos.distanceTo(S.pos), m = 3.6 * dt; if (d > m) { const k = m / d; pos.lerpVectors(S.pos, pos, k); q.slerpQuaternions(S.q, q, Math.max(k, .25)); } }   // 動作銜接時手不會瞬移
     S.pos.copy(pos); S.q.copy(q); S.splay = spl; const a = 1 - Math.exp(-dt * 28); for (let i = 0; i < 16; i++) S.cur[i] += (want[i] - S.cur[i]) * a; solveArm(s, S);
   }
 }
