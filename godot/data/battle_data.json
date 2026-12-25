@@ -791,7 +791,54 @@
    "awacsOn": "IPC SID ONLINE",
    "awacsOff": "IPC SID OFFLINE · local control",
    "kills": "Kills",
-   "ships": "Ships"
+   "ships": "Ships",
+   "keysPilot": [
+    "[color=#ffd98a]Mouse[/color] pitch / yaw",
+    "[color=#ffd98a]W / S[/color] throttle",
+    "[color=#ffd98a]Q / E[/color] roll",
+    "[color=#ffd98a]A D R F[/color] strafe",
+    "[color=#ffd98a]Shift[/color] afterburner",
+    "[color=#ffd98a]X[/color] full stop",
+    "[color=#ffd98a]LMB / Space[/color] lasers",
+    "[color=#ffd98a]RMB / Ctrl[/color] missile",
+    "[color=#ffd98a]T[/color] lock · [color=#ffd98a]Y[/color] next · [color=#ffd98a]U[/color] IPC SID tasking",
+    "[color=#ffd98a]C[/color] focus fire · [color=#ffd98a]G[/color] charge (call support)",
+    "[color=#ffd98a]V[/color] camera · [color=#ffd98a]Z[/color] assist · [color=#ffd98a]I[/color] invert",
+    "[color=#ffd98a]Tab[/color] switch to Commander · [color=#ffd98a]M[/color] music · [color=#ffd98a]P[/color] pause",
+    "[color=#ffd98a]MMB[/color] look around · [color=#ffd98a]Wheel[/color] lean in",
+    "[color=#ffd98a]L[/color] land on the station (again: auto-dock)",
+    "[color=#ffd98a]F[/color] leave the seat (walk in the hangar or the aft cabin)",
+    "[color=#ffd98a]F2[/color] photo mode"
+   ],
+   "keysCmd": [
+    "[color=#ffd98a]Left-click / drag[/color] select (double-click: same type)",
+    "[color=#ffd98a]Right-click[/color] move / attack",
+    "[color=#ffd98a]Right-drag[/color] rotate · [color=#ffd98a]Middle-drag / WASD[/color] pan",
+    "[color=#ffd98a]Wheel[/color] zoom to cursor · [color=#ffd98a]Q / E[/color] order height",
+    "[color=#ffd98a]Shift or Ctrl + 1–9[/color] set group · [color=#ffd98a]1–9[/color] recall (twice: go there)",
+    "[color=#ffd98a]F[/color] focus selection · [color=#ffd98a]Home[/color] station · [color=#ffd98a]Ctrl+A[/color] all",
+    "[color=#ffd98a]C[/color] charge · [color=#ffd98a]X[/color] hold · [color=#ffd98a]T[/color] focus Irontomb",
+    "[color=#ffd98a]Tab[/color] Pilot · [color=#ffd98a]M[/color] music · [color=#ffd98a]P / Esc[/color] pause",
+    "[color=#ffd98a]F2[/color] photo mode"
+   ],
+   "keysGunner": [
+    "[color=#ffd98a]Mouse[/color] aim the guns",
+    "[color=#ffd98a]LMB / Space[/color] main cannon + pulse guns",
+    "[color=#ffd98a]RMB / Ctrl[/color] missile salvo",
+    "[color=#ffd98a]Wheel[/color] zoom",
+    "[color=#ffd98a]Q / E[/color] switch ship",
+    "[color=#ffd98a]Tab[/color] Commander · [color=#ffd98a]M[/color] music · [color=#ffd98a]P[/color] pause",
+    "[color=#ffd98a]F2[/color] photo mode"
+   ],
+   "menuSettings": "Settings",
+   "menuControls": "Controls",
+   "menuFleet": "FLEET SIZE",
+   "menuGfx": "GRAPHICS",
+   "menuGfxOpt": [
+    "High",
+    "Balanced",
+    "Low"
+   ]
   },
   "zh": {
    "objLabel": "任務目標",
@@ -838,7 +885,54 @@
    "awacsOn": "IPC 戰略投資部專用艦在線",
    "awacsOff": "IPC 戰略投資部專用艦離線・各自為戰",
    "kills": "擊毀",
-   "ships": "艦艇"
+   "ships": "艦艇",
+   "keysPilot": [
+    "[color=#ffd98a]滑鼠[/color] 俯仰／偏航",
+    "[color=#ffd98a]W / S[/color] 油門",
+    "[color=#ffd98a]Q / E[/color] 翻滾",
+    "[color=#ffd98a]A D R F[/color] 平移",
+    "[color=#ffd98a]Shift[/color] 加力",
+    "[color=#ffd98a]X[/color] 急停",
+    "[color=#ffd98a]左鍵／空白[/color] 雷射",
+    "[color=#ffd98a]右鍵／Ctrl[/color] 飛彈",
+    "[color=#ffd98a]T[/color] 鎖定　[color=#ffd98a]Y[/color] 下一個　[color=#ffd98a]U[/color] 專用艦指派",
+    "[color=#ffd98a]C[/color] 集火　[color=#ffd98a]G[/color] 衝鋒（呼叫支援）",
+    "[color=#ffd98a]V[/color] 視角　[color=#ffd98a]Z[/color] 飛行輔助　[color=#ffd98a]I[/color] 反轉俯仰",
+    "[color=#ffd98a]Tab[/color] 切換指揮官　[color=#ffd98a]M[/color] 音樂　[color=#ffd98a]P[/color] 暫停",
+    "[color=#ffd98a]中鍵[/color] 轉頭環顧　[color=#ffd98a]滾輪[/color] 前傾",
+    "[color=#ffd98a]L[/color] 降落空間站（再按一次自動降落）",
+    "[color=#ffd98a]F[/color] 離開座位（機庫走動，或進後艙）",
+    "[color=#ffd98a]F2[/color] 拍照模式"
+   ],
+   "keysCmd": [
+    "[color=#ffd98a]左鍵點選／框選[/color]（雙擊：同型艦）",
+    "[color=#ffd98a]右鍵點擊[/color] 移動／集火",
+    "[color=#ffd98a]右鍵拖曳[/color] 旋轉・[color=#ffd98a]中鍵拖曳／WASD[/color] 平移",
+    "[color=#ffd98a]滾輪[/color] 朝游標縮放・[color=#ffd98a]Q / E[/color] 指令高度",
+    "[color=#ffd98a]Shift 或 Ctrl + 1–9[/color] 編隊・[color=#ffd98a]1–9[/color] 叫出（連按兩次飛過去）",
+    "[color=#ffd98a]F[/color] 聚焦選取・[color=#ffd98a]Home[/color] 回空間站・[color=#ffd98a]Ctrl+A[/color] 全選",
+    "[color=#ffd98a]C[/color] 衝鋒・[color=#ffd98a]X[/color] 固守・[color=#ffd98a]T[/color] 集火鐵墓",
+    "[color=#ffd98a]Tab[/color] 飛行員・[color=#ffd98a]M[/color] 音樂・[color=#ffd98a]P / Esc[/color] 暫停",
+    "[color=#ffd98a]F2[/color] 拍照模式"
+   ],
+   "keysGunner": [
+    "[color=#ffd98a]滑鼠[/color] 瞄準",
+    "[color=#ffd98a]左鍵／Space[/color] 主砲＋脈衝砲",
+    "[color=#ffd98a]右鍵／Ctrl[/color] 飛彈齊射",
+    "[color=#ffd98a]滾輪[/color] 縮放",
+    "[color=#ffd98a]Q / E[/color] 換艦",
+    "[color=#ffd98a]Tab[/color] 指揮官・[color=#ffd98a]M[/color] 音樂・[color=#ffd98a]P[/color] 暫停",
+    "[color=#ffd98a]F2[/color] 拍照模式"
+   ],
+   "menuSettings": "設定",
+   "menuControls": "操作",
+   "menuFleet": "艦隊規模",
+   "menuGfx": "畫質",
+   "menuGfxOpt": [
+    "高",
+    "平衡",
+    "低"
+   ]
   },
   "ja": {
    "objLabel": "目標",
@@ -885,7 +979,54 @@
    "awacsOn": "IPC戦略投資部専用艦オンライン",
    "awacsOff": "IPC戦略投資部専用艦オフライン・各自で戦闘",
    "kills": "撃破",
-   "ships": "艦艇"
+   "ships": "艦艇",
+   "keysPilot": [
+    "[color=#ffd98a]マウス[/color] ピッチ／ヨー",
+    "[color=#ffd98a]W / S[/color] スロットル",
+    "[color=#ffd98a]Q / E[/color] ロール",
+    "[color=#ffd98a]A D R F[/color] 平行移動",
+    "[color=#ffd98a]Shift[/color] アフターバーナー",
+    "[color=#ffd98a]X[/color] 急停止",
+    "[color=#ffd98a]左クリック／Space[/color] レーザー",
+    "[color=#ffd98a]右クリック／Ctrl[/color] ミサイル",
+    "[color=#ffd98a]T[/color] ロック · [color=#ffd98a]Y[/color] 次 · [color=#ffd98a]U[/color] 専用艦の指示",
+    "[color=#ffd98a]C[/color] 集中砲火 · [color=#ffd98a]G[/color] 突撃（支援要請）",
+    "[color=#ffd98a]V[/color] 視点 · [color=#ffd98a]Z[/color] 飛行補助 · [color=#ffd98a]I[/color] ピッチ反転",
+    "[color=#ffd98a]Tab[/color] 指揮官に切替 · [color=#ffd98a]M[/color] 音楽 · [color=#ffd98a]P[/color] 一時停止",
+    "[color=#ffd98a]中ボタン[/color] 見回す · [color=#ffd98a]ホイール[/color] 前のめり",
+    "[color=#ffd98a]L[/color] ステーションに着艦（もう一度で自動）",
+    "[color=#ffd98a]F[/color] 席を立つ（格納庫・後部区画を歩く）",
+    "[color=#ffd98a]F2[/color] 撮影モード"
+   ],
+   "keysCmd": [
+    "[color=#ffd98a]左クリック／ドラッグ[/color] 選択（ダブルクリック：同型）",
+    "[color=#ffd98a]右クリック[/color] 移動／攻撃",
+    "[color=#ffd98a]右ドラッグ[/color] 回転・[color=#ffd98a]中ドラッグ／WASD[/color] 移動",
+    "[color=#ffd98a]ホイール[/color] ズーム・[color=#ffd98a]Q / E[/color] 指令高度",
+    "[color=#ffd98a]Shift / Ctrl + 1–9[/color] 部隊登録・[color=#ffd98a]1–9[/color] 呼出",
+    "[color=#ffd98a]F[/color] 選択に注目・[color=#ffd98a]Home[/color] ステーション・[color=#ffd98a]Ctrl+A[/color] 全選択",
+    "[color=#ffd98a]C[/color] 突撃・[color=#ffd98a]X[/color] 待機・[color=#ffd98a]T[/color] 鉄墓を集中砲火",
+    "[color=#ffd98a]Tab[/color] パイロット・[color=#ffd98a]M[/color] 音楽・[color=#ffd98a]P / Esc[/color] 一時停止",
+    "[color=#ffd98a]F2[/color] 撮影モード"
+   ],
+   "keysGunner": [
+    "[color=#ffd98a]マウス[/color] 照準",
+    "[color=#ffd98a]左クリック／Space[/color] 主砲＋パルス砲",
+    "[color=#ffd98a]右クリック／Ctrl[/color] ミサイル斉射",
+    "[color=#ffd98a]ホイール[/color] ズーム",
+    "[color=#ffd98a]Q / E[/color] 艦を切替",
+    "[color=#ffd98a]Tab[/color] 指揮官・[color=#ffd98a]M[/color] 音楽・[color=#ffd98a]P[/color] 一時停止",
+    "[color=#ffd98a]F2[/color] 撮影モード"
+   ],
+   "menuSettings": "設定",
+   "menuControls": "操作",
+   "menuFleet": "艦隊規模",
+   "menuGfx": "画質",
+   "menuGfxOpt": [
+    "高",
+    "標準",
+    "低"
+   ]
   },
   "ko": {
    "objLabel": "목표",
@@ -932,7 +1073,54 @@
    "awacsOn": "IPC 전략투자부 전용함 온라인",
    "awacsOff": "IPC 전략투자부 전용함 오프라인 · 각자 전투",
    "kills": "격파",
-   "ships": "함선"
+   "ships": "함선",
+   "keysPilot": [
+    "[color=#ffd98a]마우스[/color] 피치 / 요",
+    "[color=#ffd98a]W / S[/color] 스로틀",
+    "[color=#ffd98a]Q / E[/color] 롤",
+    "[color=#ffd98a]A D R F[/color] 평행 이동",
+    "[color=#ffd98a]Shift[/color] 애프터버너",
+    "[color=#ffd98a]X[/color] 급정지",
+    "[color=#ffd98a]좌클릭 / Space[/color] 레이저",
+    "[color=#ffd98a]우클릭 / Ctrl[/color] 미사일",
+    "[color=#ffd98a]T[/color] 락온 · [color=#ffd98a]Y[/color] 다음 · [color=#ffd98a]U[/color] 전용함 지시",
+    "[color=#ffd98a]C[/color] 집중 사격 · [color=#ffd98a]G[/color] 돌격(지원 요청)",
+    "[color=#ffd98a]V[/color] 시점 · [color=#ffd98a]Z[/color] 비행 보조 · [color=#ffd98a]I[/color] 피치 반전",
+    "[color=#ffd98a]Tab[/color] 지휘관으로 전환 · [color=#ffd98a]M[/color] 음악 · [color=#ffd98a]P[/color] 일시정지",
+    "[color=#ffd98a]가운데 버튼[/color] 둘러보기 · [color=#ffd98a]휠[/color] 앞으로 숙이기",
+    "[color=#ffd98a]L[/color] 정거장 착함(다시 누르면 자동)",
+    "[color=#ffd98a]F[/color] 자리에서 일어나기(격납고·후방 선실)",
+    "[color=#ffd98a]F2[/color] 촬영 모드"
+   ],
+   "keysCmd": [
+    "[color=#ffd98a]좌클릭 / 드래그[/color] 선택 (더블클릭: 같은 함종)",
+    "[color=#ffd98a]우클릭[/color] 이동 / 공격",
+    "[color=#ffd98a]우 드래그[/color] 회전・[color=#ffd98a]휠 드래그 / WASD[/color] 이동",
+    "[color=#ffd98a]휠[/color] 확대/축소・[color=#ffd98a]Q / E[/color] 명령 고도",
+    "[color=#ffd98a]Shift / Ctrl + 1–9[/color] 부대 지정・[color=#ffd98a]1–9[/color] 호출",
+    "[color=#ffd98a]F[/color] 선택 보기・[color=#ffd98a]Home[/color] 정거장・[color=#ffd98a]Ctrl+A[/color] 전체",
+    "[color=#ffd98a]C[/color] 돌격・[color=#ffd98a]X[/color] 대기・[color=#ffd98a]T[/color] 아이언툼 집중",
+    "[color=#ffd98a]Tab[/color] 파일럿・[color=#ffd98a]M[/color] 음악・[color=#ffd98a]P / Esc[/color] 일시정지",
+    "[color=#ffd98a]F2[/color] 촬영 모드"
+   ],
+   "keysGunner": [
+    "[color=#ffd98a]마우스[/color] 조준",
+    "[color=#ffd98a]좌클릭 / Space[/color] 주포+펄스포",
+    "[color=#ffd98a]우클릭 / Ctrl[/color] 미사일 일제사격",
+    "[color=#ffd98a]휠[/color] 확대/축소",
+    "[color=#ffd98a]Q / E[/color] 함선 전환",
+    "[color=#ffd98a]Tab[/color] 지휘관・[color=#ffd98a]M[/color] 음악・[color=#ffd98a]P[/color] 일시정지",
+    "[color=#ffd98a]F2[/color] 촬영 모드"
+   ],
+   "menuSettings": "설정",
+   "menuControls": "조작",
+   "menuFleet": "함대 규모",
+   "menuGfx": "화질",
+   "menuGfxOpt": [
+    "높음",
+    "보통",
+    "낮음"
+   ]
   }
  },
  "VOICE_NAMES": [

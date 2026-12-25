@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 62   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 63   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -408,6 +408,8 @@ func save_settings() -> void:
 	var cf := ConfigFile.new()
 	for k in opt.keys():
 		cf.set_value("g", k, opt[k])
+	if ui != null:
+		cf.set_value("ui", "lang", ui.sel_lang)
 	cf.save(SETTINGS_PATH)
 
 func apply_quality(q: int) -> void:   # 預設檔位（標題選單 GRAPHICS、F4）
@@ -1071,6 +1073,24 @@ func tr_(key: String) -> String:
 	var d: Dictionary = data["str"].get(lang, data["str"]["en"])
 	return str(d.get(key, data["str"]["en"].get(key, key)))
 
+func _set_stage(tomb: bool, scen: bool) -> void:   # 鐵墓／會戰場景（行星等）的開關
+	tomb_on = tomb
+	if tomb_root != null:
+		tomb_root.visible = tomb
+	if tomb_light != null:
+		tomb_light.visible = tomb
+	if mobius != null:
+		mobius.visible = tomb
+	if scen and scenery == null:
+		scenery = Scenery.new()
+		add_child(scenery)
+		scenery.build(TOMB_POS)
+	if scenery != null:
+		scenery.visible = scen
+	_find_sky()
+	if sky_mat != null:
+		sky_mat.set_shader_parameter("planet", 1.0 if scen else 0.0)
+
 func start_game(mode_: String, lang_: String, voice_: String, role_: String = "pilot") -> void:
 	game_mode = mode_
 	lang = lang_
@@ -1079,22 +1099,8 @@ func start_game(mode_: String, lang_: String, voice_: String, role_: String = "p
 	started = true
 	enemy_hp = 0.8 if game_mode == "script" else (2.22 if game_mode == "clash" else 1.0)   # 會戰平衡與網頁 v3 CLASH_BAL 相同
 	enemy_dmg = 0.75 if game_mode == "script" else (2.63 if game_mode == "clash" else 1.0)
-	tomb_on = game_mode != "clash"
-	if tomb_root != null:
-		tomb_root.visible = tomb_on
-	if tomb_light != null:
-		tomb_light.visible = tomb_on
-	if mobius != null:
-		mobius.visible = tomb_on
-	if not tomb_on and scenery == null:
-		scenery = Scenery.new()
-		add_child(scenery)
-		scenery.build(TOMB_POS)
-	if scenery != null:
-		scenery.visible = not tomb_on
-	_find_sky()
-	if sky_mat != null:
-		sky_mat.set_shader_parameter("planet", 0.0 if tomb_on else 1.0)
+	_menu_clear()
+	_set_stage(game_mode != "clash", game_mode == "clash")
 	result = ""
 	_init_world()
 	if game_mode == "script":
@@ -1134,11 +1140,80 @@ func start_game(mode_: String, lang_: String, voice_: String, role_: String = "p
 	if not ("--demo-cam" in OS.get_cmdline_user_args() or "--lookdev" in OS.get_cmdline_user_args()):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if (role == "commander" or bpaused) else Input.MOUSE_MODE_CAPTURED
 
-func menu_cam(dt: float) -> void:   # 選單背景：鏡頭在聯軍艦隊後方緩慢環繞，望向鐵墓
+## 標題畫面的即時場景（Build 63）：劇本＝鐵墓、自由＝黑塔空間站、會戰＝兩軍對峙。艦艇在開局時整批清掉，不影響戰局
+const MENU_SC := {
+	"script": [Vector3(-1500, 1500, 11800), Vector3(-150, 2700, 0), 0.27, 42.0, Vector2(420, 160)],
+	"free": [Vector3(-900, 330, 9900), Vector3(900, 60, 8000), 0.36, 44.0, Vector2(260, 90)],
+	"clash": [Vector3(-1500, 700, 10000), Vector3(900, 0, 6900), 0.34, 48.0, Vector2(300, 110)],
+}
+var menu_sc := ""
+var menu_fire := 0.0
+
+func _menu_ship(kind: String, p: Vector3, h: float, v: float = 0.0, k: float = 1.0) -> void:
+	var s := mk_ship(kind, TOMB_POS + p, h, k)
+	s.spd = v
+	s.vel = fwd_of(s) * v
+
+func _menu_clear() -> void:
+	if menu_sc != "":
+		allies.clear()
+		enemies.clear()
+		menu_sc = ""
+
+func menu_scene(k: String) -> void:
+	if started or menu_sc == k:
+		return
+	_menu_clear()
+	menu_sc = k
+	menu_t = 0.0
+	menu_fire = 0.6
+	_set_stage(k == "script", k == "clash")
+	match k:
+		"script":
+			_menu_ship("cruis", Vector3(-960, 1190, 9850), PI - 0.5, 10.0)
+			_menu_ship("ipc", Vector3(-620, 1130, 8500), PI - 0.4, 10.0)
+			_menu_ship("cruis", Vector3(-1750, 1010, 8300), PI - 0.4, 10.0)
+			for i in range(9):
+				_menu_ship("frig", Vector3(-2000 + i * 270, 1080 + (i * 397) % 620, 9900 - (i * 911) % 1900), PI - 0.4, 13.0)
+		"free":
+			_menu_ship("hss", Vector3(900, 0, 7700), 0.95)
+			_menu_ship("cruis", Vector3(3300, 700, 5600), 1.2, 8.0)
+			_menu_ship("ipc", Vector3(500, -900, 5600), 1.1, 8.0)
+			_menu_ship("cruis", Vector3(1500, 1100, 4300), 1.2, 8.0)
+		"clash":
+			_menu_ship("xzd", Vector3(60, 60, 7300), 1.75)
+			for i in range(5):
+				_menu_ship("ipc" if i % 2 else "cruis", Vector3(-300 + (i % 3) * 700, 760 - i * 390, 5900 - (i % 2) * 900), 1.8)
+			for i in range(7):
+				_menu_ship("frig", Vector3(200 + (i % 4) * 330, 640 - (i * 331) % 1300, 7900 - i * 330), 1.75)
+			for i in range(9):
+				_menu_ship("whale", Vector3(3700 + (i % 3) * 620, 900 - (i * 467) % 1900, 5400 - (i % 4) * 900), -1.35, 0.0, 1.1 + (i % 3) * 0.3)
+
+func menu_cam(dt: float) -> void:
+	if started:
+		return
+	if menu_sc == "":
+		menu_scene(ui.sel_mode)
+	var S: Array = MENU_SC[menu_sc]
 	menu_t += dt
-	var a := menu_t * 0.05
-	cam.global_position = Vector3(sin(a) * 3000.0, 2600.0, 2500.0 + cos(a) * 1200.0)
-	cam.look_at(TOMB_POS + Vector3(0, 800, 0), Vector3.UP)
+	cam.global_position = TOMB_POS + S[0] + Vector3(sin(menu_t * 0.07) * S[4].x, sin(menu_t * 0.05 + 1.0) * S[4].y, 0.0)
+	var f: Vector3 = TOMB_POS + S[1] - cam.global_position
+	var r := f.cross(Vector3.UP).normalized()
+	cam.look_at(cam.global_position + f - r * f.length() * float(S[2]), Vector3.UP)   # 主角推到右側，左側留給選單
+	cam.fov = S[3]
+	for list in [allies, enemies]:
+		for s in list:
+			s.pos += s.vel * dt
+	if menu_sc == "clash":   # 對峙的零星砲火
+		menu_fire -= dt
+		if menu_fire < 0.0 and fxc != null:
+			menu_fire = rr(0.25, 0.9)
+			var ab := randf() < 0.6
+			var A: BShip = allies[randi() % 6] if ab else enemies[randi() % enemies.size()]
+			var B: BShip = enemies[randi() % enemies.size()] if ab else allies[randi() % 6]
+			var hit := B.pos + Vector3(rr(-0.4, 0.4), rr(-0.4, 0.4), rr(-0.4, 0.4)) * B.rad
+			fxc.beam(A.pos + fwd_of(A) * A.rad * 0.6, hit, Color(0.6, 1.3, 2.2) if ab else Color(1.9, 0.5, 2.1), 9.0, 0.55)
+	_render_ships()
 
 func _find_sky() -> void:
 	for c in get_children():
@@ -4311,8 +4386,10 @@ func _input(e: InputEvent) -> void:
 				if role == "gunner": gun_cycle(-1)
 			KEY_E:
 				if role == "gunner": gun_cycle(1)
-			KEY_ESCAPE:
-				if started and not ended:
+			KEY_ESCAPE, KEY_P:
+				if not started and ui.pause_menu.visible:   # 從標題畫面打開的設定
+					ui._resume()
+				elif started and not ended:
 					bpaused = not bpaused
 					Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if (bpaused or role == "commander") else Input.MOUSE_MODE_CAPTURED
 					ui.show_pause(bpaused)
@@ -4374,8 +4451,6 @@ func _input(e: InputEvent) -> void:
 				music_on = not music_on
 				if bgm != null:
 					bgm.stream_paused = not music_on
-			KEY_P:
-				Explosion.budget_enabled = not Explosion.budget_enabled
 			KEY_K:
 				_toggle_pom()
 			KEY_F3:

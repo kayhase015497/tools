@@ -20,10 +20,12 @@ var cmd_bar: Control
 var tomb_btn: Button
 var pause_menu: Control
 var pause_rows := {}
+var lbl_pause: Label
+var pause_ok: Button
 var pause_tabs: TabContainer
 var _pause_busy := false
 const CYAN := Color(0.56, 0.9, 1.0)
-const LANGS := [["en", "English"], ["zh", "中文"], ["ja", "日本語"], ["ko", "한국어"]]
+const LANGS := [["en", "English"], ["zh", "繁體中文"], ["ja", "日本語"], ["ko", "한국어"]]
 const VOICES := [["follow", ""], ["en", "English"], ["zh", "中文"], ["ja", "日本語"], ["ko", "한국어"], ["off", ""]]
 
 func _ready() -> void:
@@ -34,6 +36,14 @@ func _ready() -> void:
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	veil.color = Color(0, 0, 0, 0)
 	add_child(veil)
+	var cf := ConfigFile.new()   # 語言：上次選的 → 系統語言 → 英文
+	var sys := OS.get_locale_language()
+	if cf.load(battle.SETTINGS_PATH) == OK and cf.has_section_key("ui", "lang"):
+		sys = str(cf.get_value("ui", "lang"))
+	for o in LANGS:
+		if o[0] == sys:
+			sel_lang = sys
+	battle.lang = sel_lang
 	_build_subs()
 	_build_end()
 	_build_menu()
@@ -43,6 +53,11 @@ func _ready() -> void:
 func _process(_dt: float) -> void:
 	position = Vector2.ZERO
 	size = get_viewport_rect().size
+	if menu.visible and not battle.started and absf(size.y - menu_h) > 2.0:   # 視窗大小改變：依新高度重排選單
+		var at := menu.get_index()
+		menu.free()
+		_build_menu()
+		move_child(menu, at)
 	if cmd_bar != null:
 		cmd_bar.visible = battle != null and battle.started and battle.role == "commander" and battle.hud_on and not battle.bpaused
 		_layout_cmd_bar()
@@ -62,108 +77,309 @@ func _label(text: String, size: int, col: Color = Color.WHITE, align: int = HORI
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return l
 
+## Build 63：左側標題＋模式＋角色＋出擊，語言列固定右上角（各用自己的文字），右側留給即時場景（menu_stage.gd，選哪個模式就換哪個景）
+var menu_k := 1.0       # 介面倍率（依視窗高度）
+var menu_h := 0.0
+var keys_panel: PanelContainer
+var keys_text: RichTextLabel
+var keys_on := false
+var lang_btns := {}
+
+func _px(v: float) -> int:
+	return roundi(v * menu_k)
+
+func _box(bg: Color, border: Color = Color(0, 0, 0, 0), bw: Vector4 = Vector4.ZERO, pad: Vector2 = Vector2(14, 8), rad: float = 0.0) -> StyleBoxFlat:
+	var b := StyleBoxFlat.new()
+	b.bg_color = bg
+	b.border_color = border
+	b.border_width_left = ceili(bw.x * menu_k)
+	b.border_width_top = ceili(bw.y * menu_k)
+	b.border_width_right = ceili(bw.z * menu_k)
+	b.border_width_bottom = ceili(bw.w * menu_k)
+	b.content_margin_left = pad.x * menu_k
+	b.content_margin_right = pad.x * menu_k
+	b.content_margin_top = pad.y * menu_k
+	b.content_margin_bottom = pad.y * menu_k
+	b.set_corner_radius_all(_px(rad))
+	return b
+
+func _skin(b: Button, fs: float, normal: StyleBox, hover: StyleBox, on: StyleBox, fg: Color, fg_on: Color) -> void:
+	b.add_theme_font_size_override("font_size", _px(fs))
+	b.add_theme_stylebox_override("normal", normal)
+	b.add_theme_stylebox_override("hover", hover)
+	b.add_theme_stylebox_override("pressed", on)
+	b.add_theme_stylebox_override("hover_pressed", on)
+	b.add_theme_stylebox_override("focus", _box(Color(0, 0, 0, 0), Color(1.0, 0.85, 0.54, 0.9), Vector4(1.5, 1.5, 1.5, 1.5)))
+	(b.get_theme_stylebox("focus") as StyleBoxFlat).draw_center = false
+	b.add_theme_color_override("font_color", fg)
+	b.add_theme_color_override("font_hover_color", Color.WHITE)
+	b.add_theme_color_override("font_focus_color", fg)
+	b.add_theme_color_override("font_pressed_color", fg_on)
+	b.add_theme_color_override("font_hover_pressed_color", fg_on)
+
+## 粗體：Godot 內建字型沒有中日韓，改用系統字型的粗體（依語言排優先順序，避免漢字字形混用）
+func _bold() -> Font:
+	var f := SystemFont.new()
+	var order := {"zh": ["Noto Sans TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC"], "ja": ["Noto Sans JP", "Yu Gothic UI", "Meiryo UI", "Hiragino Sans", "Noto Sans CJK JP"], "ko": ["Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR"], "en": ["Segoe UI", "Noto Sans", "Helvetica Neue"]}
+	f.font_names = PackedStringArray((order[sel_lang] as Array) + ["sans-serif"])
+	f.font_weight = 700
+	f.multichannel_signed_distance_field = false
+	return f
+
 func _build_menu() -> void:
+	menu_h = get_viewport_rect().size.y
+	menu_k = clampf(minf(menu_h / 900.0, get_viewport_rect().size.x / 1500.0), 0.6, 2.6)
+	lbl = {}
+	groups = {}
 	menu = Control.new()
 	menu.set_anchors_preset(Control.PRESET_FULL_RECT)
 	menu.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(menu)
-	var bg := ColorRect.new()
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0.02, 0.03, 0.06, 0.78)
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	menu.add_child(bg)
-	var cc := CenterContainer.new()
-	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
-	menu.add_child(cc)
+	for spec in [[Vector2(0, 0), Vector2(1, 0), [0.0, 0.34, 0.6, 0.8], [0.93, 0.78, 0.25, 0.0]], [Vector2(0, 1), Vector2(0, 0), [0.0, 0.2], [0.75, 0.0]]]:   # 左側與底部壓暗，讓字清楚
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array(spec[2])
+		var cs := PackedColorArray()
+		for a in spec[3]:
+			cs.append(Color(0.02, 0.03, 0.062, a))
+		g.colors = cs
+		var gt := GradientTexture2D.new()
+		gt.gradient = g
+		gt.fill_from = spec[0]
+		gt.fill_to = spec[1]
+		var tr := TextureRect.new()
+		tr.texture = gt
+		tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		menu.add_child(tr)
+	var mono: Font = load("res://assets/fonts/SpaceMono-Regular.ttf")
+	# 左欄
+	var mc := MarginContainer.new()
+	mc.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	mc.add_theme_constant_override("margin_left", _px(56))
+	mc.add_theme_constant_override("margin_top", _px(70))
+	mc.add_theme_constant_override("margin_bottom", _px(56))
+	menu.add_child(mc)
 	var vb := VBoxContainer.new()
-	vb.custom_minimum_size = Vector2(760, 0)
-	vb.add_theme_constant_override("separation", 12)
-	cc.add_child(vb)
-	lbl["title"] = _label("", 34, CYAN)
-	vb.add_child(lbl["title"])
-	lbl["sub"] = _label("", 16, Color(0.7, 0.78, 0.85))
+	vb.custom_minimum_size = Vector2(_px(610), 0)
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", _px(18))
+	mc.add_child(vb)
+	var tb := VBoxContainer.new()
+	tb.add_theme_constant_override("separation", _px(4))
+	vb.add_child(tb)
+	lbl["title"] = _label("", _px(56), Color(0.955, 0.975, 1.0), HORIZONTAL_ALIGNMENT_LEFT)
+	lbl["title"].add_theme_constant_override("line_spacing", _px(-10))
+	tb.add_child(lbl["title"])
+	lbl["title2"] = _label("", _px(18), Color(1.0, 0.85, 0.54), HORIZONTAL_ALIGNMENT_LEFT)
+	lbl["title2"].add_theme_font_override("font", mono)
+	tb.add_child(lbl["title2"])
+	lbl["sub"] = _label("", _px(16), Color(0.72, 0.78, 0.85), HORIZONTAL_ALIGNMENT_LEFT)
 	vb.add_child(lbl["sub"])
-	vb.add_child(Control.new())
-	_group(vb, "mode", [["script", ""], ["free", ""], ["clash", ""]], sel_mode)
+	# 模式：整列可點，說明直接寫在底下
+	var ml := VBoxContainer.new()
+	ml.add_theme_constant_override("separation", _px(4))
+	vb.add_child(ml)
+	var bgm := ButtonGroup.new()
+	var mb := {}
+	for id in ["script", "free", "clash"]:
+		var b := Button.new()
+		b.toggle_mode = true
+		b.button_group = bgm
+		b.button_pressed = id == sel_mode
+		b.custom_minimum_size = Vector2(0, _px(76))
+		_skin(b, 16, _box(Color(0.035, 0.063, 0.12, 0.45), Color(0.56, 0.9, 1.0, 0.18), Vector4(3, 0, 0, 0)), _box(Color(0.09, 0.18, 0.31, 0.65), Color(0.56, 0.9, 1.0, 0.4), Vector4(3, 0, 0, 0)), _box(Color(0.13, 0.33, 0.49, 0.62), CYAN, Vector4(3, 0, 0, 0)), Color.WHITE, Color.WHITE)
+		var iv := VBoxContainer.new()
+		iv.set_anchors_preset(Control.PRESET_FULL_RECT)
+		iv.offset_left = _px(18)
+		iv.offset_right = _px(-12)
+		iv.alignment = BoxContainer.ALIGNMENT_CENTER
+		iv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		iv.add_theme_constant_override("separation", _px(1))
+		b.add_child(iv)
+		var l1 := _label("", _px(19), Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
+		var l2 := _label("", _px(13.5), Color(0.66, 0.74, 0.83), HORIZONTAL_ALIGNMENT_LEFT)
+		for l in [l1, l2]:
+			l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			iv.add_child(l)
+		var id_: String = id
+		b.pressed.connect(func(): _pick("mode", id_))
+		ml.add_child(b)
+		mb[id] = [b, l1, l2]
+	groups["mode"] = mb
 	_group(vb, "role", [["pilot", ""], ["commander", ""], ["gunner", ""]], sel_role)
-	_group(vb, "lang", LANGS, sel_lang)
 	_group(vb, "voice", VOICES, sel_voice)
-	_group(vb, "gfx", [["0", "High"], ["1", "Balanced"], ["2", "Low"]], "1")
-	lbl["hint"] = _label("", 14, Color(0.75, 0.85, 0.9))
-	vb.add_child(lbl["hint"])
+	var two := HBoxContainer.new()
+	two.add_theme_constant_override("separation", _px(26))
+	vb.add_child(two)
+	_group(two, "gfx", [["0", ""], ["1", ""], ["2", ""]], str(clampi(int(battle.opt.get("preset", 1)), 0, 3)))
+	_group(two, "fleet", [["1", "×1"], ["2", "×2"], ["3", "×3"], ["4", "×4"]], str(int(battle.opt.get("fleet_scale", 2))))
+	var act := HBoxContainer.new()
+	act.add_theme_constant_override("separation", _px(10))
+	vb.add_child(act)
 	var go := Button.new()
-	go.custom_minimum_size = Vector2(260, 52)
-	go.add_theme_font_size_override("font_size", 22)
+	_skin(go, 21, _box(CYAN, Color(0, 0, 0, 0), Vector4.ZERO, Vector2(46, 13), 4), _box(Color(0.78, 0.95, 1.0), Color(0, 0, 0, 0), Vector4.ZERO, Vector2(46, 13), 4), _box(Color(0.4, 0.75, 0.88), Color(0, 0, 0, 0), Vector4.ZERO, Vector2(46, 13), 4), Color(0.02, 0.06, 0.12), Color(0.02, 0.06, 0.12))
+	go.add_theme_color_override("font_hover_color", Color(0.02, 0.06, 0.12))
 	go.pressed.connect(_on_go)
 	lbl["go"] = go
-	var hb := HBoxContainer.new()
-	hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	hb.add_child(go)
-	vb.add_child(hb)
-	lbl["keys"] = _label("", 13, Color(0.6, 0.75, 0.8))
-	vb.add_child(lbl["keys"])
-	lbl["legal"] = _label("", 11, Color(0.5, 0.58, 0.65))
-	vb.add_child(lbl["legal"])
+	act.add_child(go)
+	for spec in [["set", func(): show_pause(true)], ["keys", func(): keys_on = not keys_on; keys_panel.visible = keys_on]]:
+		var b2 := Button.new()
+		var n := _box(Color(0.035, 0.063, 0.12, 0.65), Color(0.56, 0.9, 1.0, 0.28), Vector4(1, 1, 1, 1), Vector2(18, 10), 4)
+		var h := _box(Color(0.11, 0.21, 0.36, 0.85), Color(0.56, 0.9, 1.0, 0.5), Vector4(1, 1, 1, 1), Vector2(18, 10), 4)
+		_skin(b2, 15, n, h, h, Color(0.84, 0.88, 0.93), Color.WHITE)
+		b2.pressed.connect(spec[1])
+		b2.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		act.add_child(b2)
+		lbl[spec[0]] = b2
+	# 右上角：語言
+	var lp := PanelContainer.new()
+	lp.add_theme_stylebox_override("panel", _box(Color(0.027, 0.047, 0.094, 0.82), Color(0.56, 0.9, 1.0, 0.28), Vector4(1, 1, 1, 1), Vector2(5, 4), 6))
+	lp.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	lp.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	lp.offset_right = _px(-56)
+	lp.offset_left = lp.offset_right
+	lp.offset_top = _px(24)
+	menu.add_child(lp)
+	var lh := HBoxContainer.new()
+	lh.add_theme_constant_override("separation", _px(2))
+	lp.add_child(lh)
+	var globe := Globe.new()
+	globe.custom_minimum_size = Vector2(_px(38), _px(20))
+	lh.add_child(globe)
+	var bgl := ButtonGroup.new()
+	for o in LANGS:
+		var lb := Button.new()
+		lb.toggle_mode = true
+		lb.button_group = bgl
+		lb.button_pressed = o[0] == sel_lang
+		lb.text = o[1]
+		_skin(lb, 15.5, _box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), Vector4.ZERO, Vector2(13, 6), 4), _box(Color(0.56, 0.9, 1.0, 0.14), Color(0, 0, 0, 0), Vector4.ZERO, Vector2(13, 6), 4), _box(CYAN, Color(0, 0, 0, 0), Vector4.ZERO, Vector2(13, 6), 4), Color(0.78, 0.83, 0.89), Color(0.02, 0.06, 0.12))
+		var lid: String = o[0]
+		lang_btns[lid] = lb
+		lb.pressed.connect(func(): _pick("lang", lid))
+		lh.add_child(lb)
+	# 右側：操作說明
+	keys_panel = PanelContainer.new()
+	keys_panel.add_theme_stylebox_override("panel", _box(Color(0.03, 0.055, 0.105, 0.94), Color(0.56, 0.9, 1.0, 0.28), Vector4(1, 1, 1, 1), Vector2(26, 22), 8))
+	keys_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	keys_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	keys_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	keys_panel.offset_right = _px(-56)
+	keys_panel.offset_left = keys_panel.offset_right
+	keys_panel.visible = keys_on
+	menu.add_child(keys_panel)
+	keys_text = RichTextLabel.new()
+	keys_text.bbcode_enabled = true
+	keys_text.fit_content = true
+	keys_text.custom_minimum_size = Vector2(_px(560), 0)
+	keys_text.add_theme_font_size_override("normal_font_size", _px(16))
+	keys_text.add_theme_constant_override("line_separation", _px(8))
+	keys_panel.add_child(keys_text)
+	# 底部：版權與版號
+	lbl["legal"] = _label("", _px(12), Color(0.56, 0.62, 0.7), HORIZONTAL_ALIGNMENT_LEFT)
+	lbl["legal"].set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	lbl["legal"].grow_vertical = Control.GROW_DIRECTION_BEGIN
+	lbl["legal"].offset_left = _px(56)
+	lbl["legal"].offset_right = _px(-56)
+	lbl["legal"].offset_bottom = _px(-16)
+	lbl["legal"].offset_top = lbl["legal"].offset_bottom
+	menu.add_child(lbl["legal"])
 	_refresh_text()
+
+class Globe extends Control:
+	func _draw() -> void:
+		var c := size * 0.5
+		var r := minf(size.x, size.y) * 0.3 
+		var col := Color(0.56, 0.9, 1.0)
+		var w := maxf(1.2, size.y * 0.07)
+		draw_arc(c, r, 0.0, TAU, 40, col, w, true)
+		draw_line(c - Vector2(r, 0), c + Vector2(r, 0), col, w, true)
+		var pts := PackedVector2Array()
+		for i in range(33):
+			var a := TAU * i / 32.0
+			pts.append(c + Vector2(cos(a) * r * 0.44, sin(a) * r))
+		draw_polyline(pts, col, w, true)
 
 func _group(parent: Control, key: String, opts: Array, cur: String) -> void:
 	var hb := HBoxContainer.new()
-	hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	hb.add_theme_constant_override("separation", 8)
-	var title := _label("", 14, Color(0.56, 0.9, 1.0, 0.8), HORIZONTAL_ALIGNMENT_RIGHT)
-	title.custom_minimum_size = Vector2(110, 0)
+	hb.add_theme_constant_override("separation", _px(12))
+	var title := _label("", _px(13.5), Color(0.58, 0.64, 0.72), HORIZONTAL_ALIGNMENT_LEFT)
+	title.autowrap_mode = TextServer.AUTOWRAP_OFF
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hb.add_child(title)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", _px(-1))
+	hb.add_child(row)
 	var bg := ButtonGroup.new()
 	var btns := {}
 	for o in opts:
 		var b := Button.new()
 		b.toggle_mode = true
 		b.button_group = bg
-		b.custom_minimum_size = Vector2(120, 36)
-		b.add_theme_font_size_override("font_size", 15)
+		var ln := Vector4(1, 1, 1, 1)
+		_skin(b, 14, _box(Color(0.035, 0.063, 0.12, 0.65), Color(0.56, 0.9, 1.0, 0.24), ln, Vector2(12, 6)), _box(Color(0.09, 0.18, 0.31, 0.8), Color(0.56, 0.9, 1.0, 0.4), ln, Vector2(12, 6)), _box(Color(0.15, 0.32, 0.42, 0.85), CYAN, ln, Vector2(12, 6)), Color(0.78, 0.83, 0.89), Color.WHITE)
 		b.button_pressed = (o[0] == cur)
 		b.text = str(o[1])
 		var id: String = o[0]
 		b.pressed.connect(func(): _pick(key, id))
-		hb.add_child(b)
+		row.add_child(b)
 		btns[id] = b
 	parent.add_child(hb)
-	groups[key] = {"title": title, "btns": btns, "opts": opts}
+	groups[key] = {"title": title, "btns": btns}
 
 func _pick(key: String, id: String) -> void:
 	match key:
-		"mode": sel_mode = id
+		"mode":
+			sel_mode = id
+			battle.menu_scene(id)
 		"role":
 			sel_role = id
-		"lang": sel_lang = id
-		"voice": sel_voice = id
-		"gfx": battle.apply_quality(int(id))
+		"lang":
+			sel_lang = id
+			battle.lang = id
+			battle.save_settings()
+		"voice":
+			sel_voice = id
+			battle.voice_sel = id
+		"gfx":
+			var fs: Variant = battle.opt["fleet_scale"]
+			battle.apply_quality(int(id))
+			battle.opt["fleet_scale"] = fs
+			battle.save_settings()
+		"fleet":
+			battle.opt["fleet_scale"] = int(id)
+			battle.save_settings()
 	_refresh_text()
 
 func _refresh_text() -> void:
-	lbl["title"].text = S("title")
+	var tp := str(S("title")).replace("・", "·").split("·")
+	lbl["title"].text = tp[0].strip_edges()
+	var bf := _bold()
+	for c in [lbl["title"], lbl["go"], groups["mode"]["script"][1], groups["mode"]["free"][1], groups["mode"]["clash"][1]]:
+		(c as Control).add_theme_font_override("font", bf)
+	(groups["mode"][sel_mode][0] as Button).button_pressed = true
+	(lang_btns[sel_lang] as Button).button_pressed = true
+	lbl["title2"].text = tp[1].strip_edges() if tp.size() > 1 else ""
 	lbl["sub"].text = S("sub")
-	lbl["hint"].text = S("hintScript") if sel_mode == "script" else (S("hintClash") if sel_mode == "clash" else S("hintFree"))
+	for m in [["script", "hintScript"], ["free", "hintFree"], ["clash", "hintClash"]]:
+		var a: Array = groups["mode"][m[0]]
+		(a[1] as Label).text = str(S(m[0]))
+		(a[2] as Label).text = str(S(m[1]))
 	(lbl["go"] as Button).text = S("go")
-	lbl["legal"].text = str(S("legal")).replace("<br/>", "\n") + "\nGodot build %d" % battle.BUILD
-	lbl["keys"].text = "Mouse steer · W/S throttle · Q/E roll · A/D/R/F strafe · Shift boost · X stop · LMB laser · RMB missile · T lock · C focus · G charge · V camera · Esc pause"
+	(lbl["set"] as Button).text = str(S("menuSettings"))
+	(lbl["keys"] as Button).text = str(S("menuControls"))
+	lbl["legal"].text = str(S("legal")).replace("<br/>", " ") + "   Godot build %d" % battle.BUILD
+	keys_text.text = "\n".join(PackedStringArray(S({"pilot": "keysPilot", "commander": "keysCmd", "gunner": "keysGunner"}[sel_role])))
 	var g: Dictionary = groups
-	g["mode"]["title"].text = S("mode")
-	g["role"]["title"].text = S("role")
-	g["lang"]["title"].text = S("langLabel")
-	g["voice"]["title"].text = S("voiceLabel")
-	g["gfx"]["title"].text = "GRAPHICS"
-	g["mode"]["btns"]["script"].text = S("script")
-	g["mode"]["btns"]["free"].text = S("free")
-	g["mode"]["btns"]["clash"].text = S("clash")
-	g["role"]["btns"]["pilot"].text = S("pilot")
-	g["role"]["btns"]["commander"].text = str(S("commander"))
-	g["role"]["btns"]["gunner"].text = str(S("gunner"))
-	g["voice"]["btns"]["follow"].text = S("voiceFollow")
-	g["voice"]["btns"]["off"].text = S("voiceOff")
-	for o in VOICES:
-		if o[1] != "":
-			g["voice"]["btns"][o[0]].text = o[1]
+	for t in [["role", "role"], ["voice", "voiceLabel"], ["gfx", "menuGfx"], ["fleet", "menuFleet"]]:
+		g[t[0]]["title"].text = str(S(t[1]))
+	for id in ["pilot", "commander", "gunner"]:
+		g["role"]["btns"][id].text = str(S(id))
+	for i in range(3):
+		g["gfx"]["btns"][str(i)].text = str((S("menuGfxOpt") as Array)[i])
+	g["voice"]["btns"]["follow"].text = str(S("voiceFollow"))
+	g["voice"]["btns"]["off"].text = str(S("voiceOff"))
 
 func _on_go() -> void:
 	menu.visible = false
@@ -372,6 +588,7 @@ func _build_pause() -> void:
 	vb.add_theme_constant_override("separation", 12)
 	cc.add_child(vb)
 	var ttl := _label("PAUSED · SETTINGS", 28, CYAN)
+	lbl_pause = ttl
 	vb.add_child(ttl)
 	pause_tabs = TabContainer.new()
 	pause_tabs.custom_minimum_size = Vector2(820, 430)
@@ -394,11 +611,11 @@ func _build_pause() -> void:
 	gcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gsc.add_child(gcol)
 	pause_tabs.add_child(gsc)
-	gcol.add_child(_game_option("Language", ["English", "中文", "日本語", "한국어"], ["en", "zh", "ja", "ko"], func(): return battle.lang, func(v): battle.lang = v; sel_lang = v; _refresh_text()))
+	gcol.add_child(_game_option("Language", ["English", "繁體中文", "日本語", "한국어"], ["en", "zh", "ja", "ko"], func(): return battle.lang, func(v): battle.lang = v; sel_lang = v; battle.save_settings(); _refresh_text()))
 	gcol.add_child(_game_option("Voice", ["Same as UI", "English", "中文", "日本語", "한국어", "Off"], ["follow", "en", "zh", "ja", "ko", "off"], func(): return battle.voice_sel, func(v): battle.voice_sel = v))
 	var btns := HBoxContainer.new()
 	btns.add_theme_constant_override("separation", 12)
-	for spec in [["Resume", func(): battle.resume_game()], ["Benchmark [F8]", func(): battle.resume_game(); battle.bench.run()], ["Back to title", func(): battle.save_settings(); get_tree().reload_current_scene()], ["Quit game", func(): battle.save_settings(); get_tree().quit()]]:
+	for spec in [["Resume", func(): _resume()], ["Benchmark [F8]", func(): _resume(); menu.visible = false; battle.bench.run()], ["Back to title", func(): battle.save_settings(); get_tree().reload_current_scene()], ["Quit game", func(): battle.save_settings(); get_tree().quit()]]:
 		var b := Button.new()
 		b.text = spec[0]
 		b.custom_minimum_size = Vector2(180, 44)
@@ -408,6 +625,12 @@ func _build_pause() -> void:
 	gcol.add_child(btns)
 	var note := _label("Settings are saved automatically (user://settings.cfg).   Esc = resume.", 12, Color(0.6, 0.72, 0.78))
 	vb.add_child(note)
+	pause_ok = Button.new()
+	pause_ok.custom_minimum_size = Vector2(240, 48)
+	pause_ok.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	pause_ok.add_theme_font_size_override("font_size", 18)
+	pause_ok.pressed.connect(_resume)
+	vb.add_child(pause_ok)
 
 func _game_option(title: String, labels: Array, ids: Array, getter: Callable, setter: Callable) -> Control:
 	var hb := HBoxContainer.new()
@@ -501,9 +724,18 @@ func refresh_pause() -> void:
 			var r: Dictionary = pause_rows[k]
 			(r["ctrl"] as OptionButton).select((r["ids"] as Array).find((r["get"] as Callable).call()))
 
+func _resume() -> void:
+	if battle.started:
+		battle.resume_game()
+	else:   # 從標題畫面開的設定
+		show_pause(false)
+		battle.save_settings()
+
 func show_pause(on: bool) -> void:
 	pause_menu.visible = on
 	if on:
+		lbl_pause.text = "PAUSED · SETTINGS" if battle.started else "SETTINGS"
+		pause_ok.text = "Resume  [Esc]" if battle.started else "Back  [Esc]"
 		refresh_pause()
 
 # ───────────── 指揮官命令列（畫面下方；只有指揮官模式顯示）─────────────
