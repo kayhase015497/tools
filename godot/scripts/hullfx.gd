@@ -26,6 +26,7 @@ func setup(battle) -> void:
 		l.visible = false
 		l.shadow_enabled = false
 		l.omni_attenuation = 1.3
+		l.light_volumetric_fog_energy = 5.0
 		add_child(l)
 		L.append({"l": l, "t": 0.0, "dur": 0.0, "e": 0.0})
 	var g := RandomNumberGenerator.new()

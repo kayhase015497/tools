@@ -311,10 +311,12 @@ const PAUSE_SPEC := {
 		["fps_cap", "FPS limit", "enum", ["Unlimited", "30", "60", "120", "144", "240"]],
 		["shadows", "Shadows", "enum", ["Off", "Medium", "High"]],
 		["lighting_v1", "Sky reflections + fill light", "bool", null],
+		["vol_fog", "Volumetric light (High preset)", "bool", null],
 		["bloom", "Bloom", "bool", null],
 		["bloom_strength", "Bloom strength", "slider", [0.2, 1.6, 0.05, "%d%%", 100.0]],
 		["fleet_scale", "Fleet size x (initial fleet: next battle; waves: immediate)", "slider", [1, 4, 1, "x%d", 1.0]],
 		["backdrop", "Backdrop armada (Fleet Clash)", "slider", [0, 3, 1, "%d", 1.0]],
+		["vgeo", "Virtual geometry (restart game; turn off if ships are missing)", "bool", null],
 		["vg_tau", "Virtual geometry error (px)", "slider", [0.5, 4.0, 0.1, "%.1f", 1.0]],
 	],
 	"POST-FX": [
@@ -396,7 +398,7 @@ func _build_pause() -> void:
 	gcol.add_child(_game_option("Voice", ["Same as UI", "English", "中文", "日本語", "한국어", "Off"], ["follow", "en", "zh", "ja", "ko", "off"], func(): return battle.voice_sel, func(v): battle.voice_sel = v))
 	var btns := HBoxContainer.new()
 	btns.add_theme_constant_override("separation", 12)
-	for spec in [["Resume", func(): battle.resume_game()], ["Back to title", func(): battle.save_settings(); get_tree().reload_current_scene()], ["Quit game", func(): battle.save_settings(); get_tree().quit()]]:
+	for spec in [["Resume", func(): battle.resume_game()], ["Benchmark [F8]", func(): battle.resume_game(); battle.bench.run()], ["Back to title", func(): battle.save_settings(); get_tree().reload_current_scene()], ["Quit game", func(): battle.save_settings(); get_tree().quit()]]:
 		var b := Button.new()
 		b.text = spec[0]
 		b.custom_minimum_size = Vector2(180, 44)

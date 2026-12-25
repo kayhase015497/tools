@@ -5,6 +5,7 @@ uniform float grade = 1.0;     // 調色強度 0~1
 uniform float ca = 0.35;       // 色差 0~1
 uniform float streak = 0.5;    // 鏡頭光芒 0~1
 uniform float vignette = 0.25; // 暗角 0~1
+uniform float grain = 1.0;
 
 vec3 grade_color(vec3 c) {
 	float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -42,5 +43,7 @@ void fragment() {
 	}
 	col = grade_color(col);
 	col *= 1.0 - vignette * smoothstep(0.1, 0.75, r2 * 2.2);
+	float gr = fract(sin(dot(floor(FRAGCOORD.xy), vec2(12.9898, 78.233)) + fract(TIME * 7.0) * 91.7) * 43758.5) - 0.5;   // 極輕的底片顆粒：暗部最明顯，順便消除色階
+	col += gr * 0.020 * grain * (1.0 - smoothstep(0.0, 0.9, dot(col, vec3(0.333))));
 	COLOR = vec4(col, 1.0);
 }

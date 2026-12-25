@@ -1,4 +1,5 @@
 shader_type sky;
+render_mode use_half_res_pass;
 // 深色太空天空：細小星點＋幾團星雲（紅／紫／藍）。只用於驗證階段，之後可換成貼圖天空盒。
 uniform vec3 nebula_red : source_color = vec3(0.85, 0.12, 0.3);
 uniform vec3 nebula_purple : source_color = vec3(0.45, 0.2, 0.85);
@@ -55,38 +56,44 @@ vec3 ringed_planet(vec3 d, vec3 col) {
 	return pow(c, vec3(2.2));
 }
 
-void sky() {
-	vec3 d = normalize(EYEDIR);
-	vec3 col = vec3(0.004, 0.006, 0.016);
-	col += nebula_red * 0.75 * exp(-pow(acos(clamp(dot(d, normalize(vec3(-0.7, -0.25, -0.65))), -1.0, 1.0)), 2.0) / 0.25);
-	col += nebula_purple * 0.6 * exp(-pow(acos(clamp(dot(d, normalize(vec3(0.1, 0.9, -0.3))), -1.0, 1.0)), 2.0) / 0.36);
-	col += nebula_blue * 0.55 * exp(-pow(acos(clamp(dot(d, normalize(vec3(0.9, -0.1, 0.2))), -1.0, 1.0)), 2.0) / 0.25);
-	if (nebula_detail > 0.0) {
-		// 雲氣：用 fbm 把三團色塊撕成絲狀結構，並疊一條銀河帶與暗塵帶
-		float cl = fbm3(d * 3.2);
-		float fil = fbm3(d * 7.5 + cl * 1.7);
-		float lum = dot(col, vec3(0.3, 0.55, 0.15));
-		col *= mix(1.0, 0.25 + 1.0 * smoothstep(0.3, 0.85, fil), nebula_detail);
-		float band = exp(-pow(dot(d, normalize(vec3(0.25, 0.9, -0.35))) * 3.2, 2.0));
-		float dust = smoothstep(0.45, 0.75, fbm3(d * 5.0 + 3.0));
-		col += vec3(0.16, 0.14, 0.24) * band * (0.3 + 0.9 * fil) * (1.0 - 0.75 * dust) * 0.55 * nebula_detail;
-	}
-	vec3 g = floor(d * 380.0);
-	float h = hash13(g);
-	float star = step(0.9965, h) * (0.4 + 2.2 * hash13(g + 7.0));
-	if (AT_CUBEMAP_PASS) {
-		col += refl_floor * (0.65 + 0.35 * d.y);
-		if (LIGHT0_ENABLED) {
-			col += LIGHT0_COLOR * refl_lobe * pow(max(dot(d, LIGHT0_DIRECTION), 0.0), refl_power);
+uniform float exposure_k = 1.0;
+// Build 58：星雲改為半解析度計算（細節更多、更省），整體壓低飽和與亮度，讓艦影、光束從背景跳出來
+vec3 nebula(vec3 d) {
+	vec3 w = vec3(fbm3(d * 2.1 + 5.0), fbm3(d * 2.1 + 17.0), fbm3(d * 2.1 + 31.0)) - 0.47, q = d + w * 0.55;
+	float a = fbm3(q * 3.0), f = fbm3(q * 7.5 + a * 1.7), g = nebula_detail > 0.0 ? fbm3(q * 19.0 + f * 2.0) : 0.5;
+	float rk = exp(-pow(acos(clamp(dot(d, normalize(vec3(-0.7, -0.25, -0.65))), -1.0, 1.0)), 2.0) / 0.30), pk = exp(-pow(acos(clamp(dot(d, normalize(vec3(0.1, 0.9, -0.3))), -1.0, 1.0)), 2.0) / 0.40), bk = exp(-pow(acos(clamp(dot(d, normalize(vec3(0.9, -0.1, 0.2))), -1.0, 1.0)), 2.0) / 0.30);
+	float gas = smoothstep(0.30, 0.80, f) * (0.55 + 0.9 * g), core = smoothstep(0.58, 0.86, f + (g - 0.5) * 0.25);
+	vec3 col = mix(nebula_red, vec3(0.62, 0.16, 0.10), 0.35) * rk * 0.42 + mix(nebula_purple, vec3(0.20, 0.22, 0.50), 0.45) * pk * 0.34 + mix(nebula_blue, vec3(0.08, 0.30, 0.48), 0.45) * bk * 0.42;
+	col = col * (0.12 + gas) + (vec3(1.0, 0.62, 0.42) * rk + vec3(0.55, 0.62, 1.0) * pk + vec3(0.45, 0.85, 1.0) * bk) * core * core * 0.16;   // 亮核偏淡、偏暖，不再整片桃紅
+	float band = exp(-pow(dot(d, normalize(vec3(0.25, 0.9, -0.35))) * 3.2, 2.0)), dust = smoothstep(0.42, 0.72, fbm3(q * 5.0 + 3.0));
+	col += vec3(0.15, 0.14, 0.17) * band * (0.25 + 0.9 * f) * (0.7 + 0.6 * g) * 0.5;
+	col *= 1.0 - 0.80 * dust * smoothstep(0.02, 0.4, rk + pk + bk + band);   // 暗塵帶
+	return (col + vec3(0.003, 0.005, 0.012)) * exposure_k;
+}
+// 圓形星點：亮度呈冪次分布，少數亮星帶柔光
+vec3 stars(vec3 d) {
+	vec3 acc = vec3(0.0);
+	for (int l = 0; l < 2; l++) {
+		float sc = l == 0 ? 260.0 : 90.0; vec3 p = d * sc, c = floor(p); float h = hash13(c + float(l) * 91.0);
+		if (h > (l == 0 ? 0.985 : 0.992)) {
+			vec3 o = vec3(hash13(c + 3.1), hash13(c + 5.7), hash13(c + 9.3)) * 0.6 + 0.2, sd = normalize(c + o); float r = length(d - sd) * sc, m = pow(hash13(c + 7.0), 5.0);
+			vec3 t = mix(vec3(1.0, 0.72, 0.52), vec3(0.62, 0.78, 1.0), hash13(c + 13.0));
+			acc += t * (l == 0 ? smoothstep(0.34, 0.05, r) * (0.28 + 3.0 * m) : (smoothstep(0.13, 0.02, r) * (1.4 + 6.0 * m) + exp(-r * r * 60.0) * 0.22 * m));
 		}
-	} else {
-		vec3 tint = mix(vec3(1.0, 0.75, 0.6), vec3(0.65, 0.8, 1.0), hash13(g + 3.0));   // 星點色溫差異
-		col += mix(vec3(0.85, 0.9, 1.0), tint, 0.7) * star;
 	}
-	if (planet > 0.5) {
-		col *= 1.15;
-		col = ringed_planet(d, col);
+	return acc;
+}
+
+void sky() {
+	vec3 d = normalize(EYEDIR), col;
+	if (AT_HALF_RES_PASS) { COLOR = nebula(d); }
+	else {
+		if (AT_CUBEMAP_PASS) {
+			col = nebula(d) * 1.25 + refl_floor * (0.65 + 0.35 * d.y);
+			if (LIGHT0_ENABLED) { col += LIGHT0_COLOR * refl_lobe * pow(max(dot(d, LIGHT0_DIRECTION), 0.0), refl_power); }
+		} else { col = HALF_RES_COLOR.rgb + stars(d); }
+		if (planet > 0.5) { col = ringed_planet(d, col); }
+		col = mix(col, col * 0.35 + vec3(0.22, 0.015, 0.04) * (0.6 + 0.4 * (1.0 - abs(d.y))), doom);
+		COLOR = col;
 	}
-	col = mix(col, col * 0.35 + vec3(0.22, 0.015, 0.04) * (0.6 + 0.4 * (1.0 - abs(d.y))), doom);
-	COLOR = col;
 }

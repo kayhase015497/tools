@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 57   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 58   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -263,6 +263,7 @@ var menu_t := 0.0
 var sky_doom := 0.0
 var cabin: Cabin   # Build 52：近身場景（座艙、雙手）
 var nose_c := Vector2.ZERO
+var bench: Bench         # Build 58：效能測試（F8）
 var cine: Director       # Build 57：電影鏡頭、拍照模式
 var hfx: HullFx         # Build 56：艦體受損、瀕死、空間站交通
 var walk: Walk           # Build 55：離開座位走動、補給無人機
@@ -387,7 +388,7 @@ func opt_defaults(preset: int) -> Dictionary:
 		"shadows": [2, 0, 0][p], "lighting_v1": true, "bloom": p < 2, "bloom_strength": 1.0,
 		"explosion_budget": p >= 1, "explosion_max": [14, 8, 5][p], "particle_density": [1.0, 0.8, 0.5][p], "engine_glow": true,
 		"wreck_max": [14, 8, 4][p], "wreck_life": [60.0, 40.0, 20.0][p],
-		"radar": true, "mouse_sens": 1.0, "invert_y": false, "pov_head": 1.0, "pov_shake": 1.0, "pov_fov": 1.0, "cockpit_start": true, "launch": 0, "death_fx": true, "cinematics": true, "motion_blur": [0.35, 0.3, 0.0][p], "pilot_voice": 0,
+		"radar": true, "mouse_sens": 1.0, "invert_y": false, "pov_head": 1.0, "pov_shake": 1.0, "pov_fov": 1.0, "cockpit_start": true, "launch": 0, "death_fx": true, "cinematics": true, "vol_fog": true, "vgeo": true, "motion_blur": [0.35, 0.3, 0.0][p], "pilot_voice": 0,
 		"music": 1.0, "sfx": 1.0, "voice": 1.0, "fleet_scale": [2, 2, 1][p], "backdrop": [3, 2, 1][p], "vg_tau": [0.8, 1.2, 2.0][p],
 		"post_grade": 1.0, "post_ca": [0.22, 0.18, 0.0][p], "post_streak": [0.45, 0.3, 0.0][p], "post_vignette": 0.25,
 	}
@@ -461,6 +462,38 @@ func apply_settings() -> void:
 		post_mat.set_shader_parameter("streak", float(opt["post_streak"]))
 		post_mat.set_shader_parameter("vignette", float(opt["post_vignette"]))
 	Lighting.apply(self, bool(opt["lighting_v1"]), ([2, 1, 0] as Array)[int(opt["shadows"])])
+	_apply_air()
+
+func _apply_air() -> void:   # Build 58：遠近層次——遠處偏冷、融進星雲；高檔位再加體積霧，爆炸與引擎的光會在空間裡暈開
+	var env: Environment = null
+	for c in get_children():
+		if c is WorldEnvironment:
+			env = (c as WorldEnvironment).environment
+	if env == null:
+		return
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_light_color = Color(0.10, 0.14, 0.24)
+	env.fog_light_energy = 0.35
+	env.fog_density = 0.62
+	env.fog_depth_begin = 5000.0
+	env.fog_depth_end = 60000.0
+	env.fog_depth_curve = 0.8
+	env.fog_aerial_perspective = 0.55
+	env.fog_sky_affect = 0.0
+	var vol: bool = bool(opt.get("vol_fog", true)) and quality == 0
+	env.volumetric_fog_enabled = vol
+	env.volumetric_fog_density = 0.00008
+	env.volumetric_fog_albedo = Color(0.75, 0.82, 1.0)
+	env.volumetric_fog_length = 7000.0
+	env.volumetric_fog_detail_spread = 2.5
+	env.volumetric_fog_anisotropy = 0.35
+	env.volumetric_fog_ambient_inject = 0.0
+	env.volumetric_fog_sky_affect = 0.0
+	for n in ["KeyLight", "RimLight", "FillLight"]:
+		var l := get_node_or_null(n) as Light3D
+		if l != null:
+			l.light_volumetric_fog_energy = 0.12
 
 func _apply_vg() -> void:
 	if vg != null:
@@ -1240,7 +1273,9 @@ func _make_tomb_b() -> void:
 func _load_fleets() -> void:
 	vg = VGeo.new()
 	add_child(vg)
-	if "--no-vg" in OS.get_cmdline_user_args() or not vg.load_data("res://data/vgeo/ships.vg"):
+	var vcf := ConfigFile.new()   # 此時設定還沒載入，直接讀檔
+	vcf.load(SETTINGS_PATH)
+	if "--no-vg" in OS.get_cmdline_user_args() or not bool(vcf.get_value("g", "vgeo", true)) or not vg.load_data("res://data/vgeo/ships.vg"):
 		print("[vgeo] off")
 	for kind in KMODEL.keys():
 		var spec: Array = KMODEL[kind]
@@ -1443,6 +1478,9 @@ func _make_cockpit() -> void:
 	cine = Director.new()
 	add_child(cine)
 	cine.setup(self)
+	bench = Bench.new()
+	add_child(bench)
+	bench.setup(self)
 
 func walking() -> bool:
 	return walk != null and walk.on
@@ -4287,6 +4325,11 @@ func _input(e: InputEvent) -> void:
 				note("DYNAMIC RESOLUTION: " + ("ON" if gov_on else "OFF"))
 			KEY_F4:
 				apply_quality((quality + 1) % 3)
+			KEY_F8:
+				if bench.lab.visible and not bench.on:
+					bench.close()
+				else:
+					bench.run()
 			KEY_F6:   # Build 51：以顏色顯示虛擬幾何的叢集
 				vg_view = not vg_view
 				vg.set_view(vg_view)
