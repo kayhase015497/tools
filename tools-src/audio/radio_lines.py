@@ -56,6 +56,6 @@ CAST = [   # 五位僚機的聲線；每艘艦依編號固定一位。0 號（�
  'A hard-nosed male flight leader in his mid thirties with a firm, low, slightly hoarse voice and dry swagger',
  'A veteran female wing commander in her forties with a husky, deep, authoritative voice',
  'A big, powerful male fighter pilot in his forties with a deep, booming baritone voice']
-MANNER = ('Combat veteran, trained and disciplined: full chest voice, clipped and decisive, in command of their own fear. Never pleading, never whimpering, never crying, never cute or youthful. '
+MANNER = ('Combat veteran, trained and disciplined: full chest voice, clipped and decisive, in command of their own fear. Speaks LOW from the chest even when shouting, never shrill or high-pitched. Never pleading, never whimpering, never crying, never cute or youthful. '
           'Intense, raw and realistic, like a Hollywood war film; not like reading.')
 CONTROL = 'A composed female flight controller in her thirties with a clear, authoritative voice, during a fierce battle'
