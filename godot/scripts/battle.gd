@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 61   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 62   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -341,6 +341,8 @@ func _ready() -> void:
 	# 測試用：--auto-start=script|free 跳過選單；--lang=xx；--t0=秒 從劇本時間 t0 開始
 	var args := OS.get_cmdline_user_args()
 	for a_ in args:
+		if a_.begins_with("--fleet="):
+			opt["fleet_scale"] = int(a_.substr(8))
 		if a_.begins_with("--auto-start="):
 			ui.menu.visible = false
 			var l_ := "en"
@@ -2056,6 +2058,11 @@ func mk_ring(kind: String, r: float, az: float, pitch: float, k: float = 1.0) ->
 func fsc() -> int:
 	return clampi(int(opt.get("fleet_scale", 2)), 1, 4)
 
+## 敵軍的倍率：3x 以上增幅放緩（空間站耐久不隨倍率增加，等比放大會必輸）；主線不變
+func efsc() -> float:
+	var S := fsc()
+	return float(S) if game_mode == "script" or S <= 2 else 2.0 + (S - 2) * 0.35
+
 func _init_world() -> void:
 	_apply_vg()
 	var S := fsc()
@@ -2142,7 +2149,7 @@ func _spawn_player(at_hss: bool) -> void:
 func _spawn_wave() -> void:
 	wave += 1
 	var w := wave
-	var S := fsc()
+	var S := efsc()
 	var free := game_mode == "free"
 	var cm := 1.5 if game_mode == "clash" else 1.0
 	var n_w := roundi(roundf((mini(2 + w / 2, 8) + (mini(4, w / 3) if free else 0)) * (1.0 + (S - 1) * 0.8)) * cm)
@@ -2233,7 +2240,7 @@ static func halton(i: int, b: int) -> float:
 func _clash_strike() -> void:
 	if wave < 2 or hss_at == Vector3.ZERO:
 		return
-	var n := roundi((1 + wave / 3) * (1.0 + (fsc() - 1) * 0.8) * 1.6)
+	var n := roundi((1 + wave / 3) * (1.0 + (mini(2, fsc()) - 1) * 0.8) * 1.6)
 	var base := randf() * TAU
 	for i in range(n):
 		var a := base + i * 0.5

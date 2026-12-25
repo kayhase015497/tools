@@ -1,14 +1,15 @@
 class_name Flak
 extends RefCounted
 ## 防空彈幕（Build 50，移植自網頁 v3 build 57 的 sw-flak.js）
-## 每艘艦 4～20 座砲塔，各自咬住一架敵機連發掃射：起頭偏、逐漸收斂到目標身上，末端空炸；目標死亡或飛出射程才換人。
+## Build 62：像真的方陣快砲。砲口方向有慣性（帶阻尼的彈簧追著預判點，會甩過頭再拉回），每發沿當下的砲口方向直飛，
+## 高射速下先後射出的彈排起來就是一條甩動的弧線。沒打中的繼續飛、到遠處才淡掉；目標死了不停火，直接甩向下一架。
 ## 曳光彈只在顯示卡上飛；打 NPC 依命中率結算，打玩家用真正的砲彈（躲得掉）。
 
-const N := {"frig": 4, "cruis": 9, "ipc": 9, "cap": 12, "hss": 18, "xzd": 20, "moon": 18, "whale": 7}
+const N := {"frig": 4, "cruis": 10, "ipc": 10, "cap": 13, "hss": 20, "xzd": 22, "moon": 20, "whale": 5}
 const R := {"frig": 1900.0, "cruis": 2400.0, "ipc": 2400.0, "cap": 2600.0, "hss": 2800.0, "xzd": 3000.0, "moon": 5600.0, "whale": 2000.0}
 const DMG := [26.0, 17.0]
-const HIT := [0.008, 0.016]
-const GAP := 0.055
+const HIT := [0.010, 0.016]
+const GAP := 0.024
 
 class Turret:
 	var a := 0.0
@@ -16,11 +17,15 @@ class Turret:
 	var c := 0.0
 	var tg = null
 	var n := 0
-	var m := 0
+	var k := 0
+	var sk := 1
 	var cd := 0.0
-	var e := 1.0
-	var ax := 0.0
-	var ay := 0.0
+	var ph := randf() * 60.0
+	var dir := Vector3.ZERO   # 砲口目前的方向
+	var w := Vector3.ZERO     # 砲口角速度
+	var gd := Vector3.UP
+	var off := Vector2.ZERO   # 看彈著修正的甩動
+	var kt := 0.0
 
 var bt            # battle.gd
 var fx: FxCore
@@ -30,7 +35,7 @@ var shown := 0
 var hits := 0
 
 func tick(dt: float) -> void:
-	tokens = minf(320.0, tokens + dt * 9000.0 * density)
+	tokens = minf(480.0, tokens + dt * 14000.0 * density)
 
 func _init_ship(s) -> Array:
 	var n: int = N.get(s.kind, 4)
@@ -70,7 +75,7 @@ func step(s, foes: Array, dt: float) -> void:
 		s.fl = _init_ship(s)
 		s.fl_t = randf() * 0.4
 	var few := foes.size() < 5
-	var rng_: float = float(R.get(s.kind, 1800.0)) + (0.0 if s.kind == "moon" else s.rad * 0.5) + (3000.0 if few else 0.0)
+	var rng_: float = float(R.get(s.kind, 1800.0)) + (0.0 if s.kind == "moon" else s.rad * 0.5) + (7000.0 if few else 0.0)
 	s.fl_t -= dt
 	if s.fl_t <= 0.0:
 		s.fl_t = randf_range(0.34, 0.5)
@@ -80,76 +85,104 @@ func step(s, foes: Array, dt: float) -> void:
 	var spec: Dictionary = s.d["flak"]
 	var col: Color = spec["col"]
 	var cam_p: Vector3 = bt.cam.global_position
+	var mul := 3 if s.pos.distance_squared_to(cam_p) > 6.4e7 else 1   # 8 公里外：三發合併成一次計算，傷害機率乘回來
+	var gap := GAP * (1.2 if s.kind == "frig" else 1.0) * mul
+	var damp := exp(-4.4 * gap)
+	var width := maxf(1.0, float(spec["w"]) * 0.8)
 	var bas := Basis()
 	var ext := Vector3.ZERO
 	var ready := false
-	var cnt: int = s.fl.size()
-	for i in range(cnt):
+	var now: float = bt.gt
+	for i in range(s.fl.size()):
 		var t: Turret = s.fl[i]
 		t.cd -= dt
-		for rep in range(3):   # 遠處的艦每隔幾幀才算一次，一次補打累積的發數
-			if t.cd > 0.0:
-				break
+		var rep := 0
+		while t.cd <= 0.0 and rep < 8:   # 遠處的艦每隔幾幀才算一次，一次補打累積的發數；late 讓間距保持均勻
+			rep += 1
+			var late := minf(-t.cd, 0.2)
 			var e = t.tg
-			if t.n <= 0:
-				if e != null and (e.dead or e.pos.distance_squared_to(s.pos) > rng_ * rng_ * 1.15):
-					e = null
+			var fresh := false
+			if e != null and (e.dead or e.pos.distance_squared_to(s.pos) > rng_ * rng_ * 1.2):
+				e = null
+			if t.n <= 0:   # 新的一輪
 				if e == null:
-					if C.is_empty():
-						t.cd = randf_range(0.2, 0.5)
-						t.tg = null
-						continue
-					e = C[int(i / 3.0) % C.size()][1]
-					t.e = 1.0
-				t.tg = e
-				t.n = 12 + randi() % 14
-				t.m = t.n
-				t.e = maxf(0.42, t.e)
-				var q := randf() * TAU
-				t.ax = cos(q)
-				t.ay = sin(q)
-				if cam_p.distance_squared_to(s.pos) < 3.0e7:
-					bt.sfx_play("blaster" if side == 0 else "enemy_blaster", s.pos, -6.0, 0.06, 400.0)
-			if e == null or e.dead:
-				t.n = 0
-				t.tg = null
-				t.cd = randf_range(0.15, 0.5)
-				continue
+					e = _pick(C, i)
+				if e == null:
+					t.tg = null
+					t.cd = randf_range(0.2, 0.5)
+					break
+				t.n = 65 + randi() % 100
+				t.k = 0
+				fresh = true
+			elif e == null:   # 打到一半目標沒了：甩向下一架；真的沒有就順著慣性把尾巴甩完
+				e = _pick(C, i)
+				if e == null:
+					t.n = mini(t.n, 16)
+			t.tg = e
 			if not ready:
 				ready = true
 				bas = bt.basis_of(s)
 				ext = bt.hull_ext(s)
-			var g: Vector3
-			if s.kind == "moon":
-				g = s.pos + ((e.pos - s.pos).normalized() + Vector3(t.a, t.b, t.c) * 0.22).normalized() * s.rad * 1.01
+			if fresh:   # 由面向目標那一側的砲塔開火
+				var to: Vector3 = e.pos - s.pos
+				if s.kind == "moon":
+					t.gd = (to.normalized() + Vector3(t.a, t.b, t.c) * 0.22).normalized()
+				else:
+					t.a = absf(t.a) * (-1.0 if to.dot(bas.x) < 0.0 else 1.0)
+					t.b = absf(t.b) * (-1.0 if to.dot(bas.y) < 0.0 else 1.0)
+			var g: Vector3 = s.pos + t.gd * s.rad * 1.01 if s.kind == "moon" else s.pos + bas * Vector3(t.a * ext.x, t.b * ext.y, t.c * ext.z)
+			var vs_pl: bool = e != null and e.is_player
+			var bs: float = float(spec["bs"]) * (1.0 if vs_pl else 1.15)
+			var dist := rng_
+			var ang := 9.0
+			if e != null:
+				var aim: Vector3 = bt.lead_point(g, e, bs)
+				dist = maxf(aim.distance_to(g), 1.0)
+				var d := (aim - g) / dist
+				var sd := Vector3(-d.z, 0.0, d.x).normalized()
+				t.kt -= gap
+				if t.kt < 0.0:   # 每隔一陣子往旁邊猛甩一下，再收回目標身上
+					t.kt = randf_range(0.6, 1.6)
+					t.off = Vector2.from_angle(randf() * TAU) * randf_range(0.22, 0.62)
+				t.off *= exp(-2.3 * gap)
+				d = (d + sd * (sin(now * 5.1 + t.ph) * 0.016 + sin(now * 2.3 + t.ph * 3.0) * 0.014 + t.off.x) + Vector3.UP * (cos(now * 4.3 + t.ph * 2.0) * 0.016 + t.off.y)).normalized()
+				if fresh:   # 起手偏開 20～45 度再甩過去；同一架續打則從剛才停下的方向接著追
+					var d0 := t.dir.dot(d)
+					if not (d0 > 0.55 and d0 < 0.995):
+						var q := randf() * TAU
+						t.dir = (d + (sd * cos(q) + Vector3.UP * sin(q)) * randf_range(0.35, 0.8)).normalized()
+						t.w = Vector3.ZERO
+				if t.k % 30 < mul and cam_p.distance_squared_to(s.pos) < 3.0e7:
+					bt.sfx_play("blaster" if side == 0 else "enemy_blaster", s.pos, -6.0, 0.06, 400.0)
+				# 彈簧：角加速度 ∝ 偏差、帶阻尼（略微不足 → 會甩過頭）；最高約每秒 130 度
+				var ax := t.dir.cross(d)
+				var al := maxf(ax.length(), 1e-6)
+				ang = atan2(al, t.dir.dot(d))
+				t.w = (t.w * damp + ax * (ang / al * 34.0 * gap)).limit_length(2.8)
+				ang += absf(t.off.x) + absf(t.off.y)
+			t.dir = (t.dir + t.w.cross(t.dir) * gap).normalized()
+			var dir := t.dir + Vector3(randf_range(-0.0022, 0.0022), randf_range(-0.0022, 0.0022), randf_range(-0.0022, 0.0022))
+			if vs_pl and t.k % 9 >= 9 - mul:
+				bt.fire_shot(s, g, dir.normalized(), float(spec["bs"]), float(spec["dmg"]), float(spec["w"]), float(spec["len"]), col, 3.2)
 			else:
-				g = s.pos + bas * Vector3(t.a * ext.x, t.b * ext.y, t.c * ext.z)
-			var real: bool = e.is_player and t.n % 6 == 0
-			var bs: float = float(spec["bs"]) * (1.0 if real else 1.9)
-			var aim: Vector3 = bt.lead_point(g, e, bs)
-			var dist := aim.distance_to(g)
-			var dir := (aim - g) / maxf(dist, 0.001)
-			var sd := Vector3(-dir.z, 0.0, dir.x).normalized()
-			var err := t.e * dist * 0.075 + 4.0
-			var w := t.n * 0.55
-			aim += sd * err * (t.ax + 0.35 * sin(w)) + Vector3.UP * err * (t.ay + 0.35 * cos(w))   # 火線沿一個方向掃到目標身上
-			t.e *= 0.86
-			if real:
-				bt.fire_shot(s, g, (aim - g).normalized(), float(spec["bs"]), float(spec["dmg"]), float(spec["w"]), float(spec["len"]), col, 2.2)
-			else:
-				var near := minf(aim.distance_squared_to(cam_p), g.distance_squared_to(cam_p))
-				var fly := dist / bs
-				var last := t.n == 1
-				if tokens >= 1.0 and near < 2.2e8 and (near < 2.5e7 or randf() < 0.5):
+				var hit: bool = e != null and not vs_pl and ang < (0.5 if few else 0.16) and randf() < float(HIT[side]) * mul * (9.0 if few else 1.0) * maxf(1.05 - ang * 6.0, 0.35 if few else 0.0) * clampf(1.35 - dist / rng_, 0.4 if few else 0.25, 1.0)
+				var near := minf((g + dir * dist * 0.6).distance_squared_to(cam_p), g.distance_squared_to(cam_p))
+				if t.k % 10 < mul:   # 疏密整輪固定、只會變密，彈鏈不會忽有忽無
+					var qk := (1 if near < 1.6e8 else 0) if mul == 3 else 1 if near < 8.0e6 else (2 if near < 3.5e7 else (4 if near < 1.6e8 else 0))
+					if fresh or (qk > 0 and (qk < t.sk or t.sk == 0)):
+						t.sk = qk
+				if t.sk > 0 and (mul == 3 or t.k % t.sk == 0) and tokens >= 1.0:
 					tokens -= 1.0
 					shown += 1
-					var o := 1.0 if (last or e.is_player) else 1.12
-					fx.beam(g, g + (aim - g) * o, Color(2.2, 1.4, 0.55) if t.n % 3 == 0 else Color(col.r * 1.7 + 0.15, col.g * 1.7 + 0.15, col.b * 1.7 + 0.15), maxf(0.6, float(spec["w"]) * 0.45), fly * o + 0.04, 40.0 + float(spec["len"]) * 0.6, 0.0, 0.8)
-					if t.n == t.m:
-						fx.emit(g, Vector3.ZERO, Color(col.r + 0.6, col.g + 0.6, col.b + 0.6) * 1.4, float(spec["w"]) * 9.0, 0.10, 0.0, 1)
-					if (last or t.n % 4 == 0) and near < 6.0e7:
-						burst(aim, fly, near < 9.0e6)
-				if not e.is_player and randf() < float(HIT[side]) * (9.0 if few else 1.0) * (1.15 - t.e) * clampf(1.35 - dist / rng_, 0.25, 1.0):
+					var D := dist if hit else maxf(minf(rng_, 6500.0) * 1.25, 2600.0) * randf_range(0.96, 1.08)
+					var m := clampf(3200.0 / sqrt(near), 0.35, 1.0)   # 遠處壓暗：線寬有最小像素，整片艦群疊起來會過曝
+					fx.beam(g, g + dir * D, m * Color(3.0, 1.9, 0.8) if t.k % 6 < mul and randf() < 1.0 / mul else m * Color(col.r * 2.4 + 0.3, col.g * 2.4 + 0.3, col.b * 2.4 + 0.3), width, D / bs, maxf(20.0, bs * gap * t.sk * 0.88), -late, 0.8, not hit)
+					if t.k % 3 == 0 and near < 3.0e7:
+						fx.emit(g, Vector3.ZERO, Color(col.r + 0.6, col.g + 0.6, col.b + 0.6) * 1.4, float(spec["w"]) * 7.0, 0.06, 0.0, 1)
+				if hit:
+					var fly := dist / bs
+					if t.sk > 0 and near < 6.0e7:
+						burst(g + dir * dist, fly, near < 9.0e6)
 					var tg = e
 					fx.later(fly, func():
 						if tg.dead:
@@ -157,8 +190,20 @@ func step(s, foes: Array, dt: float) -> void:
 						hits += 1
 						bt.damage(tg, DMG[side], tg.pos, s)
 						bt.impact(tg.pos, 2.2, col))
-			t.n -= 1
-			t.cd = t.cd + GAP * (1.25 if s.kind == "frig" else 1.0) if t.n > 0 else randf_range(0.22, 0.70)
+			t.n -= mul
+			t.k += mul
+			t.cd += gap
+			if t.n <= 0:
+				t.cd = randf_range(0.3, 1.0)
+		if t.cd < -0.25:
+			t.cd = 0.0
+
+func _pick(C: Array, i: int):
+	for k in range(C.size()):
+		var e = C[(i / 2 + k) % C.size()][1]
+		if not e.dead:
+			return e
+	return null
 
 ## 空炸：一閃、火團、火星；近處再加一小團流體爆炸
 func burst(p: Vector3, delay: float, close: bool) -> void:

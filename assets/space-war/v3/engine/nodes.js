@@ -33,10 +33,10 @@ export function beamMaterial() {
   const uTime = uniform(0);
   const age = uTime.sub(aP.x), u = clamp(age.div(aP.y), 0.0, 1.0);
   const dirRaw = aB.sub(aA), L = length(dirRaw), dir = dirRaw.div(max(L, 1e-4));
-  const trav = aP.w.greaterThan(0.0), head = u.mul(L.add(aP.w)), tail = head.sub(aP.w);
+  const trav = aP.w.greaterThan(0.0), head = u.mul(L.add(aP.w)), tail = head.sub(aP.w), wide = abs(aP.z);
   const s = select(trav, aA.add(dir.mul(clamp(tail, 0.0, L))), aA), e = select(trav, aA.add(dir.mul(clamp(head, 0.0, L))), aB);
-  const alpha = mix(oneMinus(u).mul(oneMinus(u)), float(1.0), step(1e-6, aP.w));   // 同 particleMaterial：不可把 age 只算在 select 的一個分支裡
-  const mid = s.add(e).mul(0.5), toCam = cameraPosition.sub(mid), w = max(aP.z, length(toCam).mul(0.0022));
+  const alpha = mix(oneMinus(u).mul(oneMinus(u)), float(1.0), step(1e-6, aP.w)).mul(mix(float(1.0), oneMinus(smoothstep(0.62, 1.0, u)), step(aP.z, -1e-6)));   // 半寬為負＝飛到末段漸漸淡掉（防空曳光）。同 particleMaterial：不可把 age 只算在 select 的一個分支裡
+  const mid = s.add(e).mul(0.5), toCam = cameraPosition.sub(mid), w = max(wide, length(toCam).mul(0.0022));
   const side = normalize(cross(dir, toCam).add(1e-5)).mul(w), v = positionLocal.y.add(0.5);
   const p = mix(s, e, v).add(side.mul(positionLocal.x.mul(2.0)));
   const clip = cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(p, 1.0)));

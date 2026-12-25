@@ -22,7 +22,7 @@ const CLASH_STRIKE = ['Legion strike group jumping in on the Space Station!', '�
 STATIC_TR[CLASH_STRIKE[0]] = ['軍団の強襲部隊がステーション近傍にワープ！', '군단 기습부대가 정거장 근처로 도약!'];
 function clashStrike() {
   const hss = allies.find((a) => a.kind === 'hss' && !a.dead); if (!hss || G.wave < 2) return;
-  const n = Math.round((1 + Math.floor(G.wave / 3)) * (1 + (FSC() - 1) * 0.8) * CLASH_BAL.strike);
+  const n = Math.round((1 + Math.floor(G.wave / 3)) * (1 + (Math.min(2, FSC()) - 1) * 0.8) * CLASH_BAL.strike);
   const base = Math.random() * TAU;
   for (let i = 0; i < n; i++) {
     const a = base + i * 0.5, r = rnd(1900, 2600), x = hss.x + Math.cos(a) * r, y = hss.y + rnd(-700, 700), z = hss.z + Math.sin(a) * r, h = Math.atan2(hss.x - x, hss.z - z);

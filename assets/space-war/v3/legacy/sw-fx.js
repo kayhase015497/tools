@@ -114,15 +114,19 @@
 
   /* v3 build 42：環狀配置器。只畫「有活著的東西」的那一段、只上傳這一幀寫過的那一段。
    * 開頭幾格都過期了就提早繞回，所以平常只用到幾千格；混戰時自動長到上限。 */
-  function Ring(N, min, geo, attrs, time) {
-    const exp = new Float32Array(N), R = { i: 0, top: 0, last: 0, a: -1, b: 0, a2: -1, b2: 0 }; geo.instanceCount = 0;
+  function Ring(N, min, geo, attrs, time) {   // v3 build 60：每 0.25 秒從頭找過期的格子重用，不蓋掉還活著的，也讓繪製數量貼近實際存活數
+    const exp = new Float32Array(N), R = { i: 0, top: 0, last: 0 }, seg = []; let t0 = -1; geo.instanceCount = 0;
     R.next = (until) => {
-      let k = R.i; if (k >= N || (k >= min && exp[0] < time() && exp[(k / 7) | 0] < time() && exp[(k / 3) | 0] < time())) { R.last = k; if (R.a >= 0) { R.a2 = R.a; R.b2 = R.b; } R.a = -1; R.top = 0; k = 0; }
-      if (R.a < 0) R.a = k; R.b = k + 1; R.i = k + 1; if (R.i > R.top) R.top = R.i; exp[k] = until; return k;
+      const t = time(); let k = R.i; if (t - t0 > 0.25 || t < t0) { t0 = t; k = 0; }
+      while (k < N && exp[k] > t) k++;
+      if (k >= N) { k = 0; let b = Infinity; for (let q = 0; q < 64; q++) { const c = (Math.random() * N) | 0; if (exp[c] < b) { b = exp[c]; k = c; } } }   // 全滿：挑快到期的蓋掉
+      const g = seg[seg.length - 1]; if (g && k >= g[1] && k - g[1] < 96) g[1] = k + 1; else if (!g || k < g[0] || k >= g[1]) seg.push([k, k + 1]);
+      R.i = k + 1; if (k + 1 > R.top) R.top = k + 1; exp[k] = until; return k;
     };
     R.flush = () => {
-      geo.instanceCount = Math.max(R.top, R.last); if (R.last > R.top && exp[R.last - 1] < time()) { let q = R.last; while (q > R.top && exp[q - 1] < time()) q--; R.last = q; }
-      if (R.a < 0 && R.a2 < 0) return; for (const at of attrs) { at.clearUpdateRanges(); const z = at.itemSize; if (R.a2 >= 0 && R.b2 > R.a2) at.addUpdateRange(R.a2 * z, (R.b2 - R.a2) * z); if (R.a >= 0) at.addUpdateRange(R.a * z, (R.b - R.a) * z); at.needsUpdate = true; } R.a = R.a2 = -1;
+      const t = time(); while (R.top > 0 && exp[R.top - 1] < t) R.top--; geo.instanceCount = R.top;
+      if (!seg.length) return; let S = seg; if (S.length > 12) { let a = N, b = 0; for (const g of S) { if (g[0] < a) a = g[0]; if (g[1] > b) b = g[1]; } S = [[a, b]]; }
+      for (const at of attrs) { at.clearUpdateRanges(); const z = at.itemSize; for (const g of S) at.addUpdateRange(g[0] * z, (g[1] - g[0]) * z); at.needsUpdate = true; } seg.length = 0;
     };
     return R;
   }
@@ -131,7 +135,7 @@
     const fx = { time: 0 };
 
     /* ── 光束 ── */
-    const NB = 10000;
+    const NB = 26000;
     const base = new THREE.PlaneBufferGeometry(1, 1);
     const bg = new THREE.InstancedBufferGeometry();
     bg.index = base.index; bg.setAttribute('position', base.attributes.position); bg.setAttribute('uv', base.attributes.uv);
@@ -148,7 +152,7 @@
       o = o || {};
       const c = o.color || [0.5, 0.9, 1.0], i = beamRing.next(fx.time + (o.delay || 0) + (o.dur || 0.15));
       aA.array.set([ax, ay, az], i * 3); aB.array.set([bx, by, bz], i * 3); aC.array.set(c, i * 3);
-      aP.array.set([fx.time + (o.delay || 0), o.dur || 0.15, o.width || 0.6, o.len || 0], i * 4);
+      aP.array.set([fx.time + (o.delay || 0), o.dur || 0.15, (o.width || 0.6) * (o.fade ? -1 : 1), o.len || 0], i * 4);
     };
 
     /* ── 粒子 ── */
