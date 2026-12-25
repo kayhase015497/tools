@@ -47,9 +47,8 @@ const sun = glowSprite(0xfff1d6, 5200, 0.95, 2.6); sun.position.set(26000 * 0.55
 const sunCore = glowSprite(0xffffff, 1500, 1, 9); sunCore.position.copy(sun.position); scene.add(sunCore);
 lights.key.position.copy(sun.position).normalize().multiplyScalar(500);
 const SUN_DIR = sun.position.clone().normalize();
-const tombGlow = glowSprite(0xff2040, 9500, 0.42, 1.5); tombGlow.position.copy(TOMB_POS).add(new THREE.Vector3(0, 900, -2200));   // v3 build 58：紅霧移到身後，骨架成為逆光剪影
- scene.add(tombGlow);
-const tombGlow2 = glowSprite(0xff5a30, 4200, 0.38, 2.0); tombGlow2.position.copy(TOMB_POS).add(new THREE.Vector3(0, 600, -1600)); scene.add(tombGlow2);
+const tombGlow = glowSprite(0xff2040, 9500, 0.42, 1.5); tombGlow.position.copy(TOMB_POS).add(new THREE.Vector3(0, 300, 0)); scene.add(tombGlow);
+const tombGlow2 = glowSprite(0xff5a30, 4200, 0.38, 2.0); tombGlow2.position.copy(TOMB_POS); scene.add(tombGlow2);
 // 紅光從鐵墓體內向外照：艦隊被染成血紅，而鐵墓自己的表面背向光源，反而是陰暗的剪影
 const tombLight = new THREE.PointLight(0xff2a45, 168000, 26000); tombLight.decay = 1.4;   // 注意：boot.js 包裝的 PointLight 建構子會忽略 decay 參數（舊版等於無衰減，整支艦隊都被染成桃紅）→ 建構後再設。1500 單位處與舊版等亮，艦隊環（約 7000）約 1/8
 tombLight.position.copy(TOMB_POS); scene.add(tombLight);
@@ -105,7 +104,7 @@ function prepMaterial(m, panelK) {   // sRGB 顯示色 → 線性；轉成節點
 }
 function prepAsset(a, panelK) { a.parts.forEach((p) => { p.material = prepMaterial(p.material, panelK); }); }
 
-let fx = null, fleet = null, assets = null, tombMeshes = null;
+let fx = null, fleet = null, assets = null, tombMeshes = null, tombArms = null;
 
 /* ── 指揮官地面格線與鐵墓禁區圈 ── */
 const gridMesh = new THREE.GridHelper(36000, 72, 0x2a4a8a, 0x15264a); gridMesh.material.transparent = true; gridMesh.material.opacity = 0.45; gridMesh.material.depthWrite = false; gridMesh.position.set(TOMB_POS.x, TOMB_POS.y, TOMB_POS.z); gridMesh.visible = false; scene.add(gridMesh);
@@ -182,21 +181,25 @@ function updateShieldViz() {
   }
 }
 
-/* ── 鐵墓（v3 build 58 精雕版，build_irontomb.py）：帶骨架，平常播 idle（呼吸、招手、張臂、攤手），末日依劇情時間定位 strike（0～1 舉劍、1～2 下刺） ── */
-const TOMB_ANIM = { mix: null, idle: null, strike: null, gripL: null, gripR: null, w: 0, on: false };
-function tombLoad() {
-  return new Promise((res, rej) => new THREE.GLTFLoader().load('../assets/space-war/models/pack/irontomb_v3.glb?b=' + SW2.BUILD, (g) => {
-    tombMeshes = g.scene; tombMeshes.traverse((m) => { if (m.isMesh) { m.frustumCulled = false; m.material = SW2.nodes.tombMaterial(m.material.name); } }); const A = TOMB_ANIM; A.gripL = tombMeshes.getObjectByName('AL_grip'); A.gripR = tombMeshes.getObjectByName('AR_grip');
-    A.mix = new THREE.AnimationMixer(tombMeshes); const clip = (n) => A.mix.clipAction(g.animations.find((c) => c.name === n)); A.idle = clip('idle'); A.strike = clip('strike'); A.idle.play(); A.strike.play(); A.strike.paused = true; A.strike.setEffectiveWeight(0); A.mix.update(0);
-    tombMeshes.position.copy(TOMB_POS); tombMeshes.scale.setScalar(TOMB_SCALE); tombMeshes.visible = G.tomb; scene.add(tombMeshes); res();
-  }, undefined, rej));
+/* ── 鐵墓的兩隻主臂（最上面那一對）：獨立零件，繞肩膀轉動——末日時雙臂舉起、握住巨劍、向下刺 ──
+ * 轉軸：先繞「前後軸」把手臂由水平舉到頭頂（雙手在頭頂中線相會握劍柄），再繞「左右軸」往前下壓。 */
+function buildTombArms(parts) {
+  const pitch = new THREE.Group(), out = { pitch, arm: {}, grip: {} };
+  for (const k of ['L', 'R']) {
+    const ms = parts[k]; if (!ms.length) return null;
+    const sg = k === 'L' ? 1 : -1, bb = new THREE.Box3(); ms.forEach((m) => { m.geometry.computeBoundingBox(); bb.union(m.geometry.boundingBox); });
+    const px = sg > 0 ? bb.min.x : bb.max.x, th = ms.find((m) => /thorn/.test(m.material.name || '')) || ms[0], py = (th.geometry.boundingBox.min.y + th.geometry.boundingBox.max.y) / 2, sc = Math.abs(px) / 17;   // 肩關節＝最靠近身體的一端；高度取荊棘環中心；sc＝模型縮放
+    const g = new THREE.Group(); g.position.set(px, 0, 0); ms.forEach((m) => { m.position.set(-px, -py, 0); g.add(m); });
+    const grip = new THREE.Object3D(); grip.position.set(sg * 83 * sc, 0, 0); g.add(grip);   // 掌心位置（距肩 83 單位）
+    out.arm[k] = g; out.grip[k] = grip; pitch.add(g); pitch.position.set(0, py, 0);
+  }
+  return out;
 }
-/* 命中球配合新姿勢（battle-core.js 與 v2 共用，不改檔案，改內容） */
-TOMB_PARTS.splice(0, TOMB_PARTS.length, [0, 92, 0, 18], [0, 56, 0, 20], [0, 22, 0, 9], [-38, 62, -3, 12], [38, 68, -3, 12], [-68, 52, 14, 12], [68, 72, 8, 12], [-100, 74, 40, 20], [96, 108, 22, 20], [-52, 42, 26, 12], [52, 44, 26, 12], [0, 2, 0, 24], [0, -45, 0, 20], [0, -98, 0, 11]);
-function tombAnimate(dt) {   // 每幀：暫停時不動；太遠或看不見時不算
-  const A = TOMB_ANIM; if (!A.mix || !tombMeshes.visible) return; if (A.w < 1) { A.idle.setEffectiveWeight(1 - A.w); } else A.idle.setEffectiveWeight(0); A.strike.setEffectiveWeight(A.w); A.mix.update(dt);
+const ARM_RAISE = THREE.MathUtils.degToRad(99.7), ARM_THRUST = THREE.MathUtils.degToRad(40);   // 舉起角（雙手在頭頂相會）、下刺時前傾角
+function poseTombArms(raise, thrust) {
+  if (!tombArms) return;
+  tombArms.arm.L.rotation.z = ARM_RAISE * raise; tombArms.arm.R.rotation.z = -ARM_RAISE * raise; tombArms.pitch.rotation.x = ARM_THRUST * thrust;
 }
-function poseTombArms(raise, thrust) { const A = TOMB_ANIM; if (!A.mix) return; A.w = Math.min(1, raise * 5); A.strike.time = Math.min(1.999, raise + thrust); tombAnimate(0); }
 
 /* ── 末日視覺：巨劍與衝擊波 ── */
 const doomObj = { sword: null, light: null, waveS: null, waveR: null };
@@ -247,7 +250,7 @@ function updateDoomVisuals(dt) {
     const p = clamp((G.t - T.DOOM) / (T.IMPACT - T.DOOM), 0, 1), raise = smooth(clamp(p / 0.35, 0, 1)), th = Math.pow(clamp((p - 0.4) / 0.6, 0, 1), 2.2), grow = smooth(clamp((p - 0.15) / 0.3, 0, 1));
     poseTombArms(raise, th);   // 雙臂舉到頭頂 → 握劍往前下方刺
     D.sword.visible = p > 0.12;   // 刺下後劍留在原位，一路演到結尾
-    if (TOMB_ANIM.gripL) { tombMeshes.updateMatrixWorld(true); TOMB_ANIM.gripL.getWorldPosition(_hv); TOMB_ANIM.gripR.getWorldPosition(_hv2); _hv.add(_hv2).multiplyScalar(0.5); } else _hv.set(TOMB_POS.x, TOMB_POS.y + 6200, TOMB_POS.z);
+    if (tombArms) { tombMeshes.updateMatrixWorld(true); tombArms.grip.L.getWorldPosition(_hv); tombArms.grip.R.getWorldPosition(_hv2); _hv.add(_hv2).multiplyScalar(0.5); } else _hv.set(TOMB_POS.x, TOMB_POS.y + 6200, TOMB_POS.z);
     const sc = 0.25 + 0.75 * grow; D.sword.scale.setScalar(sc); D.sword.position.set(_hv.x, _hv.y - SWORD_GRIP * sc, _hv.z);   // 劍柄始終握在雙手之間
     D.light.position.copy(D.sword.position); D.light.intensity = 3 + raise * 3 + th * 11;
     sky.material.uniforms.uDoom.value = Math.min(1, sky.material.uniforms.uDoom.value + dt * 0.12);
@@ -341,9 +344,17 @@ function frameUpdate(dt) {
   dustMat.uniforms.uCam.value.copy(camera.position); dust.visible = G.role !== 'commander';
   gridMesh.visible = G.role === 'commander' && G.doom === 0 && !DIR.on && !PHOTO.on; auraLine.visible = gridMesh.visible && G.tomb;
   TRAFFIC.update(dt); dockVisual(dt); cockRoot.visible = cockpitVisible(); if (cockRoot.visible) { updateCockFlash(); cabinRig(dt); if (!WALK.on) handsUpdate(running3() ? dt : 0); cockFxUpdate(dt); } if (WALK.on) walkHands(dt); launchView(dt); walkVisual();
-  tombAnimate(running3() ? dt : 0);
+  if (tombMeshes) tombMeshes.rotation.y = Math.sin(G.t * 0.05) * 0.03;
   mobius.userData.mats.forEach((m) => { m.uniforms.uTime.value = G.t; }); { const pu = 1 + 0.06 * Math.sin(G.t * 1.7); ringCore.scale.setScalar(6200 * pu); ringCore2.scale.setScalar(1500 * pu); } mobius.rotation.x = Math.sin(G.t * 0.07) * 0.06; mobius.rotation.y = Math.sin(G.t * 0.05) * 0.08;   // 只輕微晃動，始終正對聯軍陣線
   updateDoomVisuals(dt); updateShocks(dt); updateTrails(dt); updatePlumes(); updateMissileViz(); updateBubbleViz(); updateShieldViz(); updateShadows();
+}
+
+/* 鐵墓：本體壓暗、環境反射降到最低，只保留邊緣的紅色輪廓光（菲涅爾），像被體內的紅光逆光照亮的巨大剪影 */
+function darkenTomb(m) {
+  if (m.color) m.color.multiplyScalar(0.34);
+  const emissive = m.emissive && m.emissive.r + m.emissive.g + m.emissive.b > 0.01; if (emissive) m.emissiveIntensity = 1.5;
+  m.envMapIntensity = 0.22; if (window.SW2.envTex) m.envMap = window.SW2.envTex;
+  window.SW2.nodes.tombize(m, 1.0);
 }
 
 /* ── 螺絲咕姆的光束泡與爆炸衝擊球 ── */
@@ -375,6 +386,16 @@ function setupRender(a) {
   Object.keys(a).forEach((k) => { if (k === 'debris' || k.endsWith('_lod')) return; prepAsset(a[k], k === 'moon' ? 0 : k === 'cockpit' ? 3.2 : 18 / Math.max(a[k].length, 1)); });
   fx = SWFx.create({ scene, debrisParts: a.debris && a.debris.parts, pro: true });
   fleet = SWFleet.create({ scene, assets: a, damageFx: true });
+  if (a.irontomb) {
+    tombMeshes = new THREE.Group();
+    const armParts = { L: [], R: [] };
+    a.irontomb.parts.forEach((p) => {
+      const m = p.material; darkenTomb(m); const me = new THREE.Mesh(p.geometry, m); me.frustumCulled = false; const sd = /_a([LR])$/.exec(m.name || '');
+      if (sd) armParts[sd[1]].push(me); else tombMeshes.add(me);
+    });
+    tombArms = buildTombArms(armParts); if (tombArms) tombMeshes.add(tombArms.pitch);
+    tombMeshes.position.copy(TOMB_POS); tombMeshes.scale.setScalar(TOMB_SCALE); scene.add(tombMeshes);
+  }
   Object.keys(fleet.kinds).forEach((k) => fleet.kinds[k].meshes.forEach((me) => { if (me.material.emissive && me.material.emissive.r + me.material.emissive.g + me.material.emissive.b > 0.01) me.material.emissiveIntensity = 1.2; me.material.envMapIntensity = 0.28; if (window.SW2.envTex) me.material.envMap = window.SW2.envTex; }));
   // 高畫質：FXAA（F5 可改用 4× MSAA）+ 泛光 + 電影感；低畫質：只有最終合成（調色／暈邊／顆粒），不開泛光與電影感
   knobs.cinema = false;   // v2 預設：體積光關閉（F7 可開）
