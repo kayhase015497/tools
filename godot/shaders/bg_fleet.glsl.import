@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://cg71ckjvtfoym"
+path="res://.godot/imported/bg_fleet.glsl-02d53e6c84dbe9a0c16ac64c696a2585.res"
+
+[deps]
+
+source_file="res://shaders/bg_fleet.glsl"
+dest_files=["res://.godot/imported/bg_fleet.glsl-02d53e6c84dbe9a0c16ac64c696a2585.res"]
+
+[params]
+

@@ -14,7 +14,7 @@ func _ready() -> void:
 	var ring_mat := StandardMaterial3D.new()
 	ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	ring_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	ring_mat.albedo_color = Color(0.45, 0.15, 0.8, 1.0)
+	ring_mat.albedo_color = Color(0.16, 0.05, 0.34, 1.0)
 	ring_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var pm_mat := StandardMaterial3D.new()
 	pm_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -37,9 +37,9 @@ func _ready() -> void:
 		root.add_child(core)
 		var ring := MeshInstance3D.new()
 		var tm := TorusMesh.new()
-		tm.inner_radius = 0.93
+		tm.inner_radius = 0.982
 		tm.outer_radius = 1.0
-		tm.rings = 48
+		tm.rings = 96
 		tm.ring_segments = 6
 		ring.mesh = tm
 		ring.material_override = ring_mat

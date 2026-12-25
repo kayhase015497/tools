@@ -1,0 +1,292 @@
+class_name VGeo
+extends Node3D
+## 虛擬幾何（Build 51）：Nanite 式叢集 DAG，由顯示卡挑選每艘艦、每個叢集的細節。資料由 tools-src/vgeo/build_vgeo.mjs 產生。
+## 用法：begin() → 每種艦 push(kind, transform, seed, damage) → finish(cam)。每個（艦種, 材質）一個間接繪製的 MultiMesh。
+
+const MAXI := 16384           # 每幀最多艦數（含遠景艦隊）
+const TRI := 128
+var ok := false
+var head := {}
+var rd: RenderingDevice
+var kinds := {}               # 名稱 → {id, surfaces:[…], first, count}
+var tau := 1.0                # 容許的螢幕誤差（像素）
+var shadow_far := 3500.0
+var data := PackedFloat32Array()
+var n := 0
+var order: Array = []
+var _pipe: RID
+var _shader: RID
+var _cl: RID
+var _in: RID
+var _cam: RID
+var _set0: RID
+var _draws: Array = []        # {mm, set1, cmd, surf, kind, cap}
+var mats: Array[ShaderMaterial] = []
+var _vt: ImageTexture
+var _ct: ImageTexture
+var bg: Array = []            # 遠景艦隊：[{kind, count, mode, seed, spd, side, groups}]
+var bg_area := Vector4(0, 1500, -9000, 9000)
+var bg_t := 0.0
+var _bg_shader: RID
+var _bg_pipe: RID
+var _bg_set: RID
+var _sh2: Shader
+
+
+func load_data(path: String) -> bool:
+	rd = RenderingServer.get_rendering_device()
+	if rd == null or not FileAccess.file_exists(path):
+		return false
+	var f := FileAccess.open(path, FileAccess.READ)
+	var hl := f.get_32()
+	head = JSON.parse_string(f.get_buffer(hl).get_string_from_utf8())
+	var nv := int(head["verts"])
+	var nk := int(head["corners"])
+	var nc := int(head["clusters"])
+	var vb := f.get_buffer(nv * 32)
+	var kb := f.get_buffer(nk * 4)
+	var cb := f.get_buffer(nc * 80)
+	f.close()
+	var vh := int(ceil(nv / 2048.0))
+	vb.resize(vh * 4096 * 16)
+	_vt = ImageTexture.create_from_image(Image.create_from_data(4096, vh, false, Image.FORMAT_RGBAF, vb))
+	var kh := int(ceil(nk / 4096.0))
+	kb.resize(kh * 4096 * 4)
+	_ct = ImageTexture.create_from_image(Image.create_from_data(4096, kh, false, Image.FORMAT_RF, kb))
+	var sf := load("res://shaders/vg_cull.glsl") as RDShaderFile
+	var sp := sf.get_spirv()
+	if sp.compile_error_compute != "":
+		push_error(sp.compile_error_compute)
+		return false
+	_shader = rd.shader_create_from_spirv(sp)
+	_pipe = rd.compute_pipeline_create(_shader)
+	_cl = rd.storage_buffer_create(cb.size(), cb)
+	var zero := PackedByteArray()
+	zero.resize(MAXI * 64)
+	_in = rd.storage_buffer_create(zero.size(), zero)
+	zero.resize(128)
+	_cam = rd.uniform_buffer_create(128, zero)
+	_set0 = rd.uniform_set_create([_u(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 0, _cl), _u(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 1, _in), _u(RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER, 2, _cam)], _shader, 0)
+	data.resize(MAXI * 16)
+	var bs := (load("res://shaders/bg_fleet.glsl") as RDShaderFile).get_spirv()
+	if bs.compile_error_compute == "":
+		_bg_shader = rd.shader_create_from_spirv(bs)
+		_bg_pipe = rd.compute_pipeline_create(_bg_shader)
+		_bg_set = rd.uniform_set_create([_u(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 0, _in)], _bg_shader, 0)
+	else:
+		push_error(bs.compile_error_compute)
+	ok = true
+	return true
+
+func _u(t: int, b: int, r: RID) -> RDUniform:
+	var u := RDUniform.new()
+	u.uniform_type = t
+	u.binding = b
+	u.add_id(r)
+	return u
+
+static func _dummy() -> ArrayMesh:   # 384 個沒有索引的頂點；真正的位置由著色器抓
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	var v := PackedVector3Array()
+	v.resize(TRI * 3)
+	for i in range(v.size()):
+		v[i] = Vector3(i % 3, (i / 3) % 5, i % 7) * 0.01
+	var nn := PackedVector3Array()
+	nn.resize(TRI * 3)
+	nn.fill(Vector3.UP)
+	var uv := PackedVector2Array()
+	uv.resize(TRI * 3)
+	a[Mesh.ARRAY_VERTEX] = v
+	a[Mesh.ARRAY_NORMAL] = nn
+	a[Mesh.ARRAY_TEX_UV] = uv
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return m
+
+## kind＝艦種鍵、model＝.vg 內的名稱、src＝材質名 → 既有 Godot 材質、cap＝同時艦數上限
+func add_kind(kind: String, model: String, src: Dictionary, cap: int, shadow_mask: int) -> bool:
+	if not ok or not (head["models"] as Dictionary).has(model):
+		return false
+	var surfs: Array = head["models"][model]["surfaces"]
+	var any := false
+	for s in surfs:
+		if src.get(s["mat"]) is BaseMaterial3D:
+			any = true
+	if not any:
+		return false
+	kinds[kind] = {"first": 0, "count": 0}
+	order.append(kind)
+	for s in surfs:
+		if not (src.get(s["mat"]) is BaseMaterial3D):   # 玻璃等特殊材質由呼叫端用一般方式畫
+			continue
+		var mat := _material(src[s["mat"]])
+		var mesh := _dummy()
+		mesh.surface_set_material(0, mat)
+		var c := clampi(int(s["count"]) * 5 + cap * 6 + 6000, 256, 90000)
+		var mmr := RenderingServer.multimesh_create()
+		RenderingServer.multimesh_allocate_data(mmr, c, RenderingServer.MULTIMESH_TRANSFORM_3D, false, true, true)
+		RenderingServer.multimesh_set_mesh(mmr, mesh.get_rid())
+		RenderingServer.multimesh_set_custom_aabb(mmr, AABB(Vector3.ONE * -60000.0, Vector3.ONE * 120000.0))
+		var inst := RenderingServer.instance_create2(mmr, get_world_3d().scenario)
+		RenderingServer.instance_set_custom_aabb(inst, AABB(Vector3.ONE * -60000.0, Vector3.ONE * 120000.0))
+		if shadow_mask != 0:
+			RenderingServer.instance_set_layer_mask(inst, 1 | shadow_mask)
+		RenderingServer.instance_geometry_set_cast_shadows_setting(inst, RenderingServer.SHADOW_CASTING_SETTING_ON if shadow_mask != 0 else RenderingServer.SHADOW_CASTING_SETTING_OFF)
+		var buf := RenderingServer.multimesh_get_buffer_rd_rid(mmr)
+		var cmd := RenderingServer.multimesh_get_command_buffer_rd_rid(mmr)
+		var st := rd.uniform_set_create([_u(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 0, buf), _u(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 1, cmd)], _shader, 1)
+		_draws.append({"mm": mmr, "inst": inst, "mesh": mesh, "set": st, "cmd": cmd, "first": int(s["first"]), "count": int(s["count"]), "kind": kind, "cap": c, "two": 1 if (src[s["mat"]] as BaseMaterial3D).cull_mode == BaseMaterial3D.CULL_DISABLED else 0})
+	return true
+
+func _ch(c: int) -> Vector4:
+	return [Vector4(1, 0, 0, 0), Vector4(0, 1, 0, 0), Vector4(0, 0, 1, 0), Vector4(0, 0, 0, 1), Vector4(0.333, 0.333, 0.333, 0)][clampi(c, 0, 4)]
+
+func _material(b: BaseMaterial3D) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/vg_ship.gdshader")
+	if b.cull_mode == BaseMaterial3D.CULL_DISABLED:
+		if _sh2 == null:
+			_sh2 = Shader.new()
+			_sh2.code = (m.shader as Shader).code.replace("cull_back", "cull_disabled")
+		m.shader = _sh2
+	m.set_shader_parameter("vg_verts", _vt)
+	m.set_shader_parameter("vg_corners", _ct)
+	m.set_shader_parameter("albedo_color", b.albedo_color)
+	m.set_shader_parameter("vcol", 1.0 if b.vertex_color_use_as_albedo else 0.0)
+	m.set_shader_parameter("roughness", b.roughness)
+	m.set_shader_parameter("metallic", b.metallic)
+	m.set_shader_parameter("clearcoat", b.clearcoat if b.clearcoat_enabled else 0.0)
+	if b.albedo_texture != null:
+		m.set_shader_parameter("albedo_tex", b.albedo_texture)
+	if b.normal_enabled and b.normal_texture != null:
+		m.set_shader_parameter("normal_tex", b.normal_texture)
+		m.set_shader_parameter("normal_k", b.normal_scale)
+	if b.roughness_texture != null:
+		m.set_shader_parameter("rough_tex", b.roughness_texture)
+		m.set_shader_parameter("rough_ch", _ch(b.roughness_texture_channel))
+	else:
+		m.set_shader_parameter("rough_ch", Vector4(1, 0, 0, 0))
+	if b.metallic_texture != null:
+		m.set_shader_parameter("metal_tex", b.metallic_texture)
+		m.set_shader_parameter("metal_ch", _ch(b.metallic_texture_channel))
+	else:
+		m.set_shader_parameter("metal_ch", Vector4(1, 0, 0, 0))
+	if b.emission_enabled:
+		if b.emission_texture != null:
+			m.set_shader_parameter("emission_tex", b.emission_texture)
+			m.set_shader_parameter("emission_color", Color.WHITE if b.emission_operator == BaseMaterial3D.EMISSION_OP_ADD and b.emission.get_luminance() < 0.01 else b.emission)
+		else:
+			m.set_shader_parameter("emission_color", b.emission)
+		m.set_shader_parameter("emission_energy", b.emission_energy_multiplier)
+	m.resource_name = b.resource_name
+	mats.append(m)
+	return m
+
+func begin() -> void:
+	n = 0
+	for k in kinds:
+		kinds[k]["count"] = 0
+
+func start_kind(k: String) -> void:
+	kinds[k]["first"] = n
+	kinds[k]["count"] = 0
+
+func push(k: String, t: Transform3D, scale_: float, seed_: float, dmg: float) -> void:
+	if n >= MAXI:
+		return
+	var i := n * 16
+	var b := t.basis
+	var o := t.origin
+	data[i] = b.x.x
+	data[i + 1] = b.y.x
+	data[i + 2] = b.z.x
+	data[i + 3] = o.x
+	data[i + 4] = b.x.y
+	data[i + 5] = b.y.y
+	data[i + 6] = b.z.y
+	data[i + 7] = o.y
+	data[i + 8] = b.x.z
+	data[i + 9] = b.y.z
+	data[i + 10] = b.z.z
+	data[i + 11] = o.z
+	data[i + 12] = scale_
+	data[i + 13] = seed_
+	data[i + 14] = dmg
+	n += 1
+	kinds[k]["count"] += 1
+
+func finish(cam: Camera3D, height: float) -> void:
+	if not ok:
+		return
+	var cb := PackedFloat32Array()
+	for p in cam.get_frustum():
+		cb.append_array([p.normal.x, p.normal.y, p.normal.z, p.d])
+	var e := cam.global_position
+	cb.append_array([e.x, e.y, e.z, 0.0, height * 0.5 / tan(deg_to_rad(cam.fov) * 0.5), tau, shadow_far, 1.0])
+	var jobs: Array = []
+	for d in _draws:
+		var kd: Dictionary = kinds[d["kind"]]
+		jobs.append([d["cmd"], d["set"], d["first"], d["count"], kd["first"], kd["count"], d["cap"], d["two"], true])
+	var bj: Array = []
+	var at := (n + 63) / 64 * 64
+	for g in bg:
+		if not kinds.has(g["kind"]) or at + int(g["count"]) > MAXI:
+			continue
+		var m: Vector4 = g["mdl"]
+		var pb := PackedInt32Array([at, int(g["count"])]).to_byte_array()
+		pb.append_array(PackedFloat32Array([bg_t]).to_byte_array())
+		pb.append_array(PackedInt32Array([int(g["mode"])]).to_byte_array())
+		pb.append_array(PackedFloat32Array([m.x, m.y, m.z, m.w, bg_area.x, bg_area.y, bg_area.z, bg_area.w, float(g["seed"]), float(g["spd"]), float(g["side"]), float(g["groups"])]).to_byte_array())
+		bj.append([pb, int(g["count"])])
+		for d in _draws:
+			if d["kind"] == g["kind"]:
+				jobs.append([d["cmd"], d["set"], d["first"], d["count"], at, int(g["count"]), d["cap"], d["two"], false])
+		at += int(g["count"])
+	RenderingServer.call_on_render_thread(_dispatch.bind(cb.to_byte_array(), data.slice(0, maxi(n, 1) * 16).to_byte_array(), jobs, bj))
+
+func _dispatch(cb: PackedByteArray, ib: PackedByteArray, jobs: Array, bj: Array) -> void:
+	rd.buffer_update(_cam, 0, cb.size(), cb)
+	rd.buffer_update(_in, 0, ib.size(), ib)
+	var z := PackedInt32Array([0]).to_byte_array()
+	for j in jobs:
+		if j[8]:
+			rd.buffer_update(j[0], 4, 4, z)
+	var l := rd.compute_list_begin()
+	if not bj.is_empty():
+		rd.compute_list_bind_compute_pipeline(l, _bg_pipe)
+		rd.compute_list_bind_uniform_set(l, _bg_set, 0)
+		for b in bj:
+			rd.compute_list_set_push_constant(l, b[0], (b[0] as PackedByteArray).size())
+			rd.compute_list_dispatch(l, int(ceil(int(b[1]) / 64.0)), 1, 1)
+		rd.compute_list_add_barrier(l)
+	rd.compute_list_bind_compute_pipeline(l, _pipe)
+	rd.compute_list_bind_uniform_set(l, _set0, 0)
+	for j in jobs:
+		var pairs: int = int(j[3]) * int(j[5])
+		if pairs == 0:
+			continue
+		rd.compute_list_bind_uniform_set(l, j[1], 1)
+		var pc := PackedInt32Array([j[2], j[3], j[4], j[5], j[6], j[7], 0, 0]).to_byte_array()
+		rd.compute_list_set_push_constant(l, pc, pc.size())
+		rd.compute_list_dispatch(l, int(ceil(pairs / 64.0)), 1, 1)
+	rd.compute_list_end()
+
+## 測試用：讀回目前畫了幾個叢集／三角形
+func stats() -> Dictionary:
+	var c := 0
+	var by := {}
+	for d in _draws:
+		var b := rd.buffer_get_data(d["cmd"], 0, 20).to_int32_array()
+		c += b[1]
+		by[d["kind"]] = int(by.get(d["kind"], 0)) + b[1]
+	return {"clusters": c, "ships": n, "by": by}
+
+func set_view(on: bool) -> void:
+	for m in mats:
+		m.set_shader_parameter("lod_view", 1.0 if on else 0.0)
+
+func _exit_tree() -> void:
+	for d in _draws:
+		RenderingServer.free_rid(d["inst"])
+		RenderingServer.free_rid(d["mm"])
