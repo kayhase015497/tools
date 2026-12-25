@@ -5,10 +5,11 @@ extends RefCounted
 ## 高射速下先後射出的彈排起來就是一條甩動的弧線。沒打中的繼續飛、到遠處才淡掉；目標死了不停火，直接甩向下一架。
 ## 曳光彈只在顯示卡上飛；打 NPC 依命中率結算，打玩家用真正的砲彈（躲得掉）。
 
-const N := {"frig": 4, "cruis": 10, "ipc": 10, "cap": 13, "hss": 20, "xzd": 22, "moon": 20, "whale": 5}
+const N := {"frig": 2, "cruis": 5, "ipc": 5, "cap": 6, "hss": 9, "xzd": 10, "moon": 9, "whale": 3}
+const MAX_VIS := 66   # Build 64：同時看得見的彈鏈上限；超過的砲塔照常結算命中，只是不畫
 const R := {"frig": 1900.0, "cruis": 2400.0, "ipc": 2400.0, "cap": 2600.0, "hss": 2800.0, "xzd": 3000.0, "moon": 5600.0, "whale": 2000.0}
 const DMG := [26.0, 17.0]
-const HIT := [0.010, 0.016]
+const HIT := [0.036, 0.040]
 const GAP := 0.024
 
 class Turret:
@@ -33,6 +34,15 @@ var tokens := 0.0
 var density := 1.0
 var shown := 0
 var hits := 0
+
+var vis: Array = []
+func _slot(sec: float) -> bool:
+	var now: float = bt.gt
+	vis = vis.filter(func(x): return x > now and x < now + 9.0)
+	if vis.size() >= MAX_VIS:
+		return false
+	vis.append(now + sec)
+	return true
 
 func tick(dt: float) -> void:
 	tokens = minf(480.0, tokens + dt * 14000.0 * density)
@@ -88,7 +98,7 @@ func step(s, foes: Array, dt: float) -> void:
 	var mul := 3 if s.pos.distance_squared_to(cam_p) > 6.4e7 else 1   # 8 公里外：三發合併成一次計算，傷害機率乘回來
 	var gap := GAP * (1.2 if s.kind == "frig" else 1.0) * mul
 	var damp := exp(-4.4 * gap)
-	var width := maxf(1.0, float(spec["w"]) * 0.8)
+	var width := maxf(0.8, float(spec["w"]) * 0.6)
 	var bas := Basis()
 	var ext := Vector3.ZERO
 	var ready := false
@@ -111,7 +121,7 @@ func step(s, foes: Array, dt: float) -> void:
 					t.tg = null
 					t.cd = randf_range(0.2, 0.5)
 					break
-				t.n = 65 + randi() % 100
+				t.n = 60 + randi() % 75
 				t.k = 0
 				fresh = true
 			elif e == null:   # 打到一半目標沒了：甩向下一架；真的沒有就順著慣性把尾巴甩完
@@ -162,20 +172,22 @@ func step(s, foes: Array, dt: float) -> void:
 				ang += absf(t.off.x) + absf(t.off.y)
 			t.dir = (t.dir + t.w.cross(t.dir) * gap).normalized()
 			var dir := t.dir + Vector3(randf_range(-0.0022, 0.0022), randf_range(-0.0022, 0.0022), randf_range(-0.0022, 0.0022))
-			if vs_pl and t.k % 9 >= 9 - mul:
+			if vs_pl and t.k % 10 >= 10 - mul:
 				bt.fire_shot(s, g, dir.normalized(), float(spec["bs"]), float(spec["dmg"]), float(spec["w"]), float(spec["len"]), col, 3.2)
 			else:
 				var hit: bool = e != null and not vs_pl and ang < (0.5 if few else 0.16) and randf() < float(HIT[side]) * mul * (9.0 if few else 1.0) * maxf(1.05 - ang * 6.0, 0.35 if few else 0.0) * clampf(1.35 - dist / rng_, 0.4 if few else 0.25, 1.0)
 				var near := minf((g + dir * dist * 0.6).distance_squared_to(cam_p), g.distance_squared_to(cam_p))
 				if t.k % 10 < mul:   # 疏密整輪固定、只會變密，彈鏈不會忽有忽無
 					var qk := (1 if near < 1.6e8 else 0) if mul == 3 else 1 if near < 8.0e6 else (2 if near < 3.5e7 else (4 if near < 1.6e8 else 0))
-					if fresh or (qk > 0 and (qk < t.sk or t.sk == 0)):
+					if fresh:
+						t.sk = qk if qk > 0 and (vs_pl or _slot(t.n * GAP)) else 0
+					elif t.sk > 0 and qk > 0 and qk < t.sk:
 						t.sk = qk
 				if t.sk > 0 and (mul == 3 or t.k % t.sk == 0) and tokens >= 1.0:
 					tokens -= 1.0
 					shown += 1
-					var D := dist if hit else maxf(minf(rng_, 6500.0) * 1.25, 2600.0) * randf_range(0.96, 1.08)
-					var m := clampf(3200.0 / sqrt(near), 0.35, 1.0)   # 遠處壓暗：線寬有最小像素，整片艦群疊起來會過曝
+					var D := dist if hit else clampf(dist * 1.8, 1500.0, 4200.0) * randf_range(0.96, 1.08)
+					var m := clampf(2600.0 / sqrt(near), 0.3, 0.8)   # 遠處壓暗：線寬有最小像素，整片艦群疊起來會過曝
 					fx.beam(g, g + dir * D, m * Color(3.0, 1.9, 0.8) if t.k % 6 < mul and randf() < 1.0 / mul else m * Color(col.r * 2.4 + 0.3, col.g * 2.4 + 0.3, col.b * 2.4 + 0.3), width, D / bs, maxf(20.0, bs * gap * t.sk * 0.88), -late, 0.8, not hit)
 					if t.k % 3 == 0 and near < 3.0e7:
 						fx.emit(g, Vector3.ZERO, Color(col.r + 0.6, col.g + 0.6, col.b + 0.6) * 1.4, float(spec["w"]) * 7.0, 0.06, 0.0, 1)
@@ -194,7 +206,7 @@ func step(s, foes: Array, dt: float) -> void:
 			t.k += mul
 			t.cd += gap
 			if t.n <= 0:
-				t.cd = randf_range(0.3, 1.0)
+				t.cd = randf_range(1.6, 4.0)
 		if t.cd < -0.25:
 			t.cd = 0.0
 
