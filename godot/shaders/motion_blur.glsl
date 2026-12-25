@@ -5,12 +5,12 @@ layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0) uniform sampler2D col;
 layout(set = 0, binding = 1) uniform sampler2D dep;
 layout(set = 0, binding = 2, rgba16f) uniform writeonly image2D dst;
-layout(push_constant, std430) uniform Pc { vec4 r0; vec4 r1; vec4 r2; vec4 p; vec4 s; } pc;   // 本幀→上一幀的 3×4；p＝P00, P11, near, far；s＝寬, 高, 強度, 時間
+layout(push_constant, std430) uniform Pc { vec4 r0; vec4 r1; vec4 r2; vec4 p; vec4 s; } pc;   // 本幀→上一幀的 3×4；p＝P00, P11, P32, P22（反轉深度）；s＝寬, 高, 強度, 時間
 void main() {
 	ivec2 id = ivec2(gl_GlobalInvocationID.xy); if (id.x >= int(pc.s.x) || id.y >= int(pc.s.y)) return;
 	if (pc.s.z < 0.0) { imageStore(dst, id, texelFetch(col, id, 0)); return; }   // 第二趟：寫回畫面
 	vec2 uv = (vec2(id) + 0.5) / pc.s.xy, n = vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
-	float d = textureLod(dep, uv, 0.0).r, z = pc.p.z * pc.p.w / (pc.p.z + d * (pc.p.w - pc.p.z)); vec4 v = vec4(n.x * z / pc.p.x, n.y * z / pc.p.y, -z, 1.0);
+	float d = textureLod(dep, uv, 0.0).r, z = pc.p.z / max(d + pc.p.w, 1e-7); vec4 v = vec4(n.x * z / pc.p.x, n.y * z / pc.p.y, -z, 1.0);
 	vec3 q = vec3(dot(pc.r0, v), dot(pc.r1, v), dot(pc.r2, v)); vec4 c0 = textureLod(col, uv, 0.0); vec2 vel = vec2(0.0);
 	if (q.z < -0.01) { vec2 m = vec2(q.x * pc.p.x, q.y * pc.p.y) / -q.z; vel = vec2(n.x - m.x, m.y - n.y) * 0.5 * pc.s.z; }
 	float l = length(vel * pc.s.xy); if (l < 0.75) { imageStore(dst, id, c0); return; }

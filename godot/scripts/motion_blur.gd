@@ -58,11 +58,12 @@ func _render_callback(_type: int, data: RenderData) -> void:
 	if size.x == 0 or size.y == 0:
 		return
 	var P := sd.get_cam_projection()
+	# 引擎傳來的是反轉深度的投影矩陣，get_z_near／get_z_far 會得到 -1 與 1（整個畫面被當成貼在鏡頭前，一前進就全糊）；深度改由矩陣元素直接還原
 	var bt := old.basis.transposed()
 	var B := bt * cur.basis
 	var o := bt * (cur.origin - old.origin)   # 先相減再旋轉：公里級座標也不失準
 	t = fmod(t + 0.618, 1.0)
-	var pc := PackedFloat32Array([B.x.x, B.y.x, B.z.x, o.x, B.x.y, B.y.y, B.z.y, o.y, B.x.z, B.y.z, B.z.z, o.z, P.x.x, P.y.y, P.get_z_near(), P.get_z_far(), size.x, size.y, strength, t]).to_byte_array()
+	var pc := PackedFloat32Array([B.x.x, B.y.x, B.z.x, o.x, B.x.y, B.y.y, B.z.y, o.y, B.x.z, B.y.z, B.z.z, o.z, P.x.x, absf(P.y.y), P.w.z, P.z.z, size.x, size.y, strength, t]).to_byte_array()
 	if not b.has_texture("mblur", "tmp"):
 		b.create_texture("mblur", "tmp", RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT, RenderingDevice.TEXTURE_USAGE_STORAGE_BIT | RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_CAN_COPY_FROM_BIT, RenderingDevice.TEXTURE_SAMPLES_1, size, 1, 1, true, false)
 	var tmp := b.get_texture("mblur", "tmp")

@@ -220,7 +220,7 @@ func _process(dt: float) -> void:
 	skip_l.position = Vector2(H.x * .97 - skip_l.size.x, H.y * .94)
 	help.position = Vector2((H.x - help.size.x) * .5, H.y - 40.0)
 	if mb != null:
-		mb.strength = 0.0 if photo or b.bpaused or not b.started else float(b.opt.get("motion_blur", .4)) * clampf(1.0 / maxf(dt * 60.0, .5), .3, 1.6)
+		mb.strength = 0.0 if photo or b.bpaused or not b.started else maxf(float(b.opt.get("motion_blur", 0.0)), 0.3 if on else 0.0) * clampf(1.0 / maxf(dt * 60.0, .5), .3, 1.6)
 
 ## 遊戲時間：親手擊沉大艦時短暫慢動作
 func time(dt: float, real: float) -> float:
