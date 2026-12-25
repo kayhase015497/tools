@@ -9,7 +9,7 @@
 import argparse, json, os, subprocess, sys, tempfile, time, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from radio_lines import LINES, CTRL, CAST, CONTROL
-LANGS = {'en': 'English', 'zh': 'Chinese', 'ja': 'Japanese', 'ko': 'Korean'}; SR = 24000; CUT = 6.4
+LANGS = {'en': 'English', 'zh': 'Chinese', 'ja': 'Japanese', 'ko': 'Korean'}; SR = 24000; CUT = 8.6
 
 
 def jobs(lang):

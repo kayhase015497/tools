@@ -11,7 +11,7 @@ const voxOk = () => VOX.on && VOICE_SEL !== 'off' && !FPVAudio.talking;
 function voxSay(u, cat, i, dist) {
   const now = performance.now() / 1000, fin = cat === 'final'; if (!voxOk() || (fin ? now < VOX.nextFinal || now < VOX.next - 5 : now < VOX.next)) return; const key = cat + i; if (VOX.last.includes(key)) return;   // 最近 8 句說過的不重複
   const near = 1 - clamp(dist / 9000, 0, 1); if (!FPVAudio.radio(voxBase() + key + '_' + (u.id % VOX.VOICES) + '.mp3', (fin ? 0.9 : cat === 'hit' ? 0.8 : 0.7) * (0.7 + 0.3 * near), rnd(-0.35, 0.35))) return;
-  VOX.last.push(key); if (VOX.last.length > 8) VOX.last.shift(); VOX.next = now + (fin ? 5.5 : 2.4) + rnd(VOX.GAP[0], VOX.GAP[1]); if (fin) VOX.nextFinal = now + 11 + rnd(0, 5);
+  VOX.last.push(key); if (VOX.last.length > 8) VOX.last.shift(); VOX.next = now + (fin ? 7.4 : 2.6) + rnd(VOX.GAP[0], VOX.GAP[1]); if (fin) VOX.nextFinal = now + 11 + rnd(0, 5);
 }
 /* 太空站管制（出擊、降落、補給無人機）：優先，會打斷僚機 */
 function voxControl(k) { if (!voxOk()) return; FPVAudio.radio(voxBase() + 'ctrl_' + k + '.mp3', 0.95, 0); VOX.next = Math.max(VOX.next, performance.now() / 1000 + 4.5); }
