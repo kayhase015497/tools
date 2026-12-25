@@ -53,6 +53,7 @@ function povUpdate(dt, q, vel, w, ship) {
 const POV_FLIP = new THREE.Quaternion().setFromAxisAngle(AXY, Math.PI), _pq = new THREE.Quaternion();
 /* 把頭部姿態套到「主相機（世界）」與「座艙相機（機身座標）」。eye＝世界座標的眼睛基準點 */
 function povApply(q, eye) {
+  if (DYING.on && DYING.free) { driftCamera(); return; }   // 被拋出艙外、在太空中漂流
   camera.position.copy(POV.pos).applyQuaternion(q).add(eye); camera.quaternion.copy(q).multiply(POV.q).multiply(POV_FLIP);
   if (DYING.on && DYING.out) { camera.up.set(0, 1, 0).applyQuaternion(q).applyAxisAngle(_nv.set(0, 0, 1).applyQuaternion(q), DYING.t * 0.5); camera.lookAt(player.pos); }
   cockCam.position.copy(CABIN.eye).add(POV.pos); cockCam.quaternion.copy(POV.q).multiply(POV_FLIP);

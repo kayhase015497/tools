@@ -6,7 +6,7 @@
 const VOX = { on: true, next: 0, nextFinal: 0, last: [], VOICES: 5, GAP: [2.8, 6], base: '../assets/space-war/voice/radio/' };
 try { VOX.on = localStorage.getItem('sw-radio') !== 'off'; } catch (e) {}
 const voxBase = () => VOX.base + (VOICE_SEL === 'follow' ? G.lang : VOICE_SEL) + '/';
-const voxOk = () => VOX.on && VOICE_SEL !== 'off' && !FPVAudio.talking;
+const voxOk = () => VOX.on && VOICE_SEL !== 'off' && !FPVAudio.talking && !DYING.on;   // 玩家自己快死的時候，頻道安靜下來
 /* 由 radioSay 呼叫：u＝說話的艦、i＝句序。陣亡句可以打斷一般通話，但至少隔 11 秒才有一次，慘叫太密集反而麻木 */
 function voxSay(u, cat, i, dist) {
   const now = performance.now() / 1000, fin = cat === 'final'; if (!voxOk() || (fin ? now < VOX.nextFinal || now < VOX.next - 5 : now < VOX.next)) return; const key = cat + i; if (VOX.last.includes(key)) return;   // 最近 8 句說過的不重複

@@ -343,7 +343,7 @@ function frameUpdate(dt) {
   sky.position.copy(camera.position); stars.position.copy(camera.position); sky.material.uniforms.uTime.value = G.t; hurtK *= Math.exp(-dt * 2.6); updateBoomLights(dt);
   dustMat.uniforms.uCam.value.copy(camera.position); dust.visible = G.role !== 'commander';
   gridMesh.visible = G.role === 'commander' && G.doom === 0 && !DIR.on && !PHOTO.on; auraLine.visible = gridMesh.visible && G.tomb;
-  TRAFFIC.update(dt); dockVisual(dt); cockRoot.visible = cockpitVisible(); if (cockRoot.visible) { updateCockFlash(); cabinRig(dt); if (!WALK.on) handsUpdate(dt); cockFxUpdate(dt); } if (WALK.on) walkHands(dt); launchView(dt); walkVisual();
+  TRAFFIC.update(dt); dockVisual(dt); cockRoot.visible = cockpitVisible(); if (cockRoot.visible) { updateCockFlash(); cabinRig(dt); if (!WALK.on) handsUpdate(running3() ? dt : 0); cockFxUpdate(dt); } if (WALK.on) walkHands(dt); launchView(dt); walkVisual();
   if (tombMeshes) tombMeshes.rotation.y = Math.sin(G.t * 0.05) * 0.03;
   mobius.userData.mats.forEach((m) => { m.uniforms.uTime.value = G.t; }); { const pu = 1 + 0.06 * Math.sin(G.t * 1.7); ringCore.scale.setScalar(6200 * pu); ringCore2.scale.setScalar(1500 * pu); } mobius.rotation.x = Math.sin(G.t * 0.07) * 0.06; mobius.rotation.y = Math.sin(G.t * 0.05) * 0.08;   // 只輕微晃動，始終正對聯軍陣線
   updateDoomVisuals(dt); updateShocks(dt); updateTrails(dt); updatePlumes(); updateMissileViz(); updateBubbleViz(); updateShieldViz(); updateShadows();
