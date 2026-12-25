@@ -63,7 +63,7 @@ tools/
 
 ## 太空戰專案目標（使用者 2026-10-24 指定，務必記住）
 - **以網頁 v2 版（`gadget/space-war-battle-v2.html`）為基礎，大幅提升畫面品質。** 玩法、劇本、UI 以 v2 為基礎。
-- **2026-12-24 起主線是網頁 v3**（`gadget/space-war-battle-v3.html`），`docs/space-war/ROADMAP-AAA.md` 的 30 批已完成（build 49），目前 build 57。**2026-12-25 使用者下令 Godot 版（`godot/`）跟上並推到 3A 上限**：G1～G9 已完成（Godot build 58），見 `docs/space-war/GODOT-AAA-PLAN.md`；兩版都等試玩回饋。
+- **2026-12-24 起主線是網頁 v3**（`gadget/space-war-battle-v3.html`），`docs/space-war/ROADMAP-AAA.md` 的 30 批已完成（build 49），目前 build 58。**2026-12-25 使用者下令 Godot 版（`godot/`）跟上並推到 3A 上限**：G1～G9 已完成（目前 Godot build 59），見 `docs/space-war/GODOT-AAA-PLAN.md`；兩版都等試玩回饋。
 - 分工：Claude 自行實作、驗證、合併，使用者只負責試玩並回饋（記在 `docs/space-war/FEEDBACK-CHECKLIST.md`）；版號看 F3 面板的 `v3 build N`（Godot 看 HUD 右上）。
 - 網頁 v3 改模型後要重新打包：`tools-src/pack/pack_glb.mjs` → `models/pack/`；改材質後跑 `tools-src/test/space-war/wgsl.js` 驗證 WebGPU。
 - Godot 改艦艇模型後要跑 `tools-src/godot/sync_models.sh`，再用 `tools-src/vgeo/build_vgeo.mjs` 重建 `godot/data/vgeo/ships.vg`；雲端測試用 `godot/tools/dev_run.sh`。新增 `class_name` 後要先 `--import` 一次。

@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 58   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 59   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -14,7 +14,7 @@ func aura() -> float:   # 鐵墓禁區半徑（會戰模式為 0）
 	return TOMB_AURA if tomb_on else 0.0
 const SIDE_AZ := 1.0
 # 鐵墓命中球（模型座標，乘 TOMB_SCALE_W 為世界尺寸）：[x, y, z, 半徑]
-const TOMB_PARTS := [[0, 86, 0, 22], [0, 40, 0, 22], [-34, 86, 0, 14], [34, 86, 0, 14], [-46, 86, 0, 12], [46, 86, 0, 12], [-105, 86, 0, 14], [105, 86, 0, 14], [-47, 10, 0, 10], [47, 10, 0, 10], [0, 14, 0, 30], [0, -45, 0, 24], [0, -100, 0, 12]]
+const TOMB_PARTS := [[0, 92, 0, 18], [0, 56, 0, 20], [0, 22, 0, 9], [-38, 62, -3, 12], [38, 68, -3, 12], [-68, 52, 14, 12], [68, 72, 8, 12], [-100, 74, 40, 20], [96, 108, 22, 20], [-52, 42, 26, 12], [52, 44, 26, 12], [0, 2, 0, 24], [0, -45, 0, 20], [0, -98, 0, 11]]
 
 # side 0＝聯軍、1＝反物質軍團。col 為光束／彈道顏色。
 const DEF := {
@@ -1224,42 +1224,95 @@ func _make_doom() -> void:
 	wave_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(wave_ring)
 
-func _tomb_skin(node: Node) -> void:   # Build 25：鐵墓外殼改用 tomb_hull.gdshader（保留 GLB 原本的底色與自發光）
-	var sh := load("res://shaders/tomb_hull.gdshader") as Shader
-	var cache: Dictionary = {}
+const TOMB_MAT := {"armor": [0.040, 0.026, 0.036, 0.15, 0.60], "bone": [0.115, 0.080, 0.096, 0.05, 0.62], "dark": [0.004, 0.002, 0.004, 0.0, 0.9], "thorn": [0.085, 0.036, 0.040, 0.1, 0.6], "glow": [0.05, 0.03, 0.16, 0.0, 0.35], "core": [0.6, 0.5, 0.8, 0.0, 0.3], "hand": [0.10, 0.06, 0.20, 0.0, 0.4]}
+const TOMB_EMIT := {"glow": Vector3(0.42, 0.20, 1.45), "core": Vector3(3.4, 2.2, 3.4), "hand": Vector3(0.62, 0.22, 1.10)}
+var tomb_mats: Array[ShaderMaterial] = []
+var tomb_anim: AnimationPlayer
+var tomb_skel: Skeleton3D
+var tomb_strike := -1.0      # <0：平常動作；0～1 舉劍、1～2 下刺
+func _tomb_skin(node: Node) -> void:   # Build 59：精雕鐵墓的材質；貼圖座標用綁定姿勢的位置（存進 CUSTOM0），骨頭動時花紋不會滑動
+	var det := Cabin.mip("res://assets/tex/detail.png")
 	for mi in node.find_children("*", "MeshInstance3D", true, false):
 		var m3 := mi as MeshInstance3D
-		if m3.mesh == null:
-			continue
+		var nm := ArrayMesh.new()
 		for si in range(m3.mesh.get_surface_count()):
-			var bm := m3.mesh.surface_get_material(si) as BaseMaterial3D
-			if bm == null:
-				continue
-			var key := bm.resource_name
-			if not cache.has(key):
-				var sm := ShaderMaterial.new()
-				sm.shader = sh
-				sm.set_shader_parameter("base_color", Vector3(bm.albedo_color.r, bm.albedo_color.g, bm.albedo_color.b))
-				sm.set_shader_parameter("metallic", bm.metallic)
-				sm.set_shader_parameter("roughness", bm.roughness)
-				if bm.emission_enabled:
-					sm.set_shader_parameter("emit_color", Vector3(bm.emission.r, bm.emission.g, bm.emission.b))
-					sm.set_shader_parameter("emit_energy", 1.5 * maxf(bm.emission_energy_multiplier, 1.0))
-					sm.set_shader_parameter("albedo_k", 0.9)   # 發光部位（劍、手、核心）不壓暗
-				cache[key] = sm
-			m3.set_surface_override_material(si, cache[key])
+			var ar := m3.mesh.surface_get_arrays(si)
+			var P: PackedVector3Array = ar[Mesh.ARRAY_VERTEX]
+			var cu := PackedFloat32Array()
+			cu.resize(P.size() * 3)
+			for i in range(P.size()):
+				cu[i * 3] = P[i].x
+				cu[i * 3 + 1] = P[i].y
+				cu[i * 3 + 2] = P[i].z
+			ar[Mesh.ARRAY_CUSTOM0] = cu
+			nm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ar, [], {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+			var key := m3.mesh.surface_get_material(si).resource_name
+			var q: Array = TOMB_MAT.get(key, TOMB_MAT["bone"])
+			var sm := ShaderMaterial.new()
+			sm.shader = load("res://shaders/tomb_bone.gdshader")
+			sm.set_shader_parameter("base", Vector3(q[0], q[1], q[2]))
+			sm.set_shader_parameter("metal0", q[3])
+			sm.set_shader_parameter("rough0", q[4])
+			sm.set_shader_parameter("detail", det)
+			if TOMB_EMIT.has(key):
+				sm.set_shader_parameter("emit_c", TOMB_EMIT[key])
+				sm.set_shader_parameter("is_emit", 1.0)
+			nm.surface_set_material(si, sm)
+			tomb_mats.append(sm)
+		m3.mesh = nm
+		m3.custom_aabb = AABB(Vector3(-160, -140, -90), Vector3(320, 340, 200))
+
+func _tomb_tick(dt: float) -> void:
+	if tomb_anim == null or not tomb_on:
+		return
+	if tomb_strike < 0.0:
+		if tomb_anim.current_animation != "idle":
+			tomb_anim.play("idle", 1.5)
+		if game_mode == "script":   # 循環剛好在末日開始時回到起點，與舉劍無縫銜接
+			tomb_anim.seek(fposmod(gt - float(data["T"]["DOOM"]), 24.0), true)
+		else:
+			tomb_anim.advance(dt)
+	else:
+		if tomb_anim.current_animation != "strike":
+			tomb_anim.play("strike")
+		tomb_anim.seek(minf(tomb_strike, 1.999), true)
+
+func tomb_grip() -> Vector3:   # 雙手握劍處（世界座標）
+	if tomb_skel == null:
+		return TOMB_POS + Vector3(0, 5000, 0)
+	var g := tomb_skel.get_bone_global_pose(tomb_skel.find_bone("AL_grip")).origin + tomb_skel.get_bone_global_pose(tomb_skel.find_bone("AR_grip")).origin
+	return tomb_skel.global_transform * (g * 0.5)
 
 func _make_tomb_b() -> void:
 	var ps := load("res://assets/models/irontomb.glb") as PackedScene
 	var root := ps.instantiate() as Node3D
 	tomb_root = root
 	add_child(root)
-	var aabb := _merged_aabb(root)
-	var s := (248.0 * TOMB_SCALE_W) / maxf(aabb.size.y, 0.001)
-	root.scale = Vector3.ONE * s
+	root.scale = Vector3.ONE * TOMB_SCALE_W
 	root.position = TOMB_POS
 	_tomb_skin(root)
+	var sk := root.find_children("*", "Skeleton3D", true, false)
+	if not sk.is_empty():
+		tomb_skel = sk[0]
+	tomb_anim = root.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if tomb_anim != null:
+		tomb_anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		tomb_anim.get_animation("idle").loop_mode = Animation.LOOP_LINEAR
+		tomb_anim.play("idle")
 	Lighting.mark_caster(root)
+	for q_ in [[Vector3(0, 900, -2200), 11000.0, Color(0.42, 0.030, 0.085)], [Vector3(0, 2300, -1500), 5200.0, Color(0.34, 0.040, 0.075)]]:   # 身後的紅霧：骨架成為逆光剪影
+		var qm_ := QuadMesh.new()
+		var gm_ := ShaderMaterial.new()
+		gm_.shader = load("res://shaders/glow.gdshader")
+		gm_.set_shader_parameter("tint", q_[2])
+		qm_.material = gm_
+		var gi_ := MeshInstance3D.new()
+		gi_.mesh = qm_
+		gi_.custom_aabb = AABB(Vector3.ONE * -8000, Vector3.ONE * 16000)
+		gi_.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(gi_)
+		gi_.position = (q_[0] as Vector3) / TOMB_SCALE_W
+		gi_.scale = Vector3.ONE * (float(q_[1]) / TOMB_SCALE_W)
 	var l := OmniLight3D.new()
 	l.light_color = Color(1.0, 0.16, 0.27)
 	l.light_energy = 4.0
@@ -3855,6 +3908,8 @@ func _process(delta: float) -> void:
 	fxe.update(dt)
 	_void_tick(dt)
 	_pf("render", t0)
+	if tomb_strike < 0.0:
+		_tomb_tick(dt)
 	_update_doom_visuals(dt)
 	_update_cam(dt)
 	hud_tick += delta
@@ -3997,7 +4052,11 @@ func _update_doom_visuals(dt: float) -> void:
 	var th := pow(clampf((p - 0.4) / 0.6, 0.0, 1.0), 2.2)
 	var grow := _smooth((p - 0.15) / 0.3)
 	sword.visible = p > 0.12
-	var hands := Vector3(TOMB_POS.x, TOMB_POS.y + 6200.0 + (1.0 - th) * 1800.0, TOMB_POS.z + th * 900.0)   # 雙手位置（舉高 → 往前下方刺）
+	tomb_strike = raise + th   # Build 59：雙臂真的舉起、握住巨劍、往前下方刺
+	_tomb_tick(dt)
+	var hands := tomb_grip()
+	for m_ in tomb_mats:
+		m_.set_shader_parameter("surge", raise * 0.4 + th * 0.6)
 	var sc := 0.25 + 0.75 * grow
 	sword.scale = Vector3.ONE * sc
 	sword.position = Vector3(hands.x, hands.y - 9800.0 * sc, hands.z)
