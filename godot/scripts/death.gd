@@ -477,6 +477,7 @@ func start() -> void:
 	if on or b.pl["dead"]:
 		return
 	prepare()
+	b.walk.end()
 	on = true
 	t = 0.0
 	type = pick(c.pov.k + c.pov.shake_k < 0.05)

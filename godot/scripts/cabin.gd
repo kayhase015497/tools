@@ -131,6 +131,7 @@ func setup(b) -> void:
 	key.light_specular = 0.55
 	key.light_angular_distance = 0.6   # 真實太陽般的半影：離得越遠越柔
 	vp.add_child(key)
+	cam.cull_mask = 0xFFFFF
 	fill = _omni(Vector3(0, -0.35, 0.72), Color("35c8ff"), 0.10, 1.6)
 	fire_l = _omni(Vector3(0.3, -0.55, 0.5), Color("ff5a20"), 0.0, 2.6)
 	flash = DirectionalLight3D.new()
@@ -461,5 +462,5 @@ func _rig(dt: float, P: Dictionary) -> void:   # 操縱桿、扳機、油門、�
 	th.rotation.x = (ctrl["th"] - 0.5) * 0.25
 	(nodes["Pedal_L"] as Node3D).position.z = (rest["Pedal_L"] as Vector3).z + ctrl["pl"] * 0.05
 	(nodes["Pedal_R"] as Node3D).position.z = (rest["Pedal_R"] as Vector3).z + ctrl["pr"] * 0.05
-	if has_hands:
+	if has_hands and not battle.walking():
 		hands.update(dt, st.transform, th.transform, ctrl["tr"], pov.t, pov.shake_k)
