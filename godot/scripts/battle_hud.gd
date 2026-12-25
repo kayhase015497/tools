@@ -44,6 +44,10 @@ func _draw_all() -> void:
 		return
 	if battle.pl.is_empty() or not battle.hud_on:
 		return
+	if battle.launch.on:
+		battle.launch.draw_hud(self)
+		_draw_feed(false)
+		return
 	var vp := size
 	var c := vp * 0.5
 	var P: Dictionary = battle.pl
@@ -66,6 +70,7 @@ func _draw_all() -> void:
 		draw_line(c + Vector2(0, -30), c + Vector2(0, -10), Color(HUD_G, 0.7), 1.5)
 		draw_line(c + Vector2(0, 30), c + Vector2(0, 10), Color(HUD_G, 0.7), 1.5)
 		c = sc_
+		battle.launch.draw_land(self)
 		# 附近敵機／敵艦小標記
 		var n := 0
 		for e in battle.enemies:

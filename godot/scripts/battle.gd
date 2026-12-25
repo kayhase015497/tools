@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 52   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 53   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -74,6 +74,7 @@ class BShip:
 	var sh_t := -99.0
 	var sh_down := 0.0
 	var dead := false
+	var hidden := false   # 玩家在艦內時不畫這艘艦
 	var is_player := false
 	var is_orig := false
 	var is_tomb := false
@@ -258,6 +259,7 @@ var menu_t := 0.0
 var sky_doom := 0.0
 var cabin: Cabin   # Build 52：近身場景（座艙、雙手）
 var nose_c := Vector2.ZERO
+var launch: Launch   # Build 53：彈射出擊與降落
 var radio_lines: Array = []
 var radio_gate := 0.0
 var radio_last := {}
@@ -376,7 +378,7 @@ func opt_defaults(preset: int) -> Dictionary:
 		"shadows": [2, 0, 0][p], "lighting_v1": true, "bloom": p < 2, "bloom_strength": 1.0,
 		"explosion_budget": p >= 1, "explosion_max": [14, 8, 5][p], "particle_density": [1.0, 0.8, 0.5][p], "engine_glow": true,
 		"wreck_max": [14, 8, 4][p], "wreck_life": [60.0, 40.0, 20.0][p],
-		"radar": true, "mouse_sens": 1.0, "invert_y": false, "pov_head": 1.0, "pov_shake": 1.0, "pov_fov": 1.0, "cockpit_start": true,
+		"radar": true, "mouse_sens": 1.0, "invert_y": false, "pov_head": 1.0, "pov_shake": 1.0, "pov_fov": 1.0, "cockpit_start": true, "launch": 0,
 		"music": 1.0, "sfx": 1.0, "voice": 1.0, "fleet_scale": [2, 2, 1][p], "backdrop": [3, 2, 1][p], "vg_tau": [0.8, 1.2, 2.0][p],
 		"post_grade": 1.0, "post_ca": [0.22, 0.18, 0.0][p], "post_streak": [0.45, 0.3, 0.0][p], "post_vignette": 0.25,
 	}
@@ -493,6 +495,8 @@ func _governor(dt_real: float) -> void:
 func set_role(r: String) -> void:
 	if r == role and not pl.is_empty():
 		return
+	if launch != null and launch.on:   # 離開座艙前先完成離艦
+		launch.release(true)
 	var selected_prev: Array = selected.duplicate()
 	selected.clear()
 	var keep_sel: Array = []
@@ -1062,6 +1066,10 @@ func start_game(mode_: String, lang_: String, voice_: String, role_: String = "p
 		set_role("gunner")
 	if "--cockpit" in OS.get_cmdline_user_args() or (bool(opt.get("cockpit_start", true)) and not "--demo-cam" in OS.get_cmdline_user_args()):
 		cam_mode = 1
+	if role == "pilot" and game_mode != "script" and ("--launch" in OS.get_cmdline_user_args() or not "--demo-cam" in OS.get_cmdline_user_args()) and launch.allowed():   # 開場從空間站彈射出擊
+		var o_: BShip = pl["orig"]
+		allies.erase(o_)
+		launch.begin(int(opt.get("launch", 0)) == 0, o_.kind)
 	if "--rts-demo" in OS.get_cmdline_user_args():   # 測試用：選取主力艦並下一道移動令，檢查 3D 指揮輔助線
 		select_group(3)
 		control = true
@@ -1339,7 +1347,7 @@ func _render_glows() -> void:
 	var n := 0
 	for list in [allies, enemies]:
 		for s in list:
-			if s.dead or (s.is_player and (pl["dead"] or cam_mode == 1)):
+			if s.dead or s.hidden or (s.is_player and (pl["dead"] or cam_mode == 1)):
 				continue
 			if not ENGINE_GLOW.has(s.kind) or (ENGINE_GLOW[s.kind] as Color).v <= 0.0 or not fleets.has(s.kind):
 				continue
@@ -1408,6 +1416,16 @@ func _make_cockpit() -> void:
 	cabin = Cabin.new()
 	add_child(cabin)
 	cabin.setup(self)
+	launch = Launch.new(self)
+
+func walking() -> bool:
+	return false
+func dying() -> bool:
+	return false
+func radio_push(cs: String, text: String) -> void:
+	radio_lines.append({"t": Time.get_ticks_msec() / 1000.0, "cs": cs, "text": text, "cat": "ctrl", "life": 8.0})
+	while radio_lines.size() > 6:
+		radio_lines.pop_front()
 
 func cabin_hide() -> void:
 	if cabin != null and cabin.on:
@@ -1979,6 +1997,8 @@ func fwd_of_hp(s: BShip) -> Vector3:
 	return Vector3(sin(s.h) * cp, sin(s.p), cos(s.h) * cp)
 
 func _spawn_player(at_hss: bool) -> void:
+	if at_hss and launch != null and launch.allowed() and launch.begin(int(opt.get("launch", 0)) == 0 and launch.count == 0 and game_mode != "script"):
+		return
 	var hss: BShip = null
 	for a in allies:
 		if a.kind == "hss" and not a.dead:
@@ -3337,6 +3357,11 @@ func _step_player(dt: float) -> void:
 		if P["respawn"] <= 0.0:
 			_spawn_player(true)
 		return
+	if launch.on:
+		launch.step(dt)
+		return
+	if launch.land_step(dt):
+		return
 	if autoplay:   # 測試用：自動鎖定最近敵機、對準並開火
 		var tg_: BShip = P["target"]
 		if tg_ == null or tg_.dead:
@@ -3895,7 +3920,7 @@ func _render_ships() -> void:
 	var by_kind := {}
 	for list in [allies, enemies]:
 		for s in list:
-			if s.dead or (s.is_player and (pl["dead"] or cam_mode == 1)):
+			if s.dead or s.hidden or (s.is_player and (pl["dead"] or cam_mode == 1)):
 				continue
 			if not by_kind.has(s.kind):
 				by_kind[s.kind] = []
@@ -3991,6 +4016,8 @@ func _update_cam(dt: float) -> void:
 						cam.fov = 60.0
 						return
 	if cine_t >= 0.0:
+		if launch.on:
+			launch.release(true)
 		cine_t += dt
 		if cine_t >= CINE_SEC:
 			cine_t = -1.0
@@ -4063,6 +4090,10 @@ func _update_cam(dt: float) -> void:
 			pv.update(pdt, s.q, pl["vel"], pl["w"], s, cam_shake)
 		cam.global_transform = Transform3D(bas * pv.basis() * Pov.FLIP, target_pos + bas * pv.pos)
 		cam.fov = 70.0 + (11.0 * fov_k + 3.0 * float(pl["thr"])) * pv.fov_k
+		launch.view(pdt)
+		if launch.on and launch.ext:
+			cam.global_transform = Transform3D(bas, s.pos + bas * cabin.anchor()) * launch.cam_near
+		cabin.over = launch.cam_near if launch.on and launch.ext else null
 		cabin.update(pdt, cam)
 		var np := cam.global_position + bas.z * 3000.0
 		nose_c = Vector2(-9999, -9999) if cam.is_position_behind(np) else cam.unproject_position(np)
@@ -4132,8 +4163,16 @@ func _input(e: InputEvent) -> void:
 			KEY_X:
 				if role == "commander": order_hold()
 			KEY_V:
-				if role == "pilot":
+				if role == "pilot" and launch.on:
+					launch.ext = not launch.ext
+				elif role == "pilot":
 					cam_mode = 1 - cam_mode
+			KEY_L:
+				if role == "pilot" and started and not bpaused:
+					launch.toggle_land()
+			KEY_SPACE:
+				if role == "pilot" and launch.on and not bpaused and not launch.st in ["arrest", "turn", "down", "parked"]:
+					launch.release(true)
 			KEY_Z:
 				pl["assist"] = not pl["assist"]
 			KEY_I:

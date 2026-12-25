@@ -36,3 +36,15 @@ cab_state={
 "type": "vec4",
 "value": Vector4(1, 0, 0, 0)
 }
+hg_root={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+hg_a={
+"type": "vec4",
+"value": Vector4(-400, -400, 1, 1)
+}
+hg_b={
+"type": "vec4",
+"value": Vector4(0, 1, 0, 0)
+}

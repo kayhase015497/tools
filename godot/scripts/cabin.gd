@@ -51,6 +51,8 @@ var _cr := 0.0
 var _g0 := 0.0
 var sun_k := 1.0
 var hq := true
+var preset := 0
+var over = null   # 外部視角的相機（近身座標 Transform3D）
 
 static func mip(path: String) -> Texture2D:   # 專案的貼圖匯入預設不含 mipmap；這裡補上，斜看才不會閃
 	var im := (load(path) as Texture2D).get_image()
@@ -179,7 +181,7 @@ func _omni(p: Vector3, c: Color, e: float, r: float) -> OmniLight3D:
 	return l
 
 ## 載入一個近身模型：材質依名稱對應
-func part(nm: String, parent: Node) -> Node3D:
+func part(nm: String, parent: Node, mf := Callable()) -> Node3D:
 	var n := (load("res://assets/models/%s.glb" % nm) as PackedScene).instantiate() as Node3D
 	parent.add_child(n)
 	for c in n.find_children("*", "MeshInstance3D", true, false):
@@ -189,7 +191,7 @@ func part(nm: String, parent: Node) -> Node3D:
 			var m := mi.mesh.surface_get_material(i)
 			if m == null:
 				continue
-			var x := mat(m.resource_name)
+			var x: Material = mf.call(m.resource_name) if mf.is_valid() else mat(m.resource_name)
 			if x != null:
 				mi.set_surface_override_material(i, x)
 			solid = solid or MAT.has(m.resource_name)
@@ -230,6 +232,21 @@ func mat(nm: String) -> Material:
 		return null
 	_mats[nm] = m
 	return m
+
+## 用艦隊模型做近身場景的實體（材質已由 battle 轉換過，GLB 是共用資源）
+func ship_node(k: String) -> Node3D:
+	var f: Dictionary = battle.fleets[k]
+	var g := Node3D.new()
+	var n := (load("res://assets/models/%s.glb" % {"fgt": "fighter", "ifgt": "ipc_fighter"}[k]) as PackedScene).instantiate() as Node3D
+	n.scale = Vector3.ONE * float(f["sc"])
+	n.position = -(f["center"] as Vector3) * float(f["sc"])
+	g.add_child(n)
+	return g
+
+## 座艙眼睛相對於戰機中心的位置（公尺）
+func anchor() -> Vector3:
+	var f: Dictionary = battle.fleets[battle.pl["ship"].kind]
+	return ((f["cockpit"] as Vector3) - (f["center"] as Vector3)) * float(f["sc"])
 
 func _surf(f: Callable, nu: int, nv: int) -> void:
 	var st := SurfaceTool.new()
@@ -274,8 +291,9 @@ func show_near(v: bool) -> void:
 	rect.visible = v
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if v else SubViewport.UPDATE_DISABLED
 
-func apply_quality(preset: int) -> void:
-	hq = preset == 0
+func apply_quality(q: int) -> void:
+	preset = q
+	hq = q == 0
 	vp.msaa_3d = [Viewport.MSAA_4X, Viewport.MSAA_2X, Viewport.MSAA_DISABLED][preset]
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if preset > 0 else Viewport.SCREEN_SPACE_AA_DISABLED
 	env.ssao_enabled = preset < 2
@@ -335,7 +353,7 @@ func update(dt: float, main_cam: Camera3D) -> void:
 		vp.size = size
 	vp.scaling_3d_scale = battle.get_viewport().scaling_3d_scale
 	cam.fov = main_cam.fov
-	cam.transform = Transform3D(pov.basis() * Pov.FLIP, pov.pos)
+	cam.transform = over if over != null else Transform3D(pov.basis() * Pov.FLIP, pov.pos)
 	var iq: Quaternion = s.q.inverse()
 	var iqb := Basis(iq)
 	env.sky_rotation = iqb.get_euler()
