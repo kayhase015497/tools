@@ -3,3 +3,5 @@
 for m in butterfly irontomb fighter whale; do cp "assets/space-war/models/$m.glb" "godot/assets/models/$m.glb"; done
 # 這八艘用網頁 v3 的精雕版（refine_*.py 產生）
 for m in cruiser ipc hss frigate ipc_fighter ipc_sid xzd moon; do cp "assets/space-war/models/${m}_v3.glb" "godot/assets/models/$m.glb"; done
+# 近身場景（build 52 起）
+for m in cockpit hands body; do cp "assets/space-war/models/${m}_v3.glb" "godot/assets/models/$m.glb"; done

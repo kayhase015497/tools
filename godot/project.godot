@@ -21,3 +21,18 @@ anti_aliasing/quality/msaa_3d=0
 anti_aliasing/quality/screen_space_aa=0
 anti_aliasing/quality/use_taa=true
 environment/defaults/default_clear_color=Color(0.0, 0.0, 0.01, 1)
+
+[shader_globals]
+
+cab_accent={
+"type": "vec4",
+"value": Vector4(0.16, 0.82, 1, 1)
+}
+cab_tint={
+"type": "vec4",
+"value": Vector4(1, 1, 1, 1)
+}
+cab_state={
+"type": "vec4",
+"value": Vector4(1, 0, 0, 0)
+}

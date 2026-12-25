@@ -135,8 +135,7 @@ func _run() -> void:
 		else:
 			cam_locked = true
 			battle.cam_mode = 0
-			if battle.cockpit:
-				battle.cockpit.visible = false
+			battle.cabin_hide()
 			if not _place(shot):
 				continue
 		var a: Array = await _capture(shot, false)

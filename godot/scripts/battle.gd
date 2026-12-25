@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 51   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 52   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -256,7 +256,8 @@ var wave_ring: MeshInstance3D
 var sky_mat: ShaderMaterial
 var menu_t := 0.0
 var sky_doom := 0.0
-var cockpit: Node3D
+var cabin: Cabin   # Build 52：近身場景（座艙、雙手）
+var nose_c := Vector2.ZERO
 var radio_lines: Array = []
 var radio_gate := 0.0
 var radio_last := {}
@@ -375,7 +376,7 @@ func opt_defaults(preset: int) -> Dictionary:
 		"shadows": [2, 0, 0][p], "lighting_v1": true, "bloom": p < 2, "bloom_strength": 1.0,
 		"explosion_budget": p >= 1, "explosion_max": [14, 8, 5][p], "particle_density": [1.0, 0.8, 0.5][p], "engine_glow": true,
 		"wreck_max": [14, 8, 4][p], "wreck_life": [60.0, 40.0, 20.0][p],
-		"radar": true, "mouse_sens": 1.0, "invert_y": false,
+		"radar": true, "mouse_sens": 1.0, "invert_y": false, "pov_head": 1.0, "pov_shake": 1.0, "pov_fov": 1.0, "cockpit_start": true,
 		"music": 1.0, "sfx": 1.0, "voice": 1.0, "fleet_scale": [2, 2, 1][p], "backdrop": [3, 2, 1][p], "vg_tau": [0.8, 1.2, 2.0][p],
 		"post_grade": 1.0, "post_ca": [0.22, 0.18, 0.0][p], "post_streak": [0.45, 0.3, 0.0][p], "post_vignette": 0.25,
 	}
@@ -402,6 +403,11 @@ func apply_quality(q: int) -> void:   # 預設檔位（標題選單 GRAPHICS、F
 
 func apply_settings() -> void:
 	_apply_vg()
+	if cabin != null:
+		cabin.apply_quality(clampi(int(opt["preset"]) if int(opt["preset"]) < 3 else 1, 0, 2))
+		cabin.pov.k = float(opt.get("pov_head", 1.0))
+		cabin.pov.shake_k = float(opt.get("pov_shake", 1.0))
+		cabin.pov.fov_k = float(opt.get("pov_fov", 1.0))
 	var vp := get_viewport()
 	var q: int = int(opt["preset"])
 	quality = q if q < 3 else 1
@@ -509,8 +515,7 @@ func set_role(r: String) -> void:
 		if r == "gunner":
 			role = "gunner"
 			cam_mode = 0
-			if cockpit != null:
-				cockpit.visible = false
+			cabin_hide()
 			var gs: BShip = _gun_pick(keep_sel)
 			if gs == null:   # 沒有可操作的主力艦：退回指揮官
 				role = "pilot"
@@ -533,8 +538,7 @@ func set_role(r: String) -> void:
 			cc[k] = cct[k]
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		cam_mode = 0
-		if cockpit != null:
-			cockpit.visible = false
+		cabin_hide()
 	else:
 		role = "pilot"
 		var o2 = pl.get("orig")
@@ -1056,7 +1060,7 @@ func start_game(mode_: String, lang_: String, voice_: String, role_: String = "p
 		set_role("commander")
 	elif role_ == "gunner" or "--gunner" in OS.get_cmdline_user_args():
 		set_role("gunner")
-	if "--cockpit" in OS.get_cmdline_user_args():
+	if "--cockpit" in OS.get_cmdline_user_args() or (bool(opt.get("cockpit_start", true)) and not "--demo-cam" in OS.get_cmdline_user_args()):
 		cam_mode = 1
 	if "--rts-demo" in OS.get_cmdline_user_args():   # 測試用：選取主力艦並下一道移動令，檢查 3D 指揮輔助線
 		select_group(3)
@@ -1401,14 +1405,33 @@ func _make_pools() -> void:
 		beam_pool.append({"node": node, "mats": quads, "sparks": sp, "used": false})
 
 func _make_cockpit() -> void:
-	var ps := load("res://assets/models/cockpit.glb") as PackedScene
-	if ps == null:
-		return
-	cockpit = ps.instantiate() as Node3D
-	cockpit.rotation.y = PI   # 駕駛艙模型的前方是 +Z，相機看向 -Z
-	cockpit.visible = false
-	cam.add_child(cockpit)
-	Lighting.mark_caster(cockpit)   # 座艙骨架在儀表板上投影
+	cabin = Cabin.new()
+	add_child(cabin)
+	cabin.setup(self)
+
+func cabin_hide() -> void:
+	if cabin != null and cabin.on:
+		cabin.show_near(false)
+
+func awacs_alive() -> bool:
+	for a in allies:
+		if not a.dead and a.kind == "awacs":
+			return true
+	return false
+
+func is_firing() -> bool:
+	return _mb(MOUSE_BUTTON_LEFT) or _k(KEY_SPACE) or autoplay
+
+func next_target_preview():
+	var s_: BShip = pl["ship"]
+	var list: Array = []
+	for e in enemies:
+		if not e.dead and s_.pos.distance_squared_to(e.pos) < 3.6e7:
+			list.append(e)
+	if list.is_empty():
+		return null
+	list.sort_custom(func(a, b): return s_.pos.distance_squared_to(a.pos) < s_.pos.distance_squared_to(b.pos))
+	return list[(list.find(pl["target"]) + 1) % list.size()]
 
 func _make_cam_hud() -> void:
 	cam = Camera3D.new()
@@ -2418,6 +2441,8 @@ func _hurt_player(dmg: float) -> void:
 		return
 	pl["last_hit"] = gt
 	cam_shake = minf(1.6, cam_shake + dmg * 0.02 + 0.2)
+	if cabin != null:
+		cabin.hurt(dmg)
 	if pl["shield"] > 0.0:
 		sfx_play("shield_hit", null, -3.0, 0.1)
 		var a: float = minf(pl["shield"], dmg)
@@ -3390,7 +3415,7 @@ func _step_player(dt: float) -> void:
 	P["msl_cd"] -= dt
 	P["sup_cd"] -= dt
 	_step_resupply(dt)
-	var firing := _mb(MOUSE_BUTTON_LEFT) or _k(KEY_SPACE) or autoplay
+	var firing := is_firing()
 	if firing and P["fire_cd"] <= 0.0 and P["heat"] > 8.0:
 		_player_fire()
 	if (_mb(MOUSE_BUTTON_RIGHT) or _k(KEY_CTRL)) and P["msl_cd"] <= 0.0:
@@ -3424,6 +3449,8 @@ func _player_fire() -> void:
 		add_child(muzzle)
 	muzzle.global_position = gun + f * 3.0
 	muzzle.light_energy = 3.0
+	if cabin != null and cabin.on:
+		cabin.muzzle(s.q.inverse() * (gun - cam.global_position))
 
 func _player_missile() -> void:
 	var P := pl
@@ -3434,6 +3461,8 @@ func _player_missile() -> void:
 	P["msl_cd"] = 0.8
 	P["missiles"] -= 1
 	sfx_play("missile_launch", null, -2.0)
+	if cabin != null:
+		cabin.muzzle(Vector3.ZERO, true)
 	var f := Basis(s.q).z
 	var m := BShot.new()
 	m.pos = s.pos + f * 12.0 - Vector3(0, 3, 0)
@@ -3973,8 +4002,7 @@ func _update_cam(dt: float) -> void:
 			cam.global_position = cine_at + Vector3(dist * sin(az), 450.0 + cine_t * 110.0, dist * cos(az))
 			cam.look_at(cine_at, Vector3.UP)
 			cam.fov = 52.0
-			if cockpit != null:
-				cockpit.visible = false
+			cabin_hide()
 			return
 	if doom > 0:   # 過場：從艦隊後上方望向鐵墓；巨劍降下時鏡頭下移，衝擊後拉開看衝擊波掃來
 		var T: Dictionary = data["T"]
@@ -3993,15 +4021,13 @@ func _update_cam(dt: float) -> void:
 		cam.look_at(tgt, Vector3.UP)
 		cam.fov = 50.0
 		cam.near = 5.0
-		if cockpit != null:
-			cockpit.visible = false
+		cabin_hide()
 		return
 	if role == "gunner" and gun_ship != null:
 		cam.global_transform = Transform3D(Basis.looking_at(gun_dir, Vector3.UP), gun_cam_p + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * cam_shake * 0.4)
 		cam.fov = gun_fov
 		cam.near = 2.0
-		if cockpit != null:
-			cockpit.visible = false
+		cabin_hide()
 		return
 	if pl.is_empty():
 		return
@@ -4019,15 +4045,43 @@ func _update_cam(dt: float) -> void:
 	fov_k = lerpf(fov_k, (1.0 if pl["boost"] else 0.0), 1.0 - exp(-dt * (5.0 if pl["boost"] else 2.5)))   # Build 30：加速視野平滑拉伸
 	cam.fov = 70.0 + 11.0 * fov_k + 3.0 * float(pl["thr"])
 	var in_cp: bool = cam_mode == 1 and not pl["dead"] and doom == 0
-	cam.near = 0.05 if in_cp else 1.0
-	if cockpit != null:
-		cockpit.visible = in_cp
+	cam.near = 1.0   # 座艙有自己的相機，主相機不必再拉近（遠處深度更準）
+	if cabin == null:
+		return
+	if in_cp != cabin.on:
+		cabin.show_near(in_cp)
+	nose_c = Vector2.ZERO
+	if in_cp:
+		var pdt := 0.0 if bpaused else dt
+		var pv: Pov = cabin.pov
+		if pdt > 0.0:
+			var to := Vector3.ZERO
+			if pl["target"] != null and not pl["target"].dead:
+				to = s.q.inverse() * (pl["target"].pos - s.pos)
+			pv.free = _mb(MOUSE_BUTTON_MIDDLE)
+			pv.look_step(pdt, to)
+			pv.update(pdt, s.q, pl["vel"], pl["w"], s, cam_shake)
+		cam.global_transform = Transform3D(bas * pv.basis() * Pov.FLIP, target_pos + bas * pv.pos)
+		cam.fov = 70.0 + (11.0 * fov_k + 3.0 * float(pl["thr"])) * pv.fov_k
+		cabin.update(pdt, cam)
+		var np := cam.global_position + bas.z * 3000.0
+		nose_c = Vector2(-9999, -9999) if cam.is_position_behind(np) else cam.unproject_position(np)
 
 # ───────────── 輸入 ─────────────
 func _input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not bpaused:
-		mouse_dx += (e as InputEventMouseMotion).relative.x
-		mouse_dy += (e as InputEventMouseMotion).relative.y
+		var mr := (e as InputEventMouseMotion).relative
+		if cabin != null and cabin.on and _mb(MOUSE_BUTTON_MIDDLE):   # 按住中鍵＝轉頭，不轉機身
+			cabin.pov.mx += mr.x
+			cabin.pov.my += mr.y
+		else:
+			mouse_dx += mr.x
+			mouse_dy += mr.y
+	if e is InputEventMouseButton and role == "pilot" and cabin != null and cabin.on and (e as InputEventMouseButton).pressed:
+		if (e as InputEventMouseButton).button_index == MOUSE_BUTTON_WHEEL_UP:
+			cabin.pov.lean_t = 1.0
+		elif (e as InputEventMouseButton).button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			cabin.pov.lean_t = 0.0
 	if e is InputEventMouseButton and role == "gunner" and (e as InputEventMouseButton).pressed:
 		var wb := e as InputEventMouseButton
 		if wb.button_index == MOUSE_BUTTON_WHEEL_UP:
