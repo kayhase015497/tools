@@ -4,6 +4,7 @@ extends Node3D
 ## 用法：Explosion.spawn(parent, 世界座標, 尺寸)   尺寸≈船長的一半（巡洋艦約 200、護衛艦約 45）。
 const Lighting = preload("res://scripts/lighting.gd")
 
+static var core: FxCore = null   # Build 50：有特效核心時改用流體模擬序列圖（戰場）；展示場景仍用舊版
 static var _fire_mat: ShaderMaterial
 static var _smoke_mat: ShaderMaterial
 static var _spark_mat: StandardMaterial3D
@@ -108,6 +109,8 @@ const VARIANTS := [
 ## style 0＝橘色火焰（聯軍艦艇被擊毀）、1＝紫色焰（反物質軍團艦艇被擊毀）、2＝先橘後紫（聯軍飛彈命中反物質軍團艦艇）
 ## variant：0~4 指定變體，-1＝隨機；每次還會對顏色、尺寸做小幅亂數，所以同一種也不會長得一樣。
 static func spawn(parent: Node, pos: Vector3, size: float, style: int = 0, variant: int = -1, allow_chain: bool = true) -> Node3D:
+	if core != null:
+		return _spawn_core(parent, pos, size, style, variant, allow_chain)
 	_prep()
 	var purple := style == 1
 	var shift := 1.0 if style == 2 else 0.0
@@ -354,3 +357,122 @@ static func get_tree_delay(node: Node, sec: float, fn: Callable) -> void:
 	var tw := node.create_tween()
 	tw.tween_interval(maxf(sec, 0.001))
 	tw.tween_callback(fn)
+
+# ───────────── Build 50：流體模擬版 ─────────────
+## 主體一團＋錯時副團（流體序列圖）＋曳光火花＋火星＋餘燼＋震波＋翻滾碎片＋短命光源。八種性格沿用 VARIANTS。
+static func _spawn_core(parent: Node, pos: Vector3, size: float, style: int, variant: int, allow_chain: bool) -> Node3D:
+	var V: Dictionary = VARIANTS[variant if variant >= 0 else randi() % VARIANTS.size()]
+	var crowd := active_count
+	var lod := clampf(_lod_for(parent, pos, size) * density, 0.15, 1.6) * (0.6 if crowd > 14 else 1.0) * (0.6 if crowd > 28 else 1.0)
+	active_count += 1
+	size *= randf_range(0.88, 1.15)
+	var purple := style == 1
+	var jet: bool = V["jet"]
+	var ring: bool = V.get("ring", false)
+	var jets: int = V.get("jets", 0)
+	var delay: float = V.get("delay", 0.0)
+	var jd := FxCore.rdir()
+	var lt := 1.5 * sqrt(maxf(size, 25.0) / 25.0) * (0.8 + float(V["fire_life"]) * 0.25)
+	var rr_ := size * (0.72 + float(V["fire_size"]) * 0.22)
+	var chain: int = V["chain"]
+	var extra := roundi((4.0 if chain > 0 else (3.0 if int(V["fire_n"]) > 12 else 2.0)) * (0.5 if size < 60.0 else 1.4) * (0.5 if crowd > 20 else 1.0))
+	core.boom(pos, Vector3.ZERO, rr_, lt, style, delay, float(V["light"]))
+	for i in range(extra):
+		var p := FxCore.cone(jd, 26.0) if jet else FxCore.rdir()
+		core.boom(pos + p * size * randf_range(0.35, 0.85), p * size * (0.75 if jet else 0.18) * randf_range(0.6, 1.0), rr_ * randf_range(0.42, 0.72), lt * randf_range(0.7, 1.0), style, delay + randf_range(0.05, 0.8 if chain > 0 else 0.35))
+	if ring and crowd < 20:
+		var e1 := jd.cross(Vector3.UP if absf(jd.y) < 0.9 else Vector3.RIGHT).normalized()
+		var e2 := jd.cross(e1)
+		for i in range(9):
+			var a := float(i) / 9.0 * TAU + randf_range(-0.2, 0.2)
+			var d := e1 * cos(a) + e2 * sin(a)
+			core.boom(pos + d * size * 0.3, d * size * randf_range(1.0, 1.4), size * 0.30, lt * 0.7, style, delay + 0.04)
+	# 起爆閃光與震波
+	var warm := Color(1.7, 1.3, 2.4) if purple else Color(2.4, 1.9, 1.2)
+	core.emit(pos, Vector3.ZERO, warm, size * 5.0, 0.16, 0.0, 1, 0.0, delay)
+	core.emit(pos, Vector3.ZERO, warm * 0.8, size * 1.3, 0.14, 0.0, 0, 0.0, delay)
+	if size > 45.0:
+		core.emit(pos, Vector3.ZERO, Color(0.8, 0.5, 1.4) if purple else Color(1.3, 0.85, 0.45), size * 7.0, 0.9, 0.0, 2, 1.0, delay)
+		if size > 110.0:
+			core.emit(pos, Vector3.ZERO, Color(0.45, 0.6, 1.0), size * 11.0, 1.5, 0.0, 2, 1.0, delay + 0.12)
+	# 曳光火花（兩組顏色）
+	var ns := int(float(V["spark_n"]) * 0.55 * lod * (0.35 if size < 60.0 else 1.0))
+	var gold := Color(0.95, 0.7, 1.0) if purple else Color(1.0, 0.68, 0.28)
+	var lilac := Color(1.0, 0.55, 0.95) if purple else (Color(0.85, 0.65, 1.0) if style == 2 else Color(1.0, 0.86, 0.6))
+	var jv: Array[Vector3] = []
+	for j in range(jets):
+		jv.append(FxCore.rdir())
+	for i in range(ns):
+		var d := FxCore.cone(jv[i % jets], 14.0) if jets > 0 else (FxCore.cone(jd, 22.0) if jet else FxCore.rdir())
+		var dist := size * float(V["spark_sp"]) * randf_range(0.5, 1.9)
+		core.beam(pos, pos + d * dist, (lilac if i % 2 == 1 else gold) * randf_range(1.0, 1.9), maxf(0.10, size * 0.0042) * randf_range(0.6, 1.4), randf_range(0.5, 1.3), size * 0.17 * float(V["spark_len"]) * randf_range(0.6, 1.4), delay + randf_range(0.0, 0.12) + (0.35 if style == 2 and i % 2 == 1 else 0.0), 1.2)
+	# 火星與餘燼
+	for i in range(int(float(V["ember_n"]) * 0.7 * lod)):
+		var d2 := FxCore.rdir()
+		core.emit(pos + d2 * size * 0.6 * pow(randf(), 0.333), d2 * size * randf_range(0.05, 0.9), Color(1.3, 0.6, 1.7) if purple else Color(1.9, 0.85, 0.28), maxf(0.5, size * 0.016) * randf_range(0.6, 1.5), randf_range(1.6, 4.8), 0.8, 3 if i % 3 == 0 else 0, 0.0, delay)
+	var root := Node3D.new()
+	root.position = pos
+	parent.add_child(root)
+	# 翻滾碎片（有光照的實體，近處才做）
+	if lod > 0.55 and size > 30.0 and crowd < 24:
+		_prep()
+		var deb := GPUParticles3D.new()
+		deb.amount = maxi(int(float(V["deb_n"]) * lod), 4)
+		deb.lifetime = 9.0
+		deb.one_shot = true
+		deb.explosiveness = 1.0
+		deb.local_coords = false
+		var dm := ParticleProcessMaterial.new()
+		dm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+		dm.emission_sphere_radius = size * 0.4
+		dm.direction = Vector3.ZERO
+		dm.spread = 180.0
+		dm.initial_velocity_min = size * 0.15
+		dm.initial_velocity_max = size * 1.1
+		dm.gravity = Vector3.ZERO
+		dm.angular_velocity_min = -260.0
+		dm.angular_velocity_max = 260.0
+		dm.scale_min = size * 0.012
+		dm.scale_max = size * 0.10
+		deb.process_material = dm
+		var bm := PrismMesh.new()
+		bm.size = Vector3(1.0, 0.12, 0.8)
+		bm.material = _debris_mat
+		deb.draw_pass_1 = bm
+		root.add_child(deb)
+		deb.emitting = true
+	# 光源：照亮附近艦體
+	if light_count < MAX_LIGHTS * 2 and lod > 0.35:
+		light_count += 1
+		var l := OmniLight3D.new()
+		l.light_color = Color(0.7, 0.35, 1.0) if purple else Color(1.0, 0.56, 0.22)
+		l.omni_range = size * 8.0
+		l.omni_attenuation = 1.2
+		l.light_energy = 0.0
+		l.light_volumetric_fog_energy = 2.0
+		if shadow_count < shadow_max and lod > 0.85:
+			shadow_count += 1
+			l.shadow_enabled = true
+			l.shadow_caster_mask = Lighting.SHADOW_MASK
+			l.shadow_normal_bias = 1.5
+			get_tree_delay(parent, 2.2 + delay, func(): shadow_count = maxi(shadow_count - 1, 0))
+		root.add_child(l)
+		if style == 2:
+			var ct := root.create_tween()
+			ct.tween_interval(0.25)
+			ct.tween_property(l, "light_color", Color(0.7, 0.35, 1.0), 0.6)
+		var lm: float = V["light"]
+		var tw := root.create_tween()
+		if delay > 0.0:
+			tw.tween_interval(delay)
+		tw.tween_property(l, "light_energy", size * 16.0 * lm, 0.05)
+		tw.tween_property(l, "light_energy", size * 5.5 * lm, 0.35).set_trans(Tween.TRANS_QUAD)
+		tw.tween_property(l, "light_energy", 0.0, lt * 0.8).set_trans(Tween.TRANS_QUAD)
+		get_tree_delay(parent, 2.4 + delay, func(): light_count = maxi(light_count - 1, 0))
+	if allow_chain and chain > 0 and lod > 0.5:
+		for i in range(chain):
+			var off := FxCore.rdir() * size * randf_range(0.4, 0.95)
+			core.later(0.16 * (i + 1) + randf_range(0.0, 0.18), func(): Explosion.spawn(parent, pos + off, size * 0.55, style, [0, 3][randi() % 2], false))
+	core.later(3.0, func(): active_count = maxi(active_count - 1, 0))
+	get_tree_delay(root, 10.0, root.queue_free)
+	return root
