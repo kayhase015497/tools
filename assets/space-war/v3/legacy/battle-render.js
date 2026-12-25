@@ -283,6 +283,7 @@ const ccT = { az: 0.45, pol: 1.0, dist: 24000, tx: 0, ty: TOMB_POS.y, tz: TOMB_P
 const _eye = new THREE.Vector3(); let chasePos = new THREE.Vector3(), chaseInit = false;
 function placeCamera(dt) {
   let fovT = FOV;
+  if (!G.started) { menuCam(dt); return; }
   if (G.doom === 0 && directorCamera(dt)) { fovT = PHOTO.on ? PHOTO.fov : DIR.fov; speedFx = 0; if (DIR.first || DIR.t < dt * 1.5) fovCur = fovT; }
   else if (G.doom > 0) {            // 過場：從艦隊後上方望向鐵墓；巨劍降下時鏡頭跟著下移，衝擊後拉開看衝擊波掃來
     const pd = clamp((G.t - T.DOOM) / (T.IMPACT - T.DOOM), 0, 1), pa = clamp((G.t - T.IMPACT) / (T.WHITE - T.IMPACT), 0, 1);

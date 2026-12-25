@@ -1,7 +1,7 @@
 class_name MotionBlur
 extends CompositorEffect
 
-var strength := 0.4
+var strength := 0.0
 var skip := false      # 切鏡頭的那一幀不模糊
 var rd: RenderingDevice
 var sh: RID

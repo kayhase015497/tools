@@ -87,6 +87,7 @@ function applyLang(l) {
   $('#b-legal').innerHTML = STR[l].legal; renderKeys(); setQLabel();
   document.querySelectorAll('#b-log div, #b-brief div, #b-radio div').forEach((d) => { if (d.dataset.en) { const sp = d.querySelector('span'); (sp || d).textContent = d.dataset[l] || d.dataset.en; } });
   const endLines = $('#b-end').querySelectorAll('.b-end-line'); STR[l].endA.forEach((x, i) => { if (endLines[i]) endLines[i].textContent = x; });
+  if (typeof menuPaint === 'function') menuPaint();
 }
 function renderKeys() { const keys = selRole === 'pilot' ? L().keysPilot : selRole === 'gunner' ? L().keysGunner : L().keysCmd; $('#b-keys').innerHTML = (keys || []).map((k) => '<span>' + k + '</span>').join(''); }
 function setQLabel() {}
@@ -365,7 +366,7 @@ function toggleRole() {
 }
 function setPaused(p) {
   G.paused = p; FPVAudio.suspend(p); const ti = $('#b-title'); ti.classList.toggle('off', !p);
-  if (p && G.started) { $('#b-go').textContent = L().resume; ti.classList.add('paused'); if (document.pointerLockElement) document.exitPointerLock(); }
+  if (p && G.started) { $('#b-go').textContent = L().resume; ti.classList.add('paused'); menuPaint(); if (document.pointerLockElement) document.exitPointerLock(); }
   if (!p && G.role !== 'commander' && cv.requestPointerLock) cv.requestPointerLock();
 }
 addEventListener('keydown', (e) => {
@@ -406,7 +407,8 @@ addEventListener('mousemove', (e) => {
 document.addEventListener('pointerlockchange', () => { if (G.started && G.role !== 'commander' && document.pointerLockElement !== cv && !G.paused && !G.choosing && G.doom === 0 && !(G.mode === 'clash' && CLASH.result) && !PHOTO.on && !DIR.on) setPaused(true); });   // 會戰結算時放開滑鼠不要跳暫停選單
 $('#b-c-all').addEventListener('click', () => selectGroup(1)); $('#b-c-charge').addEventListener('click', orderCharge); $('#b-c-hold').addEventListener('click', orderHold); $('#b-c-tomb').addEventListener('click', orderTomb);
 $('#b-c-pilot').addEventListener('click', toggleRole);
-let storedLang = 'en'; try { storedLang = localStorage.getItem('sw-lang'); if (!LANGS.includes(storedLang)) storedLang = 'en'; } catch (e) {}
+const sysLang = () => { for (const l of navigator.languages || [navigator.language || '']) { const k = String(l).slice(0, 2).toLowerCase(); if (LANGS.includes(k)) return k; } return 'en'; };   // v3 build 61：第一次來的人直接用瀏覽器的語言
+let storedLang = sysLang(); try { const l = localStorage.getItem('sw-lang'); if (LANGS.includes(l)) storedLang = l; } catch (e) {}
 try { const r = JSON.parse(sessionStorage.getItem('sw2-restart') || 'null'); if (r) { selMode = r.mode || selMode; selRole = r.role || selRole; sessionStorage.removeItem('sw2-restart'); } } catch (e) {}   // 「重新開始」：重新載入後沿用原本的模式與角色
 $('#b-restart').addEventListener('click', () => { try { sessionStorage.setItem('sw2-restart', JSON.stringify({ mode: G.mode, role: G.role })); } catch (e) {} location.reload(); });
 try { const sv = localStorage.getItem('sw-voice'); if (['follow', 'en', 'zh', 'ja', 'ko', 'off'].includes(sv)) VOICE_SEL = sv; } catch (e) {}
