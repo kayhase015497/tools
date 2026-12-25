@@ -8,7 +8,7 @@
 """
 import argparse, json, os, subprocess, sys, tempfile, time, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from radio_lines import LINES, CTRL, CAST, CONTROL
+from radio_lines import LINES, CTRL, CAST, CONTROL, MANNER
 LANGS = {'en': 'English', 'zh': 'Chinese', 'ja': 'Japanese', 'ko': 'Korean'}; SR = 24000; CUT = 8.6
 
 
@@ -16,7 +16,7 @@ def jobs(lang):
     i = list(LANGS).index(lang)
     for c, L in LINES.items():
         for n, t in enumerate(L):
-            for v, who in enumerate(CAST): yield f'{c}{n}_{v}', t[i], f'{who}, shouting into a cockpit radio in the middle of a chaotic, deadly space battle. {t[4]} Extremely emotional, raw and realistic, like a Hollywood war film; never calm, never like reading.'
+            for v, who in enumerate(CAST): yield f'{c}{n}_{v}', t[i], f'{who}, on a cockpit radio in the middle of a chaotic, deadly space battle. {t[4]} {MANNER}'
     for k, t in CTRL.items(): yield 'ctrl_' + k, t[i], f'{CONTROL}. {t[4]}'
 
 
@@ -43,11 +43,11 @@ def radio(x, rng, kind):
     bp = lambda y, a, b, o=4: sg.sosfilt(sg.butter(o, [a, b], 'band', fs=SR, output='sos'), y)
     i = np.where(np.abs(x) > 0.02)[0]; x = x[max(0, i[0] - 400):i[-1] + 1800]; boom = kind == 'final'; dirt = {'hit': .4, 'final': .5}.get(kind, .1)
     if boom: x = x[:int(CUT * SR)]
-    x = bp(x, 300, 3400); e = np.sqrt(sg.lfilter([0.002], [1, -0.998], x ** 2)) + 3e-3; x = x / e ** 0.42; x /= np.percentile(np.abs(x), 99.7); x = np.tanh(x * (1.7 + 1.3 * dirt)); x += .10 * bp(np.sign(x) * x ** 2, 900, 3300)   # 壓縮只做一半：保留耳語與嘶吼的落差
+    x = bp(x, 165, 3500, 3); e = np.sqrt(sg.lfilter([0.002], [1, -0.998], x ** 2)) + 3e-3; x = x / e ** 0.42; x /= np.percentile(np.abs(x), 99.7); x = np.tanh(x * (1.7 + 1.3 * dirt)); x += .10 * bp(np.sign(x) * x ** 2, 900, 3300)   # 壓縮只做一半：保留耳語與嘶吼的落差
     a, b = int(.09 * SR), int((.55 if boom else .16) * SR); y = np.concatenate([np.zeros(a), x, np.zeros(b)]); n = len(y); t = np.arange(n) / SR; hiss = bp(rng.standard_normal(n), 500, 3600); hiss /= hiss.std()
     if dirt > .3:
         for _ in range(2 if boom else 1): c, w = rng.uniform(.3, .8) * n, rng.uniform(.015, .035) * SR; k = np.exp(-((np.arange(n) - c) / w) ** 4); y = y * (1 - .8 * k); hiss = hiss * (1 + 3 * k)
-        y *= 1 + .06 * np.sin(2 * np.pi * (11 + 5 * np.sin(t * 3)) * t)
+        y *= 1 + .03 * np.sin(2 * np.pi * (11 + 5 * np.sin(t * 3)) * t)
     g = np.full(n, .016 + .022 * dirt)
     if boom:                                                              # 斷線：最後 0.3 秒雜訊湧上，爆出一聲，全黑
         c = a + len(x); r = int(.30 * SR); g[c - r:c] += .30 * np.linspace(0, 1, r) ** 2; y[c - r:c] *= np.linspace(1, .55, r); d = np.arange(n - c) / SR; g[c:] = .85 * np.exp(-d / .055); y[c:] += .5 * np.tanh(3 * bp(rng.standard_normal(n - c + 400), 300, 1400)[400:]) * np.exp(-d / .09)
