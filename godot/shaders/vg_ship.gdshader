@@ -23,6 +23,8 @@ varying float v_seed;
 varying float v_dmg;
 varying flat float v_id;
 varying vec4 v_col;
+varying vec3 v_lp;
+uniform sampler2D detail_tex : filter_linear_mipmap, repeat_enable;
 
 vec3 un_oct(float f) { float a = floor(f / 4096.0), b = f - a * 4096.0; vec2 p = vec2(a, b) / 4095.0 * 2.0 - 1.0; vec3 n = vec3(p, 1.0 - abs(p.x) - abs(p.y)); if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0); return normalize(n); }
 
@@ -34,6 +36,7 @@ void vertex() {
 	int ci = c0 + k, vi = int(texelFetch(vg_corners, ivec2(ci & 4095, ci >> 12), 0).r + 0.5);
 	ivec2 t = ivec2((vi & 2047) * 2, vi >> 11);
 	vec4 a = texelFetch(vg_verts, t, 0), b = texelFetch(vg_verts, t + ivec2(1, 0), 0);
+	v_lp = a.xyz * length(MODEL_MATRIX[0].xyz);
 	VERTEX = a.xyz; NORMAL = un_oct(a.w); UV = b.xy;
 	float r = floor(b.z / 65536.0), g = floor((b.z - r * 65536.0) / 256.0);
 	v_col = vec4(vec3(r, g, b.z - r * 65536.0 - g * 256.0) / 255.0, b.w);
@@ -54,6 +57,15 @@ void fragment() {
 		NORMAL = normalize(T * im * nm.x + B * im * nm.y + NORMAL * nm.z);
 	}
 	EMISSION = texture(emission_tex, UV).rgb * emission_color * emission_energy;
+	if (v_dmg > 0.02) {   // Build 56：0～1 焦痕→熔融裂縫→大片燃燒；1～2 瀕死（燈光閃滅、內部透光）
+		vec3 pl = v_lp + v_seed * 37.0; vec4 s1 = texture(detail_tex, pl.xz * 0.030 + pl.y * 0.021), s2 = texture(detail_tex, pl.zy * 0.017 + pl.x * 0.023);
+		float k = min(v_dmg, 1.0), n = s1.a * 0.55 + s2.b * 0.45, a0 = (1.0 - k) * 0.62 + 0.18, scorch = smoothstep(a0, a0 + 0.18, n);
+		float ridge = 1.0 - abs(s2.a * 2.0 - 1.0), crack = smoothstep(0.965, 1.0, ridge + s1.r * 0.03) * smoothstep(0.30, 0.75, k), b0 = (1.0 - k) * 0.55 + 0.52, core = smoothstep(b0, b0 + 0.18, n + s1.g * 0.05) * smoothstep(0.45, 0.9, k);
+		float die = max(v_dmg - 1.0, 0.0), fl = step(0.45, fract(sin(floor(TIME * 17.0) + floor(pl.z * 0.35) * 3.1) * 43758.5));
+		ALBEDO *= 1.0 - scorch * 0.86; ROUGHNESS = mix(ROUGHNESS, 0.95, scorch); METALLIC *= 1.0 - scorch * 0.7;
+		EMISSION *= die > 0.001 ? fl * (1.0 - die * 0.85) : 1.0 - scorch * 0.5;
+		EMISSION += vec3(2.1, 0.46, 0.07) * (crack * 1.1 + core * 0.6 * (sin(TIME * 6.0 + pl.z * 0.9 + n * 20.0) * 0.3 + 0.7)) * 0.9 + vec3(3.0, 1.1, 0.3) * die * smoothstep(0.42, 0.75, s2.b) * (sin(TIME * 23.0 + pl.z * 0.5) * 0.4 + 0.6);
+	}
 	CLEARCOAT = clearcoat; CLEARCOAT_ROUGHNESS = 0.2;
 	if (lod_view > 0.5) { vec3 h = fract(sin(vec3(v_id, v_id + 7.0, v_id + 13.0) * 0.137) * 43758.5); ALBEDO = h * 0.7 + 0.1; EMISSION = ALBEDO * 0.25; METALLIC = 0.0; }
 }

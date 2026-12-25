@@ -23,6 +23,7 @@ var _set0: RID
 var _draws: Array = []        # {mm, set1, cmd, surf, kind, cap}
 var mats: Array[ShaderMaterial] = []
 var _vt: ImageTexture
+var _det: Texture2D
 var _ct: ImageTexture
 var bg: Array = []            # 遠景艦隊：[{kind, count, mode, seed, spd, side, groups}]
 var bg_area := Vector4(0, 1500, -9000, 9000)
@@ -152,6 +153,9 @@ func _material(b: BaseMaterial3D) -> ShaderMaterial:
 		m.shader = _sh2
 	m.set_shader_parameter("vg_verts", _vt)
 	m.set_shader_parameter("vg_corners", _ct)
+	if _det == null:
+		_det = Cabin.mip("res://assets/tex/detail.png")
+	m.set_shader_parameter("detail_tex", _det)
 	m.set_shader_parameter("albedo_color", b.albedo_color)
 	m.set_shader_parameter("vcol", 1.0 if b.vertex_color_use_as_albedo else 0.0)
 	m.set_shader_parameter("roughness", b.roughness)
