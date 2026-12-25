@@ -53,9 +53,13 @@ CTRL = {
 CAST = [   # 五位僚機的聲線；每艘艦依編號固定一位。0 號（老鳥）是使用者認可的基準，不要改
  'A battle-hardened male fighter pilot in his forties with a rough, gravelly voice',
  'A tough female fighter ace in her mid thirties with a low, strong, steely chest voice',
- 'A hard-nosed male flight leader in his mid thirties with a firm, low, slightly hoarse voice and dry swagger',
- 'A veteran female wing commander in her forties with a husky, deep, authoritative voice',
+ 'A rowdy, loud-mouthed male fighter ace in his thirties whose medium-high voice has gone slightly raspy from years of shouting',
+ 'A young ace pilot heroine from an anime, with a sweet, clear, bright and charming girlish voice',
  'A big, powerful male fighter pilot in his forties with a deep, booming baritone voice']
 MANNER = ('Combat veteran, trained and disciplined: full chest voice, clipped and decisive, in command of their own fear. Speaks LOW from the chest even when shouting, never shrill or high-pitched. Never pleading, never whimpering, never crying, never cute or youthful. '
           'Intense, raw and realistic, like a Hollywood war film; not like reading.')
+# 個別聲線的演出基調（build 64）：2 號灑脫豪放的大嗓門、3 號動漫甜音的果敢軍人（使用者嫌原本兩位過於低沉）
+MANNERS = {
+ 2: 'Hearty, dashing and fearless, laughs at danger, every line thrown out at full volume; a disciplined combat veteran, clipped and decisive. Medium-high pitch, NOT deep. Never pleading, never crying. Intense and realistic, not like reading.',
+ 3: 'Sweet tone but brave, resolute and razor-sharp: a disciplined soldier giving crisp, decisive military radio calls. Confident and strong, never shrill, never whiny, never pleading, never crying. Expressive anime voice acting.'}
 CONTROL = 'A composed female flight controller in her thirties with a clear, authoritative voice, during a fierce battle'
