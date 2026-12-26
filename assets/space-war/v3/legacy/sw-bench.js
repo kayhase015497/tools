@@ -27,6 +27,12 @@ const BENCH_SCENES = [
   { id: 'station', name: 'Station close-up', init() { setRole('commander'); const h = allies.find((a) => a.kind === 'hss'); benchCam(h.x, h.y, h.z, 2300, 2.6, 1.3); }, step() { ccT.az += 0.002; } },
   { id: 'hangar', name: 'Hangar and launch', init() { setRole('commander'); G.role = 'pilot'; launchBegin(true); LAUNCH.st = 'ready'; LAUNCH.y = 0; LAUNCH.z = -RAIL.len; LAUNCH.lit = 20; LAUNCH.door = 1; LAUNCH.t = 0; }, step() { if (!LAUNCH.on) { launchBegin(false); } }, exit() { launchAbort(false); setRole('commander'); } }
 ];
+/* v3 build 65：對照組——同一個座艙場景，每次只關掉或打開一樣東西。frame 遠大於 cpu＋gpu 時，差額在瀏覽器裡，靠這幾組找出是誰 */
+{ const C = BENCH_SCENES[0], hud = () => document.getElementById('b-hud'); for (const [id, on, off] of [
+  ['  +batch', () => { if (SW2.WB) SW2.WB.on = true; }, () => { if (SW2.WB) SW2.WB.on = Q.get('wb') === '1'; }],
+  ['  -hud', () => { BENCH.skip = 'hud'; hud().style.display = 'none'; }, () => { BENCH.skip = ''; hud().style.display = ''; }],
+  ['  -shadow', () => { BENCH.sh = cockKey.castShadow; cockKey.shadow.autoUpdate = false; }, () => { cockKey.shadow.autoUpdate = true; }],
+  ['  -render', () => { BENCH.skip = 'render'; }, () => { BENCH.skip = ''; }]]) BENCH_SCENES.push({ id, name: 'Cockpit' + id, N: 200, init() { C.init(); on(); }, step: C.step, exit() { C.exit(); off(); } }); }
 function benchStart() {
   benchSeed(20261224); radioSay = () => {}; LAUNCH.pref = 'off'; DIR.pref = false; FPVAudio.init = () => null; G.fleetScale = +(Q.get('scale') || 2);
   selMode = 'clash'; selRole = 'commander'; $('#b-go').click(); player.missiles = 8;
@@ -47,19 +53,19 @@ function benchFrame(raw, cpu) {
     const R = BENCH.rec; if (R.f.length || R.c.length) R.f.push(raw); R.c.push(cpu);
     const inf = SW2.renderer.info.render; R.draws = Math.max(R.draws, inf.drawCalls || 0); R.tris = Math.max(R.tris, inf.triangles || 0); R.ships = Math.max(R.ships, allies.length + enemies.length);
     if (SW2.renderer.backend.trackTimestamp && R.c.length % 5 === 0) SW2.renderer.resolveTimestampsAsync('render').then(() => { const g = SW2.renderer.info.render.timestamp; if (g > 0) R.g.push(g); }).catch(() => {});
-    if (R.c.length >= BENCH.N || performance.now() - R.t0 > BENCH.MAXSEC * 1000) { benchNext(); return; }
+    if (R.c.length >= (sc.N || BENCH.N) || performance.now() - R.t0 > BENCH.MAXSEC * 1000) { benchNext(); return; }
   }
   sc.step(++BENCH.frames);
 }
 function benchStat(a) { if (!a.length) return null; const s = a.slice().sort((x, y) => x - y), k = Math.max(1, Math.round(s.length * 0.05)); return { avg: a.reduce((x, y) => x + y, 0) / a.length, worst: s.slice(-k).reduce((x, y) => x + y, 0) / k }; }
 function benchText() {
   const f = (o) => (o ? o.avg.toFixed(1) + '/' + o.worst.toFixed(1) : 'n/a'), pr = SW2.renderer.getPixelRatio(), k = battleKnobs.get();
-  const L_ = ['SW v3 build ' + SW2.BUILD + ' · ' + SW2.backend + ' · ' + SW2.TIER_NAME + ' · fleet x' + G.fleetScale, (SW2.gpuName || 'GPU n/a') + ' · ' + Math.round(innerWidth * pr) + 'x' + Math.round(innerHeight * pr) + ' · aa ' + (k.msaa || 'fxaa'), 'avg / worst 5% (ms)'];
+  const L_ = ['SW v3 build ' + SW2.BUILD + ' · ' + SW2.backend + ' · ' + SW2.TIER_NAME + ' · fleet x' + G.fleetScale, (SW2.gpuName || 'GPU n/a') + ' · ' + Math.round(innerWidth * pr) + 'x' + Math.round(innerHeight * pr) + ' · aa ' + (k.msaa || 'fxaa'), 'avg / worst 5% (ms)   other = frame - cpu, spent in the browser'];
   for (const r of BENCH.out) {
     const n = r.c.length, a = benchStat(r.f);
-    L_.push(r.id.padEnd(9) + (a ? (1000 / a.avg).toFixed(0) : '-').padStart(4) + ' fps  frame ' + f(a) + '  cpu ' + f(benchStat(r.c)) + '  gpu ' + f(benchStat(r.g)), '  ' + Object.keys(r.seg).map((s) => s + ' ' + (r.seg[s] / n).toFixed(1)).join('  ') + '  | draws ' + r.draws + ' tris ' + (r.tris / 1e6).toFixed(2) + 'M ships ' + r.ships);
+    L_.push(r.id.padEnd(10) + (a ? (1000 / a.avg).toFixed(0) : '-').padStart(4) + ' fps  frame ' + f(a) + '  cpu ' + f(benchStat(r.c)) + '  gpu ' + f(benchStat(r.g)) + (a ? '  other ' + (a.avg - benchStat(r.c).avg).toFixed(1) : ''), r.id[0] === ' ' ? null : '  ' + Object.keys(r.seg).map((s) => s + ' ' + (r.seg[s] / n).toFixed(1)).join('  ') + '  | draws ' + r.draws + ' tris ' + (r.tris / 1e6).toFixed(2) + 'M ships ' + r.ships);
   }
-  return L_.join('\n');
+  return L_.filter((x) => x).join('\n');
 }
 const BENCH_STR = { en: ['Benchmark', 'Copy report', 'Copied', 'Back to menu'], zh: ['效能測試', '複製報告', '已複製', '回到選單'], ja: ['ベンチマーク', '結果をコピー', 'コピー済み', 'メニューへ戻る'], ko: ['성능 테스트', '결과 복사', '복사됨', '메뉴로'] };
 for (const l in BENCH_STR) STR[l].bench = BENCH_STR[l][0];
