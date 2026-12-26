@@ -115,7 +115,7 @@
   /* v3 build 42：環狀配置器。只畫「有活著的東西」的那一段、只上傳這一幀寫過的那一段。
    * 開頭幾格都過期了就提早繞回，所以平常只用到幾千格；混戰時自動長到上限。 */
   function Ring(N, min, geo, attrs, time) {   // v3 build 60：每 0.25 秒從頭找過期的格子重用，不蓋掉還活著的，也讓繪製數量貼近實際存活數
-    const exp = new Float32Array(N), R = { i: 0, top: 0, last: 0 }, seg = []; let t0 = -1; geo.instanceCount = 0;
+    const exp = new Float32Array(N), R = { i: 0, top: 0, last: 0 }, seg = []; let t0 = -1, pend = []; geo.instanceCount = 0;
     R.next = (until) => {
       const t = time(); let k = R.i; if (t - t0 > 0.25 || t < t0) { t0 = t; k = 0; }
       while (k < N && exp[k] > t) k++;
@@ -125,8 +125,11 @@
     };
     R.flush = () => {
       const t = time(); while (R.top > 0 && exp[R.top - 1] < t) R.top--; geo.instanceCount = R.top;
-      if (!seg.length) return; let S = seg; if (S.length > 12) { let a = N, b = 0; for (const g of S) { if (g[0] < a) a = g[0]; if (g[1] > b) b = g[1]; } S = [[a, b]]; }
-      for (const at of attrs) { at.clearUpdateRanges(); const z = at.itemSize; for (const g of S) at.addUpdateRange(g[0] * z, (g[1] - g[0]) * z); at.needsUpdate = true; } seg.length = 0;
+      if (!seg.length) return; if (!attrs[0].updateRanges.length) pend = [];   // build 68：上次的還沒上傳（那一幀沒畫）就累積，不能清掉
+      pend = pend.concat(seg).sort((a, b) => a[0] - b[0]); seg.length = 0;
+      const S = []; for (const g of pend) { const l = S[S.length - 1]; if (l && g[0] <= l[1] + 96) l[1] = Math.max(l[1], g[1]); else S.push([g[0], g[1]]); }
+      while (S.length > 4) { let q = 1; for (let i = 2; i < S.length; i++) if (S[i][0] - S[i - 1][1] < S[q][0] - S[q - 1][1]) q = i; S[q - 1][1] = S[q][1]; S.splice(q, 1); }   // 最多 4 段：先併間隔最小的
+      pend = S; for (const at of attrs) { at.clearUpdateRanges(); const z = at.itemSize; for (const g of S) at.addUpdateRange(g[0] * z, (g[1] - g[0]) * z); at.needsUpdate = true; }
     };
     return R;
   }

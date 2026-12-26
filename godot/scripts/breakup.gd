@@ -19,7 +19,16 @@ static func preload_all() -> void:
 		if p.ends_with(".glb") and not _scenes.has(p):
 			_scenes[p] = null
 			ResourceLoader.load_threaded_request(p)
-	load("res://assets/models/frag/break_height.png")
+	_shader = load("res://shaders/ship_break.gdshader")
+	_height = load("res://assets/models/frag/break_height.png")
+	Explosion._prep()
+
+static var _shader: Shader
+static var _height: Texture2D
+
+## Build 71：這個斷片載好了沒。還在背景載入時不能硬拿，會讓整個畫面停下來等（量到一次 60 毫秒）
+static func _loaded(p: String) -> bool:
+	return _scenes.get(p) != null or ResourceLoader.load_threaded_get_status(p) != ResourceLoader.THREAD_LOAD_IN_PROGRESS
 
 static func _scene(p: String) -> PackedScene:
 	if _scenes.get(p) == null:
@@ -53,11 +62,24 @@ var killed := -1.0
 var fx_nodes: Array = []
 var fx_on := true
 
+## Build 71：標題畫面閒著時，在鏡頭前放一組小到看不見的斷裂（兩陣營各一），讓著色器與粒子先準備好；開戰後第一次斷裂就不會頓
+static var _warm := 0
+static func warm(parent: Node3D, cam: Camera3D, hull_mats: Dictionary) -> void:
+	if _warm >= 2 or cam == null:
+		return
+	for p in _scenes:
+		if _scenes[p] == null:   # 還沒全部載好
+			return
+	var g := spawn(parent, ["frigate", "whale"][_warm], Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 1e-4), cam.global_position - cam.global_basis.z * 40.0), Vector3.ZERO, _warm, hull_mats)
+	_warm += 1
+	if g != null:
+		get_tree_delay_node(g, 0.4, g.queue_free)
+
 static func _get_break_material(ember: Color) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/ship_break.gdshader")
+	m.shader = _shader if _shader != null else load("res://shaders/ship_break.gdshader")
 	m.set_shader_parameter("albedo_color", Color(0.04, 0.035, 0.035))
-	m.set_shader_parameter("height_tex", load("res://assets/models/frag/break_height.png"))
+	m.set_shader_parameter("height_tex", _height if _height != null else load("res://assets/models/frag/break_height.png"))
 	m.set_shader_parameter("roughness", 0.95)
 	m.set_shader_parameter("metallic", 0.25)
 	m.set_shader_parameter("parallax_depth", 0.09)
@@ -80,8 +102,17 @@ static func spawn(parent: Node, kind: String, xf: Transform3D, ship_vel: Vector3
 	if plan == "":
 		plan = plans[randi() % plans.size()]
 	var path := FRAG_DIR + kind + "_frag_" + plan + ".glb"
-	if not ResourceLoader.exists(path):
+	if not _scenes.has(path) and not ResourceLoader.exists(path):
 		return null
+	if not _loaded(path):   # 這個方案還沒載好：換同艦種已經載好的，都沒有就只放爆炸
+		path = ""
+		for q in plans:
+			var alt: String = FRAG_DIR + kind + "_frag_" + q + ".glb"
+			if _scenes.has(alt) and _loaded(alt):
+				path = alt
+				break
+		if path == "":
+			return null
 	var ember := Color(0.72, 0.3, 1.0) if style == 1 else Color(1.0, 0.3, 0.06)
 	var root := Breakup.new()
 	parent.add_child(root)   # 先放在原點以模型座標處理，最後才套上艦艇的世界變換

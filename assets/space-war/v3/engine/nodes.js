@@ -9,12 +9,14 @@ import * as W from 'three/webgpu';
 import {
   Fn, float, vec2, vec3, vec4, uniform, attribute, varying, positionLocal, positionGeometry, positionView, normalView, cameraPosition, cameraViewMatrix, cameraProjectionMatrix,
   modelViewMatrix, uv, mix, smoothstep, exp, pow, length, normalize, cross, dot, clamp, max, min, abs, select, sin, cos, acos, asin, atan, fract, floor, mod,
-  Discard, If, texture, materialColor, materialEmissive, cubeTexture, oneMinus, fwidth, step, viewportSize
+  Discard, If, texture, materialColor, materialEmissive, cubeTexture, oneMinus, fwidth, step, viewportSize, sharedUniformGroup
 } from 'three/tsl';
 import { hash3, fbm3, fbm2, vn2, pointSpriteClip } from './tsl-lib.js';
 import { detailTexture } from './cabin-mat.js';
 
 const ADD = W.AdditiveBlending;
+/* v3 build 68：遊戲時間全部材質共用一個參數區塊，一幀只寫一次（原本每個物件各寫 4 個位元組） */
+const timeGroup = sharedUniformGroup('swTime', 2, W.NodeUpdateType.RENDER), gameTime = uniform(0).setGroup(timeGroup);
 function fxMaterial(o) {
   const m = new W.MeshBasicNodeMaterial(Object.assign({ transparent: true, depthWrite: false, blending: ADD, side: W.DoubleSide, fog: false }, o || {}));
   m.toneMapped = false; return m;
@@ -209,7 +211,7 @@ export function glassMaterial() {
 
 /* v3 build 18：黑塔空間站艦首導引光束（與 godot/shaders/guide_beam.gdshader 一致） */
 export function guideMaterial() {
-  const uTime = uniform(0), m = fxMaterial();
+  const uTime = gameTime, m = fxMaterial();
   m.colorNode = Fn(() => {
     const u = uv(), a = abs(u.x.sub(0.5)).mul(2.0), core = exp(a.mul(a).mul(-9.0)).add(exp(a.mul(a).mul(-2.0)).mul(0.35));
     const pulse = smoothstep(0.55, 1.0, fract(u.y.mul(3.0).add(uTime.mul(0.7))));
@@ -299,7 +301,7 @@ export function bakeSkyCube(renderer, size, planet) {
   return rt.texture;
 }
 export function skyMaterial(cubeTex) {
-  const uDoom = uniform(0), uTime = uniform(0), c = cubeTexture(cubeTex, normalize(positionLocal));
+  const uDoom = uniform(0), uTime = gameTime, c = cubeTexture(cubeTex, normalize(positionLocal));
   const m = new W.MeshBasicNodeMaterial({ side: W.BackSide, depthWrite: false, fog: false }); m.toneMapped = false;
   m.colorNode = vec4(mix(c.rgb, c.rgb.mul(vec3(1.7, 0.45, 0.55)).add(vec3(0.07, 0.0, 0.02)), uDoom), 1.0);
   m.uniforms = { uDoom, uTime }; m.userData.cube = c; return m;
@@ -335,7 +337,7 @@ export function shieldMaterial() {
 
 /* ───────── 莫比烏斯環（光帶本體 / 外圈光暈） ───────── */
 export function mobiusMaterial(halo) {
-  const uTime = uniform(0), vUv = varying(uv(), 'vMU'), vD = varying(length(positionView), 'vMD');
+  const uTime = gameTime, vUv = varying(uv(), 'vMU'), vD = varying(length(positionView), 'vMD');
   const m = fxMaterial();
   m.colorNode = Fn(() => {
     const a = abs(vUv.y), u = vUv.x;
@@ -384,7 +386,7 @@ export function rimize(nm) {   // v3 build 9：艦艇輪廓光（上緣冷藍、
   nm.emissiveNode = (nm.emissiveNode || materialEmissive).add(tint.mul(f).mul(0.55));
   return nm;
 }
-const dmgTime = uniform(0);
+const dmgTime = uniform(0).setGroup(timeGroup);
 export const damageTime = dmgTime;
 export function damageize(nm) {   // v3 build 44：每個實例的 aDmg。0～1＝受損程度（焦痕→熔融裂縫→大片燃燒），1～2＝瀕死（燈光閃滅、內部透光）
   const dmg = attribute('aDmg', 'float'), vDmg = varying(dmg, 'vDmg'), t = detailTexture(), pl = positionGeometry;

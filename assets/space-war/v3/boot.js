@@ -16,7 +16,7 @@ import * as nodes from './engine/nodes.js';
 import * as cabinMat from './engine/cabin-mat.js';
 import { boomMaterial } from './engine/boom-mat.js';
 import { createPost } from './engine/post.js';
-import { batchWrites, mergeRanges } from './engine/batch-writes.js';
+import { batchWrites, mergeRanges, freshOnly } from './engine/batch-writes.js';
 
 W.ColorManagement.enabled = false;
 /* v3 build 48：模型改用 meshopt 壓縮＋量化（models/pack/）。載入後還原成浮點座標並烘進網格，既有程式（合併、投影、三平面材質）都不用改 */
@@ -42,7 +42,8 @@ try { await renderer.init(); } catch (e) {
   if (wantGPU) { const u = new URL(location.href); u.searchParams.set('r', 'gl'); location.replace(u.href); await new Promise(() => {}); }
 }
 const isGPU = !!(renderer.backend && renderer.backend.isWebGPUBackend);
-let WB = null;
+let WB = null, FRESH = null;
+if (Q.get('fresh') !== '0') try { FRESH = freshOnly(renderer, W.NodeBuilder); } catch (e) { console.warn('重複上傳過濾未啟用', e); }   // ?fresh=0：關掉比較用
 if (isGPU && renderer.backend.device) {
   try { mergeRanges(renderer.backend); WB = batchWrites(renderer.backend.device, Q.get('wb') === '1'); } catch (e) { console.warn('寫入合併未啟用', e); }
   renderer.backend.device.lost.then((info) => {   // 顯示卡裝置遺失（驅動崩潰等）：自動改用 WebGL2 重新載入一次
@@ -71,18 +72,18 @@ const THREE = Object.assign({}, W, {
   sRGBEncoding: 3001, LinearEncoding: 3000, GLTFLoader
 });
 window.THREE = THREE;
-window.SW2 = { W, THREE, renderer, WB, QUALITY, TIER_NAME, isGPU, backend: isGPU ? 'WebGPU' : 'WebGL2', nodes: Object.assign({}, nodes, { boomMaterial }), load: { done: 0, total: 0 }, cabinMat, createPost, envTex: null, skyTex: null };
+window.SW2 = { W, THREE, renderer, WB, FRESH, QUALITY, TIER_NAME, isGPU, backend: isGPU ? 'WebGPU' : 'WebGL2', nodes: Object.assign({}, nodes, { boomMaterial }), load: { done: 0, total: 0 }, cabinMat, createPost, envTex: null, skyTex: null };
 window.FPVPost = { create: (...a) => createPost(...a) };
 console.info('[v3] backend:', window.SW2.backend, '· quality:', QUALITY);
 
 const BASE3 = new URL('./legacy/', import.meta.url).href, BASE2 = new URL('../v2/legacy/', import.meta.url).href;   // v3 只放有改的檔案，其餘沿用 v2
 const V3_FILES = new Set(['sw-menu', 'sw-flak', 'sw-death', 'sw-radio-lines', 'sw-radio', 'sw-director', 'sw-traffic', 'sw-dock', 'sw-walk', 'sw-cockfx', 'sw-hands', 'sw-mfd', 'sw-hangar', 'sw-launch', 'sw-cabin', 'sw-pov', 'sw-gov', 'sw-bench', 'sw-settings', 'sw-fleet', 'sw-gunner', 'sw-rts', 'sw-clash', 'sw-fx', 'sw-breakup', 'fpv-audio', 'battle-render', 'sw-trails', 'sw-plumes', 'sw-scenery', 'battle-sim', 'battle-ui', 'battle-main']);
-const BUILD = 67;   // F3 面板顯示的版號；同時當作腳本網址參數，避免瀏覽器讀到舊快取
+const BUILD = 68;   // F3 面板顯示的版號；同時當作腳本網址參數，避免瀏覽器讀到舊快取
 window.SW2.BUILD = BUILD;
 const FILES = ['sw-assets', 'sw-env', 'sw-fx', 'sw-fleet', 'sw-breakup', 'fpv-audio', 'battle-core', 'battle-render', 'sw-trails', 'sw-plumes', 'sw-scenery', 'sw-cabin', 'sw-pov', 'battle-sim', 'sw-flak', 'battle-ui', 'sw-radio-lines', 'sw-radio', 'sw-hangar', 'sw-mfd', 'sw-hands', 'sw-cockfx', 'sw-death', 'sw-launch', 'sw-dock', 'sw-walk', 'sw-traffic', 'sw-rts', 'sw-clash', 'sw-gunner', 'sw-director', 'sw-gov', 'sw-settings', 'sw-bench', 'sw-menu', 'battle-main'];
-for (const f of FILES) {
-  await new Promise((res, rej) => { const s = document.createElement('script'); s.src = (V3_FILES.has(f) ? BASE3 : BASE2) + f + '.js?b=' + BUILD; s.onload = res; s.onerror = () => rej(new Error('載入失敗：' + f)); document.body.appendChild(s); });
-}
+/* build 68：同時下載、依序執行（async = false）。原本一支載完才要下一支，三十幾次來回白等 */
+const BOOT = window.BOOT || { set() {}, done() {}, fail() {} }; BOOT.set(0.1); let fileN = 0;
+await Promise.all(FILES.map((f) => new Promise((res, rej) => { const s = document.createElement('script'); s.async = false; s.src = (V3_FILES.has(f) ? BASE3 : BASE2) + f + '.js?b=' + BUILD; s.onload = () => { BOOT.set(0.1 + 0.15 * ++fileN / FILES.length); res(); }; s.onerror = () => rej(new Error('載入失敗：' + f)); document.body.appendChild(s); }))).catch((e) => { BOOT.fail(); throw e; });
 
 // 標題選單：艦隊規模 ×1–5（原本只能在 F3 面板按 F9 切換）
 (function () {

@@ -6,7 +6,18 @@
 <title>[v3] Amphoreus Finale · Battle</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Sans+JP:wght@400;500;700&family=Noto+Sans+KR:wght@400;500;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet"/>
+<link rel="modulepreload" href="../assets/space-war/v2/vendor/three/build/three.webgpu.js"/>
+<link rel="modulepreload" href="../assets/space-war/v2/vendor/three/build/three.core.js"/>
+<link rel="modulepreload" href="../assets/space-war/v2/vendor/three/build/three.tsl.js"/>
 <style>
+  /* v3 build 68：載入畫面。選單在背後組裝，3D 場景畫好才一次出現 */
+  body.booting #b-title { visibility: hidden; }
+  #b-boot { position: fixed; inset: 0; z-index: 90; background: #05070d; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; padding: clamp(24px, 6vw, 72px); transition: opacity .7s; }
+  #b-boot.off { opacity: 0; pointer-events: none; }
+  #b-boot b { font-size: clamp(24px, 4.4vw, 46px); font-weight: 700; line-height: 1.15; }
+  #b-boot i { width: min(420px, 100%); height: 2px; margin-top: 22px; background: rgba(143,230,255,.16); }
+  #b-boot i u { display: block; height: 100%; width: 100%; background: var(--cyan); transform: scaleX(0); transform-origin: 0 50%; transition: transform .3s; }
+  #b-boot p { margin-top: 12px; font: 13px/1.6 'Noto Sans TC', 'Noto Sans JP', 'Noto Sans KR', sans-serif; color: var(--dim); max-width: 60ch; }
   :root { --bg: #0b0f1a; --text: #e2e8f0; --dim: #94a3b8; --cyan: #8fe6ff; --gold: #ffd98a; --red: #ff4466; --green: #7dffb0; --line: rgba(143,230,255,.28); }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; background: var(--bg); color: var(--text); overflow: hidden; font-family: 'Noto Sans TC', 'Noto Sans JP', 'Noto Sans KR', sans-serif; }
@@ -100,7 +111,20 @@
   #b-title.paused #b-restart { display: inline-block; }
 </style>
 </head>
-<body class="role-pilot">
+<body class="role-pilot booting">
+<div id="b-boot" role="status"><b></b><i><u></u></i><p></p></div>
+<script>
+/* 載入進度：BOOT.set(0~1)、BOOT.done()、BOOT.fail()。語言同主選單的規則：上次選的 → 系統語言 → 英文 */
+window.BOOT = (function () {
+  var T = { en: ['AMPHOREUS FINALE', 'Loading', 'Loading failed. Check your connection and reload the page.'], zh: ['翁法羅斯終章', '載入中', '載入失敗，請檢查網路後重新整理。'], ja: ['オンパロス終章', '読み込み中', '読み込みに失敗しました。接続を確認して再読み込みしてください。'], ko: ['옴파로스 종장', '불러오는 중', '불러오지 못했습니다. 연결을 확인하고 새로고침하세요.'] };
+  var l = null; try { l = localStorage.getItem('sw-lang'); } catch (e) {} if (!T[l]) l = (navigator.language || 'en').slice(0, 2); if (!T[l]) l = 'en';
+  var el = document.getElementById('b-boot'), t = T[l], top = 0, over = false; el.children[0].textContent = t[0];
+  var B = { set: function (v) { if (over || v < top) return; top = v; el.querySelector('u').style.transform = 'scaleX(' + v + ')'; el.children[2].textContent = t[1] + ' ' + Math.round(v * 100) + '%'; },
+    done: function () { if (over) return; over = true; document.body.classList.remove('booting'); el.classList.add('off'); setTimeout(function () { el.remove(); }, 800); },
+    fail: function () { if (!over) el.children[2].textContent = t[2]; } };
+  B.set(0.02); return B;
+})();
+</script>
 <div id="b-root">
   <canvas id="b-canvas"></canvas>
   <canvas id="b-hud"></canvas>

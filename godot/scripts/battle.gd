@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 70   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 71   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -1205,7 +1205,6 @@ func menu_scene(k: String) -> void:
 				_menu_ship("whale", Vector3(3700 + (i % 3) * 620, 900 - (i * 467) % 1900, 5400 - (i % 4) * 900), -1.35, 0.0, 1.1 + (i % 3) * 0.3)
 
 func menu_cam(dt: float) -> void:
-	Breakup.poll()
 	if started:
 		return
 	if menu_sc == "":
@@ -2033,7 +2032,7 @@ func say(en: String, zh: String, warn: bool = false) -> void:
 		log_lines.pop_front()
 
 func note(text: String) -> void:
-	hud_note_text = text
+	hud_note_text = UIText.t(text, lang)
 	hud_note_t = gt
 
 func fwd_of(s: BShip) -> Vector3:
@@ -3952,12 +3951,14 @@ func _step_damage_fx(dt: float) -> void:
 
 # ───────────── 主迴圈 ─────────────
 func _process(delta: float) -> void:
+	Breakup.poll()   # 標題畫面就開始收載好的斷片
 	if started and cine.photo:   # 拍照：時間停住
 		_render_ships()
 		_update_cam(delta)
 		bhud.queue_redraw()
 		return
 	if not started:
+		Breakup.warm(self, cam, _hull_by_name)
 		menu_cam(delta)
 		bhud.queue_redraw()
 		return
@@ -3965,7 +3966,6 @@ func _process(delta: float) -> void:
 		_update_cam(delta)
 		bhud.queue_redraw()
 		return
-	Breakup.poll()
 	_governor(delta)
 	if role == "commander" and started:
 		_commander_move(minf(delta, 0.1))

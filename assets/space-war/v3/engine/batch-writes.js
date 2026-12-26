@@ -38,3 +38,26 @@ export function mergeRanges(backend) {
     backend.device.queue.writeBuffer(backend.get(binding).buffer, s * 4, a, s, e - s);
   };
 }
+
+/* v3 build 68：資料沒變就不重傳
+ * ① Three.js 對標成 DynamicDraw 的頂點資料，每一趟繪製（主畫面、座艙、每層陰影）都重傳一次，而且第一次之後會傳整塊。改成只看版本號：一幀只傳一次、只傳有寫的那一段
+ * ② 實例化網格數量少時，位置矩陣放在「每個物件各一份」的參數區塊：一艘艦有幾個零件、畫幾趟就傳幾份。改走共用的頂點緩衝，整個艦種一份
+ * ③ 手臂的骨架同理：改放貼圖，九個零件與陰影共用，一幀傳一次
+ * 前提：改了資料一定要設 needsUpdate（本專案都有） */
+export function freshOnly(renderer, NodeBuilder) {
+  const A = renderer._attributes, o = A.update.bind(A), del = A.delete.bind(A), done = new WeakMap();   // 緩衝 → 已上傳的版本（交錯緩衝有好幾個屬性共用，要記在緩衝上）
+  const st = { skipped: 0, sent: 0, all: false };   // all＝每次都整份重傳（測試用：和平常的畫面比對，抓漏傳）
+  A.update = (at, type) => {
+    const d = A.get(at), b = at.isInterleavedBufferAttribute ? at.data : at, was = done.get(b);
+    if (st.all && d.version !== undefined) { b.clearUpdateRanges(); A.backend.updateAttribute(at); done.set(b, b.version); d.version = b.version; return; }
+    if (d.version === undefined) { o(at, type); if (was !== undefined && was !== b.version) A.backend.updateAttribute(at); }   // 新的屬性、但緩衝早就建好：補傳落後的內容
+    else if (was === b.version) { d.version = was; st.skipped++; return; }
+    else if (was !== undefined && d.version >= b.version) A.backend.updateAttribute(at);
+    else o(at, type);
+    done.set(b, b.version); st.sent++;
+  };
+  A.delete = (at) => { done.delete(at.isInterleavedBufferAttribute ? at.data : at); return del(at); };
+  const P = NodeBuilder.prototype, lim = P.getUniformBufferLimit;
+  P.getUniformBufferLimit = function () { return this.object && (this.object.isInstancedMesh || this.object.isSkinnedMesh) ? 0 : lim.call(this); };
+  return st;
+}
