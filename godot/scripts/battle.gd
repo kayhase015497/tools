@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 69   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 70   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -1490,6 +1490,14 @@ func _load_fleets() -> void:
 			add_child(mmi)
 			parts.append({"mm": mm, "local": p["local"]})
 		fleets[kind] = {"parts": parts, "guide": guide_pos, "sc": sc, "center": center, "size": aabb.size, "cap": cap, "cockpit": cp_pos, "engines": eng}
+		if vg_kinds.has(kind) and ENGINE_GLOW.has(kind) and (ENGINE_GLOW[kind] as Color).v > 0.0:
+			if efx == null:
+				efx = load("res://scripts/engine_fx.gd").new()
+				efx.setup(vg)
+				add_child(efx)
+			efx.add_kind(kind, eng, sc, float(spec[1]), ENGINE_GLOW[kind], cap)
+		elif ENGINE_GLOW.has(kind) and (ENGINE_GLOW[kind] as Color).v > 0.0:
+			glow_cpu.append(kind)
 
 func _make_shot_render() -> void:
 	shot_mm = MultiMesh.new()
@@ -1541,7 +1549,15 @@ func _update_dust() -> void:   # Build 27：太空塵速度感（只在駕駛模
 	var on: bool = quality < 2 and role == "pilot" and doom == 0 and not bool(pl.get("dead", false)) and not pl.is_empty()
 	dust.update(cam.global_position, pl["vel"] if on else Vector3.ZERO, on)
 
+var efx = null             # Build 70：引擎光點與尾焰由顯示卡計算（engine_fx.gd）
+var glow_cpu: Array = []   # 沒有走虛擬幾何的艦種，仍由 CPU 計算
 func _render_glows() -> void:
+	if efx != null:
+		efx.update(gt, glow_on)
+	if glow_cpu.is_empty():
+		glow_mm.visible_instance_count = 0
+		fxe.end_trails()
+		return
 	if not glow_on:
 		glow_mm.visible_instance_count = 0
 		fxe.end_trails()
@@ -1553,6 +1569,8 @@ func _render_glows() -> void:
 	for list in [allies, enemies]:
 		for s in list:
 			if s.dead or s.hidden or (s.is_player and hide_pl):
+				continue
+			if efx != null and efx.kinds.has(s.kind):
 				continue
 			var gk: Array = _glow_kind(s.kind)
 			if gk.is_empty():
@@ -4259,7 +4277,7 @@ func _render_ships() -> void:
 			var cen: Vector3 = fv["center"]
 			for s in by_kind.get(kind, []):
 				var bs2: Basis = s.bas * (csc * s.k)
-				vg.push(kind, Transform3D(bs2, s.pos - bs2 * cen), csc * s.k, float(s.id % 97) / 97.0, HullFx.dmg_of(s, gt))
+				vg.push(kind, Transform3D(bs2, s.pos - bs2 * cen), csc * s.k, float(s.id % 97) / 97.0, HullFx.dmg_of(s, gt), clampf(s.thr + (0.5 if (s.is_player and pl["boost"]) else 0.0), 0.0, 1.5))
 		vg.bg_t = gt
 		vg.finish(cam, float(get_viewport().get_visible_rect().size.y) * get_viewport().scaling_3d_scale)
 	for kind in fleets.keys():
