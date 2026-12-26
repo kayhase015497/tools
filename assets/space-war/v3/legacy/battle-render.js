@@ -91,6 +91,7 @@ function updateShocks(dt) {
 function updateBoomLights(dt) { for (const p of BL) { p.k *= Math.exp(-dt * 4.2); p.l.intensity = p.k * (4 + p.size * 7); } }
 
 const LINEARIZED = new Map();
+const NEAR_K = { moon: .5, xzd: .6 }, NEAR_M = { frigate: 9, cruiser: 22, hss: 30, xzd: 34, ipc: 22, ipcsid: 22, moon: 206, whale: 14, butterfly: 1.5 };   // 同 godot/scripts/vgeo.gd
 function prepMaterial(m, panelK) {   // sRGB 顯示色 → 線性；轉成節點材質；硬表面加程序化面板接縫
   if (LINEARIZED.has(m)) return LINEARIZED.get(m);
   if (m.name === 'v3_glass') { const g = window.SW2.nodes.glassMaterial(); g.name = m.name; LINEARIZED.set(m, g); return g; }
@@ -102,7 +103,7 @@ function prepMaterial(m, panelK) {   // sRGB 顯示色 → 線性；轉成節點
   if (panelK && panelK < 3) window.SW2.nodes.rimize(nm);
   LINEARIZED.set(m, nm); return nm;
 }
-function prepAsset(a, panelK) { a.parts.forEach((p) => { p.material = prepMaterial(p.material, panelK); }); }
+function prepAsset(a, panelK, kind) { a.parts.forEach((p) => { p.material = prepMaterial(p.material, panelK); if (kind && window.SW2.TIER_NAME !== 'low' && p.material.isMeshStandardNodeMaterial && p.material.name !== 'v3_glass') window.SW2.nodes.nearize(p.material, kind === 'whale' || kind === 'butterfly' ? 1 : kind === 'hss' ? 2 : 0, NEAR_K[kind] || 1, NEAR_M[kind] || 1); }); }
 
 let fx = null, fleet = null, assets = null, tombMeshes = null, tombArms = null;
 
@@ -384,7 +385,7 @@ function updateBubbleViz() {
 function setupRender(a) {
   assets = a;
   window.__lodCam = camera;
-  Object.keys(a).forEach((k) => { if (k === 'debris' || k.endsWith('_lod')) return; prepAsset(a[k], k === 'moon' ? 0 : k === 'cockpit' ? 3.2 : 18 / Math.max(a[k].length, 1)); });
+  Object.keys(a).forEach((k) => { if (k === 'debris' || k.endsWith('_lod')) return; prepAsset(a[k], k === 'moon' ? 0 : k === 'cockpit' ? 3.2 : 18 / Math.max(a[k].length, 1), k === 'irontomb' || k === 'cockpit' ? '' : k); });
   fx = SWFx.create({ scene, debrisParts: a.debris && a.debris.parts, pro: true });
   fleet = SWFleet.create({ scene, assets: a, damageFx: true });
   if (a.irontomb) {

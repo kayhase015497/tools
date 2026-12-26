@@ -5,6 +5,7 @@ extends Node3D
 
 const MAXI := 16384           # 每幀最多艦數（含遠景艦隊）
 const TRI := 128
+const NEAR_K := {"moon": 0.5, "xzd": 0.6}   # 近距離裝甲細節強度（使用者 2026-12-26：黑塔空間站要乾淨陶瓷感、聯軍要乾淨的金屬拼接，不要髒污刮痕；軍團航母維持甲殼）
 var ok := false
 var head := {}
 var rd: RenderingDevice
@@ -122,6 +123,8 @@ func add_kind(kind: String, model: String, src: Dictionary, cap: int, shadow_mas
 		if not (src.get(s["mat"]) is BaseMaterial3D):   # 玻璃等特殊材質由呼叫端用一般方式畫
 			continue
 		var mat := _material(src[s["mat"]])
+		mat.set_shader_parameter("near_style", 1.0 if kind in ["whale", "fly"] else (2.0 if kind == "hss" else 0.0))
+		mat.set_shader_parameter("near_k", float(NEAR_K.get(kind, 1.0)))
 		var mesh := _dummy()
 		mesh.surface_set_material(0, mat)
 		var c := clampi(int(s["count"]) * 5 + cap * 6 + 6000, 256, 90000)
@@ -297,6 +300,12 @@ func stats() -> Dictionary:
 		c += b[1]
 		by[d["kind"]] = int(by.get(d["kind"], 0)) + b[1]
 	return {"clusters": c, "ships": n, "by": by}
+
+func set_near(on: bool) -> void:   # 近距離裝甲細節開關
+	for m in mats:
+		if not m.has_meta("nk"):
+			m.set_meta("nk", m.get_shader_parameter("near_k"))
+		m.set_shader_parameter("near_k", m.get_meta("nk") if on else 0.0)
 
 func set_view(on: bool) -> void:
 	for m in mats:

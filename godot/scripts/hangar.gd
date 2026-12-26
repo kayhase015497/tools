@@ -129,6 +129,7 @@ func _mat(nm: String) -> Material:
 		m.set_shader_parameter("metal0", q[4])
 		m.set_shader_parameter("wear_k", q[5])
 		m.set_shader_parameter("scale", q[6])
+		m.set_shader_parameter("finish", 1.0 if nm == "h_floor" else (2.0 if nm in ["h_metal", "h_gold"] else 0.0))
 		m.set_shader_parameter("mirror", 1.0 if nm in ["h_floor", "h_metal", "h_gold"] else 0.0)
 	_m[nm] = m
 	return m

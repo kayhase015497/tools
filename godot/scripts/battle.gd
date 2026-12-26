@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 72   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 73   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -394,7 +394,7 @@ func opt_defaults(preset: int) -> Dictionary:
 	return {
 		"preset": p,
 		"res_scale": [1.0, 1.0, 0.8][p], "dyn_res": true, "aa": [3, 1, 1][p], "vsync": false, "fps_cap": 0,
-		"shadows": [2, 0, 0][p], "lighting_v1": true, "bloom": p < 2, "bloom_strength": 1.0,
+		"shadows": [2, 0, 0][p], "lighting_v1": true, "near_detail": p < 2, "bloom": p < 2, "bloom_strength": 1.0,
 		"explosion_budget": p >= 1, "explosion_max": [14, 8, 5][p], "particle_density": [1.0, 0.8, 0.5][p], "engine_glow": true,
 		"wreck_max": [14, 8, 4][p], "wreck_life": [60.0, 40.0, 20.0][p],
 		"radar": true, "mouse_sens": 1.0, "invert_y": false, "pov_head": 1.0, "pov_shake": 1.0, "pov_fov": 1.0, "cockpit_start": true, "launch": 0, "death_fx": true, "cinematics": true, "vol_fog": true, "vgeo": true, "motion_blur": 0.0, "pilot_voice": 0,
@@ -430,6 +430,8 @@ func apply_quality(q: int) -> void:   # 預設檔位（標題選單 GRAPHICS、F
 
 func apply_settings() -> void:
 	_apply_vg()
+	if vg != null and vg.ok:
+		vg.set_near(bool(opt.get("near_detail", true)))
 	if cabin != null:
 		cabin.apply_quality(clampi(int(opt["preset"]) if int(opt["preset"]) < 3 else 1, 0, 2))
 		cabin.pov.k = float(opt.get("pov_head", 1.0))

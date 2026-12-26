@@ -11,6 +11,8 @@ uniform float scale = 0.16;
 uniform float mirror = 0.0;
 uniform sampler2D detail : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D decals : filter_linear_mipmap_anisotropic, repeat_disable;
+uniform float finish = 0.0;   // 0 艙壁板、1 地板（花紋鋼板）、2 金屬拉絲
+#include "res://shaders/near.gdshaderinc"
 global uniform vec4 hg_root;   // 軌道原點（近身座標）
 global uniform vec4 hg_a;      // 軌道燈亮到哪、光波位置、起點區、整備區
 global uniform vec4 hg_b;      // 紅燈、cos(yaw)、sin(yaw)
@@ -35,12 +37,15 @@ void fragment() {
 		vec3 b = base; float a = 1.0;
 		if (kind == 4) { b = vec3(0.42, 0.42, 0.44); a = texture(decals, UV).a * smoothstep(0.16, 0.34, d.a) * 0.85; }
 		float ao = kind == 4 ? 1.0 : v_c.r, lit = kind == 4 ? 0.35 : v_c.a;
-		float chip = smoothstep(0.50, 0.60, v_c.g * (0.40 * wear_k + 0.06) + d.a * 0.60) * v_c.g, grime = (1.0 - (1.0 - ao) * 0.35) * (0.80 + dust.b * 0.40);
-		vec3 alb = mix(b * (0.88 + v_c.b * 0.18) * grime * (0.94 + (d.r - 0.5) * 0.2 + (fine.r - 0.5) * 0.10), vec3(0.32, 0.33, 0.35), chip);
+		float chip = smoothstep(0.50, 0.60, v_c.g * (0.40 * wear_k + 0.02) + d.a * 0.54) * v_c.g * 0.6, grime = (1.0 - (1.0 - ao) * 0.35) * (0.95 + dust.b * 0.10);
+		// Build 74：乾淨的室內材質——整齊的板縫，貼近才出現防滑紋與拉絲（使用者要求：不做髒污）
+		Near o; o.tint = 1.0; o.rough = 0.0; o.metal = 0.0; o.tilt = vec2(0.0); vec3 fw = fwidth(v_p); float px = max(fw.x, max(fw.y, fw.z)); vec3 ln = normalize(v_n);
+		if (kind == 0 && px < 0.7) { vec2 q = near_plane(v_p, ln); if (finish < 0.5) { strake(q, vec2(3.6, 4.2), 0.010, px, -1.0, 1.0, 0.24, o); brushed(q, 34.0, px, 0.3, detail, o); } else if (finish < 1.5) { strake(q, vec2(3.0, 1.5), 0.010, px, 2.0, 1.0, 0.42, o); tread(q, px, 1.0, o); } else brushed(q, 26.0, px, 1.0, detail, o); }
+		vec3 alb = mix(b * (0.88 + v_c.b * 0.18) * grime * (0.98 + (d.r - 0.5) * 0.05 + (fine.r - 0.5) * 0.04) * o.tint, vec3(0.32, 0.33, 0.35), chip);
 		float lt = lit * lit * 4.0 * on, amb = ao * ao * (0.018 + on * mix(0.12, 0.24, step(p.y, -7.0))), wv = wave(p.z) * step(-7.0, p.y) * ao * 0.30;
 		vec3 col = alb * (LAMP * lt * 0.46 + vec3(0.62, 0.78, 1.0) * amb + vec3(0.10, 0.55, 0.85) * wv + vec3(1.0, 0.10, 0.04) * hg_b.x * pulse * ao * 0.22);
-		float gl = clamp(1.0 - rough0 - (dust.b - 0.5) * 0.5 - (fine.g) * 0.25, 0.05, 1.0);
-		vec3 v = rail(normalize(v_w - CAMERA_POSITION_WORLD)), n = normalize(v_rn + (vec3(fine.r, fine.a, d.a) - 0.5) * 0.02), R = reflect(v, n);
+		float gl = clamp(1.0 - rough0 - (dust.b - 0.5) * 0.16 - o.rough, 0.05, 1.0);
+		vec3 v = rail(normalize(v_w - CAMERA_POSITION_WORLD)), tl = near_tilt(ln, o.tilt), n = normalize(v_rn + (vec3(fine.r, fine.a, d.a) - 0.5) * 0.008 + rail(tl) * 0.35), R = reflect(v, n);
 		float F = pow(1.0 - max(dot(-v, n), 0.0), 5.0) * 0.9 + (metal0 > 0.6 ? 0.30 : 0.045);
 		if (mirror > 0.5) {   // 地板倒影：反射線打到側牆燈帶、頂燈、霓虹光波的解析近似（畫面外的燈也反射得到；近處細節交給 SSR）
 			float tx = (17.8 - p.x * (R.x > 0.0 ? 1.0 : -1.0)) / max(abs(R.x), 1e-3), ty = R.y > 1e-3 ? (14.6 - p.y) / max(R.y, 1e-3) : 400.0, t = min(tx, ty); vec3 h = p + R * t; float bl = clamp(t * 0.022 + 0.35, 0.35, 1.6);
@@ -52,6 +57,7 @@ void fragment() {
 		col += LAMP * lt * F * gl * (metal0 > 0.6 ? 0.9 : 0.35) * (metal0 > 0.6 ? b * 1.6 : vec3(1.0));
 		ALBEDO = alb; METALLIC = metal0; ROUGHNESS = clamp(1.0 - gl, 0.12, 1.0); SPECULAR = 0.5; AO = ao; AO_LIGHT_AFFECT = 0.6;
 		EMISSION = col;
+		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(tl, 0.0)).xyz);
 		if (kind == 4) { if (a < 0.4) discard; }
 	}
 }
