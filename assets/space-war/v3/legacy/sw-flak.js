@@ -4,7 +4,7 @@
  * 目標死亡或飛出射程才換人。
  * 曳光彈只活在顯示卡上（fx.beam 的移動光束），不佔碰撞計算；打 NPC 依命中率結算，打玩家則用真正的砲彈，躲得掉。 */
 'use strict';
-const FLAK = { N: { frig: 2, cruis: 5, ipc: 5, hss: 9, xzd: 10, moon: 9, awacs: 2, whale: 3 }, R: { frig: 1900, cruis: 2400, ipc: 2400, hss: 2800, xzd: 3000, moon: 5600, awacs: 2000, whale: 2000 }, dmg: { a: 26, e: 17 }, p: { a: .036, e: .056 }, MAX: 66, vis: [], gap: .024, tok: 0, tT: -1, shown: 0, kills: 0 };
+const FLAK = { N: { frig: 2, cruis: 5, ipc: 5, hss: 9, xzd: 10, moon: 9, awacs: 2, whale: 3 }, R: { frig: 1900, cruis: 2400, ipc: 2400, hss: 2800, xzd: 3000, moon: 5600, awacs: 2000, whale: 2000 }, dmg: { a: 26, e: 17 }, p: { a: .029, e: .056 }, MAX: 66, vis: [], gap: .024, tok: 0, tT: -1, shown: 0, kills: 0 };
 const flakK = () => [.40, .65, 1, 1.35][TIER] * (GOV.lodK || 1);
 const _fg = new THREE.Vector3(), _fa = new THREE.Vector3(), _fe = new THREE.Vector3(), _fs = { x: 0, y: 0, z: 0 };
 function flakInit(s) {

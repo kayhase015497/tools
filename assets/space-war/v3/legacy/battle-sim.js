@@ -38,7 +38,7 @@ function faceTomb(s) { const dx = TOMB_POS.x - s.x, dy = TOMB_POS.y - s.y, dz = 
 function mkFighter(kind, x, y, z, h) { const s = mkShip(kind, x, y, z, h); s.spd = DEF[kind].spd * rnd(0.85, 1.1); s.vx = Math.sin(h) * s.spd; s.vz = Math.cos(h) * s.spd; if (kind === 'fly') { s.hp = s.hpMax = s.d.hp * G.enemyHp; } return s; }
 function mkRing(kind, r, az, pitch, o) { const q = ringPos(r, az, pitch), s = isFgtKind(kind) ? mkFighter(kind, q[0], q[1], q[2], 0) : mkShip(kind, q[0], q[1], q[2], 0, o); faceTomb(s); if (kind === 'fgt') { FWD(s, V); s.vx = V.x * s.spd; s.vy = V.y * s.spd; s.vz = V.z * s.spd; } s.hx = s.x; s.hy = s.y; s.hz = s.z; return s; }
 const FSC = () => G.fleetScale || 1;   // v2：艦隊規模倍率（F9 切換 ×1~×5；初始艦隊需重新開始才會套用，增援與敵軍波次即時生效）
-const EFSC = () => { const S = FSC(); return G.mode === 'script' || S <= 2 ? S : 2 + (S - 2) * .55; };   // v3 build 60：3x 以上敵軍增幅放緩（空間站耐久不隨倍率增加，等比放大會必輸）
+const HSS_K = () => (G.mode === 'clash' ? 1 + Math.max(0, FSC() - 2) * .8 : 1);   // v3 build 66：會戰 3x 以上，敵軍照倍率全額出動（與 v2 相同），改由空間站的耐久跟著倍率提高；原本是減少敵軍，結果 3x 看起來跟 2x 一樣空
 function spawnFleet() {
   const S = FSC();
   mkRing('hss', 8200, 0, 0.05, { cd: 1.5 });
@@ -77,7 +77,7 @@ function voidIn(make, x, y, z, big) {
 }
 function spawnWave() {
   G.wave++;
-  const w = G.wave, S = EFSC(), nW = Math.round((Math.min(2 + Math.floor(w / 2), 8) + (G.mode === 'free' ? Math.min(4, Math.floor(w / 3)) : 0)) * (1 + (S - 1) * 0.8)), nF = Math.round((Math.min(14 + w * 4, 70) + (G.mode === 'free' ? Math.min(30, w * 2) : 0)) * S);
+  const w = G.wave, S = FSC(), nW = Math.round((Math.min(2 + Math.floor(w / 2), 8) + (G.mode === 'free' ? Math.min(4, Math.floor(w / 3)) : 0)) * (1 + (S - 1) * 0.8)), nF = Math.round((Math.min(14 + w * 4, 70) + (G.mode === 'free' ? Math.min(30, w * 2) : 0)) * S);
   const cm = G.mode === 'clash' ? CLASH_BAL.count : 1;
   const live = enemies.filter((e) => e.kind === 'whale').length, liveF = enemies.length - live;
   // v2：敵軍增援均勻分布在「鐵墓與聯軍陣線之間」的整個正面空間，Halton 序列（低差異點）保證不會擠成一團，高度（Y 軸）從 -0.85 到 +0.85 弧度都用上
@@ -213,6 +213,7 @@ function doomShip(s, src) {
 function damage(s, dmg, x, y, z, src) {
   if (s.dead || s.doomed) return;
   if (s.isPlayer) { hurtPlayer(dmg, x, y, z); return; }
+  if (s.kind === 'hss') dmg /= HSS_K();
   if (src && (src === G.gunShip || (src === player.ship && !player.dead))) markHit(false);
   if (src) { const k = src.kind + '>' + s.kind; DBG.hits[k] = (DBG.hits[k] || 0) + 1; DBG.dmg[k] = (DBG.dmg[k] || 0) + dmg; }
   if (s.d.hp > 1000 && src && isFgtKind(src.kind)) dmg *= dmg > 100 ? 10 : 6;   // 戰機武器針對艦艇的反艦倍率
