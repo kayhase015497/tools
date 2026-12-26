@@ -40,10 +40,12 @@ function sceneryBuild() {
   const dmat = window.SW2.nodes.glowPointMaterial(); const dust_ = new THREE.Mesh(geo, dmat); dust_.frustumCulled = false; g.add(dust_); SCENERY.dustMat = dmat;
   // 星雲光團：遠方幾片很淡的彩色雲氣，增加層次
   const CLOUD = [0x6a2bd0, 0x1f5cc8, 0xb0245a, 0x2a86a8];
+  const cp = new Float32Array(78), cs = new Float32Array(26), cc_ = new Float32Array(78);
   for (let i = 0; i < 26; i++) {
-    const a = R(0, TAU), r = R(19000, 27000), sp = glowSprite(CLOUD[i % 4], R(5000, 11000), R(0.05, 0.11), 1.0);
-    sp.position.set(cx + Math.cos(a) * r, cy + R(-7000, 3000), cz + Math.sin(a) * r); g.add(sp);
+    const a = R(0, TAU), r = R(19000, 27000), sz = R(5000, 11000), op = R(0.05, 0.11), c = new THREE.Color(CLOUD[i % 4]);
+    cp.set([cx + Math.cos(a) * r, cy + R(-7000, 3000), cz + Math.sin(a) * r], i * 3); cs[i] = sz; cc_.set([c.r * op, c.g * op, c.b * op], i * 3);
   }
+  const cg = window.SW2.nodes.quadGeometry(26, { aPos: new THREE.InstancedBufferAttribute(cp, 3), aSize: new THREE.InstancedBufferAttribute(cs, 1), aColor: new THREE.InstancedBufferAttribute(cc_, 3) }), cm = new THREE.Mesh(cg, window.SW2.nodes.cloudMaterial(GT)); cm.frustumCulled = false; g.add(cm);   // build 69：併成一次繪製
   scene.add(g); SCENERY.group = g;
 }
 function setScenery(on) {

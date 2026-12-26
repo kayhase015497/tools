@@ -20,7 +20,7 @@ function gunPick(pref) {
 function gunAim(sh) { GUN.dir.set(Math.sin(GUN.h) * Math.cos(GUN.p), Math.sin(GUN.p), Math.cos(GUN.h) * Math.cos(GUN.p)); GUN.up.set(-Math.sin(GUN.h) * Math.sin(GUN.p), Math.cos(GUN.p), -Math.cos(GUN.h) * Math.sin(GUN.p)); if (sh) GUN.cam.set(sh.x, sh.y, sh.z).addScaledVector(GUN.dir, -sh.rad * 2.6).addScaledVector(GUN.up, sh.rad * 1.3); }
 function gunMan(sh) {
   G.gunShip = sh; GUN.tgt = null; GUN.bcd = GUN.mcd = 0;
-  const e = nearest(sh, enemies, 20000), dx = e ? e.x - sh.x : Math.sin(sh.h), dy = e ? e.y - sh.y : 0, dz = e ? e.z - sh.z : Math.cos(sh.h), l = Math.hypot(dx, dy, dz) || 1;
+  const e = nearest(sh, enemies, 20000), dx = e ? e.x - sh.x : Math.sin(sh.h), dy = e ? e.y - sh.y : 0, dz = e ? e.z - sh.z : Math.cos(sh.h), l = hyp(dx, dy, dz) || 1;
   GUN.h = Math.atan2(dx, dz); GUN.p = Math.asin(clamp(dy / l, -1, 1)); gunAim(sh);
   gunNote(L().gunManning + ' · ' + sh.d.name + ' ' + (sh.cs || '')); FPVAudio.lock(true);
 }
@@ -30,11 +30,11 @@ function gunCycle(step) { const c = gunCandidates(); if (!c.length) return; cons
 function gunUnder() {
   let best = null, bs = 1e9; const c = GUN.cam, d = GUN.dir;
   for (const e of enemies) {
-    if (e.dead) continue; const vx = e.x - c.x, vy = e.y - c.y, vz = e.z - c.z, dist = Math.hypot(vx, vy, vz) || 1, ang = Math.acos(clamp((vx * d.x + vy * d.y + vz * d.z) / dist, -1, 1));
+    if (e.dead) continue; const vx = e.x - c.x, vy = e.y - c.y, vz = e.z - c.z, dist = hyp(vx, vy, vz) || 1, ang = Math.acos(clamp((vx * d.x + vy * d.y + vz * d.z) / dist, -1, 1));
     const tol = Math.max(0.03 * (GUN.fov / 62), Math.atan(e.rad / dist) * 1.35), sc = ang / tol; if (ang < tol && sc < bs) { bs = sc; best = e; }
   }
   if (!best && G.tomb) for (let i = 0; i < TOMB_PARTS.length; i++) {   // 劇情／自由模式：艦炮也能直接轟鐵墓
-    tombPartPos(i, V3); const vx = V3.x - c.x, vy = V3.y - c.y, vz = V3.z - c.z, dist = Math.hypot(vx, vy, vz) || 1;
+    tombPartPos(i, V3); const vx = V3.x - c.x, vy = V3.y - c.y, vz = V3.z - c.z, dist = hyp(vx, vy, vz) || 1;
     if (Math.acos(clamp((vx * d.x + vy * d.y + vz * d.z) / dist, -1, 1)) < Math.atan(TOMB_PARTS[i][3] * TOMB_SCALE / dist)) return Object.assign({}, tombTarget(G.gunShip));   // 複製一份：tombTarget 的物件是全艦隊共用的
   }
   return best;
@@ -45,17 +45,17 @@ function gunnerTick(dt) {
   const sh = G.gunShip, d = sh.d; gunAim(sh);
   GUN.tgt = gunUnder(); GUN.bcd -= dt; GUN.mcd -= dt; GUN.pcd -= dt; GUN.noteT -= dt;
   if (!G.control || G.doom > 0) return;
-  const t = GUN.tgt, tdist = t ? Math.hypot(t.x - sh.x, t.y - sh.y, t.z - sh.z) : 0, range = gunRange(sh, t);
+  const t = GUN.tgt, tdist = t ? hyp(t.x - sh.x, t.y - sh.y, t.z - sh.z) : 0, range = gunRange(sh, t);
   if (GUN.lmb || input.keys.Space) {
     if (d.beam && GUN.bcd <= 0 && t) {
       if (tdist < range) { GUN.bcd = GUN.bmax = d.beam.cd * 0.7; for (let v = 0; v < d.beam.n; v++) fireBeamCannon(sh, t, d.beam); cam.shake = Math.max(cam.shake, 0.6); }
       else if (GUN.noteT <= 0) gunNote(L().gunRange);
     }
     if (GUN.pcd <= 0) {   // 脈衝砲：沿準星方向的曳光彈幕
-      GUN.pcd = 0.1; const far = t ? Math.hypot(t.x - GUN.cam.x, t.y - GUN.cam.y, t.z - GUN.cam.z) : 3500, col = sh.kind === 'ipc' ? [1.0, 0.4, 0.5] : [0.4, 0.85, 1.0];
+      GUN.pcd = 0.1; const far = t ? hyp(t.x - GUN.cam.x, t.y - GUN.cam.y, t.z - GUN.cam.z) : 3500, col = sh.kind === 'ipc' ? [1.0, 0.4, 0.5] : [0.4, 0.85, 1.0];
       for (let k = 0; k < 2; k++) {
         const g = fleet.gunWorld(sh, V), gx = g.x, gy = g.y, gz = g.z;
-        const dx = GUN.cam.x + GUN.dir.x * far - gx + rnd(-8, 8), dy = GUN.cam.y + GUN.dir.y * far - gy + rnd(-8, 8), dz = GUN.cam.z + GUN.dir.z * far - gz + rnd(-8, 8), l = Math.hypot(dx, dy, dz) || 1;
+        const dx = GUN.cam.x + GUN.dir.x * far - gx + rnd(-8, 8), dy = GUN.cam.y + GUN.dir.y * far - gy + rnd(-8, 8), dz = GUN.cam.z + GUN.dir.z * far - gz + rnd(-8, 8), l = hyp(dx, dy, dz) || 1;
         fire(sh, gx, gy, gz, dx / l, dy / l, dz / l, 2600, 45, 3.0, 90, col, 3.2);
       }
       if (++GUN.pn % 2 === 0) FPVAudio.play('blaster', { vol: 0.5, rate: 0.62, wet: 0.2, max: 4 });
@@ -63,7 +63,7 @@ function gunnerTick(dt) {
   }
   if ((GUN.rmb || input.keys.ControlLeft) && GUN.mcd <= 0) {
     let mt = t && !t.isTomb ? t : null;
-    if (!mt) { let bs = 0; for (const e of enemies) { if (e.dead || e.d.cls === 'fgt') continue; const vx = e.x - GUN.cam.x, vy = e.y - GUN.cam.y, vz = e.z - GUN.cam.z, dist = Math.hypot(vx, vy, vz) || 1, ang = Math.acos(clamp((vx * GUN.dir.x + vy * GUN.dir.y + vz * GUN.dir.z) / dist, -1, 1)); if (ang < 0.3 && dist < 12000 && (0.3 - ang) * e.d.hp > bs) { bs = (0.3 - ang) * e.d.hp; mt = e; } } }   // 沒瞄到：自動鎖準星附近最大的艦
+    if (!mt) { let bs = 0; for (const e of enemies) { if (e.dead || e.d.cls === 'fgt') continue; const vx = e.x - GUN.cam.x, vy = e.y - GUN.cam.y, vz = e.z - GUN.cam.z, dist = hyp(vx, vy, vz) || 1, ang = Math.acos(clamp((vx * GUN.dir.x + vy * GUN.dir.y + vz * GUN.dir.z) / dist, -1, 1)); if (ang < 0.3 && dist < 12000 && (0.3 - ang) * e.d.hp > bs) { bs = (0.3 - ang) * e.d.hp; mt = e; } } }   // 沒瞄到：自動鎖準星附近最大的艦
     if (mt) { const ms = d.msl || GUN_MSL; fireShipMissiles(sh, mt, ms); GUN.mcd = GUN.mmax = (ms.cd || 5) * 0.8; }
     else { gunNote(L().gunNoMsl); GUN.mcd = 0.5; }
   }
@@ -74,13 +74,13 @@ function gunnerCamera() {
 }
 function gunnerHud(dt) {
   const sh = G.gunShip; if (!sh) return; const S = L(), cx = W / 2, cy = H / 2, t = GUN.tgt && !GUN.tgt.dead ? GUN.tgt : null;
-  const inR = t && Math.hypot(t.x - sh.x, t.y - sh.y, t.z - sh.z) < gunRange(sh, t), col = t ? (inR ? '#ff5a6e' : '#ffb04a') : '#8fe6ff';
+  const inR = t && hyp(t.x - sh.x, t.y - sh.y, t.z - sh.z) < gunRange(sh, t), col = t ? (inR ? '#ff5a6e' : '#ffb04a') : '#8fe6ff';
   hx.save(); hx.shadowColor = '#000'; hx.shadowBlur = 4; hx.strokeStyle = col; hx.lineWidth = 1.5; hx.beginPath(); hx.arc(cx, cy, 26, 0, TAU);
   for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { hx.moveTo(cx + ax * 32, cy + ay * 32); hx.lineTo(cx + ax * 50, cy + ay * 50); }
   hx.stroke(); hx.fillStyle = col; hx.fillRect(cx - 1.5, cy - 1.5, 3, 3);
   hx.font = '11px "Space Mono", monospace'; hx.textAlign = 'center'; hx.textBaseline = 'middle';
   // 敵方大艦：畫面內加框，畫面外給邊緣箭頭（最近的 4 艘）
-  const caps = enemies.filter((e) => !e.dead && e.d.hp > 1000).map((e) => ({ e, d: Math.hypot(e.x - sh.x, e.y - sh.y, e.z - sh.z) })).sort((a, b) => a.d - b.d);
+  const caps = enemies.filter((e) => !e.dead && e.d.hp > 1000).map((e) => ({ e, d: hyp(e.x - sh.x, e.y - sh.y, e.z - sh.z) })).sort((a, b) => a.d - b.d);
   let off = 0; const inv = camera.quaternion.clone().invert(), pxr = pixelsPerRad();
   for (const c of caps) {
     const s = toScreen(c.e.x, c.e.y, c.e.z);
@@ -88,7 +88,7 @@ function gunnerHud(dt) {
     else if (off < 4) { off++; V.set(c.e.x - camera.position.x, c.e.y - camera.position.y, c.e.z - camera.position.z).applyQuaternion(inv); const a = Math.atan2(-V.y, V.x), r = Math.min(W, H) * 0.36, x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
       hx.fillStyle = 'rgba(255,90,110,.85)'; hx.beginPath(); hx.moveTo(x + Math.cos(a) * 12, y + Math.sin(a) * 12); hx.lineTo(x + Math.cos(a + 2.5) * 9, y + Math.sin(a + 2.5) * 9); hx.lineTo(x + Math.cos(a - 2.5) * 9, y + Math.sin(a - 2.5) * 9); hx.fill(); }
   }
-  if (t) { const s = toScreen(t.x, t.y, t.z), dist = Math.hypot(t.x - sh.x, t.y - sh.y, t.z - sh.z); if (s.ok) { bracket(s.x, s.y, clamp(t.rad / dist * pxr, 14, 120), col, 2); }
+  if (t) { const s = toScreen(t.x, t.y, t.z), dist = hyp(t.x - sh.x, t.y - sh.y, t.z - sh.z); if (s.ok) { bracket(s.x, s.y, clamp(t.rad / dist * pxr, 14, 120), col, 2); }
     hx.fillStyle = col; hx.fillText((t.isTomb ? 'IRONTOMB' : t.d.name) + ' · ' + fmtD(dist) + (inR ? '' : ' · ' + S.gunRange), cx, cy + 68);
     if (!t.isTomb && t.hpMax) { hx.fillStyle = 'rgba(0,0,0,.5)'; hx.fillRect(cx - 60, cy + 78, 120, 5); hx.fillStyle = '#ff5a6e'; hx.fillRect(cx - 60, cy + 78, 120 * clamp(t.hp / t.hpMax, 0, 1), 5); } }
   if (GUN.noteT > 0) { hx.fillStyle = '#ffd98a'; hx.font = '13px "Space Mono"'; hx.fillText(GUN.note, cx, cy - 76); }

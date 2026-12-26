@@ -39,18 +39,18 @@ function flakStep(s, foes, dt) {
       else if (hull === 1) { const B = _hb, a = T_.a * B.rx, b = T_.b * B.ry, c = T_.c * B.rz; _fg.set(s.x + B.ex.x * a + B.ey.x * b + B.ez.x * c, s.y + B.ex.y * a + B.ey.y * b + B.ez.y * c, s.z + B.ex.z * a + B.ey.z * b + B.ez.z * c); } else fleet.gunWorld(s, _fg);
       const bs = e && e.isPlayer ? fl.bs : fl.bs * 1.15; let dist = R, ang = 9;
       if (e) {
-        leadPoint(gun2(_fg), e, bs, _fa); dist = _fa.distanceTo(_fg) || 1; _fe.subVectors(_fa, _fg).divideScalar(dist); const t = G.t, sl = Math.hypot(_fe.x, _fe.z) || 1, ux = -_fe.z / sl, uz = _fe.x / sl, j1 = Math.sin(t * 5.1 + T_.ph) * .016 + Math.sin(t * 2.3 + T_.ph * 3) * .014, j2 = Math.cos(t * 4.3 + T_.ph * 2) * .016;
+        leadPoint(gun2(_fg), e, bs, _fa); dist = _fa.distanceTo(_fg) || 1; _fe.subVectors(_fa, _fg).divideScalar(dist); const t = G.t, sl = hyp(_fe.x, _fe.z) || 1, ux = -_fe.z / sl, uz = _fe.x / sl, j1 = Math.sin(t * 5.1 + T_.ph) * .016 + Math.sin(t * 2.3 + T_.ph * 3) * .014, j2 = Math.cos(t * 4.3 + T_.ph * 2) * .016;
         // 看彈著修正：每隔一陣子往旁邊猛甩一下，再收回目標身上
         if ((T_.kt -= gap) < 0) { T_.kt = rnd(.6, 1.6); const q = rnd(0, TAU), o = rnd(.22, .62); T_.ox = Math.cos(q) * o; T_.oy = Math.sin(q) * o; } const dk = Math.exp(-2.3 * gap); T_.ox *= dk; T_.oy *= dk;
         _fe.x += ux * (j1 + T_.ox); _fe.y += j2 + T_.oy; _fe.z += uz * (j1 + T_.ox); _fe.normalize();
         if (fresh) {   // 起手偏開 20～45 度再甩過去；同一架續打則從剛才停下的方向接著追
-          const d0 = T_.dx * _fe.x + T_.dy * _fe.y + T_.dz * _fe.z; if (!(d0 > .55 && d0 < .995)) { const q = rnd(0, TAU), o = rnd(.35, .8), cx = Math.cos(q) * o, cy = Math.sin(q) * o; T_.dx = _fe.x + ux * cx; T_.dy = _fe.y + cy; T_.dz = _fe.z + uz * cx; const l = Math.hypot(T_.dx, T_.dy, T_.dz); T_.dx /= l; T_.dy /= l; T_.dz /= l; T_.wx = T_.wy = T_.wz = 0; }
+          const d0 = T_.dx * _fe.x + T_.dy * _fe.y + T_.dz * _fe.z; if (!(d0 > .55 && d0 < .995)) { const q = rnd(0, TAU), o = rnd(.35, .8), cx = Math.cos(q) * o, cy = Math.sin(q) * o; T_.dx = _fe.x + ux * cx; T_.dy = _fe.y + cy; T_.dz = _fe.z + uz * cx; const l = hyp(T_.dx, T_.dy, T_.dz); T_.dx /= l; T_.dy /= l; T_.dz /= l; T_.wx = T_.wy = T_.wz = 0; }
           FPVAudio.fire(side === 'a' ? 'ally' : 'enemy', s.kind === 'moon' ? e : s);
         } else if (T_.k % 30 === 0) FPVAudio.fire(side === 'a' ? 'ally' : 'enemy', s.kind === 'moon' ? e : s);
         // 彈簧：角加速度 ∝ 偏差、帶阻尼（略微不足 → 會甩過頭）；最高約每秒 130 度
-        let cx = T_.dy * _fe.z - T_.dz * _fe.y, cy = T_.dz * _fe.x - T_.dx * _fe.z, cz = T_.dx * _fe.y - T_.dy * _fe.x; const cl = Math.hypot(cx, cy, cz) || 1e-6; ang = Math.atan2(cl, T_.dx * _fe.x + T_.dy * _fe.y + T_.dz * _fe.z); const k = ang / cl * 34 * gap; ang += Math.abs(T_.ox) + Math.abs(T_.oy); const z = Math.exp(-4.4 * gap); T_.wx = T_.wx * z + cx * k; T_.wy = T_.wy * z + cy * k; T_.wz = T_.wz * z + cz * k; const wl = Math.hypot(T_.wx, T_.wy, T_.wz); if (wl > 2.8) { const q = 2.8 / wl; T_.wx *= q; T_.wy *= q; T_.wz *= q; }
+        let cx = T_.dy * _fe.z - T_.dz * _fe.y, cy = T_.dz * _fe.x - T_.dx * _fe.z, cz = T_.dx * _fe.y - T_.dy * _fe.x; const cl = hyp(cx, cy, cz) || 1e-6; ang = Math.atan2(cl, T_.dx * _fe.x + T_.dy * _fe.y + T_.dz * _fe.z); const k = ang / cl * 34 * gap; ang += Math.abs(T_.ox) + Math.abs(T_.oy); const z = Math.exp(-4.4 * gap); T_.wx = T_.wx * z + cx * k; T_.wy = T_.wy * z + cy * k; T_.wz = T_.wz * z + cz * k; const wl = hyp(T_.wx, T_.wy, T_.wz); if (wl > 2.8) { const q = 2.8 / wl; T_.wx *= q; T_.wy *= q; T_.wz *= q; }
       }
-      { const x = T_.dx + (T_.wy * T_.dz - T_.wz * T_.dy) * gap, y = T_.dy + (T_.wz * T_.dx - T_.wx * T_.dz) * gap, z = T_.dz + (T_.wx * T_.dy - T_.wy * T_.dx) * gap, l = Math.hypot(x, y, z) || 1; T_.dx = x / l; T_.dy = y / l; T_.dz = z / l; }
+      { const x = T_.dx + (T_.wy * T_.dz - T_.wz * T_.dy) * gap, y = T_.dy + (T_.wz * T_.dx - T_.wx * T_.dz) * gap, z = T_.dz + (T_.wx * T_.dy - T_.wy * T_.dx) * gap, l = hyp(x, y, z) || 1; T_.dx = x / l; T_.dy = y / l; T_.dz = z / l; }
       const sp = .0022, dx = T_.dx + rnd(-sp, sp), dy = T_.dy + rnd(-sp, sp), dz = T_.dz + rnd(-sp, sp), c = fl.col;
       if (e && e.isPlayer && T_.k % 10 === 9) { V2.set(dx, dy, dz).normalize(); fire(s, _fg.x, _fg.y, _fg.z, V2.x, V2.y, V2.z, fl.bs, fl.dmg, fl.w, fl.len, fl.col, 3.2); }
       else {

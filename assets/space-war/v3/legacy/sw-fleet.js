@@ -72,6 +72,17 @@
     return out;
   }
 
+  /* v3 build 69：同一艘艦裡材質相同的零件併成一塊，一次畫完（仙舟的骨架原本拆成 9 塊） */
+  function mergeParts(parts, matOf) {
+    const G = new Map(); for (const p of parts) { const m = matOf(p), a = p.geometry.attributes, k = m.uuid + Object.keys(a).sort().map((n) => n + a[n].itemSize + a[n].array.constructor.name + a[n].normalized + !!a[n].isInterleavedBufferAttribute).join(); if (!G.has(k)) G.set(k, { m, L: [] }); G.get(k).L.push(p); }
+    return [...G.values()].map(({ m, L }) => {
+      const names = Object.keys(L[0].geometry.attributes).filter((n) => n !== 'aDmg'); if (L.length < 2 || names.some((n) => L[0].geometry.attributes[n].isInterleavedBufferAttribute)) return L.map((p) => ({ geometry: p.geometry, material: m }));
+      const g = new THREE.BufferGeometry(); let nv = 0, ni = 0; for (const p of L) { nv += p.geometry.attributes.position.count; ni += (p.geometry.index || p.geometry.attributes.position).count; }
+      for (const n of names) { const a0 = L[0].geometry.attributes[n], arr = new a0.array.constructor(nv * a0.itemSize); let o = 0; for (const p of L) { const a = p.geometry.attributes[n]; arr.set(a.array.subarray(0, a.count * a.itemSize), o); o += a.count * a.itemSize; } g.setAttribute(n, new THREE.BufferAttribute(arr, a0.itemSize, a0.normalized)); }
+      const I = new Uint32Array(ni); let v = 0, w = 0; for (const p of L) { const ix = p.geometry.index, c = (ix || p.geometry.attributes.position).count; for (let i = 0; i < c; i++) I[w + i] = v + (ix ? ix.getX(i) : i); w += c; v += p.geometry.attributes.position.count; }
+      g.setIndex(new THREE.BufferAttribute(I, 1)); return [{ geometry: g, material: m }];
+    }).flat();
+  }
   function create(opts) {
     const scene = opts.scene, assets = opts.assets;
     const fleet = { kinds: {} }, _o = new THREE.Vector3();
@@ -84,12 +95,13 @@
       const cap = CAPACITY[kind];
       const attr = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16).setUsage(THREE.DynamicDrawUsage);
       const dmgAttr = dmgFx ? new THREE.InstancedBufferAttribute(new Float32Array(cap), 1).setUsage(THREE.DynamicDrawUsage) : null;
-      const meshes = a.parts.map((p) => {
+      if (dmgFx) a.parts.forEach((p) => p.geometry.setAttribute('aDmg', dmgAttr));   // 斷片（sw-breakup.js）靠這個屬性判斷要不要燒焦
+      const meshes = mergeParts(a.parts, (p) => p.material).map((p) => {
         const m = p.material; if (dmgFx) { p.geometry.setAttribute('aDmg', dmgAttr); damageMaterial(m); }
         if (m.emissive) m.emissiveIntensity = 1.7;
         m.envMapIntensity = 0.9;
         const im = new THREE.InstancedMesh(p.geometry, m, cap);
-        im.instanceMatrix = attr; im.frustumCulled = false; im.count = 0; scene.add(im);
+        im.instanceMatrix = attr; im.matrixAutoUpdate = false; im.frustumCulled = false; im.count = 0; scene.add(im);
         return im;
       });
       const engines = [], guns = [];
@@ -99,11 +111,10 @@
       if (low) {
         const la = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16).setUsage(THREE.DynamicDrawUsage);
         const ld = dmgFx ? new THREE.InstancedBufferAttribute(new Float32Array(cap), 1).setUsage(THREE.DynamicDrawUsage) : null;
-        const lm = low.parts.map((p) => {
-          const full = a.parts.find((q) => q.name === p.name) || a.parts[0];
+        const lm = mergeParts(low.parts, (p) => (a.parts.find((q) => q.name === p.name) || a.parts[0]).material).map((p) => {
           if (dmgFx) p.geometry.setAttribute('aDmg', ld);
-          const im = new THREE.InstancedMesh(p.geometry, full.material, cap);
-          im.instanceMatrix = la; im.frustumCulled = false; im.count = 0; scene.add(im);
+          const im = new THREE.InstancedMesh(p.geometry, p.material, cap);
+          im.instanceMatrix = la; im.matrixAutoUpdate = false; im.frustumCulled = false; im.count = 0; scene.add(im);
           return im;
         });
         lod = { attr: la, dmg: ld, meshes: lm, n: 0, far2: LOD_FAR[kind] * LOD_FAR[kind] };

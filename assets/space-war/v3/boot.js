@@ -73,12 +73,13 @@ const THREE = Object.assign({}, W, {
 });
 window.THREE = THREE;
 window.SW2 = { W, THREE, renderer, WB, FRESH, QUALITY, TIER_NAME, isGPU, backend: isGPU ? 'WebGPU' : 'WebGL2', nodes: Object.assign({}, nodes, { boomMaterial }), load: { done: 0, total: 0 }, cabinMat, createPost, envTex: null, skyTex: null };
+window.hyp = (x, y, z = 0) => Math.sqrt(x * x + y * y + z * z);   // 取代 Math.hypot（多了溢位保護，慢好幾倍）
 window.FPVPost = { create: (...a) => createPost(...a) };
 console.info('[v3] backend:', window.SW2.backend, '· quality:', QUALITY);
 
 const BASE3 = new URL('./legacy/', import.meta.url).href, BASE2 = new URL('../v2/legacy/', import.meta.url).href;   // v3 只放有改的檔案，其餘沿用 v2
 const V3_FILES = new Set(['sw-menu', 'sw-flak', 'sw-death', 'sw-radio-lines', 'sw-radio', 'sw-director', 'sw-traffic', 'sw-dock', 'sw-walk', 'sw-cockfx', 'sw-hands', 'sw-mfd', 'sw-hangar', 'sw-launch', 'sw-cabin', 'sw-pov', 'sw-gov', 'sw-bench', 'sw-settings', 'sw-fleet', 'sw-gunner', 'sw-rts', 'sw-clash', 'sw-fx', 'sw-breakup', 'fpv-audio', 'battle-render', 'sw-trails', 'sw-plumes', 'sw-scenery', 'battle-sim', 'battle-ui', 'battle-main']);
-const BUILD = 68;   // F3 面板顯示的版號；同時當作腳本網址參數，避免瀏覽器讀到舊快取
+const BUILD = 69;   // F3 面板顯示的版號；同時當作腳本網址參數，避免瀏覽器讀到舊快取
 window.SW2.BUILD = BUILD;
 const FILES = ['sw-assets', 'sw-env', 'sw-fx', 'sw-fleet', 'sw-breakup', 'fpv-audio', 'battle-core', 'battle-render', 'sw-trails', 'sw-plumes', 'sw-scenery', 'sw-cabin', 'sw-pov', 'battle-sim', 'sw-flak', 'battle-ui', 'sw-radio-lines', 'sw-radio', 'sw-hangar', 'sw-mfd', 'sw-hands', 'sw-cockfx', 'sw-death', 'sw-launch', 'sw-dock', 'sw-walk', 'sw-traffic', 'sw-rts', 'sw-clash', 'sw-gunner', 'sw-director', 'sw-gov', 'sw-settings', 'sw-bench', 'sw-menu', 'battle-main'];
 /* build 68：同時下載、依序執行（async = false）。原本一支載完才要下一支，三十幾次來回白等 */

@@ -1,0 +1,213 @@
+// battle_core — 太空戰 Godot 版的原生計算核心（Build 72）
+// 只放「純計算、每幀都要跑」的兩段：砲彈與追蹤飛彈的飛行／命中／繪製資料，以及艦隊姿態打包給虛擬幾何。
+// 重點：GDScript 把艦隊資料交過來（sync）是主要成本，所以一幀只交一次，讓後面所有計算共用。
+// 規則（傷害、擊殺、AI）全部留在 battle.gd；這裡只回報「哪一發打中誰」。擴充載入失敗時 battle.gd 會用原本的 GDScript 路徑。
+#include <algorithm>
+#include <cmath>
+#include <godot_cpp/classes/ref_counted.hpp>
+#include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/godot.hpp>
+#include <godot_cpp/variant/packed_float32_array.hpp>
+#include <godot_cpp/variant/typed_array.hpp>
+#include <unordered_map>
+#include <vector>
+using namespace godot;
+
+class BattleCore : public RefCounted {
+	GDCLASS(BattleCore, RefCounted)
+	struct Shot { Vector3 pos, vel, dir; float life, dmg, w, len; int side; Color col; Variant src; };
+	struct Missile { Vector3 pos, vel, fwd, up, dv; float life, dmg, w, len, spd, age, t1, cold, wrate; int side, stage, tgt; bool vls, big; Color col; Variant src; };
+	struct Ship { Vector3 pos; float rad; int side, slot; bool dead; };
+	struct Kind { float sc; Vector3 cen; };
+	static constexpr int F = 19;            // sync() 每艘的欄位數
+	static constexpr float SMALL = 300.0f;  // 半徑小於此值的艦依 x 排序，大艦逐一檢查
+	static constexpr float WMAX = 4.6f, AC = 20.0f, SPD = 470.0f, ACC = 640.0f;   // 同 battle.gd 的 MSL_*
+	std::vector<Shot> shots;
+	std::vector<Missile> msl;
+	std::unordered_map<int, int> by_id;   // 艦編號 → 這一幀的序號
+	std::vector<Ship> near_[2], big_[2];
+	std::vector<Kind> kinds;
+	std::vector<Vector4> tomb;
+	std::vector<char> dead;
+	PackedFloat32Array ships;
+	int n_ships = 0;
+	Basis over_b; int over_slot = -1;
+
+	static bool seg(const Vector3 &a, const Vector3 &d, float l2, const Vector3 &c, float r, float &t) {
+		t = std::min(std::max((c - a).dot(d) / l2, 0.0f), 1.0f);
+		return (a + d * t - c).length_squared() < r * r;
+	}
+
+protected:
+	static void _bind_methods() {
+		ClassDB::bind_method(D_METHOD("fire", "pos", "dir", "spd", "dmg", "side", "w", "len", "col", "life", "src"), &BattleCore::fire);
+		ClassDB::bind_method(D_METHOD("missile", "pos", "vel", "fwd", "f", "col", "up", "dv", "src"), &BattleCore::missile);
+		ClassDB::bind_method(D_METHOD("trail_buffer", "capacity"), &BattleCore::trail_buffer);
+		ClassDB::bind_method(D_METHOD("trail_count"), &BattleCore::trail_count);
+		ClassDB::bind_method(D_METHOD("near_missiles", "eye", "range"), &BattleCore::near_missiles);
+		ClassDB::bind_method(D_METHOD("sync", "data", "count"), &BattleCore::sync);
+		ClassDB::bind_method(D_METHOD("set_basis", "slot", "basis"), &BattleCore::set_basis);
+		ClassDB::bind_method(D_METHOD("mark_dead", "slot"), &BattleCore::mark_dead);
+		ClassDB::bind_method(D_METHOD("set_kinds", "data"), &BattleCore::set_kinds);
+		ClassDB::bind_method(D_METHOD("set_tomb", "spheres"), &BattleCore::set_tomb);
+		ClassDB::bind_method(D_METHOD("step", "dt"), &BattleCore::step);
+		ClassDB::bind_method(D_METHOD("count"), &BattleCore::count);
+		ClassDB::bind_method(D_METHOD("clear"), &BattleCore::clear);
+		ClassDB::bind_method(D_METHOD("shot_buffer", "capacity"), &BattleCore::shot_buffer);
+		ClassDB::bind_method(D_METHOD("pack_ships", "min_rows", "max_rows"), &BattleCore::pack_ships);
+		ClassDB::bind_method(D_METHOD("version"), &BattleCore::version);
+	}
+
+public:
+	int version() const { return 2; }
+	int count() const { return (int)(shots.size() + msl.size()); }
+	void clear() { shots.clear(); msl.clear(); }
+	void fire(Vector3 pos, Vector3 dir, float spd, float dmg, int side, float w, float len, Color col, float life, Variant src) {
+		shots.push_back({ pos, dir * spd, dir.normalized(), life, dmg, w, len, side, col, src });
+	}
+	// f：[壽命, 傷害, 粗細, 長度, 速度, 點火時間, 冷發射速度, 陣營, 目標編號, 垂直發射?, 大型?]
+	void missile(Vector3 pos, Vector3 vel, Vector3 fwd, const PackedFloat32Array &f, Color col, Vector3 up, Vector3 dv, Variant src) {
+		if (f.size() < 11) return;
+		msl.push_back({ pos, vel, fwd, up, dv, f[0], f[1], f[2], f[3], f[4], 0.0f, f[5], f[6], 0.0f, f[7] > 0.5f, 0, (int)f[8], f[9] > 0.5f, f[10] > 0.5f, col, src });
+	}
+	// 每艘 19 欄：x y z 命中半徑 | h p roll 個體大小 | 陣營 艦種(-1＝不畫) 種子 損傷 | 推力 可見 保留 | vx vy vz 編號。陣營 2＝只當飛彈目標（鐵墓），不參與砲彈命中
+	void sync(const PackedFloat32Array &data, int count) {
+		ships = data; n_ships = std::min<int>(count, data.size() / F); over_slot = -1; dead.assign(n_ships, 0); by_id.clear();
+		for (int s = 0; s < 2; s++) { near_[s].clear(); big_[s].clear(); }
+		const float *p = ships.ptr();
+		for (int i = 0; i < n_ships; i++, p += F) {
+			by_id[(int)p[18]] = i; if (p[8] > 1.5f) continue;
+			int side = p[8] > 0.5f; Ship s{ Vector3(p[0], p[1], p[2]), p[3], side, i, false };
+			(p[3] < SMALL ? near_ : big_)[side].push_back(s);
+		}
+		for (int s = 0; s < 2; s++) std::sort(near_[s].begin(), near_[s].end(), [](const Ship &a, const Ship &b) { return a.pos.x < b.pos.x; });
+	}
+	void set_basis(int slot, Basis b) { over_slot = slot; over_b = b; }   // 玩家的姿態是四元數，直接給矩陣
+	void mark_dead(int slot) { if (slot >= 0 && slot < n_ships) dead[slot] = 1; }
+	void set_kinds(const PackedFloat32Array &d) { kinds.clear(); for (int i = 0; i + 3 < d.size(); i += 4) kinds.push_back({ d[i], Vector3(d[i + 1], d[i + 2], d[i + 3]) }); }
+	void set_tomb(const PackedFloat32Array &d) { tomb.clear(); for (int i = 0; i + 3 < d.size(); i += 4) tomb.push_back(Vector4(d[i], d[i + 1], d[i + 2], d[i + 3])); }
+
+	// 攔截點：同 battle.gd 的 lead_point
+	static Vector3 lead(const Vector3 &from, const Vector3 &tp, const Vector3 &v, float spd) {
+		const Vector3 d = tp - from; const double a = v.length_squared() - spd * spd, b = 2.0 * d.dot(v), c = d.length_squared(); double tt;
+		if (std::fabs(a) < 1e-4) tt = -c / (b != 0.0 ? b : 1.0);
+		else {
+			const double q = b * b - 4.0 * a * c;
+			if (q >= 0.0) { const double r1 = (-b - std::sqrt(q)) / (2.0 * a), r2 = (-b + std::sqrt(q)) / (2.0 * a); tt = std::min(r1 > 0.0 ? r1 : 1e9, r2 > 0.0 ? r2 : 1e9); if (tt > 1e8) tt = std::sqrt(c) / spd; }
+			else tt = std::sqrt(c) / spd;
+		}
+		return tp + v * (float)std::min(std::max(tt, 0.0), 6.0);
+	}
+	// 一枚飛彈前進一步：0＝還在飛、1＝消失、2＝命中、3＝點火（同 battle.gd 的 _step_missile／_step_vls）
+	int fly(Missile &m, float dt, int &slot) {
+		auto it = by_id.find(m.tgt); slot = it == by_id.end() || dead[it->second] ? -1 : it->second; Vector3 tp, tv; float rad = 0;
+		if (slot >= 0) { const float *q = ships.ptr() + slot * F; tp = Vector3(q[0], q[1], q[2]); tv = Vector3(q[15], q[16], q[17]); rad = q[14]; }
+		if (!m.vls) {
+			if (slot >= 0) {
+				const Vector3 to = tp - m.pos; const float dist = to.length(); m.spd = std::min(m.spd + 330.0f * dt, 340.0f);
+				m.fwd = m.vel.normalized().lerp(to / std::max(dist, 0.001f), std::min(1.0f, 2.6f * dt)).normalized(); m.vel = m.fwd * m.spd; if (dist < rad + 14.0f) return 2;
+			} else { m.spd = std::min(m.spd + 330.0f * dt, 340.0f); m.vel = m.fwd * m.spd; }
+			m.pos += m.vel * dt; m.life -= dt; return m.life > 0.0f ? 0 : 1;
+		}
+		m.age += dt; m.life -= dt;
+		if (m.stage == 0) {
+			const float k = std::min(std::max(m.age / m.t1, 0.0f), 1.0f), sp = m.cold * (1.0f - 0.5f * k); m.vel = m.up * sp + m.dv; m.pos += m.vel * dt; m.fwd = m.up;
+			if (m.age >= m.t1) { m.stage = 1; m.spd = std::max(sp, 60.0f); m.col = Color(1.0f, 0.65f, 0.3f); return 3; }
+			return m.life > 0.0f ? 0 : 1;
+		}
+		if (slot >= 0) {
+			const Vector3 to = lead(m.pos, tp, tv, std::max(m.spd, 100.0f)) - m.pos; const float dist = to.length(); const Vector3 V = to / std::max(dist, 0.001f), nose = m.fwd, cr = nose.cross(V);
+			const float sn = cr.length(), ang = std::atan2(sn, nose.dot(V)), wt = std::min(WMAX, std::sqrt(2.0f * AC * ang * 0.8f)); m.wrate += std::min(std::max(wt - m.wrate, -AC * dt), AC * dt);
+			const float st = std::min(m.wrate * dt, ang); if (sn > 1e-5f && st > 0.0f) m.fwd = nose.rotated(cr / sn, st).normalized();
+			m.spd = std::min(m.spd + ACC * dt, SPD); m.vel += (m.fwd * m.spd - m.vel) * std::min(1.0f, 4.2f * dt); if (dist < rad + 14.0f) return 2;
+		} else { m.spd = std::min(m.spd + ACC * dt, SPD); m.vel = m.fwd * m.spd; }
+		m.pos += m.vel * dt; return m.life > 0.0f ? 0 : 1;
+	}
+
+	// 前進一步；回傳事件清單。每筆 [艦的欄位序號, 位置, 傷害, 粗細, 顏色, 射手]
+	//   序號 >=0＝砲彈命中、-1＝砲彈打中鐵墓、-2＝飛彈點火、-3＝飛彈命中（後面改接 [目標序號, 大型?, 陣營]）
+	Array step(float dt) {
+		Array out;
+		for (size_t i = 0; i < msl.size();) {
+			int slot; Missile &m = msl[i]; const int e = fly(m, dt, slot);
+			if (e >= 2) { Array h; h.push_back(e == 3 ? -2 : -3); h.push_back(m.pos); h.push_back(m.dmg); if (e == 2) { h.push_back(slot); h.push_back(m.big); h.push_back(m.side); h.push_back(m.src); } out.push_back(h); }
+			if (e == 1 || e == 2 || m.life <= 0.0f) { if (i + 1 < msl.size()) msl[i] = std::move(msl.back()); msl.pop_back(); } else i++;
+		}
+		for (size_t i = 0; i < shots.size();) {
+			Shot &b = shots[i]; Vector3 a = b.pos; b.pos += b.vel * dt; b.life -= dt;
+			const int foe = 1 - b.side; const Vector3 d = b.pos - a; const float l2 = std::max(d.length_squared(), 0.0001f);
+			int hit = -2; float bt = 2.0f, t; const float lo = std::min(a.x, b.pos.x) - SMALL, hi = std::max(a.x, b.pos.x) + SMALL;
+			auto &N = near_[foe]; auto it = std::lower_bound(N.begin(), N.end(), lo, [](const Ship &s, float v) { return s.pos.x < v; });
+			for (; it != N.end() && it->pos.x <= hi; ++it) if (!dead[it->slot] && seg(a, d, l2, it->pos, it->rad, t) && t < bt) { bt = t; hit = it->slot; }
+			for (auto &s : big_[foe]) if (!dead[s.slot] && seg(a, d, l2, s.pos, s.rad, t) && t < bt) { bt = t; hit = s.slot; }
+			Vector3 at = a + d * bt;
+			if (hit == -2 && b.side == 0) for (auto &q : tomb) if (seg(a, d, l2, Vector3(q.x, q.y, q.z), q.w, t)) { hit = -1; at = b.pos; break; }
+			if (hit != -2) { Array h; h.push_back(hit); h.push_back(at); h.push_back(b.dmg); h.push_back(b.w); h.push_back(b.col); h.push_back(b.src); out.push_back(h); }
+			if (hit != -2 || b.life <= 0.0f) { if (i + 1 < shots.size()) shots[i] = std::move(shots.back()); shots.pop_back(); } else i++;
+		}
+		return out;
+	}
+
+	static void body(float *o, const Vector3 &pos, const Vector3 &dir, float w, float len, const Color &c) {   // 長方體：沿 dir 拉長，前端在 pos
+		const Vector3 z = -dir, up = std::fabs(dir.y) < 0.99f ? Vector3(0, 1, 0) : Vector3(1, 0, 0), x = up.cross(z).normalized(), y = z.cross(x), p = pos - dir * (len * 0.5f);
+		const float m[16] = { x.x * w, y.x * w, z.x * len, p.x, x.y * w, y.y * w, z.y * len, p.y, x.z * w, y.z * w, z.z * len, p.z, c.r, c.g, c.b, c.a };
+		std::copy(m, m + 16, o);
+	}
+	// 砲彈與飛彈的 MultiMesh 資料：每個實例 12 個矩陣值＋4 個顏色值（陣列長度固定為容量）
+	PackedFloat32Array shot_buffer(int cap) {
+		PackedFloat32Array r; r.resize(cap * 16); float *o = r.ptrw(), *e = o + cap * 16;
+		for (auto &b : shots) { if (o == e) break; body(o, b.pos, b.dir, b.w, b.len, b.col); o += 16; }
+		for (auto &m : msl) { if (o == e) break; body(o, m.pos, m.fwd, m.w, m.len, m.col); o += 16; }
+		std::fill(o, e, 0.0f); return r;
+	}
+	int trail_count() const { return (int)msl.size(); }
+	// 飛彈尾跡（格式同 fx_extra.gd 的 add_trail）
+	PackedFloat32Array trail_buffer(int cap) {
+		PackedFloat32Array r; r.resize(cap * 16); float *o = r.ptrw(), *e = o + cap * 16;
+		for (auto &m : msl) {
+			if (o == e) break;
+			const bool cold = m.vls && m.stage == 0; const float len = cold ? 30.0f + m.spd * 0.25f : 50.0f + m.spd * 0.35f, w = cold ? 7.0f : m.big ? 4.0f : 1.6f;
+			const Vector3 x = m.fwd * len, y = (std::fabs(m.fwd.y) < 0.99f ? Vector3(0, 1, 0) : Vector3(1, 0, 0)) * w, c = m.pos - m.fwd * (len * 0.5f); const Color q = cold ? Color(0.85f, 0.87f, 0.92f) : Color(1.0f, 0.65f, 0.3f);
+			const float t[16] = { x.x, y.x, 0, c.x, x.y, y.y, 0, c.y, x.z, y.z, 1, c.z, q.r, q.g, q.b, q.a };
+			std::copy(t, t + 16, o); o += 16;
+		}
+		std::fill(o, e, 0.0f); return r;
+	}
+	// 鏡頭附近的飛彈（煙霧發射器用）：最近的 16 枚，每筆 [距離, 位置, 大型?, 陣營]
+	Array near_missiles(Vector3 eye, float range) {
+		std::vector<std::pair<float, int>> v; for (int i = 0; i < (int)msl.size(); i++) { const float d = msl[i].pos.distance_to(eye); if (d < range) v.push_back({ d, i }); }
+		std::sort(v.begin(), v.end()); Array out; for (int i = 0; i < (int)v.size() && i < 16; i++) { const Missile &m = msl[v[i].second]; Array h; h.push_back(v[i].first); h.push_back(m.pos); h.push_back(m.big); h.push_back(m.side); out.push_back(h); }
+		return out;
+	}
+
+	// 艦隊姿態：依艦種順序排好，每艘 16 個值（格式同 vgeo.gd 的 push）。回傳 [資料, 各艦種起點, 各艦種數量, 總數]
+	Array pack_ships(int min_rows, int max_rows) {
+		const int K = (int)kinds.size(); PackedInt32Array first, num; first.resize(K); num.resize(K);
+		std::vector<int> cnt(K, 0), at(K, 0); const float *p = ships.ptr();
+		auto vis = [&](int i) { const float *q = p + i * F; return !dead[i] && q[13] > 0.5f && q[9] >= 0.0f && (int)q[9] < K; };
+		for (int i = 0; i < n_ships; i++) if (vis(i)) cnt[(int)p[i * F + 9]]++;
+		int tot = 0; for (int k = 0; k < K; k++) { cnt[k] = std::min(cnt[k], max_rows - tot); at[k] = tot; first[k] = tot; num[k] = cnt[k]; tot += cnt[k]; }
+		PackedFloat32Array r; r.resize(std::max(tot, min_rows) * 16); float *o = r.ptrw(); std::fill(o, o + r.size(), 0.0f);
+		for (int i = 0; i < n_ships; i++) {
+			if (!vis(i)) continue;
+			const float *q = p + i * F; const int k = (int)q[9]; if (at[k] >= first[k] + num[k]) continue;
+			const float s = kinds[k].sc * q[7]; Vector3 X, Y, Z;
+			if (i == over_slot) { X = over_b.get_column(0); Y = over_b.get_column(1); Z = over_b.get_column(2); }
+			else {
+				const float cy = std::cos(q[4]), sn = std::sin(q[4]), cp = std::cos(q[5]), sp = std::sin(q[5]);
+				X = Vector3(cy, 0, -sn); Y = Vector3(-sn * sp, cp, -cy * sp); Z = Vector3(sn * cp, sp, cy * cp);
+				if (q[6] != 0.0f) { const float cr = std::cos(q[6]), sr = std::sin(q[6]); const Vector3 x2 = X * cr + Y * sr, y2 = Y * cr - X * sr; X = x2; Y = y2; }
+			}
+			X *= s; Y *= s; Z *= s; const Vector3 &c = kinds[k].cen, t = Vector3(q[0], q[1], q[2]) - (X * c.x + Y * c.y + Z * c.z);
+			const float m[16] = { X.x, Y.x, Z.x, t.x, X.y, Y.y, Z.y, t.y, X.z, Y.z, Z.z, t.z, s, q[10], q[11], q[12] };
+			std::copy(m, m + 16, o + at[k]++ * 16);
+		}
+		Array out; out.push_back(r); out.push_back(first); out.push_back(num); out.push_back(tot); return out;
+	}
+};
+
+static void init(ModuleInitializationLevel l) { if (l == MODULE_INITIALIZATION_LEVEL_SCENE) GDREGISTER_CLASS(BattleCore); }
+static void fini(ModuleInitializationLevel) {}
+extern "C" GDExtensionBool GDE_EXPORT battle_core_init(GDExtensionInterfaceGetProcAddress a, const GDExtensionClassLibraryPtr l, GDExtensionInitialization *r) {
+	GDExtensionBinding::InitObject o(a, l, r); o.register_initializer(init); o.register_terminator(fini); o.set_minimum_library_initialization_level(MODULE_INITIALIZATION_LEVEL_SCENE); return o.init();
+}

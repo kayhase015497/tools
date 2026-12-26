@@ -221,6 +221,17 @@ func push(k: String, t: Transform3D, scale_: float, seed_: float, dmg: float, th
 	n += 1
 	kinds[k]["count"] += 1
 
+## Build 72：姿態由原生核心打包好，整份接過來
+func take(r: Array, order) -> void:
+	begin()
+	data = r[0]
+	n = r[3]
+	var i := 0
+	for k in order:
+		kinds[k]["first"] = r[1][i]
+		kinds[k]["count"] = r[2][i]
+		i += 1
+
 func finish(cam: Camera3D, height: float) -> void:
 	if not ok:
 		return

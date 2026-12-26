@@ -11,7 +11,7 @@ const TRAIL = (() => {
   const hist = new Map();   // 物件 → { p: [x,y,z,...], seen }
   const COL = { fgt: [0.25, 0.7, 1.9], ifgt: [1.9, 0.6, 0.18], fly: [0.95, 0.25, 1.7], msl: [1.8, 1.3, 0.8] };
   let acc = 0, frameNo = 0;
-  const cands = [];
+  const cands = [], FADE = Array.from({ length: SEG }, (_, i) => Math.pow(i / (SEG - 1), 1.8));   // 尾端淡出曲線先算好
   function update(dt) {
     frameNo++; acc += dt;
     const sample = acc >= 0.04; if (sample) acc = 0;
@@ -27,7 +27,7 @@ const TRAIL = (() => {
       if (!h) { h = { p: [], seen: 0 }; hist.set(o, h); }
       h.seen = frameNo;
       const p = h.p, L = p.length;
-      if (L && Math.hypot(o.x - p[L - 3], o.y - p[L - 2], o.z - p[L - 1]) > 500) p.length = 0;   // 瞬移（重生、躍遷）不拉線
+      if (L && hyp(o.x - p[L - 3], o.y - p[L - 2], o.z - p[L - 1]) > 500) p.length = 0;   // 瞬移（重生、躍遷）不拉線
       if (sample || !p.length) { p.push(o.x, o.y, o.z); if (p.length > (SEG - 1) * 3) p.splice(0, 3); }
       const np = p.length / 3, base = n * SEG * 2, cl = COL[e.kind], dist = Math.sqrt(e.d2), wid = Math.max(e.w, dist * 0.0011);
       for (let i = 0; i < SEG; i++) {
@@ -37,8 +37,8 @@ const TRAIL = (() => {
         const k2 = Math.max(0, np - Math.max(k, 1));
         ax = o.x - p[k2 * 3]; ay = o.y - p[k2 * 3 + 1]; az = o.z - p[k2 * 3 + 2];
         const tx = c.x - x, ty = c.y - y, tz = c.z - z;
-        let sx = ay * tz - az * ty, sy = az * tx - ax * tz, sz = ax * ty - ay * tx; const sl = Math.hypot(sx, sy, sz) || 1;
-        f = Math.pow(i / (SEG - 1), 1.8) * Math.min(1, dist / 90);   // 尾端淡出；貼臉時不刺眼
+        let sx = ay * tz - az * ty, sy = az * tx - ax * tz, sz = ax * ty - ay * tx; const sl = hyp(sx, sy, sz) || 1;
+        f = FADE[i] * Math.min(1, dist / 90);   // 尾端淡出；貼臉時不刺眼
         const hw = wid * (0.25 + 0.75 * i / (SEG - 1)); sx *= hw / sl; sy *= hw / sl; sz *= hw / sl;
         const v = (base + i * 2) * 3;
         pos[v] = x - sx; pos[v + 1] = y - sy; pos[v + 2] = z - sz; pos[v + 3] = x + sx; pos[v + 4] = y + sy; pos[v + 5] = z + sz;

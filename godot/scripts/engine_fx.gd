@@ -1,3 +1,4 @@
+class_name EngineFx
 extends Node3D
 ## 引擎光點與尾焰（Build 70）：每種艦兩個 MultiMesh，實例本身不帶資料，著色器用實例編號查艦艇姿態。CPU 每幀只更新一張小貼圖與實例數。
 const ROWS := 1024

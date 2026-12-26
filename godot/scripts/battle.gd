@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 71   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 72   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -98,6 +98,8 @@ class BShip:
 	var set_home := false
 	var shield_fx_t := -9.0
 	var acc := 0.0
+	var slot := -1            # 這一幀在原生核心裡的序號（Build 72）
+	var ki := -2              # 艦種編號（-1＝不走虛擬幾何）
 	var bas := Basis()          # 這一幀的姿態（_render_ships 算好，光點與導引光束沿用）
 	var fl: Array = []        # 防空砲塔（flak.gd）
 	var fl_c: Array = []
@@ -305,6 +307,7 @@ func _ready() -> void:
 	add_child(mobius)
 	mobius.build(TOMB_POS, TOMB_SCALE_W)
 	_load_fleets()
+	_core_init()
 	_make_shot_render()
 	_make_glow()
 	fxc = FxCore.new()
@@ -325,6 +328,7 @@ func _ready() -> void:
 	_make_audio()
 	tomb_t = BShip.new()
 	tomb_t.is_tomb = true
+	tomb_t.id = TOMB_ID
 	tomb_t.d = {"hp": 1e9, "name": "Irontomb", "cls": "cap", "side": 1}
 	tomb_t.side = 1
 	tomb_t.rad = 700.0
@@ -1090,6 +1094,7 @@ func tr_(key: String) -> String:
 
 func _set_stage(tomb: bool, scen: bool) -> void:   # 鐵墓／會戰場景（行星等）的開關
 	tomb_on = tomb
+	_core_tomb()
 	if tomb_root != null:
 		tomb_root.visible = tomb
 	if tomb_light != null:
@@ -2619,8 +2624,149 @@ func _launch_fighters() -> void:
 		f.thr = 0.8
 
 # ───────────── 彈道、傷害、爆炸 ─────────────
+# ───────────── 原生計算核心（Build 72，C++：tools-src/godot-native）─────────────
+# 直射砲彈的飛行／命中／繪製資料、艦隊姿態打包交給 C++。擴充載不進來時 core 是 null，全部走原本的 GDScript 寫法
+var core: RefCounted = null
+var core_buf := PackedFloat32Array()
+var core_n := 0
+var core_rest := {}   # 還有一般零件（玻璃穹頂）或導引光束的艦種：仍要整理清單
+var core_ki := {}
+const CORE_F := 19
+var core_ships: Array = []   # 序號 → 艦
+
+func _core_init() -> void:
+	if "--no-native" in OS.get_cmdline_user_args() or not ClassDB.class_exists("BattleCore"):
+		print("[native] off")
+		return
+	var kd := PackedFloat32Array()
+	for kind in vg_kinds:
+		core_ki[kind] = core_ki.size()
+		var f: Dictionary = fleets[kind]
+		var c: Vector3 = f["center"]
+		kd.append_array([float(f["sc"]), c.x, c.y, c.z])
+	for kind in fleets:
+		if not vg_kinds.has(kind) or not (fleets[kind]["parts"] as Array).is_empty() or fleets[kind]["guide"] != null:
+			core_rest[kind] = true
+	core = ClassDB.instantiate("BattleCore")
+	core.set_kinds(kd)
+	print("[native] on v", core.version())
+	_core_tomb()
+
+func _core_tomb() -> void:   # 鐵墓的命中球（只有劇本／自由模式有）
+	if core == null:
+		return
+	var a := PackedFloat32Array()
+	if tomb_on:
+		for i in range(TOMB_PARTS.size()):
+			var p := _tomb_part_pos(i)
+			a.append_array([p.x, p.y, p.z, float(TOMB_PARTS[i][3]) * TOMB_SCALE_W])
+	core.set_tomb(a)
+
+func _core_sync() -> void:
+	var need := (allies.size() + enemies.size()) * CORE_F
+	if core_buf.size() < need + CORE_F:
+		core_buf.resize(need + 100 * CORE_F)
+		core_ships.resize(core_buf.size() / CORE_F)
+	var i := 0
+	var n := 0
+	for list in [allies, enemies]:
+		for s: BShip in list:
+			if s.dead:
+				s.slot = -1
+				continue
+			s.slot = n
+			if core_ships[n] != s:   # 序號換人才重寫不變的欄位
+				core_ships[n] = s
+				if s.ki == -2:
+					s.ki = core_ki.get(s.kind, -1)
+				core_buf[i + 3] = s.rad * (0.9 if s.hp_max > 1000.0 else 1.0)
+				core_buf[i + 7] = s.k
+				core_buf[i + 8] = s.side
+				core_buf[i + 9] = s.ki
+				core_buf[i + 10] = float(s.id % 97) / 97.0
+				core_buf[i + 14] = s.rad
+				core_buf[i + 18] = s.id
+			var p := s.pos
+			core_buf[i] = p.x
+			core_buf[i + 1] = p.y
+			core_buf[i + 2] = p.z
+			core_buf[i + 4] = s.h
+			core_buf[i + 5] = s.p
+			core_buf[i + 6] = s.roll
+			core_buf[i + 11] = HullFx.dmg_of(s, gt) if s.hp_max > 1000.0 else 0.0
+			core_buf[i + 12] = clampf(s.thr, 0.0, 1.5)
+			core_buf[i + 13] = 0.0 if s.hidden else 1.0
+			var v := s.vel
+			core_buf[i + 15] = v.x
+			core_buf[i + 16] = v.y
+			core_buf[i + 17] = v.z
+			i += CORE_F
+			n += 1
+	if tomb_on:   # 鐵墓也能當飛彈目標（不參與砲彈命中，另外用命中球）
+		var tp := tomb_t.pos
+		for q in [[0, tp.x], [1, tp.y], [2, tp.z], [8, 2.0], [9, -1.0], [13, 0.0], [14, tomb_t.rad], [15, 0.0], [16, 0.0], [17, 0.0], [18, TOMB_ID]]:
+			core_buf[i + int(q[0])] = q[1]
+		tomb_t.slot = n
+		core_ships[n] = tomb_t
+		n += 1
+	core_n = n
+	var ps: BShip = pl.get("ship") if not pl.is_empty() else null
+	if ps != null and ps.slot >= 0:
+		var j := ps.slot * CORE_F
+		core_buf[j + 12] = clampf(ps.thr + (0.5 if pl["boost"] else 0.0), 0.0, 1.5)
+		if pl["dead"] or (cam_mode == 1 and not death.out and not cine.on and not cine.photo):
+			core_buf[j + 13] = 0.0
+	core.sync(core_buf, n)
+	if ps != null and ps.slot >= 0:
+		core.set_basis(ps.slot, Basis(ps.q))
+
+const TOMB_ID := 9999999
+
+func _core_step(dt: float) -> void:
+	for h in core.step(dt):
+		match int(h[0]):
+			-1:
+				impact(h[1], 22.0, Color(1, 0.3, 0.4))
+				iron_dmg += float(h[2])
+				continue
+			-2:
+				_msl_ignite(h[1])
+				continue
+			-3:
+				_msl_hit(h[1], h[4], h[5])
+				damage(core_ships[int(h[3])], h[2], h[1], h[6])
+				continue
+		var s: BShip = core_ships[int(h[0])]
+		if s.dead:
+			continue
+		impact(h[1], clampf(float(h[3]) * 1.4, 1.0, 14.0), h[4])
+		damage(s, h[2], h[1], h[5])
+
+func _msl_ignite(pos: Vector3) -> void:   # 主發動機點火（閃光＋熱浪）
+	_flash(pos, 150.0, 0.3, Color(1.0, 0.8, 0.5))
+	fxe.heat_ring(pos, 40.0)
+	sfx_play("afterburner", pos, -12.0, 0.25, 500.0)
+
+func _msl_hit(pos: Vector3, big: bool, side: int) -> void:
+	Explosion.spawn(self, pos, 40.0 if big else 28.0, side, 0, false)
+	fxe.heat_ring(pos, 30.0)
+	boom_sfx(pos, 1.4)
+
+func add_missile(m: BShot) -> void:
+	if core == null:
+		shots.append(m)
+		return
+	core.missile(m.pos, m.vel, m.fwd, PackedFloat32Array([m.life, m.dmg, m.w, m.len, m.spd, m.t1, m.cold, m.side, m.tgt.id if m.tgt != null else -1, 1.0 if m.vls else 0.0, 1.0 if m.big else 0.0]), m.col, m.up, m.dv, m.src)
+
+func shot_count() -> int:
+	return shots.size() + (core.count() if core != null else 0)
+
 func fire_shot(src: BShip, o: Vector3, dir: Vector3, spd: float, dmg: float, w: float, len: float, col: Color, life: float) -> void:
-	if shots.size() > 2900:
+	if shot_count() > 2900:
+		return
+	if core != null:
+		core.fire(o, dir, spd, dmg * (enemy_dmg if src.side == 1 else 1.0), src.side, w, len, col, life, src)
+		_muzzle_fx(src, o, dir, w, col)
 		return
 	var b := BShot.new()
 	b.pos = o
@@ -2635,6 +2781,9 @@ func fire_shot(src: BShip, o: Vector3, dir: Vector3, spd: float, dmg: float, w: 
 	b.src = src
 	b.spd = spd
 	shots.append(b)
+	_muzzle_fx(src, o, dir, w, col)
+
+func _muzzle_fx(src: BShip, o: Vector3, dir: Vector3, w: float, col: Color) -> void:
 	if src.rad > 40.0 and w > 2.0 and o.distance_squared_to(cam.global_position) < 2.5e7:   # Build 56：艦砲砲口焰
 		fxc.emit(o + dir * w * 2.0, src.vel, col * 1.6, w * 14.0, .09, 0.0, 1)
 		fxc.emit(o, dir * 60.0 + src.vel, col * .5, w * 5.0, .22, 2.0, 0, 1.2)
@@ -2705,6 +2854,8 @@ func _kill(s: BShip, src: BShip) -> void:
 	if s.dead:
 		return
 	s.dead = true
+	if core != null:
+		core.mark_dead(s.slot)
 	var mine := src != null and s.side == 1 and (src.is_player or src == gun_ship)
 	var length := float(KMODEL[s.kind][1]) * s.k if KMODEL.has(s.kind) else 100.0
 	if s.side == 1 and src != null and src.side == 0:
@@ -2940,9 +3091,7 @@ func _step_vls(m: BShot, dt: float) -> bool:
 			m.stage = 1
 			m.spd = maxf(sp, 60.0)
 			m.col = Color(1.0, 0.65, 0.3)
-			_flash(m.pos, 150.0, 0.3, Color(1.0, 0.8, 0.5))
-			fxe.heat_ring(m.pos, 40.0)
-			sfx_play("afterburner", m.pos, -12.0, 0.25, 500.0)
+			_msl_ignite(m.pos)
 		return m.life > 0.0
 	if tg != null and not tg.dead:
 		var D := lead_point(m.pos, tg, maxf(m.spd, 100.0))
@@ -3526,7 +3675,7 @@ func _fire_ship_missiles(s: BShip, tg: BShip, spec: Dictionary) -> void:
 			m.w = 6.0
 			m.len = 40.0
 			m.col = Color(0.8, 0.82, 0.88)
-			shots.append(m)
+			add_missile(m)
 			_flash(o, 55.0, 0.22, Color(0.9, 0.92, 1.0))
 			fxe.heat_ring(o, 18.0)
 			sfx_play("missile_launch", o, -5.0, 0.18, 700.0))
@@ -3845,7 +3994,7 @@ func _player_missile() -> void:
 	m.w = 2.0
 	m.len = 14.0
 	m.col = Color(1.0, 0.6, 0.25)
-	shots.append(m)
+	add_missile(m)
 
 func _supply_ship() -> BShip:
 	var best: BShip = null
@@ -4004,7 +4153,7 @@ func _process(delta: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	flak.tick(dt)
 	_backdrop_fx(dt)
-	if tick_n % 2 == 0 or (grid[0] as Dictionary).is_empty():   # Build 67：隔幀重建（艦艇一幀只移動幾公尺，格子邊界本來就有餘裕）
+	if core == null and (tick_n % 2 == 0 or (grid[0] as Dictionary).is_empty()):   # Build 67：隔幀重建（艦艇一幀只移動幾公尺，格子邊界本來就有餘裕）
 		_build_grid()
 	_pf("grid", t0)
 	t0 = Time.get_ticks_usec()
@@ -4054,6 +4203,9 @@ func _process(delta: float) -> void:
 	_step_player(dt)
 	_pf("caps+player", t0)
 	t0 = Time.get_ticks_usec()
+	if core != null:
+		_core_sync()
+		_core_step(dt)
 	_step_shots(dt)
 	_pf("shots", t0)
 	t0 = Time.get_ticks_usec()
@@ -4080,7 +4232,7 @@ func _process(delta: float) -> void:
 			if not a_.dead:
 				kc[a_.kind] = int(kc.get(a_.kind, 0)) + 1
 		print("[stats] allies by kind: ", kc)
-		print("[stats] vls=%d t=%.0f allies=%d enemies=%d kills=%d shots=%d beams=%d wave=%d player_hull=%.0f msl=%d" % [shots.filter(func(x): return x.vls).size(), gt, allies.size(), enemies.size(), kills, shots.size(), bbeams.size(), wave, pl["hull"], pl["missiles"]])
+		print("[stats] vls=%d t=%.0f allies=%d enemies=%d kills=%d shots=%d beams=%d wave=%d player_hull=%.0f msl=%d" % [shots.filter(func(x): return x.vls).size(), gt, allies.size(), enemies.size(), kills, shot_count(), bbeams.size(), wave, pl["hull"], pl["missiles"]])
 	t0 = Time.get_ticks_usec()
 	fxe.begin_trails()
 	_render_ships()
@@ -4107,7 +4259,7 @@ func _process(delta: float) -> void:
 		prof_n += 1
 		prof_t += dt
 		if prof_t >= 5.0 and not bench.on:
-			var line := "[prof] frames=%d shots=%d ships=%d fps=%d |" % [prof_n, shots.size(), allies.size() + enemies.size(), Engine.get_frames_per_second()]
+			var line := "[prof] frames=%d shots=%d ships=%d fps=%d |" % [prof_n, shot_count(), allies.size() + enemies.size(), Engine.get_frames_per_second()]
 			for k in prof.keys():
 				line += " %s=%.2fms" % [k, float(prof[k]) / 1000.0 / maxf(prof_n, 1)]
 			print(line)
@@ -4262,13 +4414,21 @@ func _render_ships() -> void:
 	var by_kind := {}
 	for list in [allies, enemies]:
 		for s in list:
+			if core != null and not core_rest.has(s.kind):   # 原生核心會處理
+				continue
 			if s.dead or s.hidden or (s.is_player and (pl["dead"] or (cam_mode == 1 and not death.out and not cine.on and not cine.photo))):
 				continue
 			if not by_kind.has(s.kind):
 				by_kind[s.kind] = []
 			by_kind[s.kind].append(s)
 			s.bas = basis_of(s)
-	if vg.ok:
+	if core != null and vg.ok:
+		if core_n == 0 or not started or cine.photo:   # 沒有跑模擬的幀（標題、拍照）：自己同步一次
+			_core_sync()
+		vg.take(core.pack_ships(EngineFx.ROWS, vg.MAXI), vg_kinds)
+		vg.bg_t = gt
+		vg.finish(cam, float(get_viewport().get_visible_rect().size.y) * get_viewport().scaling_3d_scale)
+	elif vg.ok:
 		vg.begin()
 		for kind in vg_kinds:
 			vg.start_kind(kind)
@@ -4311,6 +4471,13 @@ func _render_guides(f: Dictionary, arr: Array, n: int) -> void:
 			guides[i].transform = Transform3D(bs, s.pos + bs * ((f["guide"] as Vector3) - (f["center"] as Vector3)))
 
 func _render_shots() -> void:
+	if core != null:   # 砲彈、飛彈與飛彈尾跡整包交給 MultiMesh
+		shot_mm.buffer = core.shot_buffer(shot_mm.instance_count)
+		shot_mm.visible_instance_count = mini(core.count(), shot_mm.instance_count)
+		if fxe.trail_n == 0:
+			fxe.trail_mm.buffer = core.trail_buffer(fxe.trail_mm.instance_count)
+			fxe.trail_n = mini(core.trail_count(), fxe.trail_mm.instance_count)
+		return
 	var n := mini(shots.size(), shot_mm.instance_count)
 	for i in range(n):
 		var b: BShot = shots[i]

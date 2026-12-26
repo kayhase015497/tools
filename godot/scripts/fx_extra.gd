@@ -160,7 +160,7 @@ func _update_smoke() -> void:
 	var cands: Array = []   # [優先度（距離越小越優先）, 位置, 尺寸, 強度]
 	for list in [battle.allies, battle.enemies]:
 		for s in list:
-			if s.dead or s.is_player or float(s.d["hp"]) < 2500.0:
+			if s.hp > s.hp_max * 0.65 or s.dead or s.is_player or float(s.d["hp"]) < 2500.0:   # 沒受重傷的先略過（占絕大多數）
 				continue
 			var dm: float = 1.0 - s.hp / s.hp_max
 			if dm < 0.35:
@@ -169,6 +169,9 @@ func _update_smoke() -> void:
 			if dist > 14000.0:
 				continue
 			cands.append([dist, s.pos + Vector3(0, s.rad * 0.15, 0), s.rad * 0.22, clampf(dm, 0.3, 1.0), s.side])
+	if battle.core != null:
+		for m in battle.core.near_missiles(cam_pos, 7000.0):
+			cands.append([float(m[0]) * 0.5, m[1], 6.0 if m[2] else 3.0, 1.0, m[3], true])
 	for b in battle.shots:
 		if b.homing:
 			var dist2: float = cam_pos.distance_to(b.pos)
