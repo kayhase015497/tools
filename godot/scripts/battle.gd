@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 74   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 75   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -259,6 +259,9 @@ var enemy_dmg := 1.0
 var cue_cur := {"center": -1, "sub": -1}
 var voice_player: AudioStreamPlayer
 var sword: Node3D
+var sword_body: Node3D
+var sword_mats: Array = []
+const SWORD_LEN := 6000.0   # 握柄到劍尖
 var doom_light: OmniLight3D
 var wave_shell: MeshInstance3D
 var wave_ring: MeshInstance3D
@@ -1245,12 +1248,14 @@ func _find_sky() -> void:
 				sky_mat = e.sky.sky_material as ShaderMaterial
 
 func _make_doom() -> void:
-	sword = Node3D.new()
+	sword = Node3D.new()   # 原點＝雙手握柄處，劍尖朝下
 	sword.visible = false
 	add_child(sword)
-	var hot := Color(5.0, 1.3, 1.8)
-	var core := Color(9.0, 8.0, 8.0)
-	var mk := func(mesh: Mesh, col: Color, op: float, pos: Vector3, rot: Vector3):
+	var hot := Color(1.9, 0.4, 0.62)   # Godot 的泛光較強，亮度比網頁版低
+	sword_body = Node3D.new()   # 劍身另成一組：長出來時只拉長劍身
+	sword_body.position.y = -330.0
+	sword.add_child(sword_body)
+	var mk := func(mesh: Mesh, col: Color, op: float, pos: Vector3, rot: Vector3, on_body: bool = false):
 		var mi := MeshInstance3D.new()
 		mi.mesh = mesh
 		var m := StandardMaterial3D.new()
@@ -1263,30 +1268,33 @@ func _make_doom() -> void:
 		mi.position = pos
 		mi.rotation = rot
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		sword.add_child(mi)
-	var blade := CylinderMesh.new()   # 四面錐：劍尖朝下（原點在劍尖，+Y 為劍身方向）
-	blade.top_radius = 190.0
-	blade.bottom_radius = 0.0
-	blade.height = 9000.0
-	blade.radial_segments = 4
-	blade.rings = 1
-	mk.call(blade, hot, 0.8, Vector3(0, 4500, 0), Vector3(0, PI / 4, 0))
-	var bcore := CylinderMesh.new()
-	bcore.top_radius = 60.0
-	bcore.bottom_radius = 0.0
-	bcore.height = 9000.0
-	bcore.radial_segments = 4
-	bcore.rings = 1
-	mk.call(bcore, core, 0.95, Vector3(0, 4500, 0), Vector3(0, PI / 4, 0))
+		(sword_body if on_body else sword).add_child(mi)
+		return mi
+	var LB := SWORD_LEN - 330.0
+	sword_mats = []
+	for q in [[215.0, Color(1.5, 0.22, 0.42), 0.30], [44.0, Color(2.6, 1.9, 2.1), 0.45]]:   # 四面錐劍身（壓扁成劍的截面）
+		var blade := CylinderMesh.new()
+		blade.top_radius = q[0]
+		blade.bottom_radius = 0.0
+		blade.height = LB
+		blade.radial_segments = 4
+		blade.rings = 1
+		var mi: MeshInstance3D = mk.call(blade, q[1], q[2], Vector3(0, -LB * 0.5, 0), Vector3.ZERO, true)
+		mi.transform.basis = Basis.from_scale(Vector3(1, 1, 0.34)) * Basis(Vector3.UP, PI / 4)
+		sword_mats.append([mi.material_override, q[2]])
 	var guard := BoxMesh.new()
-	guard.size = Vector3(2600, 150, 260)
-	mk.call(guard, hot, 0.85, Vector3(0, 9100, 0), Vector3.ZERO)
+	guard.size = Vector3(1500, 110, 170)
+	mk.call(guard, hot, 0.5, Vector3(0, -330, 0), Vector3.ZERO)
 	var grip := CylinderMesh.new()
-	grip.top_radius = 70.0
-	grip.bottom_radius = 70.0
-	grip.height = 2400.0
+	grip.top_radius = 78.0
+	grip.bottom_radius = 78.0
+	grip.height = 1000.0
 	grip.radial_segments = 8
-	mk.call(grip, hot, 0.8, Vector3(0, 10400, 0), Vector3.ZERO)
+	mk.call(grip, hot, 0.5, Vector3(0, 130, 0), Vector3.ZERO)
+	var pom := SphereMesh.new()
+	pom.radius = 130.0
+	pom.height = 260.0
+	mk.call(pom, hot, 0.5, Vector3(0, 680, 0), Vector3.ZERO)
 	doom_light = OmniLight3D.new()
 	doom_light.light_color = Color(1.0, 0.25, 0.38)
 	doom_light.omni_range = 16000.0
@@ -1349,7 +1357,9 @@ func _tomb_skin(node: Node) -> void:   # Build 25：鐵墓外殼改用 tomb_hull
 			m3.set_surface_override_material(si, cache[key])
 
 # Build 61：鐵墓的兩隻主臂（材質名 _aL／_aR）拆成獨立零件，繞肩膀轉動。平常完全靜止，只有末日舉劍、下刺（與網頁 v3 相同）
-var tomb_pitch: Node3D
+const ARM_U := 41.0   # 上臂長度，單位同模型
+const ARM_F := 34.0   # 前臂到手腕
+var tomb_k := 1.0
 var tomb_arm := {}       # 1.0／-1.0（+X／-X 側）→ Node3D
 func _split_tomb_arms(root: Node3D) -> void:
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
@@ -1357,11 +1367,15 @@ func _split_tomb_arms(root: Node3D) -> void:
 		var body := ArrayMesh.new()
 		var arms := {"_aL": ArrayMesh.new(), "_aR": ArrayMesh.new()}
 		var cy := {}
+		var armn := {"_aL": [], "_aR": []}   # 各臂表面的材質名
 		for si in range(m3.mesh.get_surface_count()):
 			var nm: String = m3.mesh.surface_get_material(si).resource_name
 			var to: ArrayMesh = arms.get(nm.right(3), body)
-			to.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, m3.mesh.surface_get_arrays(si))
+			var sa: Array = m3.mesh.surface_get_arrays(si)
+			to.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _relax_hands2(sa) if nm == "hand" else sa)
 			to.surface_set_material(to.get_surface_count() - 1, m3.get_active_material(si))
+			if armn.has(nm.right(3)):
+				armn[nm.right(3)].append(nm)
 			if nm.begins_with("thorn_a"):   # 肩關節高度＝荊棘環中心
 				var bt := ArrayMesh.new()
 				bt.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, m3.mesh.surface_get_arrays(si))
@@ -1371,34 +1385,290 @@ func _split_tomb_arms(root: Node3D) -> void:
 		for si in range(m3.mesh.get_surface_count()):
 			m3.set_surface_override_material(si, null)
 		m3.mesh = body
-		tomb_pitch = Node3D.new()
-		tomb_pitch.position.y = cy["_aL"]
-		m3.add_child(tomb_pitch)
 		for k in arms:
-			var bb: AABB = (arms[k] as ArrayMesh).get_aabb()
+			var src: ArrayMesh = arms[k]
+			var bb: AABB = src.get_aabb()
 			var sg := signf(bb.get_center().x)
 			var px := bb.position.x if sg > 0.0 else bb.end.x   # 肩關節＝最靠近身體的一端
-			var g := Node3D.new()
-			g.position.x = px
-			tomb_pitch.add_child(g)
-			var am := MeshInstance3D.new()
-			am.mesh = arms[k]
-			am.position = Vector3(-px, -float(cy[k]), 0)
-			g.add_child(am)
-			var grip := Node3D.new()
-			grip.name = "Grip"
-			grip.position.x = sg * 83.0
-			g.add_child(grip)
-			tomb_arm[sg] = g
+			var py: float = cy[k]
+			tomb_k = 16.0914 / absf(px)   # 換算成網頁版模型的單位（這裡的模型大 5.6%），所有關節常數才能共用
+			px *= tomb_k
+			py *= tomb_k
+			var rig := Node3D.new()
+			rig.scale = Vector3.ONE / tomb_k
+			m3.add_child(rig)
+			var up := MeshInstance3D.new()
+			var fo := MeshInstance3D.new()
+			var hs := -1   # 手的表面另外拆成手掌與手指
+			for si in range(armn[k].size()):
+				if str(armn[k][si]).begins_with("hand"):
+					hs = si
+			up.mesh = _clip_arm(src, Vector3(-px, -py, 0), sg, true, hs)
+			fo.mesh = _clip_arm(src, Vector3(-px, -py, 0), sg, false, hs)
+			rig.add_child(up)
+			rig.add_child(fo)
+			up.position = Vector3(px, py, 0)
+			fo.position = Vector3(px + sg * ARM_U, py, 0)
+			var j := MeshInstance3D.new()   # 肘關節（打直時不顯示）
+			var sm := SphereMesh.new()
+			sm.radius = 4.1
+			sm.height = 8.2
+			sm.radial_segments = 10
+			sm.rings = 5
+			j.mesh = sm
+			for si in range(src.get_surface_count()):
+				if src.surface_get_material(si) != null and str(armn[k][si]).begins_with("armor"):
+					j.material_override = src.surface_get_material(si)
+			j.visible = false
+			fo.add_child(j)
+			var hand := _make_hand(src, hs, Vector3(-px - sg * ARM_U, -py, 0), sg)
+			fo.add_child(hand["root"])
+			fo.add_child(hand["rest"])
+			tomb_arm[sg] = {"u": up, "f": fo, "j": j, "g": hand["grip"], "h": hand, "s": Vector3(px, py, 0)}
 		return
 
-func _pose_tomb_arms(raise: float, thrust: float) -> Vector3:   # 回傳雙手握劍處（世界座標）
+## Build 75：手臂從手肘切成上臂與前臂（模型本來是一整根直的）。平常完全打直，和原模型一樣；末日時才屈肘
+func _clip_arm(src: ArrayMesh, off: Vector3, sg: float, upper: bool, skip: int) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	for si in range(src.get_surface_count()):
+		if si == skip:
+			continue
+		var a := src.surface_get_arrays(si)
+		var P: PackedVector3Array = Transform3D(Basis.from_scale(Vector3.ONE * tomb_k), Vector3.ZERO) * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+		var Nn: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		var has_uv: bool = a[Mesh.ARRAY_TEX_UV] != null
+		var U: PackedVector2Array = a[Mesh.ARRAY_TEX_UV] if has_uv else PackedVector2Array()
+		var I: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(P.size()))
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var cnt := 0
+		for t in range(0, I.size(), 3):
+			var poly: Array = []
+			for e in range(3):
+				var i0 := I[t + e]
+				var i1 := I[t + (e + 1) % 3]
+				var d0 := (P[i0].x + off.x) * sg - ARM_U
+				var d1 := (P[i1].x + off.x) * sg - ARM_U
+				var n0 := d0 <= 0.0 if upper else d0 >= 0.0
+				var n1 := d1 <= 0.0 if upper else d1 >= 0.0
+				if n0:
+					poly.append([i0, i0, 0.0])
+				if n0 != n1:
+					poly.append([i0, i1, d0 / (d0 - d1)])
+			for e in range(1, poly.size() - 1):
+				for v in [poly[0], poly[e], poly[e + 1]]:
+					st.set_normal(Nn[v[0]].lerp(Nn[v[1]], v[2]).normalized())
+					if has_uv:
+						st.set_uv(U[v[0]].lerp(U[v[1]], v[2]))
+					st.add_vertex(P[v[0]].lerp(P[v[1]], v[2]) + off - Vector3(0.0 if upper else sg * ARM_U, 0, 0))
+					cnt += 1
+		if cnt > 0:
+			st.set_material(src.surface_get_material(si))
+			st.commit(out)
+	return out
+
+## 手拆成手掌、四指兩節、拇指（模型本來就是分開的小塊），握劍時才捲起來。座標以肘為原點、手指朝 sg·X；與網頁 buildHand 相同
+func _make_hand(src: ArrayMesh, si: int, off: Vector3, sg: float) -> Dictionary:
+	var a := src.surface_get_arrays(si)
+	var P: PackedVector3Array = Transform3D(Basis.from_scale(Vector3.ONE * tomb_k), Vector3.ZERO) * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+	var Nn: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+	var I: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(P.size()))
+	var has_uv: bool = a[Mesh.ARRAY_TEX_UV] != null
+	var U: PackedVector2Array = a[Mesh.ARRAY_TEX_UV] if has_uv else PackedVector2Array()
+	var bin := {"palm": [], "th": []}
+	for f in range(4):
+		bin["a%d" % f] = []
+		bin["b%d" % f] = []
+	var tz := 0.0
+	var ty := 0.0
+	for t in range(0, I.size(), 3):
+		var mn := 1e9
+		var mx := -1e9
+		var ay := 1e9
+		var az := 0.0
+		var ym := 0.0
+		for e in range(3):
+			var v := P[I[t + e]] + off
+			ym += v.y / 3.0
+			mn = minf(mn, v.x * sg)
+			mx = maxf(mx, v.x * sg)
+			ay = minf(ay, absf(v.y))
+			az = maxf(az, absf(v.z))
+		var k := "%s%d" % ["a" if mx < 50.6 else "b", clampi(roundi((ym + 3.7) / 2.45), 0, 3)]
+		if mn < 35.0 or (mx < 42.0 and az > 0.55 and ay < 4.35 and mx - mn < 0.1):
+			k = "palm"
+		elif mn < 40.5 or ay > 7.0:
+			k = "th"
+		bin[k].append(t)
+		var v0 := P[I[t]] + off
+		if mn > 57.0:
+			tz += v0.z
+		if k == "th":
+			ty += v0.y
+	var cz := -1.0 if tz < 0.0 else 1.0
+	var side := -1.0 if ty < 0.0 else 1.0
+	var piv := {"palm": Vector3(sg * 34.0, 0, 0), "th": Vector3(sg * 37.7, side * 4.4, 0)}
+	var H := {"root": Node3D.new(), "cz": cz, "side": side, "sg": sg, "fing": [null, null, null, null]}
+	for f in range(4):
+		piv["a%d" % f] = Vector3(sg * 41.3, f * 2.45 - 3.7, 0)
+		piv["b%d" % f] = Vector3(sg * 50.2, f * 2.45 - 3.7, 0)
+	for k in bin:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for t in bin[k]:
+			for e in range(3):
+				var q := I[t + e]
+				st.set_normal(Nn[q])
+				if has_uv:
+					st.set_uv(U[q])
+				st.add_vertex(P[q] + off - piv[k])
+		st.set_material(src.surface_get_material(si))
+		var m := MeshInstance3D.new()
+		m.mesh = st.commit()
+		H[k] = m
+	H["th"].position = piv["th"] - piv["palm"]
+	H["root"].add_child(H["palm"])
+	H["root"].add_child(H["th"])
+	for f in range(4):
+		var fa: MeshInstance3D = H["a%d" % f]
+		var fb: MeshInstance3D = H["b%d" % f]
+		fa.position = piv["a%d" % f] - piv["palm"]
+		fb.position = piv["b%d" % f] - piv["a%d" % f]
+		fa.add_child(fb)
+		H["root"].add_child(fa)
+		H["fing"][3 - f if side > 0.0 else f] = [fa, fb]   # 由食指（拇指側）排到小指
+	H["root"].position = piv["palm"]
+	var g := Node3D.new()   # 握拳後掌中空隙的中心＝劍柄
+	g.position = Vector3(sg * 2.4, 0, cz * 3.0)
+	H["root"].add_child(g)
+	H["grip"] = g
+	H["thq"] = Quaternion(Vector3(sg * 0.9, side * 0.43, 0).normalized(), Vector3(-sg * 0.15, -side * 0.15, cz).normalized())
+	# 靜止時的手：手指放鬆微彎的固定姿勢，合成一個網格
+	_curl_hand(H, 0.0)
+	var rs := SurfaceTool.new()
+	rs.append_from((H["palm"] as MeshInstance3D).mesh, 0, Transform3D.IDENTITY)
+	rs.append_from((H["th"] as MeshInstance3D).mesh, 0, (H["th"] as Node3D).transform)
+	for ff in H["fing"]:
+		rs.append_from(ff[0].mesh, 0, ff[0].transform)
+		rs.append_from(ff[1].mesh, 0, ff[0].transform * ff[1].transform)
+	rs.set_material(src.surface_get_material(si))
+	var rest := MeshInstance3D.new()
+	rest.mesh = rs.commit()
+	rest.position = H["root"].position
+	H["rest"] = rest
+	H["rq"] = Quaternion(Vector3(0, 0, 1), deg_to_rad(-7.0 * sg)) * Quaternion(Vector3(1, 0, 0), deg_to_rad(42.0 * cz))   # 靜止時手腕略內轉、下垂，正面才看得到手指的弧度
+	rest.quaternion = H["rq"]
+	H["root"].visible = false
+	return H
+
+## 放鬆的手指角度（度，食指→小指）：第一節、第二節。握拳為 125、100
+const REST_A := [14.0, 17.0, 20.0, 23.0]
+const REST_B := [24.0, 27.0, 30.0, 33.0]
+func _curl_hand(H: Dictionary, k: float) -> void:
+	var d: float = -float(H["sg"]) * float(H["cz"]) * PI / 180.0
+	for i in range(4):
+		(H["fing"][i][0] as Node3D).rotation.y = d * lerpf(REST_A[i], 125.0, k)
+		(H["fing"][i][1] as Node3D).rotation.y = d * lerpf(REST_B[i], 100.0, k)
+	(H["th"] as Node3D).quaternion = Quaternion.IDENTITY.slerp(H["thq"], lerpf(0.15, 1.0, k))
+
+## 副手（下面那一對）只需要放鬆的固定姿勢：直接彎頂點。關節點量自模型（+X 側；−X 側左右對稱），依序為指根、指節、指尖；與網頁 relaxHands2 相同
+const HAND2 := [[Vector3(54.49, 26.67, 14.21), Vector3(59.21, 25.22, 16.58), Vector3(63.07, 25.75, 18.52)], [Vector3(54.98, 28.78, 14.21), Vector3(59.75, 27.55, 16.58), Vector3(63.66, 28.25, 18.52)], [Vector3(55.48, 30.90, 14.21), Vector3(60.30, 29.88, 16.58), Vector3(64.25, 30.75, 18.52)], [Vector3(55.98, 33.02, 14.21), Vector3(60.85, 32.21, 16.58), Vector3(64.83, 33.25, 18.52)]]
+func _relax_hands2(a: Array) -> Array:
+	var P: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var Nn: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+	var J: Array = []
+	var ks := 1.05645   # 這裡的模型單位比網頁版大 5.6%
+	for sg: float in [1.0, -1.0]:
+		for f in range(4):
+			var m := Vector3(sg, 1, 1) * ks
+			var B: Vector3 = HAND2[f][0] * m
+			var K: Vector3 = HAND2[f][1] * m
+			var E: Vector3 = HAND2[f][2] * m
+			var i := f if sg > 0.0 else 3 - f
+			var ax := (E - B).normalized().cross(Vector3(-0.44 * sg, 0.1, 0.88)).normalized()   # 往身前內側彎
+			var q1 := Quaternion(ax, deg_to_rad(REST_A[i]))
+			var qm := Quaternion(ax, deg_to_rad(REST_A[i] + REST_B[i] * 0.5))
+			var q2 := Quaternion(ax, deg_to_rad(REST_A[i] + REST_B[i]))
+			var K2 := B + q1 * (K - B)
+			J.append([K, 0.5 * ks, K2, qm])
+			J.append([E, 0.3 * ks, K2 + q2 * (E - K), q2])
+	var hit := 0
+	for i in range(P.size()):
+		for j in J:
+			if P[i].distance_to(j[0]) < j[1]:
+				P[i] = j[2] + (j[3] as Quaternion) * (P[i] - j[0])
+				Nn[i] = (j[3] as Quaternion) * Nn[i]
+				hit += 1
+				break
+	if hit == 0:
+		push_warning("tomb: hand joints not found")
+	a[Mesh.ARRAY_VERTEX] = P
+	a[Mesh.ARRAY_NORMAL] = Nn
+	return a
+
+func _arm_basis(dir: Vector3, up: Vector3, sg: float) -> Quaternion:   # X＝sg·dir、Y 盡量靠近 up
+	var x := dir * sg
+	var y := (up - x * up.dot(x)).normalized()
+	return Basis(x, y, x.cross(y)).get_rotation_quaternion()
+
+## 末日動作（使用者指定：屈肘抓著劍往下捅，手肘 80～90 度）。p＝DOOM→IMPACT 進度，與網頁 battle-render.js 的 doomPose 相同
+## 0.04～0.28 舉起合握 → 0.12～0.36 劍身長出 → 停住蓄力 → 0.70～0.86 再抬高 → 0.86～1 猛力下捅，落地＝IMPACT
+func _doom_pose(p: float) -> Dictionary:
+	var stab := pow(clampf((p - 0.86) / 0.14, 0.0, 1.0), 2.4)
+	var wind := _smooth((p - 0.70) / 0.16)
+	return {"raise": _smooth((p - 0.04) / 0.24), "pitch": lerpf(lerpf(26.0, 15.0, wind), 135.0, stab), "tilt": lerpf(lerpf(9.0, 15.0, wind), 4.7, stab), "stab": stab, "wind": wind, "grow": _smooth((p - 0.12) / 0.24)}
+
+func _pose_tomb_arms(t: float, pitch_deg: float, stab: float, tilt_deg: float) -> Vector3:   # 回傳雙手握劍處（世界座標）
 	if tomb_arm.size() < 2:
-		return TOMB_POS + Vector3(0, 6200, 0)
-	for sg in tomb_arm:
-		(tomb_arm[sg] as Node3D).rotation.z = float(sg) * deg_to_rad(99.7) * raise
-	tomb_pitch.rotation.x = deg_to_rad(40.0) * thrust
-	return ((tomb_arm[1.0] as Node3D).get_node("Grip") as Node3D).global_position.lerp(((tomb_arm[-1.0] as Node3D).get_node("Grip") as Node3D).global_position, 0.5)
+		return TOMB_POS + Vector3(0, 5100.0 - 3300.0 * stab, 1300.0 * stab)
+	var a := deg_to_rad(pitch_deg)
+	var tl := deg_to_rad(tilt_deg)
+	var reach := 52.5   # 肩到劍柄的距離（手肘約 85 度）
+	var wr := _smooth((t - 0.35) / 0.65)
+	var curl := _smooth((t - 0.6) / 0.4)
+	for sg: float in tomb_arm:
+		var A: Dictionary = tomb_arm[sg]
+		var S: Vector3 = A["s"]
+		var U: Node3D = A["u"]
+		var F: Node3D = A["f"]
+		var hd: Dictionary = A["h"]
+		var root: Node3D = hd["root"]
+		(A["j"] as Node3D).visible = t > 0.02
+		root.visible = t > 0.0
+		(hd["rest"] as Node3D).visible = t <= 0.0
+		_curl_hand(hd, curl)
+		if t <= 0.0:
+			U.quaternion = Quaternion.IDENTITY
+			F.quaternion = Quaternion.IDENTITY
+			root.quaternion = hd["rq"]
+			F.position = S + Vector3(sg * ARM_U, 0, 0)
+			continue
+		var r := sqrt(reach * reach - S.x * S.x)
+		var up := Vector3(0, cos(tl), -sin(tl))   # 劍身方向；雙手沿劍柄一上一下
+		var goal := Vector3(0, S.y + cos(a) * r, sin(a) * r) + up * sg * 4.7
+		up *= float(hd["side"])   # 拇指朝劍柄末端
+		var fd := Vector3(-sg, 0, 0.35).normalized()
+		var hq := Quaternion.IDENTITY
+		var E := S
+		var u := 1.0 - t
+		for it in range(3):   # 手腕的位置取決於前臂方向，疊代幾次就收斂
+			hq = _arm_basis((fd - up * fd.dot(up)).normalized(), up, sg)
+			var w1 := goal - hq * (hd["grip"] as Node3D).position
+			var W := (S + Vector3(sg * (ARM_U + ARM_F), 0, 0)) * (u * u) + Vector3(sg * 56.0, S.y + 42.0, 24.0) * (2.0 * u * t) + w1 * (t * t)   # 由打直的姿勢沿弧線移到握劍位置
+			var n := W - S
+			var d := minf(n.length(), (ARM_U + ARM_F) * 0.9999)
+			n = n.normalized()
+			var pole := Vector3(sg, -0.15 + 0.4 * stab, 0.30 - 0.65 * stab)   # 手肘朝兩側張開
+			pole = (pole - n * pole.dot(n)).normalized()
+			var c := clampf((ARM_U * ARM_U + d * d - ARM_F * ARM_F) / (2.0 * ARM_U * d), -1.0, 1.0)
+			E = S + n * (ARM_U * c) + pole * (ARM_U * sqrt(1.0 - c * c))
+			fd = (W - E).normalized()
+		var ax := Vector3(sg, 0, 0)
+		U.quaternion = Quaternion(ax, (E - S).normalized())
+		F.position = E
+		F.quaternion = Quaternion(ax, fd).slerp(_arm_basis(fd, up, sg), wr)   # 前臂跟著手轉
+		root.quaternion = (hd["rq"] as Quaternion).slerp(F.quaternion.inverse() * hq, wr)
+	return (tomb_arm[1.0]["g"] as Node3D).global_position.lerp((tomb_arm[-1.0]["g"] as Node3D).global_position, 0.5)
 
 func _make_tomb_b() -> void:
 	var ps := load("res://assets/models/irontomb.glb") as PackedScene
@@ -2629,11 +2899,17 @@ func _launch_fighters() -> void:
 # ───────────── 原生計算核心（Build 72，C++：tools-src/godot-native）─────────────
 # 直射砲彈的飛行／命中／繪製資料、艦隊姿態打包交給 C++。擴充載不進來時 core 是 null，全部走原本的 GDScript 寫法
 var core: RefCounted = null
-var core_buf := PackedFloat32Array()
+var cb_pos := PackedVector3Array()
+var cb_vel := PackedVector3Array()
+var cb_ang := PackedVector3Array()
+var cb_aux := PackedVector3Array()
+var cb_fix := PackedFloat32Array()
 var core_n := 0
+const CORE_VER := 3   # 與 battle_core.cpp 的 version() 一致
+var core_rest_l: Array = []
+var core_dirty := true
 var core_rest := {}   # 還有一般零件（玻璃穹頂）或導引光束的艦種：仍要整理清單
 var core_ki := {}
-const CORE_F := 19
 var core_ships: Array = []   # 序號 → 艦
 
 func _core_init() -> void:
@@ -2650,6 +2926,10 @@ func _core_init() -> void:
 		if not vg_kinds.has(kind) or not (fleets[kind]["parts"] as Array).is_empty() or fleets[kind]["guide"] != null:
 			core_rest[kind] = true
 	core = ClassDB.instantiate("BattleCore")
+	if int(core.version()) != CORE_VER:   # 執行檔和腳本版本不同（例如更新時檔案被鎖住）：退回 GDScript
+		push_warning("[native] version mismatch, using GDScript")
+		core = null
+		return
 	core.set_kinds(kd)
 	print("[native] on v", core.version())
 	_core_tomb()
@@ -2664,12 +2944,17 @@ func _core_tomb() -> void:   # 鐵墓的命中球（只有劇本／自由模式�
 			a.append_array([p.x, p.y, p.z, float(TOMB_PARTS[i][3]) * TOMB_SCALE_W])
 	core.set_tomb(a)
 
-func _core_sync() -> void:
-	var need := (allies.size() + enemies.size()) * CORE_F
-	if core_buf.size() < need + CORE_F:
-		core_buf.resize(need + 100 * CORE_F)
-		core_ships.resize(core_buf.size() / CORE_F)
-	var i := 0
+## Build 75：以 Vector3 為單位打包（每艘寫 4 次；原本 12 次）。sep＝順便讓 C++ 處理大艦互相排斥
+func _core_sync(sep: bool = false) -> void:
+	var need := allies.size() + enemies.size() + 1
+	if cb_pos.size() < need:
+		var m := need + 100
+		cb_pos.resize(m)
+		cb_vel.resize(m)
+		cb_ang.resize(m)
+		cb_aux.resize(m)
+		cb_fix.resize(m * 7)
+		core_ships.resize(m)
 	var n := 0
 	for list in [allies, enemies]:
 		for s: BShip in list:
@@ -2678,49 +2963,50 @@ func _core_sync() -> void:
 				continue
 			s.slot = n
 			if core_ships[n] != s:   # 序號換人才重寫不變的欄位
-				core_ships[n] = s
-				if s.ki == -2:
-					s.ki = core_ki.get(s.kind, -1)
-				core_buf[i + 3] = s.rad * (0.9 if s.hp_max > 1000.0 else 1.0)
-				core_buf[i + 7] = s.k
-				core_buf[i + 8] = s.side
-				core_buf[i + 9] = s.ki
-				core_buf[i + 10] = float(s.id % 97) / 97.0
-				core_buf[i + 14] = s.rad
-				core_buf[i + 18] = s.id
-			var p := s.pos
-			core_buf[i] = p.x
-			core_buf[i + 1] = p.y
-			core_buf[i + 2] = p.z
-			core_buf[i + 4] = s.h
-			core_buf[i + 5] = s.p
-			core_buf[i + 6] = s.roll
-			core_buf[i + 11] = HullFx.dmg_of(s, gt) if s.hp_max > 1000.0 else 0.0
-			core_buf[i + 12] = clampf(s.thr, 0.0, 1.5)
-			core_buf[i + 13] = 0.0 if s.hidden else 1.0
-			var v := s.vel
-			core_buf[i + 15] = v.x
-			core_buf[i + 16] = v.y
-			core_buf[i + 17] = v.z
-			i += CORE_F
+				_core_fix(n, s)
+			cb_pos[n] = s.pos
+			cb_vel[n] = s.vel
+			cb_ang[n] = Vector3(s.h, s.p, s.roll)
+			cb_aux[n] = Vector3(HullFx.dmg_of(s, gt) if s.hp_max > 1000.0 else 0.0, minf(s.thr, 1.5), 0.0 if s.hidden else 1.0)
 			n += 1
 	if tomb_on:   # 鐵墓也能當飛彈目標（不參與砲彈命中，另外用命中球）
-		var tp := tomb_t.pos
-		for q in [[0, tp.x], [1, tp.y], [2, tp.z], [8, 2.0], [9, -1.0], [13, 0.0], [14, tomb_t.rad], [15, 0.0], [16, 0.0], [17, 0.0], [18, TOMB_ID]]:
-			core_buf[i + int(q[0])] = q[1]
+		if core_ships[n] != tomb_t:
+			_core_fix(n, tomb_t)
+			cb_fix[n * 7 + 2] = 2.0
+			cb_fix[n * 7 + 3] = -1.0
+		cb_fix[n * 7] = tomb_t.rad
+		cb_fix[n * 7 + 5] = tomb_t.rad
+		cb_pos[n] = tomb_t.pos
+		cb_vel[n] = Vector3.ZERO
+		cb_ang[n] = Vector3.ZERO
+		cb_aux[n] = Vector3.ZERO
 		tomb_t.slot = n
-		core_ships[n] = tomb_t
 		n += 1
 	core_n = n
 	var ps: BShip = pl.get("ship") if not pl.is_empty() else null
-	if ps != null and ps.slot >= 0:
-		var j := ps.slot * CORE_F
-		core_buf[j + 12] = clampf(ps.thr + (0.5 if pl["boost"] else 0.0), 0.0, 1.5)
-		if pl["dead"] or (cam_mode == 1 and not death.out and not cine.on and not cine.photo):
-			core_buf[j + 13] = 0.0
-	core.sync(core_buf, n)
-	if ps != null and ps.slot >= 0:
-		core.set_basis(ps.slot, Basis(ps.q))
+	var pslot := ps.slot if ps != null else -1
+	if pslot >= 0:
+		var vis: bool = not (pl["dead"] or (cam_mode == 1 and not death.out and not cine.on and not cine.photo)) and not ps.hidden
+		cb_aux[pslot] = Vector3(cb_aux[pslot].x, clampf(ps.thr + (0.5 if pl["boost"] else 0.0), 0.0, 1.5), 1.0 if vis else 0.0)
+	var mv: PackedFloat32Array = core.sync(cb_pos, cb_vel, cb_ang, cb_aux, cb_fix, n, tick_n if sep else -1, moon_ship.slot if moon_ship != null and not moon_ship.dead else -1, pslot)
+	for i in range(0, mv.size(), 4):
+		(core_ships[int(mv[i])] as BShip).pos = Vector3(mv[i + 1], mv[i + 2], mv[i + 3])
+	if pslot >= 0:
+		core.set_basis(pslot, Basis(ps.q))
+
+func _core_fix(n: int, s: BShip) -> void:
+	core_dirty = true
+	core_ships[n] = s
+	if s.ki == -2:
+		s.ki = core_ki.get(s.kind, -1)
+	var i := n * 7
+	cb_fix[i] = s.rad * (0.9 if s.hp_max > 1000.0 else 1.0)
+	cb_fix[i + 1] = s.k
+	cb_fix[i + 2] = s.side
+	cb_fix[i + 3] = s.ki
+	cb_fix[i + 4] = float(s.id % 97) / 97.0
+	cb_fix[i + 5] = s.rad
+	cb_fix[i + 6] = s.id
 
 const TOMB_ID := 9999999
 
@@ -3329,9 +3615,20 @@ func ai_fighter(s: BShip, dt: float) -> void:
 		if s.side == 0:
 			exclude(s, aura() - 300.0)
 		return
-	var aim := lead_point(s.pos, tg, 760.0 if big else 1300.0)
-	var err := turn_toward(s, aim, dt, float(d["turn"]))
-	move_fwd(s, spd * 0.9 if dist < 260.0 else spd, dt)
+	var err := 0.0
+	if core != null:   # Build 75：預判、轉向、前進合成一次 C++ 呼叫（算式與下面相同）
+		var sr: Transform3D = core.steer(s.pos, Vector3(s.h, s.p, s.roll), tg.pos, tg.vel, Vector4(760.0 if big else 1300.0, float(d["turn"]), spd, dt))
+		var sa := sr.basis.x
+		s.h = sa.x
+		s.p = sa.y
+		s.roll = sa.z
+		s.vel = sr.basis.y
+		err = sr.basis.z.x
+		s.pos = sr.origin
+	else:
+		var aim := lead_point(s.pos, tg, 760.0 if big else 1300.0)
+		err = turn_toward(s, aim, dt, float(d["turn"]))
+		move_fwd(s, spd * 0.9 if dist < 260.0 else spd, dt)
 	if s.side == 0:
 		exclude(s, aura() - 300.0)
 	if err < 0.1 and dist < (1100.0 if big else 900.0):
@@ -4201,12 +4498,13 @@ func _process(delta: float) -> void:
 	flak.go()
 	_pf("ai", t0)
 	t0 = Time.get_ticks_usec()
-	_separate_caps()
+	if core == null:   # 有原生核心時由 _core_sync 一併處理
+		_separate_caps()
 	_step_player(dt)
 	_pf("caps+player", t0)
 	t0 = Time.get_ticks_usec()
 	if core != null:
-		_core_sync()
+		_core_sync(true)
 		_core_step(dt)
 	_step_shots(dt)
 	_pf("shots", t0)
@@ -4389,16 +4687,19 @@ func _update_doom_visuals(dt: float) -> void:
 	if gt < float(T["DOOM"]):
 		return
 	var p := clampf((gt - float(T["DOOM"])) / (float(T["IMPACT"]) - float(T["DOOM"])), 0.0, 1.0)
-	var raise := _smooth(p / 0.35)
-	var th := pow(clampf((p - 0.4) / 0.6, 0.0, 1.0), 2.2)
-	var grow := _smooth((p - 0.15) / 0.3)
-	sword.visible = p > 0.12
-	var hands := _pose_tomb_arms(raise, th)   # 雙臂舉到頭頂 → 握劍往前下方刺
-	var sc := 0.25 + 0.75 * grow
-	sword.scale = Vector3.ONE * sc
-	sword.position = Vector3(hands.x, hands.y - 9800.0 * sc, hands.z)
-	doom_light.global_position = sword.position
-	doom_light.light_energy = (3.0 + raise * 3.0 + th * 11.0) * 4.0
+	var q := _doom_pose(p)
+	var th: float = q["stab"]
+	var wind: float = q["wind"]
+	sword.visible = p > 0.11
+	var hands := _pose_tomb_arms(q["raise"], q["pitch"], th, q["tilt"])
+	sword.position = hands
+	sword.rotation.x = -deg_to_rad(q["tilt"])
+	sword_body.scale.y = maxf(0.02, q["grow"])
+	var glow := 0.75 + 0.25 * sin(gt * 9.0) * wind * (1.0 - th) + wind * 0.35 + th * 0.5 + (0.5 if impacted else 0.0)
+	for m in sword_mats:
+		(m[0] as StandardMaterial3D).albedo_color.a = minf(1.0, float(m[1]) * glow)
+	doom_light.global_position = hands + Vector3(0, -2500, 900)
+	doom_light.light_energy = (2.0 + float(q["raise"]) * 2.0 + wind * 3.0 + th * 9.0) * 4.0
 	if sky_mat != null:
 		sky_doom = minf(1.0, sky_doom + dt * 0.12)
 		sky_mat.set_shader_parameter("doom", sky_doom)
@@ -4414,10 +4715,11 @@ func _update_doom_visuals(dt: float) -> void:
 
 func _render_ships() -> void:
 	var by_kind := {}
-	for list in [allies, enemies]:
+	if core != null and core_dirty:   # 艦隊有增減時才重整（原生核心處理不到的艦種：玻璃穹頂、導引光束）
+		core_dirty = false
+		core_rest_l = (allies + enemies).filter(func(x): return core_rest.has(x.kind))
+	for list in ([core_rest_l] if core != null else [allies, enemies]):
 		for s in list:
-			if core != null and not core_rest.has(s.kind):   # 原生核心會處理
-				continue
 			if s.dead or s.hidden or (s.is_player and (pl["dead"] or (cam_mode == 1 and not death.out and not cine.on and not cine.photo))):
 				continue
 			if not by_kind.has(s.kind):
@@ -4553,8 +4855,12 @@ func _update_cam(dt: float) -> void:
 		var T: Dictionary = data["T"]
 		var pd := clampf((gt - float(T["DOOM"])) / (float(T["IMPACT"]) - float(T["DOOM"])), 0.0, 1.0)
 		var pa := clampf((gt - float(T["IMPACT"])) / (float(T["WHITE"]) - float(T["IMPACT"])), 0.0, 1.0)
-		cam.global_position = Vector3(2600.0 - pa * 500.0, 3800.0 - pd * 1200.0 + pa * 500.0, TOMB_POS.z + 10800.0 + pa * 600.0)
-		cam.look_at(Vector3(0, lerpf(7800.0, 3800.0, _smooth(pd)) - pa * 800.0, TOMB_POS.z + 800.0), Vector3.UP)
+		var dq := _doom_pose(pd)   # 斜側面看舉劍、蓄力時緩緩推近；下捅時跟著往下，衝擊後拉開
+		var dk: float = dq["stab"]
+		var dw: float = dq["wind"]
+		var o := _smooth(pd / 0.3)
+		cam.global_position = Vector3(lerpf(lerpf(3400.0, 4300.0, o) - dw * 400.0, 2600.0, dk) - pa * 500.0, lerpf(lerpf(3400.0, 2500.0, o), 2600.0, dk) + pa * 500.0, TOMB_POS.z + lerpf(lerpf(10800.0, 7400.0, o) - dw * 600.0, 10800.0, dk) + pa * 600.0)
+		cam.look_at(Vector3(0, lerpf(lerpf(4600.0, 4500.0, o), 2700.0, dk) + pa * 300.0, TOMB_POS.z + 800.0), Vector3.UP)
 		cam.fov = 64.0
 		return
 	if role == "commander":

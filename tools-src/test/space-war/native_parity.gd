@@ -13,8 +13,8 @@ func _ready() -> void:
 		kd.append_array([float(b.fleets[kind]["sc"]), ce.x, ce.y, ce.z])
 	c.set_kinds(kd)
 	var ks: Array = b.fleets.keys()
-	for i in range(b.core_n): b.core_buf[i * 19 + 9] = ks.find(b.core_ships[i].kind)
-	c.sync(b.core_buf, b.core_n)
+	for i in range(b.core_n): b.cb_fix[i * 7 + 3] = ks.find(b.core_ships[i].kind)
+	c.sync(b.cb_pos, b.cb_vel, b.cb_ang, b.cb_aux, b.cb_fix, b.core_n, -1, -1, -1)
 	c.set_basis(b.pl["ship"].slot, Basis(b.pl["ship"].q))
 	# 姿態
 	var r: Array = c.pack_ships(1024, 16384)
@@ -22,7 +22,7 @@ func _ready() -> void:
 	var cnt := {}
 	for i in range(b.core_n):
 		var s = b.core_ships[i]
-		if s.hidden or b.core_buf[i * 19 + 13] < 0.5: continue
+		if s.hidden or b.cb_aux[i].z < 0.5: continue
 		var ki := ks.find(s.kind)
 		var at: int = r[1][ki] + cnt.get(ki, 0)
 		cnt[ki] = cnt.get(ki, 0) + 1
@@ -95,4 +95,47 @@ func _ready() -> void:
 		if not h.is_empty(): hit += 1
 		if h.is_empty() == e.is_empty() and (h.is_empty() or b.core_ships[int(e[0][0])] == h[0]): same += 1
 	print("EQ 砲彈 3000 發 命中 ", hit, " 結果相同 ", same)
+	# 轉向：連續 200 步
+	var sd := 0.0
+	for i in range(80):
+		var s = b.BShip.new()
+		s.pos = Vector3(randf_range(-3000, 3000), randf_range(-900, 900), randf_range(-3000, 3000))
+		s.h = randf_range(-3, 3)
+		var t2 = tg[randi() % tg.size()]
+		var hp3 := Vector3(s.h, 0, 0)
+		var q: Vector3 = s.pos
+		for k in range(200):
+			var near: bool = s.pos.distance_to(t2.pos) < 260.0
+			b.turn_toward(s, b.lead_point(s.pos, t2, 1300.0), 1.0 / 60.0, 1.7)
+			b.move_fwd(s, 105.0 * (0.9 if near else 1.0), 1.0 / 60.0)
+			var o: Transform3D = c.steer(q, hp3, t2.pos, t2.vel, Vector4(1300.0, 1.7, 105.0, 1.0 / 60.0))
+			hp3 = o.basis.x
+			q = o.origin
+		sd = maxf(sd, q.distance_to(s.pos))
+	print("EQ 轉向 80 架 200 步 最大位置差 %.4f m" % sd)
+	# 大艦排斥：同一組重疊的艦，兩邊各跑 20 幀
+	b.core = null
+	var caps: Array = (b.allies + b.enemies).filter(func(x): return not x.dead and x.hp_max > 1000.0 and x != b.moon_ship).slice(0, 40)
+	b.allies = caps.filter(func(x): return x.side == 0)
+	b.enemies = caps.filter(func(x): return x.side == 1)
+	b.moon_ship = null
+	caps = b.allies + b.enemies
+	for x in caps: x.pos = Vector3(randf_range(-700, 700), randf_range(-300, 300), randf_range(-700, 700))
+	var p0: Array = caps.map(func(x): return x.pos)
+	var pos := PackedVector3Array(p0)
+	var z := PackedVector3Array()
+	z.resize(caps.size())
+	var fx := PackedFloat32Array()
+	for x in caps: fx.append_array([x.rad * 0.9, 1.0, x.side, 0, 0, x.rad, x.id])
+	for f in range(20):
+		b.tick_n = f
+		b._separate_caps()
+		var mv: PackedFloat32Array = c.sync(pos, z, z, z, fx, caps.size(), f, -1, -1)
+		for i in range(0, mv.size(), 4): pos[int(mv[i])] = Vector3(mv[i + 1], mv[i + 2], mv[i + 3])
+	var md := 0.0
+	var tot := 0.0
+	for i in range(caps.size()):
+		md = maxf(md, pos[i].distance_to(caps[i].pos))
+		tot = maxf(tot, pos[i].distance_to(p0[i]))
+	print("EQ 排斥 ", caps.size(), " 艘 推開最多 %.0f m 兩邊最大差 %.3f m" % [tot, md])
 	get_tree().quit()

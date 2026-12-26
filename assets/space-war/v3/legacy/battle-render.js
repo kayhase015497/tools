@@ -182,38 +182,111 @@ function updateShieldViz() {
   }
 }
 
-/* ── 鐵墓的兩隻主臂（最上面那一對）：獨立零件，繞肩膀轉動——末日時雙臂舉起、握住巨劍、向下刺 ──
- * 轉軸：先繞「前後軸」把手臂由水平舉到頭頂（雙手在頭頂中線相會握劍柄），再繞「左右軸」往前下壓。 */
+/* ── 鐵墓的兩隻主臂（最上面那一對）：獨立零件，只在末日時動作 ── */
+/* v3 build 72：手臂從手肘切成上臂與前臂（模型本來是一整根直的）。平常完全打直，和原模型一樣；末日時才屈肘 */
+function clipArm(geo, ox, oy, sg, cut, upper) {   // 以 |x|＝cut 的平面切三角形；座標改成以關節為原點
+  const src = geo.index ? geo.toNonIndexed() : geo, names = Object.keys(src.attributes), A = names.map((n) => src.attributes[n]), out = names.map(() => []), P = src.attributes.position, d = (i) => (P.getX(i) + ox) * sg - cut, ix = names.indexOf('position');
+  const vert = (i, k, t) => A.forEach((a, n) => { for (let c = 0; c < a.itemSize; c++) { let v = a.getComponent(i, c); if (t != null) v += (a.getComponent(k, c) - v) * t; if (n === ix) v += c === 0 ? ox - (upper ? 0 : sg * cut) : c === 1 ? oy : 0; out[n].push(v); } });
+  for (let t = 0; t < P.count; t += 3) { const poly = []; for (let e = 0; e < 3; e++) { const a = t + e, q = t + (e + 1) % 3, da = d(a), dq = d(q), ia = upper ? da <= 0 : da >= 0, iq = upper ? dq <= 0 : dq >= 0; if (ia) poly.push([a]); if (ia !== iq) poly.push([a, q, da / (da - dq)]); } for (let e = 1; e + 1 < poly.length; e++) for (const v of [poly[0], poly[e], poly[e + 1]]) vert(...v); }
+  const g = new THREE.BufferGeometry(); names.forEach((n, k) => g.setAttribute(n, new THREE.Float32BufferAttribute(out[k], A[k].itemSize))); return out[0].length ? g : null;
+}
+const TARM_U = 41, TARM_F = 34;   // 上臂、前臂（到手腕）的長度，單位同模型
+/* 手拆成手掌、四指兩節、拇指（模型本來就是分開的小塊），握劍時才捲起來。座標以肘為原點、手指朝 sg·X */
+function buildHand(geo, mat, sg, sc) {
+  const P = geo.attributes.position, names = Object.keys(geo.attributes), bin = { palm: [], th: [] }, fing = []; let tz = 0, ty = 0;
+  for (let t = 0; t < P.count; t += 3) {
+    const X = [0, 1, 2].map((e) => P.getX(t + e) * sg / sc), Y = [0, 1, 2].map((e) => P.getY(t + e) / sc), Z = [0, 1, 2].map((e) => P.getZ(t + e) / sc), mn = Math.min(...X), mx = Math.max(...X), ay = Math.min(...Y.map(Math.abs));
+    const k = mn < 35 || (mx < 42 && Math.max(...Z.map(Math.abs)) > .55 && ay < 4.35 && mx - mn < .1) ? 'palm' : mn < 40.5 || ay > 7 ? 'th' : (mx < 50.6 ? 'a' : 'b') + clamp(Math.round(((Y[0] + Y[1] + Y[2]) / 3 + 3.7) / 2.45), 0, 3);
+    (bin[k] = bin[k] || []).push(t); if (mn > 57) tz += Z[0]; if (k === 'th') ty += Y[0];
+  }
+  const cz = Math.sign(tz) || 1, side = Math.sign(ty) || 1, piv = { palm: [34, 0], th: [37.7, side * 4.4] }, H = { root: new THREE.Group(), sg, cz, side, fing };
+  for (let f = 0; f < 4; f++) { const y = f * 2.45 - 3.7; piv['a' + f] = [41.3, y]; piv['b' + f] = [50.2, y]; }
+  for (const k in bin) {
+    const g = new THREE.BufferGeometry(), [ox, oy] = piv[k]; for (const n of names) { const a = geo.attributes[n], o = []; for (const t of bin[k]) for (let e = 0; e < 3; e++) for (let c = 0; c < a.itemSize; c++) o.push(a.getComponent(t + e, c) - (n !== 'position' ? 0 : c === 0 ? ox * sg * sc : c === 1 ? oy * sc : 0)); g.setAttribute(n, new THREE.Float32BufferAttribute(o, a.itemSize)); }
+    const m = new THREE.Mesh(g, mat); m.frustumCulled = false; H[k] = m;
+  }
+  const at = (m, a, q) => m.position.set((a[0] - q[0]) * sg * sc, (a[1] - q[1]) * sc, 0); at(H.th, piv.th, piv.palm); H.root.add(H.palm, H.th); H.root.position.x = sg * 34 * sc;
+  for (let f = 0; f < 4; f++) { const A = H['a' + f], B = H['b' + f]; at(A, piv['a' + f], piv.palm); at(B, piv['b' + f], piv['a' + f]); A.add(B); H.root.add(A); fing[side > 0 ? 3 - f : f] = [A, B]; }   // 由食指（拇指側）排到小指
+  H.grip = new THREE.Object3D(); H.grip.position.set(sg * 2.4 * sc, 0, cz * 3 * sc); H.root.add(H.grip);   // 握拳後掌中空隙的中心＝劍柄
+  H.thq = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(sg * .9, side * .43, 0).normalize(), new THREE.Vector3(-sg * .15, -side * .15, cz).normalize());
+  /* 靜止時的手：手指放鬆微彎的固定姿勢，合成一個網格 */
+  curlHand(H, 0); H.root.updateMatrixWorld(true); const inv = H.root.matrixWorld.clone().invert(), parts = []; H.root.traverse((m) => { if (m.isMesh) parts.push(m.geometry.clone().applyMatrix4(inv.clone().multiply(m.matrixWorld))); });
+  const rg = new THREE.BufferGeometry(); for (const n of names) { const L = parts.map((g) => g.attributes[n].array), o = new Float32Array(L.reduce((a, v) => a + v.length, 0)); let q = 0; for (const v of L) { o.set(v, q); q += v.length; } rg.setAttribute(n, new THREE.BufferAttribute(o, geo.attributes[n].itemSize)); }
+  H.rest = new THREE.Mesh(rg, mat); H.rest.frustumCulled = false; H.rest.position.copy(H.root.position); H.root.visible = false;
+  H.rq = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -7 * sg * Math.PI / 180).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 42 * cz * Math.PI / 180)); H.rest.quaternion.copy(H.rq); return H;   // 靜止時手腕略內轉、下垂，正面才看得到手指的弧度
+}
+/* 放鬆的手指角度（度，食指→小指）：第一節、第二節。握拳為 125、100 */
+const REST_A = [14, 17, 20, 23], REST_B = [24, 27, 30, 33];
+/* 副手（下面那一對）只需要放鬆的固定姿勢：直接彎頂點。關節點量自模型（+X 側；−X 側左右對稱），依序為指根、指節、指尖 */
+const HAND2 = [[[54.49, 26.67, 14.21], [59.21, 25.22, 16.58], [63.07, 25.75, 18.52]], [[54.98, 28.78, 14.21], [59.75, 27.55, 16.58], [63.66, 28.25, 18.52]], [[55.48, 30.90, 14.21], [60.30, 29.88, 16.58], [64.25, 30.75, 18.52]], [[55.98, 33.02, 14.21], [60.85, 32.21, 16.58], [64.83, 33.25, 18.52]]];
+function relaxHands2(geo) {
+  const P = geo.attributes.position, N = geo.attributes.normal, pa = new Float32Array(P.count * 3), na = new Float32Array(P.count * 3), v = new THREE.Vector3(), n = new THREE.Vector3(), c = new THREE.Vector3(), q = new THREE.Quaternion(), J = [];
+  for (const sg of [1, -1]) for (let f = 0; f < 4; f++) {
+    const [B, K, E] = HAND2[f].map((a) => new THREE.Vector3(a[0] * sg, a[1], a[2])), i = sg > 0 ? f : 3 - f, D = E.clone().sub(B).normalize(), ax = D.clone().cross(new THREE.Vector3(-.44 * sg, .1, .88)).normalize(), rot = (d) => new THREE.Quaternion().setFromAxisAngle(ax, d * Math.PI / 180);   // 往身前內側彎
+    const K2 = K.clone().sub(B).applyQuaternion(rot(REST_A[i])).add(B), E2 = E.clone().sub(K).applyQuaternion(rot(REST_A[i] + REST_B[i])).add(K2); J.push([K, .5, K2, rot(REST_A[i] + REST_B[i] / 2)], [E, .3, E2, rot(REST_A[i] + REST_B[i])]);
+  }
+  for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); n.fromBufferAttribute(N, i); for (const [o, rad, to, qr] of J) if (c.subVectors(v, o).length() < rad) { v.copy(c.applyQuaternion(qr)).add(to); n.applyQuaternion(qr); break; } v.toArray(pa, i * 3); n.toArray(na, i * 3); }
+  geo.setAttribute('position', new THREE.BufferAttribute(pa, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(na, 3)); geo.computeBoundingSphere(); geo.computeBoundingBox();
+}
+function curlHand(H, k) { const d = -H.sg * H.cz * Math.PI / 180; H.fing.forEach(([A, B], i) => { A.rotation.y = d * lerp(REST_A[i], 125, k); B.rotation.y = d * lerp(REST_B[i], 100, k); }); H.th.quaternion.identity().slerp(H.thq, lerp(.15, 1, k)); }
 function buildTombArms(parts) {
-  const pitch = new THREE.Group(), out = { pitch, arm: {}, grip: {} };
+  const root = new THREE.Group(), out = { pitch: root, arm: {}, fore: {}, joint: {}, grip: {}, hand: {}, S: {} };
   for (const k of ['L', 'R']) {
     const ms = parts[k]; if (!ms.length) return null;
     const sg = k === 'L' ? 1 : -1, bb = new THREE.Box3(); ms.forEach((m) => { m.geometry.computeBoundingBox(); bb.union(m.geometry.boundingBox); });
-    const px = sg > 0 ? bb.min.x : bb.max.x, th = ms.find((m) => /thorn/.test(m.material.name || '')) || ms[0], py = (th.geometry.boundingBox.min.y + th.geometry.boundingBox.max.y) / 2, sc = Math.abs(px) / 17;   // 肩關節＝最靠近身體的一端；高度取荊棘環中心；sc＝模型縮放
-    const g = new THREE.Group(); g.position.set(px, 0, 0); ms.forEach((m) => { m.position.set(-px, -py, 0); g.add(m); });
-    const grip = new THREE.Object3D(); grip.position.set(sg * 83 * sc, 0, 0); g.add(grip);   // 掌心位置（距肩 83 單位）
-    out.arm[k] = g; out.grip[k] = grip; pitch.add(g); pitch.position.set(0, py, 0);
+    const px = sg > 0 ? bb.min.x : bb.max.x, th = ms.find((m) => /thorn/.test(m.material.name || '')) || ms[0], py = (th.geometry.boundingBox.min.y + th.geometry.boundingBox.max.y) / 2, sc = Math.abs(px) / 16.09;   // 肩關節＝最靠近身體的一端；高度取荊棘環中心
+    const up = new THREE.Group(), fo = new THREE.Group(); up.position.set(px, py, 0); fo.position.set(px + sg * TARM_U * sc, py, 0);
+    ms.forEach((m) => { for (const u of [true, false]) { const g = clipArm(m.geometry, -px, -py, sg, TARM_U * sc, u); if (g && !u && /hand/.test(m.material.name || '')) { const H = buildHand(g, m.material, sg, sc); fo.add(H.root, H.rest); out.hand[k] = H; out.grip[k] = H.grip; } else if (g) { const q = new THREE.Mesh(g, m.material); q.frustumCulled = false; (u ? up : fo).add(q); } } });
+    const jm = ms.find((m) => /armor/.test(m.material.name || '')) || ms[0], j = new THREE.Mesh(new THREE.IcosahedronGeometry(4.1 * sc, 1), jm.material); j.visible = false; j.frustumCulled = false; fo.add(j);   // 肘關節（打直時不顯示）
+    if (!out.hand[k]) return null; root.add(up, fo); Object.assign(out, { sc }); out.arm[k] = up; out.fore[k] = fo; out.joint[k] = j; out.S[k] = new THREE.Vector3(px, py, 0);
   }
   return out;
 }
-const ARM_RAISE = THREE.MathUtils.degToRad(99.7), ARM_THRUST = THREE.MathUtils.degToRad(40);   // 舉起角（雙手在頭頂相會）、下刺時前傾角
-function poseTombArms(raise, thrust) {
-  if (!tombArms) return;
-  tombArms.arm.L.rotation.z = ARM_RAISE * raise; tombArms.arm.R.rotation.z = -ARM_RAISE * raise; tombArms.pitch.rotation.x = ARM_THRUST * thrust;
+/* 末日動作（使用者指定：屈肘抓著劍往下捅，手肘 80～90 度）。p＝DOOM→IMPACT 的進度 0～1，與 godot/scripts/battle.gd 的 _doom_pose 相同
+ *   0.04～0.28 舉起合握 → 0.12～0.36 劍身長出 → 停住蓄力 → 0.70～0.86 再抬高 → 0.86～1 猛力下捅，落地＝IMPACT
+ * raise 舉起；pitch 雙手繞肩的角度（度；0＝正上方，135＝腰前）；tilt 劍身前傾；stab 下捅進度；grow 劍身長度 */
+function doomPose(p) {
+  const e = (a, b) => smooth(clamp((p - a) / (b - a), 0, 1)), stab = Math.pow(clamp((p - .86) / .14, 0, 1), 2.4), wind = e(.70, .86);
+  return { raise: e(.04, .28), pitch: lerp(lerp(26, 15, wind), 135, stab), tilt: lerp(lerp(9, 15, wind), 4.7, stab), stab, wind, grow: e(.12, .36) };
+}
+const _ah = new THREE.Vector3(), _an = new THREE.Vector3(), _ap = new THREE.Vector3(), _ae = new THREE.Vector3(), _ax = new THREE.Vector3(), _aw = new THREE.Vector3(), _ay = new THREE.Vector3(), _aX = new THREE.Vector3(), _aZ = new THREE.Vector3(), _am = new THREE.Matrix4(), _aq = new THREE.Quaternion(), _aq2 = new THREE.Quaternion(), TARM_REACH = 52.5;   // 肩到劍柄的距離（手肘約 85 度）
+/* 以 X＝sg·dir、Y 盡量靠近 up 的姿態 */
+function armBasis(q, dir, up, sg) { _aX.copy(dir).multiplyScalar(sg); _ay.copy(up).addScaledVector(_aX, -up.dot(_aX)).normalize(); _aZ.crossVectors(_aX, _ay); return q.setFromRotationMatrix(_am.makeBasis(_aX, _ay, _aZ)); }
+function poseTombArms(raise, pitchDeg, stab, tiltDeg) {
+  const A = tombArms; if (!A) return; const a = THREE.MathUtils.degToRad(pitchDeg), tl = THREE.MathUtils.degToRad(tiltDeg), sc = A.sc, t = raise, wr = smooth(clamp((t - .35) / .65, 0, 1)), Lu = TARM_U * sc, Lf = TARM_F * sc;
+  for (const k of ['L', 'R']) {
+    const sg = k === 'L' ? 1 : -1, S = A.S[k], U = A.arm[k], F = A.fore[k], H = A.hand[k]; A.joint[k].visible = t > .02; H.root.visible = t > 0; H.rest.visible = t <= 0; curlHand(H, smooth(clamp((t - .6) / .4, 0, 1)));
+    if (t <= 0) { U.quaternion.identity(); F.quaternion.identity(); H.root.quaternion.copy(H.rq); F.position.set(S.x + sg * Lu, S.y, 0); continue; }
+    const r = Math.sqrt((TARM_REACH * sc) ** 2 - S.x * S.x), off = sg * 4.7 * sc, up = _aw.set(0, Math.cos(tl), -Math.sin(tl));   // 劍身方向；雙手沿劍柄一上一下
+    const gx = 0, gy = S.y + Math.cos(a) * r + up.y * off, gz = Math.sin(a) * r + up.z * off; up.multiplyScalar(H.side);   // 拇指朝劍柄末端
+    _ax.set(-sg, 0, .35).normalize();
+    for (let it = 0; it < 3; it++) {   // 手腕的位置取決於前臂方向，疊代幾次就收斂
+      armBasis(_aq, _an.copy(up).multiplyScalar(-_ax.dot(up)).add(_ax).normalize(), up, sg); _ah.copy(H.grip.position).applyQuaternion(_aq);
+      const x1 = gx - _ah.x, y1 = gy - _ah.y, z1 = gz - _ah.z, x0 = S.x + sg * (Lu + Lf), u = 1 - t;
+      _ah.set(u * u * x0 + 2 * u * t * sg * 56 * sc + t * t * x1, u * u * S.y + 2 * u * t * (S.y + 42 * sc) + t * t * y1, 2 * u * t * 24 * sc + t * t * z1);   // 由打直的姿勢沿弧線移到握劍位置（二次貝茲）
+      _an.subVectors(_ah, S); const d = Math.min(_an.length(), (Lu + Lf) * .9999); _an.normalize(); _ap.set(sg, -.15 + .4 * stab, .30 - .65 * stab); _ap.addScaledVector(_an, -_ap.dot(_an)).normalize();   // 手肘朝兩側張開
+      const c = clamp((Lu * Lu + d * d - Lf * Lf) / (2 * Lu * d), -1, 1); _ae.copy(S).addScaledVector(_an, Lu * c).addScaledVector(_ap, Lu * Math.sqrt(1 - c * c)); _ax.subVectors(_ah, _ae).normalize();
+    }
+    const X = _an.set(sg, 0, 0); U.quaternion.setFromUnitVectors(X, _ap.subVectors(_ae, S).normalize()); F.position.copy(_ae);
+    F.quaternion.setFromUnitVectors(X, _ax).slerp(armBasis(_aq2, _ax, up, sg), wr);   // 前臂跟著手轉
+    _aq2.copy(F.quaternion).invert().multiply(_aq); H.root.quaternion.copy(H.rq).slerp(_aq2, wr);
+  }
 }
 
 /* ── 末日視覺：巨劍與衝擊波 ── */
+const SWORD_LEN = 6000;   // 握柄到劍尖（公尺）
 const doomObj = { sword: null, light: null, waveS: null, waveR: null };
 function buildDoomVisuals() {
   const sw = new THREE.Group();
   const hot = new THREE.Color(5, 1.3, 1.8), core = new THREE.Color(9, 8, 8);
   const mk = (geo, col, op) => new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false }));
-  const blade = mk(new THREE.ConeGeometry(190, 9000, 4, 1), hot, 0.8); blade.rotation.x = Math.PI; blade.position.y = 4500; blade.rotation.y = Math.PI / 4;
-  const bladeCore = mk(new THREE.ConeGeometry(60, 9000, 4, 1), core, 0.95); bladeCore.rotation.x = Math.PI; bladeCore.position.y = 4500; bladeCore.rotation.y = Math.PI / 4;
-  const guard = mk(new THREE.BoxGeometry(2600, 150, 260), hot, 0.85); guard.position.y = 9100;
-  const grip = mk(new THREE.CylinderGeometry(70, 70, 2400, 8), hot, 0.8); grip.position.y = 10400;
-  const halo = glowSprite(0xff3a55, 6000, 0.8, 1.6); halo.position.y = 120;
-  sw.add(blade, bladeCore, guard, grip, halo); sw.visible = false; scene.add(sw);
+  /* 原點＝雙手握柄處，劍尖朝下（−Y）；劍身另成一組，長出來時只拉長劍身 */
+  const LB = SWORD_LEN - 330, body = new THREE.Group(), cone = (r, col, op) => { const g = new THREE.ConeGeometry(r, LB, 4, 1); g.rotateX(Math.PI); g.rotateY(Math.PI / 4); g.translate(0, -LB / 2, 0); const m = mk(g, col, op); m.scale.z = .34; return m; };
+  const blade = cone(235, hot, .26), bladeCore = cone(48, core, .42); body.add(blade, bladeCore); body.position.y = -330;
+  const guard = mk(new THREE.BoxGeometry(1500, 110, 170), hot, .6); guard.position.y = -330;
+  const grip = mk(new THREE.CylinderGeometry(78, 78, 1000, 10), hot, .55); grip.position.y = 130; const pom = mk(new THREE.SphereGeometry(130, 12, 8), hot, .6); pom.position.y = 680;
+  const halo = glowSprite(0xff3a55, 4200, 0, 1.6); halo.position.y = -SWORD_LEN; sw.rotation.order = 'YXZ'; doomObj.body = body; doomObj.halo = halo; doomObj.mats = [[blade.material, .26], [bladeCore.material, .42]];
+  sw.add(body, guard, grip, pom, halo); sw.visible = false; scene.add(sw);
   const L = new THREE.PointLight(0xff4060, 0, 16000, 1.1); scene.add(L);
   const waveMat = window.SW2.nodes.fresnelShellMaterial('wave');
   const ws = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 40), waveMat); ws.visible = false; ws.frustumCulled = false; scene.add(ws);
@@ -222,7 +295,7 @@ function buildDoomVisuals() {
   doomObj.sword = sw; doomObj.light = L; doomObj.waveS = ws; doomObj.waveR = wr;
 }
 const SWORD_END = MOBIUS_CY, WAVE_Z = TOMB_POS.z + MOBIUS_OFF;   // 衝擊中心＝紐帶中心（巨劍刺穿 ∞ 交叉點的位置）
-const _hv = new THREE.Vector3(), _hv2 = new THREE.Vector3(), SWORD_GRIP = 9800;   // 巨劍組：原點在劍尖；雙手握在護手上方 +9800 處
+const _hv = new THREE.Vector3(), _hv2 = new THREE.Vector3();
 /* ── 艦載飛彈的彈體（InstancedMesh）：圓柱彈身＋尖頭＋尾部噴口＋四片尾翼，朝彈頭方向；火焰與煙跡由 sw-sim 的粒子／光束負責 ── */
 const MSL_CAP = 160, mslMesh = (() => {
   const P = [], Nn = [], I = []; const add = (g, tr) => { g = g.clone(); if (tr) tr(g); const ni = P.length / 3, pos = g.attributes.position, nor = g.attributes.normal, idx = g.index; for (let i = 0; i < pos.count; i++) { P.push(pos.getX(i), pos.getY(i), pos.getZ(i)); Nn.push(nor.getX(i), nor.getY(i), nor.getZ(i)); } for (let i = 0; i < idx.count; i++) I.push(idx.getX(i) + ni); };
@@ -248,14 +321,14 @@ function updateMissileViz() {
 function updateDoomVisuals(dt) {
   const D = doomObj; if (!D.sword) return;
   if (G.mode === 'script' && G.t >= T.DOOM) {
-    const p = clamp((G.t - T.DOOM) / (T.IMPACT - T.DOOM), 0, 1), raise = smooth(clamp(p / 0.35, 0, 1)), th = Math.pow(clamp((p - 0.4) / 0.6, 0, 1), 2.2), grow = smooth(clamp((p - 0.15) / 0.3, 0, 1));
-    poseTombArms(raise, th);   // 雙臂舉到頭頂 → 握劍往前下方刺
-    D.sword.visible = p > 0.12;   // 刺下後劍留在原位，一路演到結尾
-    if (tombArms) { tombMeshes.updateMatrixWorld(true); tombArms.grip.L.getWorldPosition(_hv); tombArms.grip.R.getWorldPosition(_hv2); _hv.add(_hv2).multiplyScalar(0.5); } else _hv.set(TOMB_POS.x, TOMB_POS.y + 6200, TOMB_POS.z);
-    const sc = 0.25 + 0.75 * grow; D.sword.scale.setScalar(sc); D.sword.position.set(_hv.x, _hv.y - SWORD_GRIP * sc, _hv.z);   // 劍柄始終握在雙手之間
-    D.light.position.copy(D.sword.position); D.light.intensity = 3 + raise * 3 + th * 11;
+    const p = clamp((G.t - T.DOOM) / (T.IMPACT - T.DOOM), 0, 1), q = doomPose(p), th = q.stab;
+    poseTombArms(q.raise, q.pitch, th, q.tilt); D.sword.visible = p > .11;   // 刺下後劍留在原位，一路演到結尾
+    if (tombArms) { tombMeshes.updateMatrixWorld(true); tombArms.grip.L.getWorldPosition(_hv); tombArms.grip.R.getWorldPosition(_hv2); _hv.add(_hv2).multiplyScalar(.5); } else _hv.set(TOMB_POS.x, TOMB_POS.y + 5400 - 4400 * th, TOMB_POS.z + 1800 * th);
+    D.sword.position.copy(_hv); D.sword.rotation.x = -THREE.MathUtils.degToRad(q.tilt); D.body.scale.y = Math.max(.02, q.grow);   // 劍柄始終握在雙手之間
+    const hit = G.t >= T.IMPACT ? 1 : 0, ch = .75 + .25 * Math.sin(G.t * 9) * q.wind * (1 - th); D.mats.forEach(([m, o]) => { m.opacity = Math.min(1, o * (ch + q.wind * .35 + th * .5 + hit * .5)); }); D.halo.material.opacity = Math.max(q.wind * .22, th * .8);
+    D.light.position.set(_hv.x, _hv.y - 2500, _hv.z + 900); D.light.intensity = 2 + q.raise * 2 + q.wind * 3 + th * 9;
     sky.material.uniforms.uDoom.value = Math.min(1, sky.material.uniforms.uDoom.value + dt * 0.12);
-    tombGlow.material.opacity = 0.6 + 0.4 * th;
+    tombGlow.material.opacity = .3 + .6 * th;
     if (G.t >= T.IMPACT) {
       const r = G.waveR; D.waveS.visible = D.waveR.visible = true; D.waveS.position.set(TOMB_POS.x, SWORD_END, WAVE_Z); D.waveR.position.copy(D.waveS.position);
       D.waveS.scale.setScalar(Math.max(1, r)); D.waveR.scale.setScalar(Math.max(1, r)); D.waveS.material.uniforms.uA.value = clamp(1 - (G.t - T.IMPACT) / 20, 0, 1) * 0.9 + 0.1;
@@ -288,8 +361,9 @@ function placeCamera(dt) {
   if (G.doom === 0 && directorCamera(dt)) { fovT = PHOTO.on ? PHOTO.fov : DIR.fov; speedFx = 0; if (DIR.first || DIR.t < dt * 1.5) fovCur = fovT; }
   else if (G.doom > 0) {            // 過場：從艦隊後上方望向鐵墓；巨劍降下時鏡頭跟著下移，衝擊後拉開看衝擊波掃來
     const pd = clamp((G.t - T.DOOM) / (T.IMPACT - T.DOOM), 0, 1), pa = clamp((G.t - T.IMPACT) / (T.WHITE - T.IMPACT), 0, 1);
-    camera.position.set(2600 - pa * 500, 3800 - pd * 1200 + pa * 500, TOMB_POS.z + 10800 + pa * 600); camera.up.set(0, 1, 0);
-    camera.lookAt(0, lerp(7800, 3800, smooth(pd)) - pa * 800, TOMB_POS.z + 800); fovT = 64;
+    const q = doomPose(pd), k = q.stab, o = smooth(clamp(pd / .3, 0, 1));   // 斜側面看舉劍、蓄力時緩緩推近；下捅時跟著往下，衝擊後拉開
+    camera.position.set(lerp(lerp(3400, 4300, o) - q.wind * 400, 2600, k) - pa * 500, lerp(lerp(3400, 2500, o), 2600, k) + pa * 500, TOMB_POS.z + lerp(lerp(10800, 7400, o) - q.wind * 600, 10800, k) + pa * 600); camera.up.set(0, 1, 0);
+    camera.lookAt(0, lerp(lerp(4600, 4500, o), 2700, k) + pa * 300, TOMB_POS.z + 800); fovT = 64;
   } else if (G.role === 'gunner' && gunnerCamera()) {
     fovT = GUN.fov; speedFx = 0;
   } else if (G.role === 'commander') {
@@ -393,7 +467,7 @@ function setupRender(a) {
     const armParts = { L: [], R: [] };
     a.irontomb.parts.forEach((p) => {
       const m = p.material; darkenTomb(m); const me = new THREE.Mesh(p.geometry, m); me.frustumCulled = false; const sd = /_a([LR])$/.exec(m.name || '');
-      if (sd) armParts[sd[1]].push(me); else tombMeshes.add(me);
+      if (sd) armParts[sd[1]].push(me); else { if (me.material.name === 'hand') relaxHands2(me.geometry); tombMeshes.add(me); }
     });
     tombArms = buildTombArms(armParts); if (tombArms) tombMeshes.add(tombArms.pitch);
     tombMeshes.position.copy(TOMB_POS); tombMeshes.scale.setScalar(TOMB_SCALE); scene.add(tombMeshes);

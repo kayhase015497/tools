@@ -63,8 +63,8 @@ tools/
 
 ## 太空戰專案目標（使用者 2026-10-24 指定，務必記住）
 - **以網頁 v2 版（`gadget/space-war-battle-v2.html`）為基礎，大幅提升畫面品質。** 玩法、劇本、UI 以 v2 為基礎。
-- **2026-12-24 起主線是網頁 v3**（`gadget/space-war-battle-v3.html`），`docs/space-war/ROADMAP-AAA.md` 的 30 批已完成（build 49），目前 build 71。**2026-12-25 使用者下令 Godot 版（`godot/`）跟上並推到 3A 上限**：G1～G9 已完成（目前 Godot build 74），見 `docs/space-war/GODOT-AAA-PLAN.md`；兩版都等試玩回饋。
-- **鐵墓是靜止的、沒有肢體語言**，只有末日毀滅全場時舉劍（使用者 2026-12-25 指定）；不要替它加動作。
+- **2026-12-24 起主線是網頁 v3**（`gadget/space-war-battle-v3.html`），`docs/space-war/ROADMAP-AAA.md` 的 30 批已完成（build 49），目前 build 72。**2026-12-25 使用者下令 Godot 版（`godot/`）跟上並推到 3A 上限**：G1～G9 已完成（目前 Godot build 75），見 `docs/space-war/GODOT-AAA-PLAN.md`；兩版都等試玩回饋。
+- **鐵墓是靜止的、沒有肢體語言**，只有末日毀滅全場時雙手舉劍、屈肘（80～90 度）握拳往下捅（使用者 2026-12-25／26 指定）；不要替它加其他動作。靜止時手指放鬆微彎（固定姿勢，不可伸直）。姿勢在網頁 `battle-render.js` 的 `poseTombArms` 與 `battle.gd` 的 `_pose_tomb_arms`，兩邊一起改。
 - **材質方向**（使用者 2026-12-26 指定）：黑塔空間站要乾淨俐落、白色部分越近越像潔淨陶瓷；人類聯軍是乾淨的金屬板拼接，貼近才有拉絲紋（海軍艦艇感）；軍團航母的甲殼質感維持不動。**不要加髒污、刮痕、雜亂板塊。** 近距離細節在 `godot/shaders/near.gdshaderinc` 與 `assets/space-war/v3/engine/near-detail.js`，兩邊公式要一起改；改完跑 `wgsl.js`＋`shader-scope.js`。
 - **防空快砲的甩動只能來自追瞄**（使用者 2026-12-26 指定）：砲塔慣性＋轉速上限，戰機急轉、掠過、換目標時自然拉出弧線；不要另外加亂甩。改砲塔參數後要重新對齊命中量，不可偷偷改變難度。
 - **戰鬥體驗以網頁 v2 為標準**（使用者 2026-12-26 指定）：敵軍密度、手感要與 v2 相當。改敵軍數量、防空火力、AI 或平衡後，用 `tools-src/test/space-war/presence.js` 對照 v2／v3；難度問題不要靠減少敵軍來解。
