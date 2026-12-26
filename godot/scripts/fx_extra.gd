@@ -154,7 +154,7 @@ func update(dt: float) -> void:
 var smoke_n := 0
 func _update_smoke() -> void:
 	smoke_n += 1
-	if smoke_n % 2 == 1:   # 隔幀更新就夠（挑選與排序不便宜）
+	if smoke_n % 4 != 0:   # 每 4 幀更新就夠（挑選與排序不便宜；粒子本身照樣每幀動）
 		return
 	var cam_pos: Vector3 = battle.cam.global_position
 	var cands: Array = []   # [優先度（距離越小越優先）, 位置, 尺寸, 強度]
