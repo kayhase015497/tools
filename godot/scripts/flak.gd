@@ -9,7 +9,7 @@ const N := {"frig": 2, "cruis": 5, "ipc": 5, "cap": 6, "hss": 9, "xzd": 10, "moo
 const MAX_VIS := 66   # Build 64：同時看得見的彈鏈上限；超過的砲塔照常結算命中，只是不畫
 const R := {"frig": 1900.0, "cruis": 2400.0, "ipc": 2400.0, "cap": 2600.0, "hss": 2800.0, "xzd": 3000.0, "moon": 5600.0, "whale": 2000.0}
 const DMG := [26.0, 17.0]
-const HIT := [0.036, 0.040]
+const HIT := [0.029, 0.040]
 const GAP := 0.024
 
 class Turret:
