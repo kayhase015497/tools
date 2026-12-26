@@ -15,6 +15,12 @@ Toy 編號：推測是 `70440781352960`（取自正式頁面的遊戲網址，�
 | 看流量 | `toy stats 編號` |
 | 查任何指令的用法 | 後面加 `--help` |
 
+## `toy update [編號] [路徑]` 可用參數（2026-12-26 截圖）
+`--title` 名稱、`--poster` 封面、`--icon` 圖標（≤512KB、≤1024px）、`--category` 分類（GAME 等）、`--theme dark|light`、`--visibility link-only|password|public`、`--access-password`、`--watermark`／`--watermark=false`、`--app-only`／`--app-only=false`、`--activity 活動代碼`（`--activity ""` 取消參加）、`--yes` 直接送審。不傳的項目維持線上現狀。
+- **沒有「支持边看边玩」的開關**，要改只能到網頁的更新頁。
+- 直接打 `toy update` 不加參數，會一步步引導選作品和要改的內容。
+
+## 注意
 - 影片可填 BV 號，或 av 號的純數字。
 - 綁定即時生效，不用審核。一個 Toy 可綁多支影片；一支影片只能綁一個 Toy，已綁別的要先在那邊 unbind。重複綁定不會出錯。
 - `accepts 1 arg(s), received 0`＝指令後面漏填 BV 號。
