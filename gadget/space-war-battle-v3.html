@@ -6,6 +6,15 @@
 <title>[v3] Amphoreus Finale · Battle</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Sans+JP:wght@400;500;700&family=Noto+Sans+KR:wght@400;500;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet"/>
+<!-- 對照表一定要在任何模組（含 modulepreload）之前，否則 Firefox 會拒絕、Chrome 偶爾解析失敗 -->
+<script type="importmap">
+{ "imports": {
+  "three": "../assets/space-war/v2/vendor/three/build/three.webgpu.js",
+  "three/webgpu": "../assets/space-war/v2/vendor/three/build/three.webgpu.js",
+  "three/tsl": "../assets/space-war/v2/vendor/three/build/three.tsl.js",
+  "three/addons/": "../assets/space-war/v2/vendor/three/examples/jsm/"
+} }
+</script>
 <link rel="modulepreload" href="../assets/space-war/v2/vendor/three/build/three.webgpu.js"/>
 <link rel="modulepreload" href="../assets/space-war/v2/vendor/three/build/three.core.js"/>
 <link rel="modulepreload" href="../assets/space-war/v2/vendor/three/build/three.tsl.js"/>
@@ -166,14 +175,6 @@ window.BOOT = (function () {
   </div>
 </div>
 
-<script type="importmap">
-{ "imports": {
-  "three": "../assets/space-war/v2/vendor/three/build/three.webgpu.js",
-  "three/webgpu": "../assets/space-war/v2/vendor/three/build/three.webgpu.js",
-  "three/tsl": "../assets/space-war/v2/vendor/three/build/three.tsl.js",
-  "three/addons/": "../assets/space-war/v2/vendor/three/examples/jsm/"
-} }
-</script>
 <script type="module" src="../assets/space-war/v3/boot.js"></script>
 </body>
 </html>
