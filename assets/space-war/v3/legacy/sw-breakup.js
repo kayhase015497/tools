@@ -5,7 +5,7 @@
  * 斷面（break_face 材質）燃燒熔融：餘燼熱點＋自發光，由 1 降到 0（7 秒）；沿斷面放火焰（4.5 秒）、餘燼與細黑煙尾。
  * 外表沿用完整艦的材質（與艦隊一致），並帶一點燒焦（aDmg）。
  * 效能保護：同時最多 7 組、存活 20 秒（最後 4 秒縮小淡出）、遠離鏡頭（>7 km）不放特效、>22 km 直接略過（Godot 最早布建的設置）。
- * 斷片檔第一次用到時才載入（約 0.5~1.8 MB），載入完成前先只有爆炸；每種艦隨機從 A／B／C 三個方案挑一個。
+ * 斷片檔在標題畫面背景載入並預熱（build 67）；還沒載好就先只有爆炸；每種艦隨機從 A／B／C 三個方案挑一個。
  * 全域介面：SWBreakup.spawn(ship, style)  style 0＝聯軍（橘色餘燼）、1＝軍團（紫色餘燼）
  */
 (function (global) {
@@ -21,6 +21,9 @@
   let hooked = false, loader = null, uTimeNode = null;
 
   /* ── 斷面熔融材質（TSL）：近黑底＋餘燼熱點自發光，burn 由 1 降到 0（移植 ship_break.gdshader 的熔融部分） ── */
+  /* v3 build 67：斷面材質回收重用。每次新建都要重新產生著色器程式碼（一次好幾毫秒，正好發生在大艦爆炸的那一刻） */
+  const matPool = [[], []];
+  const takeMat = (style, col) => { const m = matPool[style].pop() || makeBreakMaterial(col); if (m.uniforms && m.uniforms.uBurn) m.uniforms.uBurn.value = 1; return m; };
   function makeBreakMaterial(emberCol) {
     const nodes = window.SW2.nodes;
     if (!nodes.breakMaterial) return new THREE.MeshStandardMaterial({ color: 0x1a1210, emissive: new THREE.Color(emberCol[0], emberCol[1], emberCol[2]), emissiveIntensity: 1, roughness: 0.95, side: THREE.DoubleSide });
@@ -61,6 +64,7 @@
     }).catch((e) => { console.warn('斷片載入失敗', key, e); return null; }));
   }
 
+  function addDmg(m, part) { if (!m.isBreak && part && part.geometry.attributes.aDmg && !m.geo.attributes.aDmg) m.geo.setAttribute('aDmg', new THREE.BufferAttribute(new Float32Array(m.geo.attributes.position.count).fill(0.8), 1)); }
   function partFor(a, m) {   // 斷片物件 → 對應的完整艦零件（依零件名，找不到就用材質名，再不行用第一個）
     if (!a) return null;
     return a.parts.find((p) => p.name === m.objName) || a.parts.find((p) => p.material && p.material.name === m.matName) || a.parts[0];
@@ -94,7 +98,7 @@
   function build(data, ship, style, snap, a) {
     ensureHook();
     const emberCol = style === 1 ? [0.72, 0.3, 1.0] : [1.0, 0.3, 0.06];
-    const bmat = makeBreakMaterial(emberCol);
+    const bmat = takeMat(style, emberCol);
     const grp = { chunks: [], age: 0, killed: -1, bmat, style, emberCol, fxOn: true, root: new THREE.Group() };
     scene.add(grp.root);
     active.push(grp);
@@ -113,8 +117,8 @@
         let material;
         if (m.isBreak) material = bmat;
         else material = part ? part.material : new THREE.MeshStandardMaterial({ color: 0x556677 });
-        if (!m.isBreak && part && part.geometry.attributes.aDmg && !m.geo.attributes.aDmg) m.geo.setAttribute('aDmg', new THREE.BufferAttribute(new Float32Array(m.geo.attributes.position.count).fill(0.8), 1));
-        const mesh = new THREE.Mesh(m.geo, material); mesh.frustumCulled = false; holder.add(mesh);
+        addDmg(m, part);
+        const mesh = new THREE.Mesh(m.geo, material); holder.add(mesh);   // 畫面外不畫（預設的視錐剔除）
       });
       grp.root.add(holder);
       const out = off.clone().normalize();
@@ -159,7 +163,28 @@
     for (let i = active.length - 1; i >= 0; i--) if (!stepGroup(active[i], dt)) { dispose(active[i]); active.splice(i, 1); }
     for (let i = pending.length - 1; i >= 0; i--) if (!stepGroup(pending[i], dt)) { dispose(pending[i]); pending.splice(i, 1); }
   }
-  function dispose(g) { scene.remove(g.root); }
+  function dispose(g) { scene.remove(g.root); matPool[g.style].push(g.bmat); }
 
-  global.SWBreakup = { spawn, active, update, _cache: cache };
+  /* v3 build 67：標題畫面閒著時，把斷片一個一個載好，並在鏡頭前畫一次（縮到看不見）讓著色器先編好；開戰後第一次斷裂就不會頓 */
+  const warmQ = []; let warmOn = null;
+  function warm() {
+    for (const k in FRAG) for (const p of PLANS[k] || ['A', 'B', 'C']) warmQ.push([k, p]);
+    const next = () => {
+      if (warmOn) { if (global.G.started) endWarm(); else { setTimeout(next, 120); return; } }   // 上一個還沒畫完就等，不能蓋掉（否則會永遠留在場景裡）
+      const w = warmQ.shift(); if (!w) return; const key = ASSET_KEY[w[0]], style = w[0] === 'whale' ? 1 : 0;
+      loadFrag(FRAG[w[0]], w[1], key).then((data) => {
+        if (data && !global.G.started) {
+          const a = assets[key], root = new THREE.Group(), bm = takeMat(style, style ? [0.72, 0.3, 1.0] : [1.0, 0.3, 0.06]);
+          for (const c of data.chunks) for (const m of c.meshes) { const part = partFor(a, m); addDmg(m, part); const mesh = new THREE.Mesh(m.geo, m.isBreak ? bm : part ? part.material : bm); mesh.frustumCulled = false; root.add(mesh); }
+          root.scale.setScalar(1e-5); root.position.copy(camera.position).add(new THREE.Vector3(0, 0, -50).applyQuaternion(camera.quaternion)); scene.add(root); warmOn = { root, bm, style, n: 3 };
+        }
+        setTimeout(next, global.G.started ? 1500 : 250);   // 已經開戰就放慢，只補載檔案
+      });
+    };
+    next();
+  }
+  function endWarm() { scene.remove(warmOn.root); matPool[warmOn.style].push(warmOn.bm); warmOn = null; }
+  function warmTick() { if (warmOn && (global.G.started || --warmOn.n <= 0)) endWarm(); }
+
+  global.SWBreakup = { spawn, active, update, warm, warmTick, _pool: matPool, _cache: cache };
 })(window);

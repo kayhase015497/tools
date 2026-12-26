@@ -196,7 +196,7 @@ func start_kind(k: String) -> void:
 	kinds[k]["first"] = n
 	kinds[k]["count"] = 0
 
-func push(k: String, t: Transform3D, scale_: float, seed_: float, dmg: float) -> void:
+func push(k: String, t: Transform3D, scale_: float, seed_: float, dmg: float, thr: float = 0.0) -> void:
 	if n >= MAXI:
 		return
 	var i := n * 16
@@ -217,6 +217,7 @@ func push(k: String, t: Transform3D, scale_: float, seed_: float, dmg: float) ->
 	data[i + 12] = scale_
 	data[i + 13] = seed_
 	data[i + 14] = dmg
+	data[i + 15] = thr   # 推力：引擎光點與尾焰（engine_fx.gd）用
 	n += 1
 	kinds[k]["count"] += 1
 
