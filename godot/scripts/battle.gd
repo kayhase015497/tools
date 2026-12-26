@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 66   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 67   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -98,6 +98,7 @@ class BShip:
 	var set_home := false
 	var shield_fx_t := -9.0
 	var acc := 0.0
+	var bas := Basis()          # 這一幀的姿態（_render_ships 算好，光點與導引光束沿用）
 	var fl: Array = []        # 防空砲塔（flak.gd）
 	var fl_c: Array = []
 	var fl_t := 0.0
@@ -191,6 +192,7 @@ var grid := [{}, {}]        # 每陣營一份空間格（小型艦艇）；大�
 var big_list := [[], []]
 const CELL := 700.0
 const SMALL_MAX_RAD := 300.0
+const GRID_PAD := 24.0   # 戰機半徑＋隔幀移動的餘裕
 var mouse_dx := 0.0
 var mouse_dy := 0.0
 var pl := {}                # 玩家狀態
@@ -1473,6 +1475,7 @@ func _load_fleets() -> void:
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.mesh = p["mesh"]
 			mm.use_custom_data = true
+			mm.custom_aabb = AABB(Vector3.ONE * -60000.0, Vector3.ONE * 120000.0)
 			mm.instance_count = cap
 			if not vg_kinds.has(kind):
 				_convert_materials(mm.mesh, model)
@@ -1499,6 +1502,7 @@ func _make_shot_render() -> void:
 	m.albedo_color = Color(3.5, 3.5, 3.5, 1.0)
 	bm.material = m
 	shot_mm.mesh = bm
+	shot_mm.custom_aabb = AABB(Vector3.ONE * -60000.0, Vector3.ONE * 120000.0)
 	shot_mm.instance_count = 3000
 	shot_mm.visible_instance_count = 0
 	shot_inst = MultiMeshInstance3D.new()
@@ -1517,6 +1521,7 @@ func _make_glow() -> void:   # 引擎光暈：全艦隊共用一個 MultiMesh（
 	m.shader = load("res://shaders/glow.gdshader")
 	q.material = m
 	glow_mm.mesh = q
+	glow_mm.custom_aabb = AABB(Vector3.ONE * -60000.0, Vector3.ONE * 120000.0)
 	glow_mm.instance_count = 2500
 	glow_mm.visible_instance_count = 0
 	var mi := MultiMeshInstance3D.new()
@@ -1540,31 +1545,61 @@ func _render_glows() -> void:
 		fxe.end_trails()
 		return
 	var n := 0
+	var cap := glow_mm.instance_count
+	var cp := cam.global_position
+	var hide_pl: bool = pl.get("dead", false) or (cam_mode == 1 and not death.out and not cine.on and not cine.photo)
 	for list in [allies, enemies]:
 		for s in list:
-			if s.dead or s.hidden or (s.is_player and (pl["dead"] or (cam_mode == 1 and not death.out and not cine.on and not cine.photo))):
+			if s.dead or s.hidden or (s.is_player and hide_pl):
 				continue
-			if not ENGINE_GLOW.has(s.kind) or (ENGINE_GLOW[s.kind] as Color).v <= 0.0 or not fleets.has(s.kind):
+			var gk: Array = _glow_kind(s.kind)
+			if gk.is_empty():
 				continue
-			var f: Dictionary = fleets[s.kind]
-			var bs := basis_of(s)
-			var len_m: float = float(KMODEL[s.kind][1]) * s.k
-			var far_: bool = s.pos.distance_squared_to(cam.global_position) > 3.6e7 * (1.0 if len_m < 100.0 else 9.0)
+			var len_m: float = gk[1] * s.k
+			var d2: float = s.pos.distance_squared_to(cp)
+			var big: bool = len_m >= 100.0
+			if n >= cap:
+				break
+			var bs: Basis = s.bas
 			var thr: float = clampf(s.thr + (0.5 if (s.is_player and pl["boost"]) else 0.0), 0.0, 1.5)
 			var d := maxf(len_m * 0.05, 1.6) * (0.55 + 0.8 * thr) * (0.85 + 0.3 * sin(gt * 9.0 + float(s.id)))
-			var col: Color = ENGINE_GLOW[s.kind]
-			for a in f["engines"]:
-				if n >= glow_mm.instance_count:
+			var col: Color = gk[2]
+			if d2 > (3.24e8 if big else 4.0e6):   # Build 67：小型艦 2 公里外、大型艦 18 公里外，併成一個光點（6 公里內仍有一條尾跡）
+				var c0: Vector3 = s.pos + bs * ((gk[3] as Vector3) * s.k)
+				glow_mm.set_instance_transform(n, Transform3D(Basis.IDENTITY * (d * 1.25), c0))
+				glow_mm.set_instance_color(n, col)
+				n += 1
+				if d2 < 3.6e7:
+					fxe.add_trail(c0, bs.z, d * (2.5 + 7.0 * thr), d * 0.4, Color(col, 1.0) * 0.9)
+				continue
+			for a in gk[0]:
+				if n >= cap:
 					break
-				var wp: Vector3 = s.pos + bs * (((a as Vector3) - (f["center"] as Vector3)) * (float(f["sc"]) * s.k))
+				var wp: Vector3 = s.pos + bs * ((a as Vector3) * s.k)
 				glow_mm.set_instance_transform(n, Transform3D(Basis.IDENTITY * d, wp))
 				glow_mm.set_instance_color(n, col)
 				n += 1
-				if far_:   # 遠處只留一個光點
-					break
 				fxe.add_trail(wp, bs.z, d * (2.5 + 7.0 * thr), d * 0.28, Color(col, 1.0) * 0.9)
 	glow_mm.visible_instance_count = n
 	fxe.end_trails()
+
+## 每種艦的引擎資料只算一次：[引擎位置（已乘縮放）, 艦長, 顏色, 引擎中心]
+var _gk := {}
+func _glow_kind(kind: String) -> Array:
+	if _gk.has(kind):
+		return _gk[kind]
+	var out: Array = []
+	if ENGINE_GLOW.has(kind) and (ENGINE_GLOW[kind] as Color).v > 0.0 and fleets.has(kind) and not (fleets[kind]["engines"] as Array).is_empty():
+		var f: Dictionary = fleets[kind]
+		var pts := PackedVector3Array()
+		var mid := Vector3.ZERO
+		for a in f["engines"]:
+			var p: Vector3 = ((a as Vector3) - (f["center"] as Vector3)) * float(f["sc"])
+			pts.append(p)
+			mid += p
+		out = [pts, float(KMODEL[kind][1]), ENGINE_GLOW[kind], mid / pts.size()]
+	_gk[kind] = out
+	return out
 
 func _make_pools() -> void:
 	var sm := SphereMesh.new()
@@ -2465,7 +2500,7 @@ func _flash(pos: Vector3, size: float, dur: float, col: Color) -> void:
 	n.scale = Vector3.ONE * size
 
 func _step_flybys() -> void:   # 戰機高速掠過鏡頭附近：進入 140 公尺時播一次掠過音
-	if cam == null:
+	if cam == null or tick_n % 3 != 0:
 		return
 	var cp := cam.global_position
 	for list in [allies, enemies]:
@@ -2612,6 +2647,9 @@ func _shield_absorb(s: BShip, dmg: float, pos: Vector3) -> float:
 	return dmg - take
 
 func _step_shields(dt: float) -> void:
+	if tick_n % 6 != 0:   # 回復很慢，每 6 幀結算一次
+		return
+	dt *= 6.0
 	for list in [allies, enemies]:
 		for s in list:
 			if s.dead or s.sh_max <= 0.0 or s.sh >= s.sh_max:
@@ -2732,21 +2770,38 @@ func _player_die(quiet := false) -> void:
 func _cell(p: Vector3) -> Vector3i:
 	return Vector3i(floori(p.x / CELL), floori(p.y / CELL), floori(p.z / CELL))
 
+## Build 67：中型艦登記在它蓋到的每一格，查詢時只要看彈道經過的那一兩格（原本每發都要翻 8 格以上）
 func _build_grid() -> void:
 	for side in range(2):
-		grid[side] = {}
-		big_list[side] = []
-	for list in [allies, enemies]:
-		for s in list:
+		var g := {}
+		var big: Array = []
+		for s in (allies if side == 0 else enemies):
 			if s.dead:
 				continue
-			if s.rad >= SMALL_MAX_RAD:
-				big_list[s.side].append(s)
+			var r: float = s.rad
+			var p: Vector3 = s.pos
+			if r >= SMALL_MAX_RAD:
+				big.append(s)
+			elif r <= GRID_PAD:
+				var c := Vector3i((p / CELL).floor())
+				if g.has(c):
+					g[c].append(s)
+				else:
+					g[c] = [s]
 			else:
-				var c := _cell(s.pos)
-				if not (grid[s.side] as Dictionary).has(c):
-					grid[s.side][c] = []
-				grid[s.side][c].append(s)
+				var e := Vector3.ONE * (r + 8.0)   # 多 8 公尺：網格隔幀才重建
+				var c0 := Vector3i(((p - e) / CELL).floor())
+				var c1 := Vector3i(((p + e) / CELL).floor())
+				for x in range(c0.x, c1.x + 1):
+					for y in range(c0.y, c1.y + 1):
+						for z in range(c0.z, c1.z + 1):
+							var k := Vector3i(x, y, z)
+							if g.has(k):
+								g[k].append(s)
+							else:
+								g[k] = [s]
+		grid[side] = g
+		big_list[side] = big
 
 # 線段 a→b 對敵對陣營（side 為射手陣營）的最近命中；回傳 [ship, t] 或空陣列
 func _hit_test(a: Vector3, b: Vector3, side: int) -> Array:
@@ -2755,8 +2810,8 @@ func _hit_test(a: Vector3, b: Vector3, side: int) -> Array:
 	var bt := 2.0
 	var d := b - a
 	var l2 := maxf(d.length_squared(), 0.0001)
-	var lo := Vector3(minf(a.x, b.x), minf(a.y, b.y), minf(a.z, b.z)) - Vector3.ONE * SMALL_MAX_RAD
-	var hi := Vector3(maxf(a.x, b.x), maxf(a.y, b.y), maxf(a.z, b.z)) + Vector3.ONE * SMALL_MAX_RAD
+	var lo := Vector3(minf(a.x, b.x), minf(a.y, b.y), minf(a.z, b.z)) - Vector3.ONE * GRID_PAD
+	var hi := Vector3(maxf(a.x, b.x), maxf(a.y, b.y), maxf(a.z, b.z)) + Vector3.ONE * GRID_PAD
 	var c0 := _cell(lo)
 	var c1 := _cell(hi)
 	var g: Dictionary = grid[foe]
@@ -2821,10 +2876,15 @@ func _step_shots(dt: float) -> void:
 				shots.remove_at(i)
 			i -= 1
 			continue
-		var prev := b.pos
 		b.pos += b.vel * dt
 		b.life -= dt
+		b.age += dt
 		var dead := b.life <= 0.0
+		if not dead and (i + tick_n) % 2 == 0 and b.age < 0.06:   # Build 67：每發砲彈隔幀才做命中測試，測試的線段涵蓋兩幀的路徑，不會漏
+			i -= 1
+			continue
+		var prev := b.pos - b.vel * b.age
+		b.age = 0.0
 		var h := _hit_test(prev, b.pos, b.side)
 		if not h.is_empty():
 			var hs: BShip = h[0]
@@ -3268,7 +3328,7 @@ func ai_capital(s: BShip, dt: float) -> void:
 			if tg4 != null:
 				_fire_ship_missiles(s, tg4, ms)
 	if d.has("flak"):
-		flak.step(s, foes, dt)
+		flak.step(s, dt)
 
 func hull_ext(s: BShip) -> Vector3:   # 艦體半長（公尺，艦體座標）
 	var f: Dictionary = fleets.get(s.kind, {})
@@ -3311,7 +3371,7 @@ func _separate_caps() -> void:
 		for s in list:
 			if not s.dead and float(s.d["hp"]) > 1000.0:
 				L.append(s)
-	for i in range(tick_n % 3, L.size(), 3):   # Build 51：每幀只處理三分之一
+	for i in range(tick_n % 5, L.size(), 5):   # Build 67：每幀只處理五分之一
 		var a: BShip = L[i]
 		if a == moon_ship:
 			continue
@@ -3324,12 +3384,12 @@ func _separate_caps() -> void:
 			var d2 := dv.length_squared()
 			if d2 < mn * mn and d2 > 1.0 and b != moon_ship:
 				var dd := sqrt(d2)
-				var push := (mn - dd) * 0.3 / dd
+				var push := (mn - dd) * 0.42 / dd
 				a.pos -= dv * push
 				ap = a.pos
 				b.pos += dv * push
 	for list in [allies, enemies]:
-		for ui in range(tick_n % 3, list.size(), 3):
+		for ui in range(tick_n % 5, list.size(), 5):
 			var u: BShip = list[ui]
 			if u != moon_ship and not u.dead and not u.is_player:
 				u.pos = moon_push(u.pos, u.rad)
@@ -3912,7 +3972,8 @@ func _process(delta: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	flak.tick(dt)
 	_backdrop_fx(dt)
-	_build_grid()
+	if tick_n % 2 == 0 or (grid[0] as Dictionary).is_empty():   # Build 67：隔幀重建（艦艇一幀只移動幾公尺，格子邊界本來就有餘裕）
+		_build_grid()
 	_pf("grid", t0)
 	t0 = Time.get_ticks_usec()
 	if "--vls-demo" in OS.get_cmdline_user_args() and not vls_demo_done and gt > 0.3:   # 測試用：立刻從第一艘 IPC 巡洋艦齊射飛彈
@@ -3933,7 +3994,7 @@ func _process(delta: float) -> void:
 			if s.dead or s.is_player:
 				continue
 			var d2: float = s.pos.distance_squared_to(cp_)
-			var stride := 1 if d2 < 9.0e6 or s == gun_ship else (2 if d2 < 4.9e7 else 3)
+			var stride := 1 if d2 < 4.0e6 or s == gun_ship else (2 if d2 < 1.6e7 else (3 if d2 < 6.4e7 else 4))   # Build 67：2／4／8 公里
 			s.acc += dt
 			if stride > 1 and (tick_n + s.id) % stride != 0:
 				s.pos += s.vel * dt
@@ -3954,6 +4015,7 @@ func _process(delta: float) -> void:
 				s.roll = h0.z
 			else:
 				ai_capital(s, ad)
+	flak.go()
 	_pf("ai", t0)
 	t0 = Time.get_ticks_usec()
 	_separate_caps()
@@ -3972,8 +4034,9 @@ func _process(delta: float) -> void:
 		mobius.update(gt)
 	_step_damage_fx(dt)
 	_pf("beams+fx", t0)
-	allies = allies.filter(func(s): return not s.dead)
-	enemies = enemies.filter(func(s): return not s.dead)
+	if tick_n % 3 == 0:   # 陣亡的艦各處都會略過，不必每幀清
+		allies = allies.filter(func(s): return not s.dead)
+		enemies = enemies.filter(func(s): return not s.dead)
 	if not pl.is_empty() and pl["target"] != null and (pl["target"] as BShip).dead:
 		pl["target"] = null
 	hurt_k = maxf(0.0, hurt_k - dt * 1.5)
@@ -4011,7 +4074,7 @@ func _process(delta: float) -> void:
 	if prof_on:
 		prof_n += 1
 		prof_t += dt
-		if prof_t >= 5.0:
+		if prof_t >= 5.0 and not bench.on:
 			var line := "[prof] frames=%d shots=%d ships=%d fps=%d |" % [prof_n, shots.size(), allies.size() + enemies.size(), Engine.get_frames_per_second()]
 			for k in prof.keys():
 				line += " %s=%.2fms" % [k, float(prof[k]) / 1000.0 / maxf(prof_n, 1)]
@@ -4172,6 +4235,7 @@ func _render_ships() -> void:
 			if not by_kind.has(s.kind):
 				by_kind[s.kind] = []
 			by_kind[s.kind].append(s)
+			s.bas = basis_of(s)
 	if vg.ok:
 		vg.begin()
 		for kind in vg_kinds:
@@ -4180,7 +4244,7 @@ func _render_ships() -> void:
 			var csc: float = fv["sc"]
 			var cen: Vector3 = fv["center"]
 			for s in by_kind.get(kind, []):
-				var bs2: Basis = basis_of(s) * (csc * s.k)
+				var bs2: Basis = s.bas * (csc * s.k)
 				vg.push(kind, Transform3D(bs2, s.pos - bs2 * cen), csc * s.k, float(s.id % 97) / 97.0, HullFx.dmg_of(s, gt))
 		vg.bg_t = gt
 		vg.finish(cam, float(get_viewport().get_visible_rect().size.y) * get_viewport().scaling_3d_scale)
@@ -4196,7 +4260,7 @@ func _render_ships() -> void:
 			var loc := Transform3D(local.basis, local.origin - center)
 			for i in range(n):
 				var s: BShip = arr[i]
-				var bs := basis_of(s) * (sc * s.k)
+				var bs := s.bas * (sc * s.k)
 				mm.set_instance_transform(i, Transform3D(bs, s.pos) * loc)
 			mm.visible_instance_count = n
 		if f["guide"] != null:
@@ -4211,7 +4275,7 @@ func _render_guides(f: Dictionary, arr: Array, n: int) -> void:
 		guides[i].visible = i < n
 		if i < n:
 			var s: BShip = arr[i]
-			var bs := basis_of(s) * (float(f["sc"]) * s.k)
+			var bs := s.bas * (float(f["sc"]) * s.k)
 			guides[i].transform = Transform3D(bs, s.pos + bs * ((f["guide"] as Vector3) - (f["center"] as Vector3)))
 
 func _render_shots() -> void:
@@ -4486,3 +4550,7 @@ func _input(e: InputEvent) -> void:
 				opt["preset"] = 3
 				apply_settings()
 				note("LIGHTING: " + ("V1" if Lighting.enabled else "OLD"))
+
+func _exit_tree() -> void:
+	if flak != null:   # 離開場景前等背景計算結束
+		flak.sync()

@@ -1,11 +1,11 @@
 /* sw-mfd.js — v3 build 35：座艙三螢幕的內容＋會動的零件（操縱桿、扳機、油門、踏板）
- * 左＝AWACS 指派目標（含方向箭頭）、中＝目前鎖定、右＝下一個目標。每幀只更新一塊，每塊約 15～20 Hz。 */
+ * 左＝AWACS 指派目標（含方向箭頭）、中＝目前鎖定、右＝下一個目標。輪流更新，每塊約 7 Hz。 */
 'use strict';
 const MFD = { scr: {}, turn: 0, last: 0, on: false };
 function mfdInit() {
   for (const k of ['l', 'c', 'r']) {
-    const n = CABIN.nodes['Scr_' + k.toUpperCase()]; if (!n) return; const c = document.createElement('canvas'); c.width = 384; c.height = 286; const t = new THREE.CanvasTexture(c); t.flipY = false; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
-    MFD.scr[k] = { c, g: c.getContext('2d'), t }; n.traverse((m) => { if (m.isMesh) m.material = SW2.cabinMat.screenMat(t); });
+    const n = CABIN.nodes['Scr_' + k.toUpperCase()]; if (!n) return; const c = document.createElement('canvas'); c.width = 384; c.height = 286; const t = new THREE.DataTexture(new Uint8Array(384 * 286 * 4), 384, 286); t.magFilter = THREE.LinearFilter; t.flipY = false; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
+    MFD.scr[k] = { c, g: c.getContext('2d', { willReadFrequently: true }), t }; n.traverse((m) => { if (m.isMesh) m.material = SW2.cabinMat.screenMat(t); });
   }
   MFD.on = true;
 }
@@ -36,7 +36,7 @@ function mfdDraw(k) {
   if (k === 'l') { g.fillText('SHD', 12, h - 38); mfdBar(g, 60, h - 45, 306, 12, P.shield / P.shieldMax, '#4aa8ff'); g.fillText('HUL', 12, h - 16); mfdBar(g, 60, h - 23, 306, 12, P.hull / P.hullMax, P.hull < P.hullMax * 0.35 ? '#ff4466' : '#7dffb0'); }
   else if (k === 'c') { g.font = '700 26px ' + F; g.fillStyle = '#eaf6ff'; g.fillText(Math.round(P.vel.length()) + ' m/s', 14, h - 26); g.textAlign = 'right'; g.fillText('THR ' + Math.round(P.thr * 100), w - 14, h - 26); }
   else { for (let i = 0; i < 8; i++) { g.fillStyle = i < P.missiles ? '#ffd24a' : 'rgba(255,210,74,.16)'; g.fillRect(14 + i * 25, h - 44, 16, 32); } mfdBar(g, 230, h - 45, 138, 12, P.energy / 100, '#ff9a4a'); mfdBar(g, 230, h - 23, 138, 12, P.heat / 100, '#ffd24a'); }
-  S.t.needsUpdate = true;
+  S.t.image.data.set(g.getImageData(0, 0, w, h).data); S.t.needsUpdate = true;   // v3 build 64：畫布留在 CPU 端、直接上傳像素（原本每次都要從顯示卡讀回再傳，Firefox 上一次要好幾毫秒）
 }
 const CTRL = { sx: 0, sz: 0, tr: 0, th: 0, pl: 0, pr: 0 };
 function cabinRig(dt) {
@@ -48,5 +48,5 @@ function cabinRig(dt) {
   if (N.Pedal_L) { N.Pedal_L.position.z = CABIN.rest.Pedal_L.z + CTRL.pl * 0.05; N.Pedal_R.position.z = CABIN.rest.Pedal_R.z + CTRL.pr * 0.05; }
   const U = SW2.cabinMat.CABU, low = 1 - clamp(P.hull / P.hullMax / 0.4, 0, 1), boot = LAUNCH.on && LAUNCH.st === 'boot' ? LAUNCH.t : 9; U.power.value = boot > 3 ? 1 : boot < 0.8 ? 0 : (Math.sin(boot * 40) > 0 ? 1 : 0.25) * clamp((boot - 0.6) / 2, 0, 1); U.damage.value = low; U.alarm.value = low > 0 ? 1 : (G.t - P.lastHit < 0.6 ? 0.7 : 0);
   if (P.ship && CABIN.kind !== P.ship.kind) { CABIN.kind = P.ship.kind; const ipc = CABIN.kind === 'ifgt'; if (ipc) { U.accent.value.set(1.0, 0.42, 0.10); U.tint.value.set(1.25, 1.02, 0.88); } else { U.accent.value.set(0.16, 0.82, 1.0); U.tint.value.set(0.92, 1.0, 1.15); } cockFill.color.set(ipc ? 0xff8a3c : 0x35c8ff); }
-  const now = performance.now(); if (MFD.on && now - MFD.last > 20) { MFD.last = now; mfdDraw(['l', 'c', 'r'][MFD.turn++ % 3]); }
+  const now = performance.now(); if (MFD.on && now - MFD.last > 48) { MFD.last = now; mfdDraw(['l', 'c', 'r'][MFD.turn++ % 3]); }
 }

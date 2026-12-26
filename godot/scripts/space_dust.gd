@@ -23,6 +23,7 @@ func _init() -> void:
 	bm.material = mat
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = bm
+	mm.custom_aabb = AABB(Vector3.ONE * -60000.0, Vector3.ONE * 120000.0)
 	mm.instance_count = N
 	mm.visible_instance_count = 0
 	mmi.multimesh = mm

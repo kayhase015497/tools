@@ -25,6 +25,17 @@ CABIN.init = function () {
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; const c = cockKey.shadow.camera; c.left = c.bottom = -1.35; c.right = c.top = 1.35; c.near = 0.5; c.far = 12; cockKey.shadow.mapSize.set(2048, 2048); cockKey.shadow.bias = -0.0006; cockKey.shadow.normalBias = 0.006; cockKey.castShadow = TIER > 0 && Q.get('sh') !== '0'; cockScene.add(cockKey.target); cockKey.target.position.set(0, -0.3, 0.35);
   });
 };
+/* v3 build 64：影子替身。座艙有四十多個零件，每個都要在陰影圖裡再畫一次；同一組會一起動的零件合併成一塊只投影、看不見的幾何體，陰影不變、繪製次數剩個位數 */
+const _pxMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+function shadowProxy(group, stop) {   // stop：會自己動的子節點（另外成組）
+  const L_ = []; const walk = (o) => { for (const c of o.children) { if (stop.includes(c)) continue; if (c.isMesh && c.castShadow && !c.isSkinnedMesh) L_.push(c); walk(c); } }; if (group.isMesh && group.castShadow) L_.push(group); walk(group); if (L_.length < 2) return;
+  group.updateWorldMatrix(true, true); const inv = new THREE.Matrix4().copy(group.matrixWorld).invert(), m4 = new THREE.Matrix4(), v = new THREE.Vector3(); let nv = 0, ni = 0; for (const m of L_) { const g = m.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+  const P = new Float32Array(nv * 3), I = new Uint32Array(ni); let a = 0, b = 0; for (const m of L_) { const p = m.geometry.attributes.position, ix = m.geometry.index; m4.multiplyMatrices(inv, m.matrixWorld); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m4); P.set([v.x, v.y, v.z], (a + i) * 3); } const n = ix ? ix.count : p.count; for (let i = 0; i < n; i++) I[b + i] = a + (ix ? ix.getX(i) : i); a += p.count; b += n; m.castShadow = false; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setIndex(new THREE.BufferAttribute(I, 1)); const px = new THREE.Mesh(g, _pxMat); px.name = 'shadow_proxy'; px.castShadow = true; px.frustumCulled = false; px.renderOrder = -10; group.add(px);
+}
+function cabinShadows() {
+  const N = CABIN.nodes, mv = ['Stick', 'Trigger', 'Throttle', 'Pedal_L', 'Pedal_R'].map((k) => N[k]).filter(Boolean); if (N.Root) shadowProxy(N.Root, mv); for (const m of mv) shadowProxy(m, mv); if (HANDS.body) shadowProxy(HANDS.body, []);
+}
 /* 太陽照進座艙：把世界的陽光方向換到機身座標，機身轉向時光影會掃過儀表板 */
 const _sl = new THREE.Vector3(), _iq = new THREE.Quaternion();
 function cabinLight(q) {

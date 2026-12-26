@@ -8,7 +8,7 @@
 """
 import argparse, json, os, subprocess, sys, tempfile, time, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from radio_lines import LINES, CTRL, CAST, CONTROL, MANNER
+from radio_lines import LINES, CTRL, CAST, CONTROL, MANNER, MANNERS
 LANGS = {'en': 'English', 'zh': 'Chinese', 'ja': 'Japanese', 'ko': 'Korean'}; SR = 24000; CUT = 8.6
 
 
@@ -16,7 +16,7 @@ def jobs(lang):
     i = list(LANGS).index(lang)
     for c, L in LINES.items():
         for n, t in enumerate(L):
-            for v, who in enumerate(CAST): yield f'{c}{n}_{v}', t[i], f'{who}, on a cockpit radio in the middle of a chaotic, deadly space battle. {t[4]} {MANNER}'
+            for v, who in enumerate(CAST): yield f'{c}{n}_{v}', t[i], f'{who}, on a cockpit radio in the middle of a chaotic, deadly space battle. {t[4]} {MANNERS.get(v, MANNER)}'
     for k, t in CTRL.items(): yield 'ctrl_' + k, t[i], f'{CONTROL}. {t[4]}'
 
 
