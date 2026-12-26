@@ -16,4 +16,6 @@ function voxSay(u, cat, i, dist) {
 /* 太空站管制（出擊、降落、補給無人機）：優先，會打斷僚機 */
 function voxControl(k) { if (!voxOk()) return; FPVAudio.radio(voxBase() + 'ctrl_' + k + '.mp3', 0.95, 0); VOX.next = Math.max(VOX.next, performance.now() / 1000 + 4.5); }
 { const T_ = { en: ['RADIO VOICE', 'On', 'Off'], zh: ['無線電語音', '開', '關'], ja: ['無線音声', 'オン', 'オフ'], ko: ['무전 음성', '켬', '끔'] }; for (const l in T_) T_[l].forEach((t, i) => { STR[l]['vox' + i] = t; }); }
-{ const A_ = { en: 'Radio voices are AI-generated (Qwen3-TTS).', zh: '無線電語音為 AI 合成（Qwen3-TTS）。', ja: '無線音声は AI 合成です（Qwen3-TTS）。', ko: '무전 음성은 AI 합성입니다(Qwen3-TTS).' }; for (const l in A_) STR[l].legal += '<br>' + A_[l]; }
+{ const A_ = { en: 'Radio voices are AI-generated (Qwen3-TTS).', zh: '無線電語音為 AI 合成（Qwen3-TTS）。', ja: '無線音声は AI 合成です（Qwen3-TTS）。', ko: '무전 음성은 AI 합성입니다(Qwen3-TTS).' }; for (const l in A_) STR[l].legal += '<br>' + A_[l] + (l === 'zh' ? '<br>© 米哈遊版權所有。《崩壞：星穹鐵道》素材的權利歸米哈遊所有，其他內容的相關權利、利益均歸各自所有者享有。' : '<br>© All rights reserved by miHoYo. Other properties and any right, title, and interest thereof and therein (intellectual property rights included) not derived from Honkai: Star Rail belong to their respective owners.'); }   // 《崩壞：星穹鐵道》同人創作指引（大陸版 V2.0／國際版 V1.0）要求的聲明，原文照放
+/* build 74：關閉配音時，字幕仍照語音的節奏走（原本長度變成 0，連續對話每句只閃半秒） */
+{ const base = applyCueLang; applyCueLang = function (l) { if (VOICE_SEL !== 'off') return base(l); VOICE_SEL = 'follow'; try { base(l); } finally { VOICE_SEL = 'off'; } CUES.forEach((c) => { c.voice = null; }); }; }
