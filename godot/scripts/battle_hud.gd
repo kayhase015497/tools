@@ -192,6 +192,7 @@ func _draw_radar(ctr: Vector2, r: float, ship) -> void:
 	draw_arc(ctr, r * 0.5, 0, TAU, 32, Color(HUD_G, 0.2), 1.0)
 	var inv: Basis = Basis(ship.q).inverse()
 	var range_ := 6000.0
+	var bk := {}   # Build 68：同色同大小的點合成一次畫（原本每艘艦一次）
 	for list in [battle.allies, battle.enemies]:
 		for e in list:
 			if e.dead or e == ship:
@@ -205,7 +206,14 @@ func _draw_radar(ctr: Vector2, r: float, ship) -> void:
 			var pt := ctr + Vector2(d2.x, d2.y) / range_ * r
 			var big: bool = e.d["hp"] > 1000.0
 			var col := COL_A if e.side == 0 else COL_E
-			draw_rect(Rect2(pt - Vector2(1.5, 1.5) * (2.0 if big else 1.0), Vector2(3, 3) * (2.0 if big else 1.0)), Color(col, 0.9 if up else 0.55))
+			var hw := 3.0 if big else 1.5
+			var bkey := (1 if e.side == 0 else 0) + (2 if big else 0) + (4 if up else 0)
+			if not bk.has(bkey):
+				bk[bkey] = [PackedVector2Array(), Color(col, 0.9 if up else 0.55), hw * 2.0]
+			bk[bkey][0].append(pt - Vector2(hw, 0))
+			bk[bkey][0].append(pt + Vector2(hw, 0))
+	for q in bk.values():
+		draw_multiline(q[0], q[1], q[2])
 	var tg = battle.pl["target"]
 	if tg != null and not tg.dead:
 		var rel2: Vector3 = inv * (tg.pos - ship.pos)

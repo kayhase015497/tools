@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 67   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 68   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -310,6 +310,7 @@ func _ready() -> void:
 	fxc = FxCore.new()
 	add_child(fxc)
 	Explosion.core = fxc
+	Breakup.preload_all()
 	flak = Flak.new()
 	flak.bt = self
 	flak.fx = fxc
@@ -1204,6 +1205,7 @@ func menu_scene(k: String) -> void:
 				_menu_ship("whale", Vector3(3700 + (i % 3) * 620, 900 - (i * 467) % 1900, 5400 - (i % 4) * 900), -1.35, 0.0, 1.1 + (i % 3) * 0.3)
 
 func menu_cam(dt: float) -> void:
+	Breakup.poll()
 	if started:
 		return
 	if menu_sc == "":
@@ -3584,8 +3586,34 @@ func _detonate_bubble(b: Dictionary) -> void:
 			damage(e, float(b["dmg"]) * (1.0 - dd / (float(b["r"]) + e.rad)) + 900.0, e.pos, b["src"])
 
 # ───────────── 預警機資料鏈 ─────────────
+## Build 68：逐艦挑目標很花時間（艦數×敵數），排成佇列、分攤到約 20 幀，不再每兩秒頓一下
+var alloc_q: Array = []
+func _alloc_step() -> void:
+	for i_ in range(mini(alloc_q.size(), 14)):
+		var u: BShip = alloc_q.pop_back()
+		if u.dead or u.is_player:
+			continue
+		var rng_ := 2600.0 if is_fg(u.kind) else float(u.d.get("range", 2000.0)) * 1.3
+		var best: BShip = null
+		var bs := -1e9
+		for e in enemies:
+			if e.dead:
+				continue
+			var dist: float = u.pos.distance_to(e.pos)
+			if dist > rng_:
+				continue
+			var capacity := maxf(1.0, ceilf(e.hp / (400.0 if is_fg(u.kind) else 4000.0)))
+			var score: float = e.threat * 0.6 - dist / rng_ * 20.0 - (e.load_n / capacity) * 25.0 - (15.0 if (is_fg(u.kind) and e.d["hp"] > 1000.0) else 0.0)
+			if score > bs:
+				bs = score
+				best = e
+		u.aw_tgt = best
+		if best != null:
+			best.load_n += 1
+
 func _allocate_targets() -> void:
 	var A := _awacs_unit()
+	alloc_q.clear()
 	if A == null:
 		for u in allies:
 			u.aw_tgt = null
@@ -3608,24 +3636,7 @@ func _allocate_targets() -> void:
 		if not u.dead and not u.is_player and u.kind != "awacs" and active_order(u).is_empty():
 			units.append(u)
 	units.shuffle()
-	for u in units:
-		var rng_ := 2600.0 if is_fg(u.kind) else float(u.d.get("range", 2000.0)) * 1.3
-		var best: BShip = null
-		var bs := -1e9
-		for e in enemies:
-			if e.dead:
-				continue
-			var dist: float = u.pos.distance_to(e.pos)
-			if dist > rng_:
-				continue
-			var capacity := maxf(1.0, ceilf(e.hp / (400.0 if is_fg(u.kind) else 4000.0)))
-			var score: float = e.threat * 0.6 - dist / rng_ * 20.0 - (e.load_n / capacity) * 25.0 - (15.0 if (is_fg(u.kind) and e.d["hp"] > 1000.0) else 0.0)
-			if score > bs:
-				bs = score
-				best = e
-		u.aw_tgt = best
-		if best != null:
-			best.load_n += 1
+	alloc_q = units
 	var best2: BShip = null
 	var bs2 := -1e9
 	var ppos: Vector3 = (pl["ship"] as BShip).pos
@@ -3935,6 +3946,7 @@ func _process(delta: float) -> void:
 		_update_cam(delta)
 		bhud.queue_redraw()
 		return
+	Breakup.poll()
 	_governor(delta)
 	if role == "commander" and started:
 		_commander_move(minf(delta, 0.1))
@@ -3969,6 +3981,7 @@ func _process(delta: float) -> void:
 	if gt - last_alloc > 2.0:
 		last_alloc = gt
 		_allocate_targets()
+	_alloc_step()
 	var t0 := Time.get_ticks_usec()
 	flak.tick(dt)
 	_backdrop_fx(dt)

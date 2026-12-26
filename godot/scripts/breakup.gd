@@ -11,6 +11,28 @@ const FRAG_DIR := "res://assets/models/frag/"
 static var _break_mat: ShaderMaterial
 static var _plans := {}
 
+# Build 68：斷片模型在標題畫面就用背景執行緒載好並一直留著。原本第一次斷裂才從硬碟載入（一次凍結 70～240 毫秒），殘骸消失後又被釋放、下次重載
+static var _scenes := {}
+static func preload_all() -> void:
+	for f in DirAccess.get_files_at(FRAG_DIR):
+		var p := FRAG_DIR + f.trim_suffix(".import").trim_suffix(".remap")
+		if p.ends_with(".glb") and not _scenes.has(p):
+			_scenes[p] = null
+			ResourceLoader.load_threaded_request(p)
+	load("res://assets/models/frag/break_height.png")
+
+static func _scene(p: String) -> PackedScene:
+	if _scenes.get(p) == null:
+		_scenes[p] = ResourceLoader.load_threaded_get(p) if ResourceLoader.load_threaded_get_status(p) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE else load(p)
+	return _scenes[p]
+
+## 每幀收一個已經載好的，免得第一次用到時才等
+static func poll() -> void:
+	for p in _scenes:
+		if _scenes[p] == null and ResourceLoader.load_threaded_get_status(p) == ResourceLoader.THREAD_LOAD_LOADED:
+			_scenes[p] = ResourceLoader.load_threaded_get(p)
+			return
+
 class Chunk:
 	var node: Node3D
 	var vel: Vector3
@@ -73,7 +95,7 @@ static func spawn(parent: Node, kind: String, xf: Transform3D, ship_vel: Vector3
 		var old = active.pop_front()
 		if is_instance_valid(old):
 			(old as Breakup).kill()
-	var scene := (load(path) as PackedScene).instantiate() as Node3D
+	var scene := _scene(path).instantiate() as Node3D
 	root.add_child(scene)
 	var meshes: Array = []
 	_collect(scene, meshes)
@@ -111,15 +133,14 @@ static func spawn(parent: Node, kind: String, xf: Transform3D, ship_vel: Vector3
 			mnode.get_parent().remove_child(mnode)
 			holder.add_child(mnode)
 			mnode.transform = Transform3D(Basis.IDENTITY, -cen) * gt
-			var mesh := mnode.mesh.duplicate() as Mesh
-			for si in range(mesh.get_surface_count()):
+			var mesh := mnode.mesh
+			for si in range(mesh.get_surface_count()):   # 只換材質、不複製網格（複製要把資料從顯示卡讀回來）
 				var sm := mesh.surface_get_material(si)
 				var nm2: String = sm.resource_name if sm != null else ""
 				if nm2 == "break_face":
-					mesh.surface_set_material(si, bmat)
+					mnode.set_surface_override_material(si, bmat)
 				elif hull_mats.has(nm2):
-					mesh.surface_set_material(si, hull_mats[nm2])
-			mnode.mesh = mesh
+					mnode.set_surface_override_material(si, hull_mats[nm2])
 		var c := Chunk.new()
 		c.node = holder
 		var out_dir := (cen - ship_center)

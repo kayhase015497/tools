@@ -21,7 +21,7 @@ function frame(now) {
   if (G.role === 'commander') for (const s of selected) { if (!s.dead) { s.sel = true; s.ring = s.d.hp > 1000; } }
   frameUpdate(dt); PERF.mark('fleet');
   if (G.started) { fx.update(running ? dtS : 0); trails(dt, running); } else fx.update(dt);
-  PERF.mark('fx'); render(); PERF.mark('render'); drawHud(dt);
+  PERF.mark('fx'); if (BENCH.skip !== 'render') render(); PERF.mark('render'); if (BENCH.skip !== 'hud') drawHud(dt);
   if (G.started) updateHudDom(dt);
   PERF.mark('hud'); const cpu = PERF.end(); if (BENCH.on) benchFrame(raw, cpu);
 }
