@@ -74,6 +74,7 @@ tools/
 - **上線前後都要跑 `tools-src/test/space-war/load_smoke.js`**（無快取冷啟動；上線後對正式網址再跑一次）。build 68 就是漏了這步，線上整個打不開。importmap 必須在任何 modulepreload／module script 之前。
 - Godot 的重計算在 C++（`tools-src/godot-native/`，`build.sh` 編出 `godot/native/bin/`；載入失敗自動退回 GDScript，`--no-native` 可強制）。改公式時 `battle.gd` 與 `battle_core.cpp` 要一起改，再跑 `native_parity.gd` 對照。
 - **Bilibili Toy 上傳包**：`tools-src/toy/`（`npm i` 後 `node build_toy.mjs <輸出夾>`，再跑 `test_toy.mjs`）。上限 50 MB。劇情角色配音與音樂都放（使用者 2026-12-26 決定，非營利）；官方若要求移除，用 `--no-story-voice`／`--no-bgm` 重新出包。不得加入收費功能；`node_modules` 不要提交。
+  - **已上架**（2026-12-26）：`https://www.bilibili.com/toy/Amphoreusfinale/index.html`，後綴 `Amphoreusfinale` 不可改。更新由使用者在自己電腦跑 `toy update <編號> <zip>`（官方 CLI，說明在 github.com/bilibili/toy），不要新建作品。使用者上傳的檔名是 b75、內容為 build 74，所以下一包從 **build 76** 起，每包都要換新版號。
 - 規劃與進度：`docs/space-war/ROADMAP-AAA.md`（Godot：`GODOT-AAA-PLAN.md`）；網頁 v2 凍結為基準，不改動。
 
 ## 專用 Agents（`.claude/agents/`）
