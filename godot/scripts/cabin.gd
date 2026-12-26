@@ -221,6 +221,8 @@ func mat(nm: String) -> Material:
 		m.set_shader_parameter("use_tint", 1.0 if nm in ["c_paint", "c_panel"] else 0.0)
 		m.set_shader_parameter("weave", 900.0 if nm == "c_fabric" else (1500.0 if nm == "g_under" else 0.0))
 		m.set_shader_parameter("coat", 0.2 if nm in ["c_paint", "c_ivory"] else (0.15 if nm in ["g_armor", "g_plate"] else 0.0))
+		m.set_shader_parameter("brush", 1.0 if nm in ["c_metal", "c_gold"] else (0.35 if nm == "g_plate" else 0.0))
+		m.set_shader_parameter("plate_k", 1.0 if nm in ["c_paint", "c_panel", "c_ivory"] else (0.0))
 		m.set_shader_parameter("detail", detail)
 	elif nm in ["c_decal", "h_decal"]:
 		m.shader = load("res://shaders/cabin_decal.gdshader")

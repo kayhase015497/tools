@@ -3,8 +3,9 @@
  * 模型只帶頂點色（R＝環境遮蔽、G＝磨損邊、B＝每件隨機值），漆面顆粒、刮痕、污漬、露出的金屬邊由著色器用
  * 一張執行期產生的 256² 無縫雜訊圖做三平面投影計算：貼再近都不會糊，也沒有貼圖下載量。 */
 import * as W from 'three/webgpu';
-import { Fn, float, vec2, vec3, vec4, uniform, attribute, texture, uv, positionGeometry, normalGeometry, abs, pow, dot, mix, smoothstep, clamp, max, sin, fract, step, bumpMap, time, exp, oneMinus, positionWorld, cameraPosition, normalWorld, normalize, length, positionLocal } from 'three/tsl';
+import { Fn, float, vec2, vec3, vec4, uniform, attribute, texture, uv, positionGeometry, normalGeometry, abs, pow, dot, mix, smoothstep, clamp, max, sin, fract, step, bumpMap, time, exp, oneMinus, positionWorld, cameraPosition, normalWorld, normalize, length, positionLocal, normalView, modelNormalMatrix } from 'three/tsl';
 import { fbm2 } from './tsl-lib.js';
+import { FLAT, strake, brushed, tread, interior } from './near-detail.js';
 
 let _tex = null;
 export function detailTexture() {   // R 細顆粒｜G 刮痕｜B 污漬（低頻）｜A 中頻
@@ -42,12 +43,14 @@ export function cabinMat(name, o) {
   } else {
     const q = P[name] || P.c_paint, metalBase = q[4], d = tri(q[6]), dust = tri(q[6] * 0.31);
     m = new W.MeshStandardNodeMaterial(); const base = vec3(q[0], q[1], q[2]).mul(name === 'c_paint' || name === 'c_panel' ? CABU.tint : vec3(1));
-    const chip = q[5] > 0 ? smoothstep(0.52, 0.62, wearV.mul(0.42 * Math.min(1, q[5]) + 0.1).add(d.w.mul(0.62)).add(wearV.mul(0.02))).mul(wearV) : float(0), scratch = d.y.mul(q[5] > 0 ? 0.5 : 0.0).mul(smoothstep(0.35, 0.7, dust.z)), bare = clamp(chip.add(scratch.mul(0.45)), 0, 1).mul(metalBase >= 1 ? 0.0 : 1.0);
-    let col = base.mul(float(0.82).add(rv.mul(0.22)).add(dust.z.sub(0.5).mul(0.35)).add(d.x.sub(0.5).mul(0.16)));
+    const chip = q[5] > 0 ? smoothstep(0.52, 0.62, wearV.mul(0.42 * Math.min(1, q[5]) + 0.1).add(d.w.mul(0.62)).add(wearV.mul(0.02))).mul(wearV) : float(0), scratch = d.y.mul(q[5] > 0 ? 0.14 : 0.0).mul(smoothstep(0.35, 0.7, dust.z)), bare = clamp(chip.mul(0.45).add(scratch.mul(0.45)), 0, 1).mul(metalBase >= 1 ? 0.0 : 1.0);
+    let col = base.mul(float(0.82).add(rv.mul(0.22)).add(dust.z.sub(0.5).mul(0.10)).add(d.x.sub(0.5).mul(0.07)));   // build 71：乾淨許多，只在常碰的稜角留一點磨亮
+    const br = name === 'c_metal' || name === 'c_gold' ? 1.0 : name === 'g_plate' ? 0.35 : 0, pl = name === 'c_paint' || name === 'c_panel' || name === 'c_ivory' ? 1.0 : 0; let inn = null;
+    if ((br || pl) && !o.skin) { inn = interior((nq, px, O) => { if (br) brushed(nq, 95.0, px, br, O); if (pl) { strake(nq, 0.36, 0.24, 0.0009, px, FLAT(3.0), float(1.0), 0.22, O); } }, 'C'); col = col.mul(inn.st.x); }
     let bump = null;
     if (name === 'c_fabric' || name === 'g_under') { const g = uniform(name === 'c_fabric' ? 900 : 1500), pw = positionGeometry.mul(g), wv = sin(pw.x.add(pw.y)).mul(sin(pw.z.sub(pw.y))); col = col.mul(float(0.85).add(wv.mul(0.18))); }
     m.colorNode = mix(col, vec3(0.30, 0.31, 0.33), bare).mul(mix(float(0.42), float(1), ao));
-    m.roughnessNode = clamp(float(q[3]).add(dust.z.sub(0.5).mul(0.34)).add(d.x.sub(0.5).mul(0.14)).sub(bare.mul(0.12)), 0.12, 1.0); m.metalnessNode = mix(float(metalBase), float(1.0), bare); m.aoNode = ao;
+    m.roughnessNode = clamp(float(q[3]).add(dust.z.sub(0.5).mul(0.12)).add(d.x.sub(0.5).mul(0.07)).sub(bare.mul(0.12)).add(inn ? inn.st.y : float(0)), 0.12, 1.0); if (inn) m.normalNode = normalize(normalView.add(modelNormalMatrix.mul(inn.tilt))); m.metalnessNode = mix(float(metalBase), float(1.0), bare); m.aoNode = ao;
     if (window.SW2.envTex) { m.envMap = window.SW2.envTex; m.envMapIntensity = o.env != null ? o.env : name[0] === 'h' ? 0.12 : 0.55; }
   }
   m.name = name; m.vertexColors = false; cache.set(key, m); return m;
@@ -99,13 +102,15 @@ export function hangarMat(name) {
     m = new W.MeshBasicNodeMaterial({ fog: false }); m.toneMapped = false;
     m.colorNode = name === 'h_red' ? vec3(3.2, 0.12, 0.05).mul(float(0.08).add(HGU.uRed.mul(pow(sin(time.mul(5.0).add(p.x.mul(0.2))).mul(0.5).add(0.5), 3.0)))) : name === 'h_lamp' ? LAMPC.mul(float(0.02).add(lampOn(p).mul(1.7))) : vec3(0.12, 0.72, 1.0).mul(float(0.05).add(lampOn(p).mul(1.0)).add(waveAt(p.z).mul(step(-7.0, p.y)).mul(4.5)));
   } else {
-    const q = P[name] || P.h_wall, vc = attribute('color', 'vec4'), ao = vc.x, d = tri(q[6]), dust = tri(q[6] * 0.23), n = toRail(normalize(normalWorld)), v = toRail(normalize(positionWorld.sub(cameraPosition))), on = lampOn(p);
+    const q = P[name] || P.h_wall, vc = attribute('color', 'vec4'), ao = vc.x, d = tri(q[6]), dust = tri(q[6] * 0.23), n0 = toRail(normalize(normalWorld)), v = toRail(normalize(positionWorld.sub(cameraPosition))), on = lampOn(p);
     m = new W.MeshBasicNodeMaterial({ fog: false }); m.toneMapped = false;
-    const chip = smoothstep(0.50, 0.60, vc.y.mul(0.40 * q[5] + 0.06).add(d.w.mul(0.60))).mul(vc.y), grime = float(1.0).sub(oneMinus(ao).mul(0.35)).mul(float(0.80).add(dust.z.mul(0.40)));
-    const alb = mix(vec3(q[0], q[1], q[2]).mul(float(0.88).add(vc.z.mul(0.18))).mul(grime).mul(float(0.94).add(d.x.sub(0.5).mul(0.2))), vec3(0.32, 0.33, 0.35), chip);
+    const chip = smoothstep(0.50, 0.60, vc.y.mul(0.40 * q[5] + 0.02).add(d.w.mul(0.54))).mul(vc.y).mul(0.6), grime = float(1.0).sub(oneMinus(ao).mul(0.35)).mul(float(0.95).add(dust.z.mul(0.10)));
+    // build 71：乾淨的室內材質——艙壁整齊板縫、地板花紋鋼板、金屬拉絲（同 godot/shaders/hangar.gdshader）
+    const inn = interior((nq, px, O) => { if (name === 'h_floor') { strake(nq, 3.0, 1.5, 0.010, px, float(2.0), float(1.0), 0.42, O); tread(nq, px, 1.0, O); } else if (name === 'h_metal' || name === 'h_gold') brushed(nq, 26.0, px, 1.0, O); else { strake(nq, 3.6, 4.2, 0.010, px, FLAT(1.0), float(1.0), 0.24, O); brushed(nq, 34.0, px, 0.3, O); } }, 'H'), n = normalize(n0.add(toRail(inn.tilt).mul(0.35)));
+    const alb = mix(vec3(q[0], q[1], q[2]).mul(float(0.88).add(vc.z.mul(0.18))).mul(grime).mul(float(0.98).add(d.x.sub(0.5).mul(0.05))).mul(inn.st.x), vec3(0.32, 0.33, 0.35), chip);
     const lt = vc.w.mul(vc.w).mul(4.0).mul(on), amb = ao.mul(ao).mul(float(0.018).add(on.mul(mix(float(0.12), float(0.24), step(p.y, -7.0))))), wv = waveAt(p.z).mul(step(-7.0, p.y)).mul(ao).mul(0.30);
     let col = alb.mul(LAMPC.mul(lt.mul(0.46)).add(vec3(0.62, 0.78, 1.0).mul(amb)).add(vec3(0.10, 0.55, 0.85).mul(wv)).add(vec3(1.0, 0.10, 0.04).mul(HGU.uRed.mul(pow(sin(time.mul(5.0)).mul(0.5).add(0.5), 3.0)).mul(ao).mul(0.22))));
-    const R = v.sub(n.mul(dot(v, n).mul(2.0))), F = pow(oneMinus(max(dot(v.negate(), n), 0.0)), 5.0).mul(0.9).add(q[4] > 0.6 ? 0.30 : 0.045), gl = clamp(float(1.0).sub(q[3]).sub(dust.z.sub(0.5).mul(0.5)), 0.05, 1.0);
+    const R = v.sub(n.mul(dot(v, n).mul(2.0))), F = pow(oneMinus(max(dot(v.negate(), n), 0.0)), 5.0).mul(0.9).add(q[4] > 0.6 ? 0.30 : 0.045), gl = clamp(float(1.0).sub(q[3]).sub(dust.z.sub(0.5).mul(0.16)).sub(inn.st.y), 0.05, 1.0);
     if (name === 'h_floor' || name === 'h_metal' || name === 'h_gold') {   // 倒影：反射線打到側牆燈帶、頂燈、地面霓虹的解析近似
       const tx = float(17.8).sub(p.x.mul(step(0.0, R.x).mul(2.0).sub(1.0))).div(max(abs(R.x), 1e-3)), ty = select2(R.y, p.y), t = min2(tx, ty), h = p.add(R.mul(t)), bl = clamp(t.mul(0.022).add(0.35), 0.35, 1.6);
       const wall = exp(pow(h.y.sub(5.2).div(bl), 2.0).negate()).mul(step(16.5, abs(h.x))), ceil = exp(pow(h.x.div(3.2), 4.0).negate()).mul(smoothstep(0.35, 0.95, sin(h.z.mul(0.6545).add(1.45)).mul(0.5).add(0.5))).mul(step(13.0, h.y)), rail = step(-7.0, p.y);

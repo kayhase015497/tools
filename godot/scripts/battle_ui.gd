@@ -528,6 +528,7 @@ const PAUSE_SPEC := {
 		["shadows", "Shadows", "enum", ["Off", "Medium", "High"]],
 		["lighting_v1", "Sky reflections + fill light", "bool", null],
 		["vol_fog", "Volumetric light (High preset)", "bool", null],
+		["near_detail", "Close-up armour detail", "bool", null],
 		["bloom", "Bloom", "bool", null],
 		["bloom_strength", "Bloom strength", "slider", [0.2, 1.6, 0.05, "%d%%", 100.0]],
 		["fleet_scale", "Fleet size x (initial fleet: next battle; waves: immediate)", "slider", [1, 4, 1, "x%d", 1.0]],

@@ -30,6 +30,7 @@ const D := {
 	"Shadows": ["陰影", "影", "그림자"],
 	"Sky reflections + fill light": ["天空反射與補光", "空の反射と補助光", "하늘 반사 + 보조광"],
 	"Volumetric light (High preset)": ["體積光（高畫質檔位）", "ボリュームライト（高設定）", "볼류메트릭 조명 (높음)"],
+	"Close-up armour detail": ["貼近時的裝甲細節", "接近時の装甲ディテール", "근접 장갑 디테일"],
 	"Bloom": ["泛光", "ブルーム", "블룸"],
 	"Bloom strength": ["泛光強度", "ブルーム強度", "블룸 강도"],
 	"Fleet size x (initial fleet: next battle; waves: immediate)": ["艦隊規模（開場艦隊下一場生效，增援立即生效）", "艦隊規模（初期艦隊は次の戦闘、増援は即時）", "함대 규모 (초기 함대는 다음 전투, 증원은 즉시)"],
