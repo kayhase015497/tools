@@ -1,9 +1,9 @@
 /* 把網頁 v3 打包成 Bilibili Toy 可上傳的 zip。不改動網站本身的檔案。
- * 用法：npm i && node build_toy.mjs <輸出資料夾> [--no-bgm] [--story-voice]
- * 與網站版的差別：繁體介面轉簡體、劇情角色配音預設只留字幕、字型內建、小音檔合併、手機提示、滑鼠鎖定備援 */
+ * 用法：npm i && node build_toy.mjs <輸出資料夾> [--no-bgm] [--no-story-voice]
+ * 與網站版的差別：繁體介面轉簡體、字型內建、小音檔合併、手機提示、滑鼠鎖定備援 */
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild'; import * as acorn from 'acorn'; import { ancestor } from 'acorn-walk'; import * as OpenCC from 'opencc-js'; import subsetFont from 'subset-font'; import { zipSync } from 'fflate';
-const ARG = process.argv.slice(2), STORY = ARG.includes('--story-voice'), NOBGM = ARG.includes('--no-bgm');   // 劇情角色配音預設不放（同人指引要求自行取得配音員授權）；--no-bgm：連遊戲原聲也不放
+const ARG = process.argv.slice(2), STORY = !ARG.includes('--no-story-voice'), NOBGM = ARG.includes('--no-bgm');   // --no-story-voice：劇情角色只留字幕；--no-bgm：不放遊戲原聲音樂（官方要求移除時用）
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(HERE, '../..'), SW = path.join(ROOT, 'assets/space-war'), OUT = path.resolve(ARG[0] || 'toy-out'), DIR = path.join(OUT, 'site'), G = path.join(DIR, 'g');
 fs.rmSync(DIR, { recursive: true, force: true }); for (const d of ['legacy', 'tex', 'fonts']) fs.mkdirSync(path.join(G, d), { recursive: true });
 const rd = (p) => fs.readFileSync(p, 'utf8'), swap = (s, a, b) => { if (!s.includes(a)) throw new Error('找不到：' + a); return s.split(a).join(b); };
@@ -99,6 +99,6 @@ fs.writeFileSync(path.join(G, 'licenses.txt'), 'three.js (MIT)\n' + rd(path.join
 const all = []; (function w(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); e.isDirectory() ? w(p) : all.push(p); } })(DIR);
 const OKX = /\.(html|css|js|json|txt|mp3|webp|png|woff2|glb|dat)$/, bad = all.filter((f) => !OKX.test(f)); if (bad.length) throw new Error('不允許的格式：' + bad);
 const z = {}; let raw = 0; for (const f of all) { const b = fs.readFileSync(f); raw += b.length; z[path.relative(DIR, f).split(path.sep).join('/')] = [new Uint8Array(b), { level: /\.(js|html|css|json|txt)$/.test(f) ? 9 : 6 }]; }
-const zip = path.join(OUT, `space-war-toy-b${BUILD}.zip`); fs.writeFileSync(zip, zipSync(z)); fs.writeFileSync(path.join(OUT, 'review.txt'), review.concat('=== zh', ALLZ).join('\n'));
+const zip = path.join(OUT, `space-war-toy-b${BUILD}${STORY ? '' : '-novoice'}${BGM ? '' : '-nobgm'}.zip`); fs.writeFileSync(zip, zipSync(z)); fs.writeFileSync(path.join(OUT, 'review.txt'), review.concat('=== zh', ALLZ).join('\n'));
 const hosts = {}; for (const f of all.filter((f) => /\.(js|html|css)$/.test(f))) for (const m of rd(f).matchAll(/https?:\/\/[\w.-]+/g)) (hosts[m[0]] = hosts[m[0]] || new Set()).add(path.basename(f));
 console.log(`檔案 ${all.length}｜解壓 ${(raw / 1048576).toFixed(1)} MB｜zip ${(fs.statSync(zip).size / 1048576).toFixed(1)} MB｜字元 ${chars.size}｜待覆核字串 ${review.length}`); console.log('外部網址', Object.entries(hosts).map(([k, v]) => k + ' ← ' + [...v]).join('; ') || '無');
