@@ -502,7 +502,7 @@ func show_result(text: String, win: bool) -> void:
 	end_box.visible = true
 	var l := _label(text, 34, Color(0.55, 1.0, 0.8) if win else Color(1.0, 0.4, 0.45))
 	end_box.add_child(l)
-	var info := _label("KILLS %d" % battle.kills, 18, Color(0.85, 0.92, 1.0))
+	var info := _label(_t("KILLS %d") % battle.kills, 18, Color(0.85, 0.92, 1.0))
 	end_box.add_child(info)
 	var btn := Button.new()
 	btn.text = "↺  " + str(S("go"))
@@ -570,6 +570,27 @@ const PAUSE_SPEC := {
 	],
 }
 
+var _tx: Array = []   # Build 71：要跟著語言換字的元件 [元件, 英文, 選項清單]
+func _reg(c: Control, en: String, items: Array = []) -> void:
+	_tx.append([c, en, items])
+
+func _t(en: String) -> String:
+	return UIText.t(en, sel_lang)
+
+func _retext_pause() -> void:
+	for e in _tx:
+		if not is_instance_valid(e[0]):
+			continue
+		if e[0] is OptionButton:
+			for i in range((e[2] as Array).size()):
+				(e[0] as OptionButton).set_item_text(i, _t(str(e[2][i])))
+		else:
+			e[0].text = _t(e[1])
+	for i in range(pause_tabs.get_tab_count()):
+		pause_tabs.set_tab_title(i, _t(str(pause_tabs.get_tab_control(i).name)))
+	lbl_pause.text = _t("PAUSED · SETTINGS" if battle.started else "SETTINGS")
+	pause_ok.text = _t("Resume  [Esc]" if battle.started else "Back  [Esc]")
+
 func _build_pause() -> void:
 	pause_menu = Control.new()
 	pause_menu.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -611,19 +632,21 @@ func _build_pause() -> void:
 	gcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gsc.add_child(gcol)
 	pause_tabs.add_child(gsc)
-	gcol.add_child(_game_option("Language", ["English", "繁體中文", "日本語", "한국어"], ["en", "zh", "ja", "ko"], func(): return battle.lang, func(v): battle.lang = v; sel_lang = v; battle.save_settings(); _refresh_text()))
+	gcol.add_child(_game_option("Language", ["English", "繁體中文", "日本語", "한국어"], ["en", "zh", "ja", "ko"], func(): return battle.lang, func(v): battle.lang = v; sel_lang = v; battle.save_settings(); _refresh_text(); _retext_pause()))
 	gcol.add_child(_game_option("Voice", ["Same as UI", "English", "中文", "日本語", "한국어", "Off"], ["follow", "en", "zh", "ja", "ko", "off"], func(): return battle.voice_sel, func(v): battle.voice_sel = v))
 	var btns := HBoxContainer.new()
 	btns.add_theme_constant_override("separation", 12)
 	for spec in [["Resume", func(): _resume()], ["Benchmark [F8]", func(): _resume(); menu.visible = false; battle.bench.run()], ["Back to title", func(): battle.save_settings(); get_tree().reload_current_scene()], ["Quit game", func(): battle.save_settings(); get_tree().quit()]]:
 		var b := Button.new()
 		b.text = spec[0]
+		_reg(b, spec[0])
 		b.custom_minimum_size = Vector2(180, 44)
 		b.add_theme_font_size_override("font_size", 17)
 		b.pressed.connect(spec[1])
 		btns.add_child(b)
 	gcol.add_child(btns)
 	var note := _label("Settings are saved automatically (user://settings.cfg).   Esc = resume.", 12, Color(0.6, 0.72, 0.78))
+	_reg(note, note.text)
 	vb.add_child(note)
 	pause_ok = Button.new()
 	pause_ok.custom_minimum_size = Vector2(240, 48)
@@ -636,11 +659,14 @@ func _game_option(title: String, labels: Array, ids: Array, getter: Callable, se
 	var hb := HBoxContainer.new()
 	var l := _label(title, 16, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
 	l.custom_minimum_size = Vector2(300, 0)
+	_reg(l, title)
 	hb.add_child(l)
 	var ob := OptionButton.new()
 	ob.custom_minimum_size = Vector2(220, 36)
 	for i in range(labels.size()):
 		ob.add_item(labels[i], i)
+	if title != "Language":
+		_reg(ob, "", labels)
 	ob.item_selected.connect(func(i): setter.call(ids[i]))
 	pause_rows["game_" + title] = {"ctrl": ob, "get": getter, "ids": ids}
 	hb.add_child(ob)
@@ -653,6 +679,7 @@ func _pause_row(spec: Array) -> Control:
 	hb.add_theme_constant_override("separation", 12)
 	var l := _label(str(spec[1]), 16, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
 	l.custom_minimum_size = Vector2(380, 0)
+	_reg(l, str(spec[1]))
 	hb.add_child(l)
 	if kind == "enum":
 		var ob := OptionButton.new()
@@ -660,6 +687,7 @@ func _pause_row(spec: Array) -> Control:
 		var items: Array = spec[3]
 		for i in range(items.size()):
 			ob.add_item(str(items[i]), i)
+		_reg(ob, "", items)
 		ob.item_selected.connect(func(i): _opt_changed(key, i))
 		pause_rows[key] = {"ctrl": ob, "kind": kind}
 		hb.add_child(ob)
@@ -734,8 +762,7 @@ func _resume() -> void:
 func show_pause(on: bool) -> void:
 	pause_menu.visible = on
 	if on:
-		lbl_pause.text = "PAUSED · SETTINGS" if battle.started else "SETTINGS"
-		pause_ok.text = "Resume  [Esc]" if battle.started else "Back  [Esc]"
+		_retext_pause()
 		refresh_pause()
 
 # ───────────── 指揮官命令列（畫面下方；只有指揮官模式顯示）─────────────
@@ -760,6 +787,7 @@ func _build_cmd_bar() -> void:
 	for sp in specs:
 		var b := Button.new()
 		b.text = sp[0]
+		_reg(b, sp[0])
 		b.focus_mode = Control.FOCUS_NONE
 		b.add_theme_font_size_override("font_size", 14)
 		b.pressed.connect(sp[1])
@@ -770,6 +798,7 @@ func _build_cmd_bar() -> void:
 
 func refresh_role() -> void:
 	cmd_bar.visible = battle.role == "commander" and battle.hud_on
+	_retext_pause()
 
 func _layout_cmd_bar() -> void:
 	if tomb_btn != null:

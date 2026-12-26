@@ -242,7 +242,7 @@ function updateMissileViz() {
     if (_mv.lengthSq() < 1e-6) continue;
     _mq.setFromUnitVectors(_mu, _mv.normalize()); _mp.set(m.x, m.y, m.z); _mm.compose(_mp, _mq, _ms); mslMesh.setMatrixAt(n++, _mm);
   }
-  mslMesh.count = n; mslMesh.instanceMatrix.needsUpdate = true;
+  mslMesh.count = n; mslMesh.visible = n > 0; if (n) { const a = mslMesh.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, n * 16); a.needsUpdate = true; }
 }
 function updateDoomVisuals(dt) {
   const D = doomObj; if (!D.sword) return;

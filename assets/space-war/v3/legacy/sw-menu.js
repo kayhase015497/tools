@@ -33,7 +33,7 @@ function menuScene(k) {
   clearTimeout(MENU.cut); if (first) go(); else { setVeil('#000', 1, .18); MENU.cut = setTimeout(go, 200); }
 }
 function menuReady() { MENU.ready = true; menuScene(selMode); }
-function menuLeave() {   // 出擊：清掉選單場景，黑幕歸位（劇本模式的開場依賴全黑）
+function menuLeave() { if (window.BOOT) BOOT.done();   // 出擊：清掉選單場景，黑幕歸位（劇本模式的開場依賴全黑）
   clearTimeout(MENU.cut); MENU.a.length = MENU.e.length = 0; MENU.sc = 'x'; setVeil('#000', 1, 0); void veil.offsetWidth; setTomb(true); setScenery(false); document.body.classList.remove('m-title');
 }
 function menuCam(dt) {

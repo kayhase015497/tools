@@ -176,7 +176,7 @@ func _draw_all() -> void:
 		draw_rect(Rect2(vp.x - 330, 58, 320, 8), Color(0, 0, 0, 0.5))
 		draw_rect(Rect2(vp.x - 330, 58, 320.0 * bf, 8), Color(1.0, 0.3, 0.4))
 	var fps := Engine.get_frames_per_second()
-	_txt(Vector2(vp.x - 520, 22), "GODOT build %d   FPS %d   ALLIES %d   LEGION %d   KILLS %d   WAVE %d" % [battle.BUILD, fps, battle.allies.size(), battle.enemies.size(), battle.kills, battle.wave], 14, Color(0.7, 0.95, 0.9, 0.9), HORIZONTAL_ALIGNMENT_RIGHT, 510.0)
+	_txt(Vector2(vp.x - 520, 22), ("GODOT build %d   FPS %d   " + UIText.t("ALLIES %d   LEGION %d   KILLS %d   WAVE %d", battle.lang)) % [battle.BUILD, fps, battle.allies.size(), battle.enemies.size(), battle.kills, battle.wave], 14, Color(0.7, 0.95, 0.9, 0.9), HORIZONTAL_ALIGNMENT_RIGHT, 510.0)
 	if not P.is_empty() and P.get("msg", "") != "":
 		draw_string(_font(), Vector2(0, c.y - 150), P["msg"], HORIZONTAL_ALIGNMENT_CENTER, vp.x, 22, Color(1, 0.4, 0.3))
 	if battle.gt - battle.hud_note_t < 3.0:
@@ -236,7 +236,7 @@ func _draw_commander() -> void:
 		_txt(Vector2(vp.x - 330, 52), "IRONTOMB", 13, Color(1.0, 0.45, 0.55), HORIZONTAL_ALIGNMENT_RIGHT, 320.0)
 		draw_rect(Rect2(vp.x - 330, 58, 320, 8), Color(0, 0, 0, 0.5))
 		draw_rect(Rect2(vp.x - 330, 58, 320.0 * bf, 8), Color(1.0, 0.3, 0.4))
-	_txt(Vector2(vp.x - 520, 22), "GODOT build %d   FPS %d   SHIPS %d   LEGION %d   KILLS %d   SELECTED %d" % [battle.BUILD, Engine.get_frames_per_second(), battle.allies.size(), battle.enemies.size(), battle.kills, battle.selected.size()], 14, Color(0.7, 0.95, 0.9, 0.9), HORIZONTAL_ALIGNMENT_RIGHT, 510.0)
+	_txt(Vector2(vp.x - 520, 22), ("GODOT build %d   FPS %d   " + UIText.t("SHIPS %d   LEGION %d   KILLS %d   SELECTED %d", battle.lang)) % [battle.BUILD, Engine.get_frames_per_second(), battle.allies.size(), battle.enemies.size(), battle.kills, battle.selected.size()], 14, Color(0.7, 0.95, 0.9, 0.9), HORIZONTAL_ALIGNMENT_RIGHT, 510.0)
 	_draw_cmd_3d(cam, vp)
 	# 選取環
 	for u in battle.selected:
@@ -300,7 +300,7 @@ func _draw_commander() -> void:
 			draw_rect(Rect2(p - Vector2(1.5, 1.5) * (2.0 if bg else 1.0), Vector2(3, 3) * (2.0 if bg else 1.0)), col)
 	var cpos := mr.position + Vector2((float(battle.cc["tx"]) - wx0) / (wx1 - wx0) * ms, (float(battle.cc["tz"]) - wz0) / (wz1 - wz0) * ms)
 	draw_rect(Rect2(cpos - Vector2(6, 6), Vector2(12, 12)), Color(1.0, 0.85, 0.3), false, 1.5)
-	_txt(Vector2(270, vp.y - 98), "LMB select·box·dbl-click type   RMB click: move/focus   RMB drag: rotate   Wheel: zoom   WASD: pan   Q/E: plane height   F: focus   Ctrl+1-9: groups   Tab: pilot", 12, Color(0.6, 0.8, 0.8, 0.8), HORIZONTAL_ALIGNMENT_LEFT, vp.x - 290.0)
+	_txt(Vector2(270, vp.y - 98), UIText.t("LMB select·box·dbl-click type   RMB click: move/focus   RMB drag: rotate   Wheel: zoom   WASD: pan   Q/E: plane height   F: focus   Ctrl+1-9: groups   Tab: pilot", battle.lang), 12, Color(0.6, 0.8, 0.8, 0.8), HORIZONTAL_ALIGNMENT_LEFT, vp.x - 290.0)
 	_draw_feed(true)
 
 # 砲手 HUD：準星、目標括號、艦體／護盾、武器冷卻
@@ -319,7 +319,7 @@ func _draw_gunner() -> void:
 		draw_line(c + Vector2(0, sgn * 44.0), c + Vector2(0, sgn * 14.0), Color(cy, 0.8), 1.5)
 	draw_circle(c, 1.8, cy)
 	_txt(c + Vector2(34, 40), "x%.1f" % zoom, 11, Color(cy, 0.7), HORIZONTAL_ALIGNMENT_LEFT, 80.0)
-	_txt(Vector2(vp.x - 520, 22), "GODOT build %d   FPS %d   LEGION %d   KILLS %d" % [battle.BUILD, Engine.get_frames_per_second(), battle.enemies.size(), battle.kills], 14, Color(0.7, 0.95, 0.9, 0.9), HORIZONTAL_ALIGNMENT_RIGHT, 510.0)
+	_txt(Vector2(vp.x - 520, 22), ("GODOT build %d   FPS %d   " + UIText.t("LEGION %d   KILLS %d", battle.lang)) % [battle.BUILD, Engine.get_frames_per_second(), battle.enemies.size(), battle.kills], 14, Color(0.7, 0.95, 0.9, 0.9), HORIZONTAL_ALIGNMENT_RIGHT, 510.0)
 	# 其他敵艦小標記
 	var n := 0
 	for e in battle.enemies:
@@ -407,7 +407,7 @@ func _draw_cmd_3d(cam: Camera3D, vp: Vector2) -> void:
 		var a2 := Vector3(cx - N * step, ty, cz + i * step)
 		var b2 := Vector3(cx + N * step, ty, cz + i * step)
 		_line3(cam, a2, b2, col)
-	_txt(Vector2(vp.x * 0.5 - 150, 78), "ORDER PLANE  ALT %+d   [Q/E]" % int(ty), 13, Color(0.5, 0.9, 1.0, 0.9), HORIZONTAL_ALIGNMENT_CENTER, 300.0)
+	_txt(Vector2(vp.x * 0.5 - 150, 78), UIText.t("ORDER PLANE  ALT %+d   [Q/E]", battle.lang) % int(ty), 13, Color(0.5, 0.9, 1.0, 0.9), HORIZONTAL_ALIGNMENT_CENTER, 300.0)
 	# 選取單位：垂直落線＋移動目標線
 	var n := 0
 	for u in battle.selected:
@@ -463,7 +463,7 @@ func _draw_cmd_3d(cam: Camera3D, vp: Vector2) -> void:
 		if not u.dead:
 			var kk: String = u.kind
 			cnt[kk] = int(cnt.get(kk, 0)) + 1
-	var line := "SELECTED %d" % battle.selected.size()
+	var line := UIText.t("SELECTED %d", battle.lang) % battle.selected.size()
 	for k in cnt.keys():
 		line += "   %s×%d" % [str(k).to_upper(), cnt[k]]
 	_txt(Vector2(20, vp.y - 290), line, 12, Color(0.4, 1.0, 0.8, 0.95), HORIZONTAL_ALIGNMENT_LEFT, 700.0)
