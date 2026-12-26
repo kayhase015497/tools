@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 75   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 76   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -1506,7 +1506,8 @@ func _make_hand(src: ArrayMesh, si: int, off: Vector3, sg: float) -> Dictionary:
 		if k == "th":
 			ty += v0.y
 	var cz := -1.0 if tz < 0.0 else 1.0
-	var side := -1.0 if ty < 0.0 else 1.0
+	var side := 1.0
+	var flip := ty < 0.0   # 原模型的左手裝成了右手（拇指朝下）：拇指上下鏡像，三角形順序跟著反轉
 	var piv := {"palm": Vector3(sg * 34.0, 0, 0), "th": Vector3(sg * 37.7, side * 4.4, 0)}
 	var H := {"root": Node3D.new(), "cz": cz, "side": side, "sg": sg, "fing": [null, null, null, null]}
 	for f in range(4):
@@ -1515,13 +1516,15 @@ func _make_hand(src: ArrayMesh, si: int, off: Vector3, sg: float) -> Dictionary:
 	for k in bin:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var fl: bool = flip and k == "th"
+		var my := Vector3(1, -1 if fl else 1, 1)
 		for t in bin[k]:
-			for e in range(3):
-				var q := I[t + e]
-				st.set_normal(Nn[q])
+			for e in ([0, 2, 1] if fl else [0, 1, 2]):
+				var q: int = I[t + e]
+				st.set_normal(Nn[q] * my)
 				if has_uv:
 					st.set_uv(U[q])
-				st.add_vertex(P[q] + off - piv[k])
+				st.add_vertex((P[q] + off) * my - piv[k])
 		st.set_material(src.surface_get_material(si))
 		var m := MeshInstance3D.new()
 		m.mesh = st.commit()
@@ -1584,7 +1587,7 @@ func _relax_hands2(a: Array) -> Array:
 			var B: Vector3 = HAND2[f][0] * m
 			var K: Vector3 = HAND2[f][1] * m
 			var E: Vector3 = HAND2[f][2] * m
-			var i := f if sg > 0.0 else 3 - f
+			var i := 3 - f
 			var ax := (E - B).normalized().cross(Vector3(-0.44 * sg, 0.1, 0.88)).normalized()   # 往身前內側彎
 			var q1 := Quaternion(ax, deg_to_rad(REST_A[i]))
 			var qm := Quaternion(ax, deg_to_rad(REST_A[i] + REST_B[i] * 0.5))
@@ -1592,6 +1595,14 @@ func _relax_hands2(a: Array) -> Array:
 			var K2 := B + q1 * (K - B)
 			J.append([K, 0.5 * ks, K2, qm])
 			J.append([E, 0.3 * ks, K2 + q2 * (E - K), q2])
+	# 左副手的拇指原本朝下（裝成右手）：移到和右手對稱的位置
+	var ta := Vector3(52.38, 29.83, 12.87) * ks
+	var te := Vector3(55.57, 27.48, 14.81) * ks
+	var ta2 := Vector3(52.69, 31.12, 12.87) * ks
+	var te2 := Vector3(57.35, 35.04, 14.81) * ks
+	var qt := Quaternion((te - ta).normalized(), (te2 - ta2).normalized())
+	J.append([ta, 0.65 * ks, ta2, qt])
+	J.append([te, 0.3 * ks, te2, qt])
 	var hit := 0
 	for i in range(P.size()):
 		for j in J:
@@ -1623,7 +1634,7 @@ func _pose_tomb_arms(t: float, pitch_deg: float, stab: float, tilt_deg: float) -
 		return TOMB_POS + Vector3(0, 5100.0 - 3300.0 * stab, 1300.0 * stab)
 	var a := deg_to_rad(pitch_deg)
 	var tl := deg_to_rad(tilt_deg)
-	var reach := 52.5   # 肩到劍柄的距離（手肘約 85 度）
+	var reach := 50.4   # 肩到劍柄的距離（手肘約 85 度）
 	var wr := _smooth((t - 0.35) / 0.65)
 	var curl := _smooth((t - 0.6) / 0.4)
 	for sg: float in tomb_arm:

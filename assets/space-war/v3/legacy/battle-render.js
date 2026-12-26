@@ -199,10 +199,11 @@ function buildHand(geo, mat, sg, sc) {
     const k = mn < 35 || (mx < 42 && Math.max(...Z.map(Math.abs)) > .55 && ay < 4.35 && mx - mn < .1) ? 'palm' : mn < 40.5 || ay > 7 ? 'th' : (mx < 50.6 ? 'a' : 'b') + clamp(Math.round(((Y[0] + Y[1] + Y[2]) / 3 + 3.7) / 2.45), 0, 3);
     (bin[k] = bin[k] || []).push(t); if (mn > 57) tz += Z[0]; if (k === 'th') ty += Y[0];
   }
-  const cz = Math.sign(tz) || 1, side = Math.sign(ty) || 1, piv = { palm: [34, 0], th: [37.7, side * 4.4] }, H = { root: new THREE.Group(), sg, cz, side, fing };
+  const cz = Math.sign(tz) || 1, flip = ty < 0, side = 1, piv = { palm: [34, 0], th: [37.7, side * 4.4] }, H = { root: new THREE.Group(), sg, cz, side, fing };
   for (let f = 0; f < 4; f++) { const y = f * 2.45 - 3.7; piv['a' + f] = [41.3, y]; piv['b' + f] = [50.2, y]; }
   for (const k in bin) {
-    const g = new THREE.BufferGeometry(), [ox, oy] = piv[k]; for (const n of names) { const a = geo.attributes[n], o = []; for (const t of bin[k]) for (let e = 0; e < 3; e++) for (let c = 0; c < a.itemSize; c++) o.push(a.getComponent(t + e, c) - (n !== 'position' ? 0 : c === 0 ? ox * sg * sc : c === 1 ? oy * sc : 0)); g.setAttribute(n, new THREE.Float32BufferAttribute(o, a.itemSize)); }
+    const g = new THREE.BufferGeometry(), [ox, oy] = piv[k]; for (const n of names) { const a = geo.attributes[n], o = []; const fl = flip && k === 'th';   // 原模型的左手裝成了右手（拇指朝下）：拇指上下鏡像，三角形順序跟著反轉
+      for (const t of bin[k]) for (const e of fl ? [0, 2, 1] : [0, 1, 2]) for (let c = 0; c < a.itemSize; c++) o.push(a.getComponent(t + e, c) * (fl && c === 1 && n !== 'uv' ? -1 : 1) - (n !== 'position' ? 0 : c === 0 ? ox * sg * sc : c === 1 ? oy * sc : 0)); g.setAttribute(n, new THREE.Float32BufferAttribute(o, a.itemSize)); }
     const m = new THREE.Mesh(g, mat); m.frustumCulled = false; H[k] = m;
   }
   const at = (m, a, q) => m.position.set((a[0] - q[0]) * sg * sc, (a[1] - q[1]) * sc, 0); at(H.th, piv.th, piv.palm); H.root.add(H.palm, H.th); H.root.position.x = sg * 34 * sc;
@@ -222,9 +223,10 @@ const HAND2 = [[[54.49, 26.67, 14.21], [59.21, 25.22, 16.58], [63.07, 25.75, 18.
 function relaxHands2(geo) {
   const P = geo.attributes.position, N = geo.attributes.normal, pa = new Float32Array(P.count * 3), na = new Float32Array(P.count * 3), v = new THREE.Vector3(), n = new THREE.Vector3(), c = new THREE.Vector3(), q = new THREE.Quaternion(), J = [];
   for (const sg of [1, -1]) for (let f = 0; f < 4; f++) {
-    const [B, K, E] = HAND2[f].map((a) => new THREE.Vector3(a[0] * sg, a[1], a[2])), i = sg > 0 ? f : 3 - f, D = E.clone().sub(B).normalize(), ax = D.clone().cross(new THREE.Vector3(-.44 * sg, .1, .88)).normalize(), rot = (d) => new THREE.Quaternion().setFromAxisAngle(ax, d * Math.PI / 180);   // 往身前內側彎
+    const [B, K, E] = HAND2[f].map((a) => new THREE.Vector3(a[0] * sg, a[1], a[2])), i = 3 - f, D = E.clone().sub(B).normalize(), ax = D.clone().cross(new THREE.Vector3(-.44 * sg, .1, .88)).normalize(), rot = (d) => new THREE.Quaternion().setFromAxisAngle(ax, d * Math.PI / 180);   // 往身前內側彎
     const K2 = K.clone().sub(B).applyQuaternion(rot(REST_A[i])).add(B), E2 = E.clone().sub(K).applyQuaternion(rot(REST_A[i] + REST_B[i])).add(K2); J.push([K, .5, K2, rot(REST_A[i] + REST_B[i] / 2)], [E, .3, E2, rot(REST_A[i] + REST_B[i])]);
   }
+  { const a = new THREE.Vector3(52.38, 29.83, 12.87), e = new THREE.Vector3(55.57, 27.48, 14.81), a2 = new THREE.Vector3(52.69, 31.12, 12.87), e2 = new THREE.Vector3(57.35, 35.04, 14.81), qt = new THREE.Quaternion().setFromUnitVectors(e.clone().sub(a).normalize(), e2.clone().sub(a2).normalize()); J.push([a, .65, a2, qt], [e, .3, e2, qt]); }   // 左副手的拇指原本朝下（裝成右手）：移到和右手對稱的位置
   for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); n.fromBufferAttribute(N, i); for (const [o, rad, to, qr] of J) if (c.subVectors(v, o).length() < rad) { v.copy(c.applyQuaternion(qr)).add(to); n.applyQuaternion(qr); break; } v.toArray(pa, i * 3); n.toArray(na, i * 3); }
   geo.setAttribute('position', new THREE.BufferAttribute(pa, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(na, 3)); geo.computeBoundingSphere(); geo.computeBoundingBox();
 }
@@ -249,7 +251,7 @@ function doomPose(p) {
   const e = (a, b) => smooth(clamp((p - a) / (b - a), 0, 1)), stab = Math.pow(clamp((p - .86) / .14, 0, 1), 2.4), wind = e(.70, .86);
   return { raise: e(.04, .28), pitch: lerp(lerp(26, 15, wind), 135, stab), tilt: lerp(lerp(9, 15, wind), 4.7, stab), stab, wind, grow: e(.12, .36) };
 }
-const _ah = new THREE.Vector3(), _an = new THREE.Vector3(), _ap = new THREE.Vector3(), _ae = new THREE.Vector3(), _ax = new THREE.Vector3(), _aw = new THREE.Vector3(), _ay = new THREE.Vector3(), _aX = new THREE.Vector3(), _aZ = new THREE.Vector3(), _am = new THREE.Matrix4(), _aq = new THREE.Quaternion(), _aq2 = new THREE.Quaternion(), TARM_REACH = 52.5;   // 肩到劍柄的距離（手肘約 85 度）
+const _ah = new THREE.Vector3(), _an = new THREE.Vector3(), _ap = new THREE.Vector3(), _ae = new THREE.Vector3(), _ax = new THREE.Vector3(), _aw = new THREE.Vector3(), _ay = new THREE.Vector3(), _aX = new THREE.Vector3(), _aZ = new THREE.Vector3(), _am = new THREE.Matrix4(), _aq = new THREE.Quaternion(), _aq2 = new THREE.Quaternion(), TARM_REACH = 50.4;   // 肩到劍柄的距離（手肘約 85 度）
 /* 以 X＝sg·dir、Y 盡量靠近 up 的姿態 */
 function armBasis(q, dir, up, sg) { _aX.copy(dir).multiplyScalar(sg); _ay.copy(up).addScaledVector(_aX, -up.dot(_aX)).normalize(); _aZ.crossVectors(_aX, _ay); return q.setFromRotationMatrix(_am.makeBasis(_aX, _ay, _aZ)); }
 function poseTombArms(raise, pitchDeg, stab, tiltDeg) {
