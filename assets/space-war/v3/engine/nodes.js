@@ -221,6 +221,11 @@ export function guideMaterial() {
   m.uniforms = { uTime }; return m;
 }
 
+/* v3 build 69：一批面向鏡頭的加法貼圖（原本每片一個 Sprite） */
+export function cloudMaterial(map) {
+  const m = fxMaterial(), c = cameraViewMatrix.mul(vec4(attribute('aPos', 'vec3'), 1.0)).xyz, s = attribute('aSize', 'float'), q = positionGeometry.xy;
+  m.vertexNode = cameraProjectionMatrix.mul(vec4(c.add(vec3(q.mul(s), 0.0)), 1.0)); m.colorNode = vec4(texture(map, uv()).rgb.mul(texture(map, uv()).a).mul(varying(attribute('aColor', 'vec3'), 'vCC')), 1.0); return m;
+}
 export function glowPointMaterial() {   // 艦隊引擎光暈：屬性 aPos / aSize / aColor
   const aPos = attribute('aPos', 'vec3'), aSize = attribute('aSize', 'float'), aColor = attribute('aColor', 'vec3'), scale = uniform(500);
   const mv = modelViewMatrix.mul(vec4(aPos, 1.0)), px = clamp(aSize.mul(scale).div(max(1.0, mv.z.negate())), 1.0, 160.0);

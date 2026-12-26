@@ -17,7 +17,7 @@ const PLUMES = (() => {
       const K = fleet.kinds[s.kind]; if (!K) continue;
       const en = names[s.kind] || (names[s.kind] = Object.keys(K.anchors).filter((k) => k.indexOf('HP_ENGINE') === 0));
       if (s.q) f.set(0, 0, 1).applyQuaternion(s.q); else { const cp = Math.cos(s.p); f.set(Math.sin(s.h) * cp, Math.sin(s.p), Math.cos(s.h) * cp); }
-      const sc = s.scale || 1, w = base * sc, thr = s.thr != null ? 0.35 + 0.9 * s.thr : 0.55 + 0.45 * Math.min(1, Math.hypot(s.vx || 0, s.vy || 0, s.vz || 0) / ((s.d && s.d.spd) || 60)), col = COL[s.kind];
+      const sc = s.scale || 1, w = base * sc, thr = s.thr != null ? 0.35 + 0.9 * s.thr : 0.55 + 0.45 * Math.min(1, hyp(s.vx || 0, s.vy || 0, s.vz || 0) / ((s.d && s.d.spd) || 60)), col = COL[s.kind];
       for (let e = 0; e < en.length && n < CAP; e++) {
         fleet.anchorWorld(s, en[e], v);
         const L = Math.min(260, w * 6) * thr * (0.92 + 0.08 * Math.sin(G.t * 23 + s.x * 0.01 + e * 2.1));

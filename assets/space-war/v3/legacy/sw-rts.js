@@ -11,8 +11,8 @@ function rtsPlaneY() { const s = selectedAlive(); return (s.length ? rtsCentroid
 function rtsSpacing(us) { let r = 0; for (const u of us) r += u.rad; return clamp(r / (us.length || 1) * 2.4, 140, 650); }
 /* 游標指到的指令點（指令平面上；太遠或看不到平面回傳 null） */
 function rtsPoint(mx, my) {
-  const g = groundPoint(mx, my, rtsPlaneY()); if (!g || Math.hypot(g.x - TOMB_POS.x, g.z - TOMB_POS.z) > ARENA_R * 1.3) return null;
-  if (G.tomb) { const dd = Math.hypot(g.x - TOMB_POS.x, g.z - TOMB_POS.z); if (dd < TOMB_AURA + 200) { const f = (TOMB_AURA + 200) / (dd || 1); g.x = TOMB_POS.x + (g.x - TOMB_POS.x) * f; g.z = TOMB_POS.z + (g.z - TOMB_POS.z) * f; } }
+  const g = groundPoint(mx, my, rtsPlaneY()); if (!g || hyp(g.x - TOMB_POS.x, g.z - TOMB_POS.z) > ARENA_R * 1.3) return null;
+  if (G.tomb) { const dd = hyp(g.x - TOMB_POS.x, g.z - TOMB_POS.z); if (dd < TOMB_AURA + 200) { const f = (TOMB_AURA + 200) / (dd || 1); g.x = TOMB_POS.x + (g.x - TOMB_POS.x) * f; g.z = TOMB_POS.z + (g.z - TOMB_POS.z) * f; } }
   return g;
 }
 /* 移動：向日葵陣形（大艦在中心），避免全部疊在同一點 */
@@ -29,7 +29,7 @@ function rtsCommand(mx, my) {
   const p = rtsPoint(mx, my); if (p) rtsMove(p);
 }
 function rtsSelectClick(mx, my, shift) {
-  const t = performance.now(), dbl = t - RTS.lastClick < 350 && Math.hypot(mx - RTS.lx, my - RTS.ly) < 10; RTS.lastClick = t; RTS.lx = mx; RTS.ly = my;
+  const t = performance.now(), dbl = t - RTS.lastClick < 350 && hyp(mx - RTS.lx, my - RTS.ly) < 10; RTS.lastClick = t; RTS.lx = mx; RTS.ly = my;
   const a = pickScreen(allies, mx, my, 16);
   if (!a || a.isPlayer) { if (!shift) selectUnits([], false); return; }
   if (dbl) { const k = rtsKind(a); selectUnits(allies.filter((u) => { if (u.dead || rtsKind(u) !== k) return false; const s = toScreen(u.x, u.y, u.z); return s.ok && s.x >= 0 && s.x <= W && s.y >= 0 && s.y <= H; }), shift); return; }
@@ -37,7 +37,7 @@ function rtsSelectClick(mx, my, shift) {
   selectUnits([a], shift);
 }
 function rtsFocus(list) {
-  if (!list.length) return; const c = rtsCentroid(list); let far = 0; for (const u of list) far = Math.max(far, Math.hypot(u.x - c.x, u.y - c.y, u.z - c.z));
+  if (!list.length) return; const c = rtsCentroid(list); let far = 0; for (const u of list) far = Math.max(far, hyp(u.x - c.x, u.y - c.y, u.z - c.z));
   ccT.tx = c.x; ccT.ty = c.y; ccT.tz = c.z; ccT.dist = clamp(far * 2.4 + 1800, 1500, 22000);
 }
 function rtsKey(e) {
@@ -82,15 +82,15 @@ addEventListener('mousemove', (e) => {
   if (RTS.pan) { const k = ccT.dist * 0.0011, dx = e.clientX - RTS.pan.x, dy = e.clientY - RTS.pan.y; ccT.tx += (-Math.cos(ccT.az) * dx - Math.sin(ccT.az) * dy) * k; ccT.tz += (Math.sin(ccT.az) * dx - Math.cos(ccT.az) * dy) * k; RTS.pan.x = e.clientX; RTS.pan.y = e.clientY; return; }
   if (!drag.on) return;
   if (drag.rot) {
-    if (!drag.moved && Math.hypot(e.clientX - RTS.rx, e.clientY - RTS.ry) <= 6) return;
+    if (!drag.moved && hyp(e.clientX - RTS.rx, e.clientY - RTS.ry) <= 6) return;
     drag.moved = true; ccT.az -= (e.clientX - drag.x1) * 0.005; ccT.pol = clamp(ccT.pol - (e.clientY - drag.y1) * 0.004, 0.12, 1.52); drag.x1 = e.clientX; drag.y1 = e.clientY; return;
   }
-  drag.x1 = e.clientX; drag.y1 = e.clientY; if (Math.hypot(drag.x1 - drag.x0, drag.y1 - drag.y0) > 6) drag.moved = true;
+  drag.x1 = e.clientX; drag.y1 = e.clientY; if (hyp(drag.x1 - drag.x0, drag.y1 - drag.y0) > 6) drag.moved = true;
 });
 cv.addEventListener('wheel', (e) => {
   if (G.role !== 'commander' || !G.started) return; e.preventDefault();
   const old = ccT.dist; ccT.dist = clamp(old * Math.exp(e.deltaY * 0.0012), 400, 45000);
-  if (e.deltaY < 0) { const g = groundPoint(e.clientX, e.clientY, ccT.ty); if (g && Math.hypot(g.x - ccT.tx, g.z - ccT.tz) < old * 1.5) { const k = 1 - ccT.dist / old; ccT.tx += (g.x - ccT.tx) * k; ccT.tz += (g.z - ccT.tz) * k; } }   // 朝游標放大
+  if (e.deltaY < 0) { const g = groundPoint(e.clientX, e.clientY, ccT.ty); if (g && hyp(g.x - ccT.tx, g.z - ccT.tz) < old * 1.5) { const k = 1 - ccT.dist / old; ccT.tx += (g.x - ccT.tx) * k; ccT.tz += (g.z - ccT.tz) * k; } }   // 朝游標放大
 }, { passive: false });
 addEventListener('blur', () => { RTS.pan = null; for (const k in cmdKeys) cmdKeys[k] = false; });
 

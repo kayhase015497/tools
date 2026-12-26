@@ -33,8 +33,15 @@ function shadowProxy(group, stop) {   // stop：會自己動的子節點（另�
   const P = new Float32Array(nv * 3), I = new Uint32Array(ni); let a = 0, b = 0; for (const m of L_) { const p = m.geometry.attributes.position, ix = m.geometry.index; m4.multiplyMatrices(inv, m.matrixWorld); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m4); P.set([v.x, v.y, v.z], (a + i) * 3); } const n = ix ? ix.count : p.count; for (let i = 0; i < n; i++) I[b + i] = a + (ix ? ix.getX(i) : i); a += p.count; b += n; m.castShadow = false; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setIndex(new THREE.BufferAttribute(I, 1)); const px = new THREE.Mesh(g, _pxMat); px.name = 'shadow_proxy'; px.castShadow = true; px.frustumCulled = false; px.renderOrder = -10; group.add(px);
 }
+function armShadow() {   // build 69：手臂九個零件共用一副骨架，影子併成一塊
+  const L_ = []; HANDS.root.traverse((m) => { if (m.isSkinnedMesh && m.castShadow) L_.push(m); }); if (L_.length < 2) return; const N = ['position', 'skinIndex', 'skinWeight'], g = new THREE.BufferGeometry(); let nv = 0, ni = 0;
+  for (const m of L_) { const a = m.geometry.attributes; if (N.some((n) => !a[n] || a[n].isInterleavedBufferAttribute) || m.skeleton !== L_[0].skeleton) return; nv += a.position.count; ni += (m.geometry.index || a.position).count; }
+  for (const n of N) { const a0 = L_[0].geometry.attributes[n], A = new (n === 'skinIndex' ? Uint16Array : Float32Array)(nv * a0.itemSize); let o = 0; for (const m of L_) { const a = m.geometry.attributes[n]; for (let i = 0; i < a.count; i++) for (let c = 0; c < a0.itemSize; c++) A[o++] = a.getComponent(i, c); } g.setAttribute(n, new THREE.BufferAttribute(A, a0.itemSize)); }
+  const I = new Uint32Array(ni); let v = 0, w = 0; for (const m of L_) { const ix = m.geometry.index, c = (ix || m.geometry.attributes.position).count; for (let i = 0; i < c; i++) I[w + i] = v + (ix ? ix.getX(i) : i); w += c; v += m.geometry.attributes.position.count; m.castShadow = false; } g.setIndex(new THREE.BufferAttribute(I, 1));
+  const p = new THREE.SkinnedMesh(g, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })), r = L_[0]; p.bind(r.skeleton, r.bindMatrix); p.bindMode = r.bindMode; p.bindMatrixInverse.copy(r.bindMatrixInverse); p.name = 'shadow_proxy'; p.castShadow = true; p.frustumCulled = false; p.renderOrder = -10; r.parent.add(p);
+}
 function cabinShadows() {
-  const N = CABIN.nodes, mv = ['Stick', 'Trigger', 'Throttle', 'Pedal_L', 'Pedal_R'].map((k) => N[k]).filter(Boolean); if (N.Root) shadowProxy(N.Root, mv); for (const m of mv) shadowProxy(m, mv); if (HANDS.body) shadowProxy(HANDS.body, []);
+  const N = CABIN.nodes, mv = ['Stick', 'Trigger', 'Throttle', 'Pedal_L', 'Pedal_R'].map((k) => N[k]).filter(Boolean); if (N.Root) shadowProxy(N.Root, mv); for (const m of mv) shadowProxy(m, mv); if (HANDS.body) shadowProxy(HANDS.body, []); armShadow();
 }
 /* 太陽照進座艙：把世界的陽光方向換到機身座標，機身轉向時光影會掃過儀表板 */
 const _sl = new THREE.Vector3(), _iq = new THREE.Quaternion();

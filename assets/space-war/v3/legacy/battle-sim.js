@@ -34,7 +34,7 @@ function moonPush(o, pad) {
   const dx = o.x - m.x, dy = o.y - m.y, dz = o.z - m.z, min = m.rad * 1.05 + pad, d2 = dx * dx + dy * dy + dz * dz; if (d2 >= min * min) return false;
   const d = Math.sqrt(d2) || 1, k = min / d; o.x = m.x + dx * k; o.y = m.y + dy * k; o.z = m.z + dz * k; return true;
 }
-function faceTomb(s) { const dx = TOMB_POS.x - s.x, dy = TOMB_POS.y - s.y, dz = TOMB_POS.z - s.z; s.h = Math.atan2(dx, dz); s.p = Math.atan2(dy, Math.hypot(dx, dz)); }
+function faceTomb(s) { const dx = TOMB_POS.x - s.x, dy = TOMB_POS.y - s.y, dz = TOMB_POS.z - s.z; s.h = Math.atan2(dx, dz); s.p = Math.atan2(dy, hyp(dx, dz)); }
 function mkFighter(kind, x, y, z, h) { const s = mkShip(kind, x, y, z, h); s.spd = DEF[kind].spd * rnd(0.85, 1.1); s.vx = Math.sin(h) * s.spd; s.vz = Math.cos(h) * s.spd; if (kind === 'fly') { s.hp = s.hpMax = s.d.hp * G.enemyHp; } return s; }
 function mkRing(kind, r, az, pitch, o) { const q = ringPos(r, az, pitch), s = isFgtKind(kind) ? mkFighter(kind, q[0], q[1], q[2], 0) : mkShip(kind, q[0], q[1], q[2], 0, o); faceTomb(s); if (kind === 'fgt') { FWD(s, V); s.vx = V.x * s.spd; s.vy = V.y * s.spd; s.vz = V.z * s.spd; } s.hx = s.x; s.hy = s.y; s.hz = s.z; return s; }
 const FSC = () => G.fleetScale || 1;   // v2：艦隊規模倍率（F9 切換 ×1~×5；初始艦隊需重新開始才會套用，增援與敵軍波次即時生效）
@@ -159,7 +159,7 @@ function fire(src, ox, oy, oz, dx, dy, dz, spd, dmg, w, len, col, life) {
   shots.push({ x: ox, y: oy, z: oz, vx: dx * spd, vy: dy * spd, vz: dz * spd, life: life || 3, dmg: src.side === 'e' ? dmg * G.enemyDmg : dmg, side: src.side, w, len, col, src, spd });
 }
 function impact(x, y, z, big, col) {
-  if (!fx) return; const c = col || [1, 0.8, 0.5]; const dc = Math.hypot(x - camera.position.x, y - camera.position.y, z - camera.position.z);
+  if (!fx) return; const c = col || [1, 0.8, 0.5]; const dc = hyp(x - camera.position.x, y - camera.position.y, z - camera.position.z);
   if (dc < 1400) for (let i = 0; i < 5; i++) { const sp = rnd(18, 60) * (1 + big * .1); fx.emit(x, y, z, rnd(-1, 1) * sp, rnd(-1, 1) * sp, rnd(-1, 1) * sp, 1.6, rnd(.8, 1.2), rnd(.3, .6), rnd(.5, 1.1), rnd(.3, .9), 1.1); }   // 近處看得到的裝甲碎屑
   fx.emit(x, y, z, 0, 0, 0, 1, 0.95, 0.85, big * 5, 0.09, 0, 0, 1.3);                      // 命中瞬間的亮閃
   fx.emit(x, y, z, 0, 0, 0, c[0], c[1], c[2], big * 14, 0.18, 0, 1);
@@ -193,9 +193,9 @@ let dmgFxT = 0;
 function stepDamageFx(dt) {
   dmgFxT -= dt; if (dmgFxT > 0) return; const D = 0.11; dmgFxT = D; let n = 0; const c = camera.position;
   for (const list of [allies, enemies]) for (const s of list) {
-    if (s.dead || s.hidden || s.d.hp < 2500 || s.kind === 'moon') continue; const dm = s.doomed ? 1 : 1 - s.hp / s.hpMax; if (dm < .32) continue; const dc = Math.hypot(s.x - c.x, s.y - c.y, s.z - c.z); if (dc > 8000) continue; if (++n > 7) return;
+    if (s.dead || s.hidden || s.d.hp < 2500 || s.kind === 'moon') continue; const dm = s.doomed ? 1 : 1 - s.hp / s.hpMax; if (dm < .32) continue; const dc = hyp(s.x - c.x, s.y - c.y, s.z - c.z); if (dc > 8000) continue; if (++n > 7) return;
     if (!s.wounds) { s.wounds = []; for (let i = 0; i < 3; i++) s.wounds.push([rnd(-.7, .7), rnd(.1, .8) * (i % 2 ? 1 : -1), rnd(-.75, .75)]); } if (!hullSetup(s)) continue; const B = _hb, k = clamp((dm - .32) / .6, 0, 1), nw = 1 + Math.floor(k * 2.4), e = s.side === 'e';
-    for (let i = 0; i < nw && i < 3; i++) { const w = s.wounds[i], l = Math.hypot(w[0], w[1], w[2]) || 1, ax = w[0] / l * B.rx * .8, ay = w[1] / l * B.ry * .8, az = w[2] / l * B.rz * .8, x = s.x + B.ex.x * ax + B.ey.x * ay + B.ez.x * az, y = s.y + B.ex.y * ax + B.ey.y * ay + B.ez.y * az, z = s.z + B.ex.z * ax + B.ey.z * ay + B.ez.z * az, r = Math.min(60, s.rad * .16) * (.6 + k * .7);
+    for (let i = 0; i < nw && i < 3; i++) { const w = s.wounds[i], l = hyp(w[0], w[1], w[2]) || 1, ax = w[0] / l * B.rx * .8, ay = w[1] / l * B.ry * .8, az = w[2] / l * B.rz * .8, x = s.x + B.ex.x * ax + B.ey.x * ay + B.ez.x * az, y = s.y + B.ex.y * ax + B.ey.y * ay + B.ez.y * az, z = s.z + B.ex.z * ax + B.ey.z * ay + B.ez.z * az, r = Math.min(60, s.rad * .16) * (.6 + k * .7);
       const ox = (x - s.x) / s.rad, oy = (y - s.y) / s.rad, oz = (z - s.z) / s.rad, f = dc > 4500 ? .4 : 1;
       if (Math.random() < .42 * f) fx.smoke(x, y, z, s.vx * .25 + ox * r * .5, s.vy * .25 + oy * r * .5, s.vz * .25 + oz * r * .5, r * .3, r * rnd(1.4, 2.4), rnd(2.4, 4.2), e ? [.32, .12, .5] : [.5, .2, .06], .5, .85);
       if (k > .22 && Math.random() < .55 * f) fx.boom(x, y, z, s.vx * .7 + ox * r * .6, s.vy * .7 + oy * r * .6, s.vz * .7 + oz * r * .6, r * rnd(.7, 1.15), rnd(.7, 1.1), e ? 1 : 0, 0, .9);
@@ -293,7 +293,7 @@ function hullRay(s, ox, oy, oz, dx, dy, dz) {   // 線 o + t·d 與艦體橢球�
   const sq = Math.sqrt(disc), t1 = (-b - sq) / a, t2 = (-b + sq) / a; if (t2 < 0) return -1;
   const t = t1 < 0 ? 0 : t1, hx = px + qx * t, hy = py + qy * t, hz = pz + qz * t;
   const gx = hx / B.rx, gy = hy / B.ry, gz = hz / B.rz;   // 橢球法線 ∝ p / r²（局部）→ 世界
-  let nx = B.ex.x * gx + B.ey.x * gy + B.ez.x * gz, ny = B.ex.y * gx + B.ey.y * gy + B.ez.y * gz, nz = B.ex.z * gx + B.ey.z * gy + B.ez.z * gz; const nl = Math.hypot(nx, ny, nz) || 1;
+  let nx = B.ex.x * gx + B.ey.x * gy + B.ez.x * gz, ny = B.ex.y * gx + B.ey.y * gy + B.ez.y * gz, nz = B.ex.z * gx + B.ey.z * gy + B.ez.z * gz; const nl = hyp(nx, ny, nz) || 1;
   B.nx = nx / nl; B.ny = ny / nl; B.nz = nz / nl; return t;
 }
 function inHull(s, x, y, z, pad) {   // 點是否在艦體橢球（外擴 pad）內；大艦才有橢球，其餘回 null 讓呼叫端用球
@@ -403,13 +403,13 @@ function stepVLS(m, dt) {
   if (tg && !tg.dead) {
     const D = leadPoint(m, tg, Math.max(m.spd, 100), V); V.set(D.x - m.x, D.y - m.y, D.z - m.z); const dist = V.length(); V.divideScalar(dist || 1);
     let nx = m.fx, ny = m.fy, nz = m.fz;
-    const cx = ny * V.z - nz * V.y, cy = nz * V.x - nx * V.z, cz = nx * V.y - ny * V.x, sn = Math.hypot(cx, cy, cz), cs = nx * V.x + ny * V.y + nz * V.z, ang = Math.atan2(sn, cs);
+    const cx = ny * V.z - nz * V.y, cy = nz * V.x - nx * V.z, cz = nx * V.y - ny * V.x, sn = hyp(cx, cy, cz), cs = nx * V.x + ny * V.y + nz * V.z, ang = Math.atan2(sn, cs);
     const wT = Math.min(MSL_WMAX, Math.sqrt(2 * MSL_AC * ang * 0.8));
     m.w += clamp(wT - m.w, -MSL_AC * dt, MSL_AC * dt);
     const step = Math.min(m.w * dt, ang);
     if (sn > 1e-5 && step > 0) {   // 繞軸（nose × 目標方向）轉 step 弧度（軸垂直於 nose）
       const ax = cx / sn, ay = cy / sn, az = cz / sn, c = Math.cos(step), s_ = Math.sin(step), kx = ay * nz - az * ny, ky = az * nx - ax * nz, kz = ax * ny - ay * nx;
-      nx = nx * c + kx * s_; ny = ny * c + ky * s_; nz = nz * c + kz * s_; const nl = Math.hypot(nx, ny, nz) || 1; m.fx = nx / nl; m.fy = ny / nl; m.fz = nz / nl;
+      nx = nx * c + kx * s_; ny = ny * c + ky * s_; nz = nz * c + kz * s_; const nl = hyp(nx, ny, nz) || 1; m.fx = nx / nl; m.fy = ny / nl; m.fz = nz / nl;
     }
     m.spd = Math.min(m.spd + MSL_ACC * dt, MSL_SPD);
     const sl = Math.min(1, 4.2 * dt);   // 速度向量延遲追上彈頭方向（慣性滑移）
@@ -430,8 +430,8 @@ function stepVLS(m, dt) {
   return m.life > 0;
 }
 /* 近處的飛彈留下會彎曲擴散的煙跡（螺旋微擾，8 秒內散去） */
-const nearK = (m) => clamp(Math.hypot(m.x - camera.position.x, m.y - camera.position.y, m.z - camera.position.z) / 260, .12, 1);   // 剛離機的飛彈尾焰不要糊滿畫面
-function mslSmoke(m, dt, k) { m.sm = (m.sm || 0) - dt; if (m.sm > 0) return; const d = Math.hypot(m.x - camera.position.x, m.y - camera.position.y, m.z - camera.position.z); if (d > 3200 || d < 70) { m.sm = .05; return; } m.sm = d < 1200 ? .035 : .075; const a = (m.life || 0) * 9; fx.smoke(m.x, m.y, m.z, Math.cos(a) * 3.5 + rnd(-1, 1), Math.sin(a) * 3.5 + rnd(-1, 1), rnd(-2, 2), 1.4 * k, rnd(6, 10) * k, rnd(2.2, 3.4), [.55, .42, .32], .6, .42); }
+const nearK = (m) => clamp(hyp(m.x - camera.position.x, m.y - camera.position.y, m.z - camera.position.z) / 260, .12, 1);   // 剛離機的飛彈尾焰不要糊滿畫面
+function mslSmoke(m, dt, k) { m.sm = (m.sm || 0) - dt; if (m.sm > 0) return; const d = hyp(m.x - camera.position.x, m.y - camera.position.y, m.z - camera.position.z); if (d > 3200 || d < 70) { m.sm = .05; return; } m.sm = d < 1200 ? .035 : .075; const a = (m.life || 0) * 9; fx.smoke(m.x, m.y, m.z, Math.cos(a) * 3.5 + rnd(-1, 1), Math.sin(a) * 3.5 + rnd(-1, 1), rnd(-2, 2), 1.4 * k, rnd(6, 10) * k, rnd(2.2, 3.4), [.55, .42, .32], .6, .42); }
 function stepMissile(m, dt) {
   if (m.vls) return stepVLS(m, dt);
   const tg = m.tgt;
@@ -466,7 +466,7 @@ function leadPoint(src, tgt, spd, out) {
   tt = clamp(tt, 0, 6); return out.set(tgt.x + vx * tt, tgt.y + vy * tt, tgt.z + vz * tt);
 }
 function turnToward(s, tx, ty, tz, dt, rate) {
-  const dx = tx - s.x, dy = ty - s.y, dz = tz - s.z, hd = Math.atan2(dx, dz), pd = Math.atan2(dy, Math.hypot(dx, dz));
+  const dx = tx - s.x, dy = ty - s.y, dz = tz - s.z, hd = Math.atan2(dx, dz), pd = Math.atan2(dy, hyp(dx, dz));
   let dh = hd - s.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); const dp_ = pd - s.p;
   let mh, mp;
   const I = INERTIA[s.kind];
@@ -492,7 +492,7 @@ function activeOrder(s) {
 function issueOrder(units, order) { for (const u of units) { if (u.dead || u.isPlayer) continue; u.order = Object.assign({}, order); u.mt = 0; } }
 const _g2 = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }; function gun2(g) { _g2.x = g.x; _g2.y = g.y; _g2.z = g.z; return _g2; }
 function awacsUnit() { for (let i = 0; i < allies.length; i++) if (allies[i].kind === 'awacs' && !allies[i].dead) return allies[i]; return null; }
-function exclude(s, lim) { if (!G.tomb) return; const tx = s.x - TOMB_POS.x, ty = s.y - TOMB_POS.y, tz = s.z - TOMB_POS.z, td = Math.hypot(tx, ty, tz); if (td < lim) { const f = lim / td; s.x = TOMB_POS.x + tx * f; s.y = TOMB_POS.y + ty * f; s.z = TOMB_POS.z + tz * f; } }
+function exclude(s, lim) { if (!G.tomb) return; const tx = s.x - TOMB_POS.x, ty = s.y - TOMB_POS.y, tz = s.z - TOMB_POS.z, td = hyp(tx, ty, tz); if (td < lim) { const f = lim / td; s.x = TOMB_POS.x + tx * f; s.y = TOMB_POS.y + ty * f; s.z = TOMB_POS.z + tz * f; } }
 
 function fighterFire(s, tg, dt) {
   s.cd -= dt;
@@ -511,8 +511,8 @@ function aiFighter(s, dt) {
     const wx = o.type === 'hold' ? s.hx : o.x, wy = o.type === 'hold' ? s.hy : o.y, wz = o.type === 'hold' ? s.hz : o.z;
     if (o.type === 'hold' && !o.set) { o.set = 1; s.hx = s.x; s.hy = s.y; s.hz = s.z; }
     const near = nearest({ x: wx, y: wy, z: wz }, foes, 2500);
-    if (near) { tg = s.tgt = near; } else if (tg && (tg.dead || Math.hypot(tg.x - wx, tg.y - wy, tg.z - wz) > 3200)) tg = s.tgt = null;
-    if (!tg) { const dist = Math.hypot(wx - s.x, wy - s.y, wz - s.z); if (dist > 700) { turnToward(s, wx, wy, wz, dt, d.turn); moveFwd(s, spd, dt); } else { s.h += 0.45 * dt; s.roll += (-0.5 - s.roll) * dt * 2; moveFwd(s, spd * 0.7, dt); } return; }
+    if (near) { tg = s.tgt = near; } else if (tg && (tg.dead || hyp(tg.x - wx, tg.y - wy, tg.z - wz) > 3200)) tg = s.tgt = null;
+    if (!tg) { const dist = hyp(wx - s.x, wy - s.y, wz - s.z); if (dist > 700) { turnToward(s, wx, wy, wz, dt, d.turn); moveFwd(s, spd, dt); } else { s.h += 0.45 * dt; s.roll += (-0.5 - s.roll) * dt * 2; moveFwd(s, spd * 0.7, dt); } return; }
   } else if (o && (o.type === 'focus' || o.type === 'tomb')) { tg = s.tgt = o.type === 'tomb' ? tombTarget(s) : o.tgt;
   } else if (o && o.type === 'charge') { if (!tg || tg.dead || s.mt <= 0) { tg = s.tgt = nearest(s, foes, 14000, (e) => e.d.hp > 1000) || nearest(s, foes, 14000); s.mt = rnd(3, 6); }
   } else if (!tg || tg.dead || (s.mt <= 0 && s.mode === 0 && Math.random() < 0.02)) {
@@ -524,10 +524,10 @@ function aiFighter(s, dt) {
     if (s.side === 'a' && tg && tg !== old && !s.isPlayer) radioSay(s, 'lock');
   }
   if (!tg) { turnToward(s, s.x + Math.sin(s.h) * 500, s.y, s.z + Math.cos(s.h) * 500, dt, 0.5); moveFwd(s, spd * 0.7, dt); return; }
-  const dx = tg.x - s.x, dy = tg.y - s.y, dz = tg.z - s.z, dist = Math.hypot(dx, dy, dz), big = (tg.d && tg.d.hp > 1000) || tg.isTomb;
+  const dx = tg.x - s.x, dy = tg.y - s.y, dz = tg.z - s.z, dist = hyp(dx, dy, dz), big = (tg.d && tg.d.hp > 1000) || tg.isTomb;
   if (s.mode === 1) {                                  // 突破後脫離：朝隨機方向拉開再回頭
     turnToward(s, s.bx, s.by, s.bz, dt, d.turn); moveFwd(s, spd * 1.1, dt); s.mt -= dt;
-    if (Math.hypot(s.bx - s.x, s.by - s.y, s.bz - s.z) < 300 || s.mt < -5) { s.mode = 0; s.mt = 0; }
+    if (hyp(s.bx - s.x, s.by - s.y, s.bz - s.z) < 300 || s.mt < -5) { s.mode = 0; s.mt = 0; }
     if (s.side === 'a') exclude(s, TOMB_AURA - 300);
     return;
   }
@@ -539,7 +539,7 @@ function aiFighter(s, dt) {
   if (dist < (big ? tg.rad * 0.7 + 90 : 120)) { s.mode = 1; s.bx = s.x + rnd(-1, 1) * 900 + V2.x * 500; s.by = s.y + rnd(-1, 1) * 500; s.bz = s.z + rnd(-1, 1) * 900; s.mt = 0; }
 }
 function allyCapitalTarget(s) {
-  if (s.awTgt && !s.awTgt.dead && Math.hypot(s.awTgt.x - s.x, s.awTgt.y - s.y, s.awTgt.z - s.z) < 12000) return s.awTgt;
+  if (s.awTgt && !s.awTgt.dead && hyp(s.awTgt.x - s.x, s.awTgt.y - s.y, s.awTgt.z - s.z) < 12000) return s.awTgt;
   return nearest(s, enemies, 12000, (e) => e.d.hp > 1000) || nearest(s, enemies, 12000) || null;
 }
 function aiCapital(s, dt) {
@@ -550,29 +550,29 @@ function aiCapital(s, dt) {
     let wx = 0, wy = 0, wz = 0, sp = d.spd * (s.boostUntil && G.t < s.boostUntil ? 3 : 1), face = null;   // 折躍進場後 15 秒內移動速度 ×3
     if (s.mt <= 0) { s.tgt = allyCapitalTarget(s); s.mt = rnd(2.5, 4.5); }
     const auto = s.tgt && !s.tgt.dead ? s.tgt : null;
-    if (s.rally && !o && G.t < s.rally && Math.hypot(s.hx - s.x, s.hy - s.y, s.hz - s.z) > 450) {   // 增援剛抵達：先靠攏到螺絲咕姆／空間站身邊
-      wx = s.hx - s.x; wy = s.hy - s.y; wz = s.hz - s.z; const l = Math.hypot(wx, wy, wz) || 1; wx /= l; wy /= l; wz /= l; sp = Math.min(sp * 1.3, l * 0.4 + 2);
+    if (s.rally && !o && G.t < s.rally && hyp(s.hx - s.x, s.hy - s.y, s.hz - s.z) > 450) {   // 增援剛抵達：先靠攏到螺絲咕姆／空間站身邊
+      wx = s.hx - s.x; wy = s.hy - s.y; wz = s.hz - s.z; const l = hyp(wx, wy, wz) || 1; wx /= l; wy /= l; wz /= l; sp = Math.min(sp * 1.3, l * 0.4 + 2);
       face = auto || { x: s.hx, y: s.hy, z: s.hz };
     } else if (o && o.type === 'move') {
-      wx = o.x - s.x; wy = o.y - s.y; wz = o.z - s.z; const l = Math.hypot(wx, wy, wz) || 1;
-      if (l > 140) { wx /= l; wy /= l; wz /= l; sp = Math.min(sp, l * 0.3 + 1); face = auto && Math.hypot(auto.x - s.x, auto.y - s.y, auto.z - s.z) < d.range * 1.1 ? auto : { x: o.x, y: o.y, z: o.z }; } else { wx = wy = wz = 0; sp = 0; face = auto; }
+      wx = o.x - s.x; wy = o.y - s.y; wz = o.z - s.z; const l = hyp(wx, wy, wz) || 1;
+      if (l > 140) { wx /= l; wy /= l; wz /= l; sp = Math.min(sp, l * 0.3 + 1); face = auto && hyp(auto.x - s.x, auto.y - s.y, auto.z - s.z) < d.range * 1.1 ? auto : { x: o.x, y: o.y, z: o.z }; } else { wx = wy = wz = 0; sp = 0; face = auto; }
     } else if (o && o.type === 'hold') { wx = wy = wz = 0; sp = 0; face = auto;
     } else if (o && (o.type === 'focus' || o.type === 'tomb' || o.type === 'charge')) {
       const tg = o.type === 'tomb' ? tombTarget(s) : o.type === 'focus' ? o.tgt : auto;
       if (tg) {
-        const dx = tg.x - s.x, dy = tg.y - s.y, dz = tg.z - s.z, dist = Math.hypot(dx, dy, dz) || 1, engage = d.range * (o.type === 'charge' ? 0.4 : 0.6) + tg.rad * 0.5, lat = ((s.id % 7) - 3) * 160;
+        const dx = tg.x - s.x, dy = tg.y - s.y, dz = tg.z - s.z, dist = hyp(dx, dy, dz) || 1, engage = d.range * (o.type === 'charge' ? 0.4 : 0.6) + tg.rad * 0.5, lat = ((s.id % 7) - 3) * 160;
         if (o.type === 'tomb') { V.set(s.x - TOMB_POS.x, s.y - TOMB_POS.y, s.z - TOMB_POS.z); if (V.length() < TOMB_AURA + s.rad * 0.5 + 60) { wx = wy = wz = 0; sp = 0; } else if (dist > engage) { wx = dx / dist; wy = dy / dist; wz = dz / dist; } else { wx = wy = wz = 0; sp = 0; } }
         else if (dist > engage) { wx = dx / dist + (-dz / dist) * lat / dist; wy = dy / dist; wz = dz / dist + (dx / dist) * lat / dist; if (o.type === 'charge') sp *= 1.25; }
         else { const side = s.id % 2 ? 1 : -1; wx = -dz / dist * side; wy = (engage - dist) / engage * 0.5; wz = dx / dist * side; sp *= 0.35; }
         face = tg; fireTarget = tg;
       }
     } else if (auto) {     // 預設：主動前壓，到有效射程後繞著目標側移
-      const dx = auto.x - s.x, dy = auto.y - s.y, dz = auto.z - s.z, dist = Math.hypot(dx, dy, dz) || 1, engage = d.range * 0.55 + auto.rad * 0.6, lat = ((s.id % 7) - 3) * 160;
+      const dx = auto.x - s.x, dy = auto.y - s.y, dz = auto.z - s.z, dist = hyp(dx, dy, dz) || 1, engage = d.range * 0.55 + auto.rad * 0.6, lat = ((s.id % 7) - 3) * 160;
       if (dist > engage) { wx = dx / dist + (-dz / dist) * lat / dist; wy = dy / dist; wz = dz / dist + (dx / dist) * lat / dist; }
       else { const side = s.id % 2 ? 1 : -1; wx = -dz / dist * side; wy = (engage - dist) / engage * 0.5; wz = dx / dist * side; sp *= 0.35; }
       face = auto;
     } else {
-      wx = s.hx - s.x; wy = s.hy - s.y; wz = s.hz - s.z; const l = Math.hypot(wx, wy, wz) || 1; wx /= l; wy /= l; wz /= l; sp = Math.min(sp, l * 0.3);
+      wx = s.hx - s.x; wy = s.hy - s.y; wz = s.hz - s.z; const l = hyp(wx, wy, wz) || 1; wx /= l; wy /= l; wz /= l; sp = Math.min(sp, l * 0.3);
       { const tt = nearest(s, enemies, 1e9); face = tt || TOMB_POS; }
     }
     if (LAND.req && s.kind === 'hss') { s.wh = (s.wh || 0) * Math.exp(-dt * 1.5); s.wp = (s.wp || 0) * Math.exp(-dt * 1.5); s.h += s.wh * dt; }   // 有戰機要降落：空間站穩住姿態，航道不會掃動
@@ -584,7 +584,7 @@ function aiCapital(s, dt) {
   } else {                // 反物質軍團：朝最近的聯軍大艦推進，接近後減速
     if (s.mt <= 0) { s.tgt = (G.mode === 'clash' && (s.striker || s.id % 2) ? allies.find((a) => a.kind === 'hss' && !a.dead) : null) || nearest(s, allies, 14000, (e) => e.d.hp > 1000) || null; s.mt = 6; }   // 會戰：半數母艦直撲空間站
     const tg = s.tgt && !s.tgt.dead ? s.tgt : null;
-    if (tg) { const dist = Math.hypot(tg.x - s.x, tg.y - s.y, tg.z - s.z); turnToward(s, tg.x, tg.y, tg.z, dt, d.turn || 0.06); moveFwd(s, dist > 1500 ? d.spd : d.spd * 0.3, dt); } else moveFwd(s, d.spd * 0.5, dt);
+    if (tg) { const dist = hyp(tg.x - s.x, tg.y - s.y, tg.z - s.z); turnToward(s, tg.x, tg.y, tg.z, dt, d.turn || 0.06); moveFwd(s, dist > 1500 ? d.spd : d.spd * 0.3, dt); } else moveFwd(s, d.spd * 0.5, dt);
   }
   if (d.noGun || s.doomed) return;
   const manned = s === G.gunShip;   // 砲手操作中的艦：主砲與飛彈交給玩家，防空火網照舊自動
@@ -597,10 +597,10 @@ function aiCapital(s, dt) {
     s.bmcd = d.beam.cd * rnd(0.8, 1.25);
     const range = d.range * 1.25;
     for (let v = 0; v < d.beam.n; v++) {
-      let tg = fireTarget && isBig(fireTarget) && Math.hypot(fireTarget.x - s.x, fireTarget.y - s.y, fireTarget.z - s.z) < range ? fireTarget : null;
+      let tg = fireTarget && isBig(fireTarget) && hyp(fireTarget.x - s.x, fireTarget.y - s.y, fireTarget.z - s.z) < range ? fireTarget : null;
       if (!tg && !(o && (o.type === 'focus' || o.type === 'tomb'))) {
-        tg = (s.awTgt && !s.awTgt.dead && isBig(s.awTgt) && Math.random() < 0.6 && Math.hypot(s.awTgt.x - s.x, s.awTgt.y - s.y, s.awTgt.z - s.z) < range) ? s.awTgt : randomTarget(s, foes, range, isBig);
-        if (!tg && G.tomb && s.side === 'a') { const tt = tombTarget(s); if (Math.hypot(tt.x - s.x, tt.y - s.y, tt.z - s.z) < range) tg = tt; }   // 射程內只剩鐵墓時，自主開火
+        tg = (s.awTgt && !s.awTgt.dead && isBig(s.awTgt) && Math.random() < 0.6 && hyp(s.awTgt.x - s.x, s.awTgt.y - s.y, s.awTgt.z - s.z) < range) ? s.awTgt : randomTarget(s, foes, range, isBig);
+        if (!tg && G.tomb && s.side === 'a') { const tt = tombTarget(s); if (hyp(tt.x - s.x, tt.y - s.y, tt.z - s.z) < range) tg = tt; }   // 射程內只剩鐵墓時，自主開火
       }
       if (tg) fireBeamCannon(s, tg, d.beam);
     }
@@ -610,8 +610,8 @@ function aiCapital(s, dt) {
     s.mcd = (s.mcd == null ? rnd(0, 3) : s.mcd) - dt;
     if (s.mcd <= 0) {
       s.mcd = d.msl.cd * rnd(0.8, 1.2); const range = d.range * 1.4;
-      let tg = fireTarget && isBig(fireTarget) && !fireTarget.isTomb && Math.hypot(fireTarget.x - s.x, fireTarget.y - s.y, fireTarget.z - s.z) < range ? fireTarget : null;
-      if (!tg) tg = (s.awTgt && !s.awTgt.dead && isBig(s.awTgt) && Math.hypot(s.awTgt.x - s.x, s.awTgt.y - s.y, s.awTgt.z - s.z) < range) ? s.awTgt : randomTarget(s, foes, range, isBig);
+      let tg = fireTarget && isBig(fireTarget) && !fireTarget.isTomb && hyp(fireTarget.x - s.x, fireTarget.y - s.y, fireTarget.z - s.z) < range ? fireTarget : null;
+      if (!tg) tg = (s.awTgt && !s.awTgt.dead && isBig(s.awTgt) && hyp(s.awTgt.x - s.x, s.awTgt.y - s.y, s.awTgt.z - s.z) < range) ? s.awTgt : randomTarget(s, foes, range, isBig);
       if (tg) fireShipMissiles(s, tg, d.msl);
     }
   }
@@ -625,7 +625,7 @@ function fireShipMissiles(s, tg, spec) {   // 垂直發射：從艦背沿艦艇�
       let ux, uy, uz, sx, sy, sz;
       if (hullSetup(s)) { const B = _hb, a = rnd(-0.6, 0.6) * B.rx, c = rnd(-0.55, 0.55) * B.rz, up = B.ry * 0.95; ux = B.ey.x; uy = B.ey.y; uz = B.ey.z; sx = s.x + B.ex.x * a + B.ez.x * c + ux * up; sy = s.y + B.ex.y * a + B.ez.y * c + uy * up; sz = s.z + B.ex.z * a + B.ez.z * c + uz * up; }
       else { ux = 0; uy = 1; uz = 0; sx = s.x + rnd(-1, 1) * s.rad * 0.4; sy = s.y + s.rad * 0.35; sz = s.z + rnd(-1, 1) * s.rad * 0.4; }
-      const tx = rnd(-0.1, 0.1), tz = rnd(-0.1, 0.1), tl = Math.hypot(ux + tx, uy, uz + tz); ux = (ux + tx) / tl; uy /= tl; uz = (uz + tz) / tl;   // 微小散布，齊射時呈扇形
+      const tx = rnd(-0.1, 0.1), tz = rnd(-0.1, 0.1), tl = hyp(ux + tx, uy, uz + tz); ux = (ux + tx) / tl; uy /= tl; uz = (uz + tz) / tl;   // 微小散布，齊射時呈扇形
       shots.push({ homing: true, vls: true, stage: 0, age: 0, t1: rnd(0.6, 0.85), cold: rnd(110, 150), ux, uy, uz, dvx: s.vx || 0, dvy: s.vy || 0, dvz: s.vz || 0, w: 0,
         x: sx, y: sy, z: sz, vx: ux * 130, vy: uy * 130, vz: uz * 130, fx: ux, fy: uy, fz: uz, spd: 130, life: 18, big: true, dmg: s.side === 'e' ? spec.dmg * G.enemyDmg : spec.dmg, side: s.side, src: s, tgt: tg });
       fx.emit(sx, sy, sz, 0, 0, 0, 0.9, 0.9, 1, 70, 0.22, 0, 0, 1); if (fx.smoke && !G.lite) fx.smoke(sx, sy, sz, ux * 20, uy * 20, uz * 20, 8, 30, 1.8, [0.85, 0.85, 0.88], 0.6, 0.6);   // 發射口閃光與噴煙
@@ -657,10 +657,10 @@ function weldSparks(x, y, z, N, w, col, dt) {
   fx.emit(x, y, z, 0, 0, 0, hotC[0], hotC[1], hotC[2], Math.max(2.75, w * rnd(0.69, 1.19)), 0.05, 0, 0);                    // 命中亮點（小）
   if (Math.random() < 0.35 * fr) fx.emit(x, y, z, 0, 0, 0, vivid[0], vivid[1], vivid[2], Math.max(4.4, w * rnd(1.25, 2.0)), 0.06, 0, 0);   // 偶爾一次稍大的閃爍
   if (fx.smoke && !G.lite && Math.random() < 0.22 * fr) fx.smoke(x + N.x * w * 0.6, y + N.y * w * 0.6, z + N.z * w * 0.6, N.x * w * 2.5 + rnd(-1, 1) * w, N.y * w * 2.5 + rnd(-1, 1) * w, N.z * w * 2.5 + rnd(-1, 1) * w, Math.max(2, w * 0.7), Math.max(7, w * 2.6), rnd(0.5, 0.9), [col[0] * 0.65 + 0.12, col[1] * 0.65 + 0.12, col[2] * 0.65 + 0.12], 0.5, 0.45);   // 淡薄霧
-  const dc = Math.hypot(x - camera.position.x, y - camera.position.y, z - camera.position.z), far = clamp(1600 / (dc + 1), 0.12, 1), grow = 1 / Math.sqrt(far);   // v3 build 42：遠處的命中點減量、放大，看起來一樣密
+  const dc = hyp(x - camera.position.x, y - camera.position.y, z - camera.position.z), far = clamp(1600 / (dc + 1), 0.12, 1), grow = 1 / Math.sqrt(far);   // v3 build 42：遠處的命中點減量、放大，看起來一樣密
   let n = 15 * fr * far; n = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
   for (let j = 0; j < n; j++) {
-    let dx = N.x * rnd(0.2, 1.1) + rnd(-1, 1), dy = N.y * rnd(0.2, 1.1) + rnd(-1, 1), dz = N.z * rnd(0.2, 1.1) + rnd(-1, 1); const dl = Math.hypot(dx, dy, dz) || 1;
+    let dx = N.x * rnd(0.2, 1.1) + rnd(-1, 1), dy = N.y * rnd(0.2, 1.1) + rnd(-1, 1), dz = N.z * rnd(0.2, 1.1) + rnd(-1, 1); const dl = hyp(dx, dy, dz) || 1;
     if (dx * N.x + dy * N.y + dz * N.z < 0) { dx = -dx; dy = -dy; dz = -dz; }   // 只往表面外飛
     dx /= dl; dy /= dl; dz /= dl;
     const r = Math.random(), c = r < 0.6 ? vivid : r < 0.85 ? hotC : [1.0, 0.78, 0.35], sp = w * (r < 0.2 ? rnd(14, 34) : rnd(3, 20)) * rnd(0.6, 1.25);
@@ -704,8 +704,8 @@ function bubbleTarget(s, range) {   // 挑「周圍敵艦最密集」的大型�
   let best = null, bs = -1;
   for (let k = 0; k < 14; k++) {
     const e = enemies[(Math.random() * enemies.length) | 0]; if (!e || e.dead) continue;
-    const dd = Math.hypot(e.x - s.x, e.y - s.y, e.z - s.z); if (dd > range) continue;
-    let n = 0; for (let i = 0; i < enemies.length; i++) { const q = enemies[i]; if (!q.dead && Math.hypot(q.x - e.x, q.y - e.y, q.z - e.z) < 900) n += q.d.cls === 'fgt' ? 1 : 4; }
+    const dd = hyp(e.x - s.x, e.y - s.y, e.z - s.z); if (dd > range) continue;
+    let n = 0; for (let i = 0; i < enemies.length; i++) { const q = enemies[i]; if (!q.dead && hyp(q.x - e.x, q.y - e.y, q.z - e.z) < 900) n += q.d.cls === 'fgt' ? 1 : 4; }
     if (n > bs) { bs = n; best = e; }
   }
   return best;
@@ -719,12 +719,12 @@ function detonateBubble(b) {
   fx.explode(x, y, z, 7, true, 16); boomLight(x, y, z, 8, [1, 0.8, 0.4]); FPVAudio.explode(11, { x, y, z }); blasts.push({ x, y, z, age: 0, r: b.r });
   for (let i = 0; i < 60; i++) { const a = rnd(0, TAU), sp = rnd(120, 420), u = rnd(-0.7, 0.7); fx.emit(x, y, z, Math.cos(a) * sp, u * sp, Math.sin(a) * sp, 1, rnd(0.8, 1), rnd(0.3, 0.7), rnd(10, 22), rnd(0.6, 1.4), 1.6); }
   if (b.tomb) { ironDmg += 9000; return; }
-  for (let i = 0; i < enemies.length; i++) { const e = enemies[i]; if (e.dead) continue; const dd = Math.hypot(e.x - x, e.y - y, e.z - z); if (dd < b.r + e.rad) damage(e, b.dmg * (1 - dd / (b.r + e.rad)) + 900, e.x, e.y, e.z, b.src); }
+  for (let i = 0; i < enemies.length; i++) { const e = enemies[i]; if (e.dead) continue; const dd = hyp(e.x - x, e.y - y, e.z - z); if (dd < b.r + e.rad) damage(e, b.dmg * (1 - dd / (b.r + e.rad)) + 900, e.x, e.y, e.z, b.src); }
 }
 function stepBubbles(dt) {
   for (let i = bubbles.length - 1; i >= 0; i--) {
     const b = bubbles[i]; b.age += dt;
-    const dx = b.tx - b.x, dy = b.ty - b.y, dz = b.tz - b.z, d = Math.hypot(dx, dy, dz) || 1;
+    const dx = b.tx - b.x, dy = b.ty - b.y, dz = b.tz - b.z, d = hyp(dx, dy, dz) || 1;
     if (d <= b.spd * dt + 20) { detonateBubble(b); bubbles.splice(i, 1); continue; }
     b.x += dx / d * b.spd * dt; b.y += dy / d * b.spd * dt; b.z += dz / d * b.spd * dt;
     fx.emit(b.x, b.y, b.z, rnd(-30, 30), rnd(-30, 30), rnd(-30, 30), 1, rnd(0.75, 0.95), 0.3, rnd(70, 130), 0.5, 2);
@@ -758,7 +758,7 @@ function allocateTargets() {
   const hvt = allies.filter((a) => !a.dead && (a.kind === 'hss' || a.kind === 'moon' || a.kind === 'awacs'));
   for (const e of enemies) {
     if (e.dead) continue; e.load = 0;
-    let near = 1e9; for (const h of hvt) near = Math.min(near, Math.hypot(e.x - h.x, e.y - h.y, e.z - h.z));
+    let near = 1e9; for (const h of hvt) near = Math.min(near, hyp(e.x - h.x, e.y - h.y, e.z - h.z));
     e.threat = (e.kind === 'whale' ? 45 : 12) + 40 * clamp(1 - near / 5000, 0, 1) + (e.tgt && e.tgt.d && e.tgt.d.hp > 10000 ? 10 : 0);
   }
   const units = allies.filter((u) => !u.dead && !u.isPlayer && u.kind !== 'awacs' && !activeOrder(u));
@@ -766,7 +766,7 @@ function allocateTargets() {
   for (const u of units) {
     const rng = isFgtKind(u.kind) ? 2600 : u.d.range * 1.3; let best = null, bs = -1e9;
     for (const e of enemies) {
-      if (e.dead) continue; const dist = Math.hypot(e.x - u.x, e.y - u.y, e.z - u.z); if (dist > rng) continue;
+      if (e.dead) continue; const dist = hyp(e.x - u.x, e.y - u.y, e.z - u.z); if (dist > rng) continue;
       const capacity = Math.max(1, Math.ceil(e.hp / (isFgtKind(u.kind) ? 400 : 4000))), score = e.threat * 0.6 - dist / rng * 20 - (e.load / capacity) * 25 - (u.kind === 'fgt' && e.d.hp > 1000 ? 15 : 0);
       if (score > bs) { bs = score; best = e; }
     }
@@ -774,7 +774,7 @@ function allocateTargets() {
   }
   // 給飛行員的建議目標：玩家附近威脅最高者
   const P = player; let best = null, bs = -1e9;
-  for (const e of enemies) { if (e.dead) continue; const dist = Math.hypot(e.x - P.pos.x, e.y - P.pos.y, e.z - P.pos.z); if (dist > 5200) continue; const sc = e.threat - dist / 80; if (sc > bs) { bs = sc; best = e; } }
+  for (const e of enemies) { if (e.dead) continue; const dist = hyp(e.x - P.pos.x, e.y - P.pos.y, e.z - P.pos.z); if (dist > 5200) continue; const sc = e.threat - dist / 80; if (sc > bs) { bs = sc; best = e; } }
   P.suggest = best;
 }
 function datalinkRange() { return awacsUnit() ? 20000 : 6000; }
@@ -862,7 +862,7 @@ function playerFire() {
 const RESUPPLY_TIME = 2.0, SUPPLY_KINDS = ['hss', 'xzd'];
 function supplyShip() {
   let best = null, bd = 1e18; const P = player;
-  for (const a of allies) { if (a.dead || SUPPLY_KINDS.indexOf(a.kind) < 0) continue; const d = Math.hypot(a.x - P.pos.x, a.y - P.pos.y, a.z - P.pos.z); if (d < bd) { bd = d; best = a; } }
+  for (const a of allies) { if (a.dead || SUPPLY_KINDS.indexOf(a.kind) < 0) continue; const d = hyp(a.x - P.pos.x, a.y - P.pos.y, a.z - P.pos.z); if (d < bd) { bd = d; best = a; } }
   return best;
 }
 function stepResupply(dt) {
@@ -870,7 +870,7 @@ function stepResupply(dt) {
   if (P.missiles > 2 && !P.needSupply) { P.resT = 0; P.supplyTgt = null; return; }
   if (P.missiles <= 2) P.needSupply = true;
   const sh = supplyShip(); P.supplyTgt = sh; if (!sh) { P.resT = 0; return; }
-  const d = Math.hypot(sh.x - P.pos.x, sh.y - P.pos.y, sh.z - P.pos.z);
+  const d = hyp(sh.x - P.pos.x, sh.y - P.pos.y, sh.z - P.pos.z);
   if (d < sh.rad + 450) {
     P.resT += dt; P.resting = true;
     if (P.resT >= RESUPPLY_TIME) { P.missiles = 8; P.needSupply = false; P.resT = 0; P.resting = false; P.supplyTgt = null; FPVAudio.lock(true); say('Missiles resupplied', '飛彈補給完成', false); hudNote(L().resupplied, '#7dffb0'); }
@@ -886,10 +886,10 @@ function cycleTarget(mode) {
   const prev = player.target, P = player;
   if (G.role === 'pilot' && !DBG.aim) HANDS.act('flip');
   if (mode === 'awacs') { if (P.suggest && !P.suggest.dead) P.target = P.suggest; FPVAudio.lock(P.target && P.target !== prev); return; }
-  const list = enemies.filter((e) => !e.dead && Math.hypot(e.x - P.pos.x, e.y - P.pos.y, e.z - P.pos.z) < 6000); if (!list.length) { P.target = null; return; }
+  const list = enemies.filter((e) => !e.dead && hyp(e.x - P.pos.x, e.y - P.pos.y, e.z - P.pos.z) < 6000); if (!list.length) { P.target = null; return; }
   V2.set(0, 0, 1).applyQuaternion(P.q);
   if (mode === 'reticle') { let b = null, bs = -2; list.forEach((e) => { V.set(e.x - P.pos.x, e.y - P.pos.y, e.z - P.pos.z); const dist = V.length(); const sc = V.normalize().dot(V2) - dist * 0.00002 + (e.d.hp > 1000 ? 0.0 : 0.02); if (sc > bs) { bs = sc; b = e; } }); P.target = b; }
-  else { list.sort((a, b) => Math.hypot(a.x - P.pos.x, a.y - P.pos.y, a.z - P.pos.z) - Math.hypot(b.x - P.pos.x, b.y - P.pos.y, b.z - P.pos.z)); const i = list.indexOf(P.target); P.target = list[(i + 1) % list.length]; }
+  else { list.sort((a, b) => hyp(a.x - P.pos.x, a.y - P.pos.y, a.z - P.pos.z) - hyp(b.x - P.pos.x, b.y - P.pos.y, b.z - P.pos.z)); const i = list.indexOf(P.target); P.target = list[(i + 1) % list.length]; }
   FPVAudio.lock(P.target && P.target !== prev);
 }
 /** 飛行員呼叫支援（空軍資料鏈）：只有「目標在自己射程內、且在資料鏈範圍內」的友軍才會響應。 */
@@ -899,8 +899,8 @@ function callSupport(type) {
   const R = datalinkRange(), cap = awacsUnit() ? 12 : 6, list = [];
   for (const u of allies) {
     if (u.dead || u.isPlayer || u.kind === 'awacs') continue;
-    if (Math.hypot(u.x - P.pos.x, u.y - P.pos.y, u.z - P.pos.z) > R) continue;
-    const reach = isFgtKind(u.kind) ? 2600 : u.d.range * 1.15, dd = Math.hypot(u.x - tg.x, u.y - tg.y, u.z - tg.z);
+    if (hyp(u.x - P.pos.x, u.y - P.pos.y, u.z - P.pos.z) > R) continue;
+    const reach = isFgtKind(u.kind) ? 2600 : u.d.range * 1.15, dd = hyp(u.x - tg.x, u.y - tg.y, u.z - tg.z);
     if (dd <= reach) list.push({ u, dd });
   }
   if (!list.length) return { ok: false, why: 'noOne' };
@@ -920,7 +920,7 @@ function releaseToAI(s) {   // 玩家離開座艙：戰機交給 AI 當僚機
 }
 function seizeControl(s) {   // 玩家接手一架戰機
   const P = player; P.ship = s; s.isPlayer = true; s.q = P.q; s.order = null; s.tgt = null;
-  P.pos.set(s.x, s.y, s.z); FWD(s, V); P.q.setFromUnitVectors(AXZ, V); const sp = Math.max(60, Math.hypot(s.vx, s.vy, s.vz)); P.vel.copy(V).multiplyScalar(sp); P.w.set(0, 0, 0); P.thr = clamp(sp / 170, 0.2, 0.8);
+  P.pos.set(s.x, s.y, s.z); FWD(s, V); P.q.setFromUnitVectors(AXZ, V); const sp = Math.max(60, hyp(s.vx, s.vy, s.vz)); P.vel.copy(V).multiplyScalar(sp); P.w.set(0, 0, 0); P.thr = clamp(sp / 170, 0.2, 0.8);
   P.dead = false; P.shield = P.shieldMax; P.hull = Math.max(P.hullMax * 0.6, s.hp / s.hpMax * P.hullMax); s.hidden = cam.mode === 'cockpit'; P.target = null;
 }
 function setRole(role, choice) {   // choice（切到飛行員時）：'orig' 回原機｜'hss' 從 HSS 重新起飛
@@ -959,7 +959,7 @@ function doomStep(dt) {
   if (G.impacted) {
     G.waveR += (2300 + (G.t - T.IMPACT) * 140) * dt;
     let big = 0;
-    const kill = (arr) => { for (let i = 0; i < arr.length; i++) { const s = arr[i]; if (s.dead) continue; const d = Math.hypot(s.x - TOMB_POS.x, s.y - SWORD_END, s.z - WAVE_Z); if (d <= G.waveR) { if (s.d.boom >= 3 && big++ > 4) continue; if (s.isPlayer) player.dead = true; killShip(s, null); } } };
+    const kill = (arr) => { for (let i = 0; i < arr.length; i++) { const s = arr[i]; if (s.dead) continue; const d = hyp(s.x - TOMB_POS.x, s.y - SWORD_END, s.z - WAVE_Z); if (d <= G.waveR) { if (s.d.boom >= 3 && big++ > 4) continue; if (s.isPlayer) player.dead = true; killShip(s, null); } } };
     kill(allies); kill(enemies);
   }
   if (G.t >= T.WHITE && !G.white) { G.white = true; uiWhite(); }
