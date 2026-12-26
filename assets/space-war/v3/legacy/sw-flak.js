@@ -4,18 +4,18 @@
  * 目標死亡或飛出射程才換人。
  * 曳光彈只活在顯示卡上（fx.beam 的移動光束），不佔碰撞計算；打 NPC 依命中率結算，打玩家則用真正的砲彈，躲得掉。 */
 'use strict';
-const FLAK = { N: { frig: 2, cruis: 5, ipc: 5, hss: 9, xzd: 10, moon: 9, awacs: 2, whale: 3 }, R: { frig: 1900, cruis: 2400, ipc: 2400, hss: 2800, xzd: 3000, moon: 5600, awacs: 2000, whale: 2000 }, dmg: { a: 26, e: 17 }, p: { a: .029, e: .056 }, MAX: 66, vis: [], gap: .024, tok: 0, tT: -1, shown: 0, kills: 0 };
+const FLAK = { N: { frig: 2, cruis: 5, ipc: 5, hss: 9, xzd: 10, moon: 9, awacs: 2, whale: 3 }, R: { frig: 1900, cruis: 2400, ipc: 2400, hss: 2800, xzd: 3000, moon: 5600, awacs: 2000, whale: 2000 }, dmg: { a: 26, e: 17 }, p: { a: .0056, e: .0105 }, MAX: 66, vis: [], gap: .024, tok: 0, tT: -1, shown: 0, kills: 0 };
 const flakK = () => [.40, .65, 1, 1.35][TIER] * (GOV.lodK || 1);
 const _fg = new THREE.Vector3(), _fa = new THREE.Vector3(), _fe = new THREE.Vector3(), _fs = { x: 0, y: 0, z: 0 };
 function flakInit(s) {
-  const n = FLAK.N[s.kind] || 2, L_ = []; for (let i = 0; i < n; i++) { const top = i % 2 ? -1 : 1, side = (i >> 1) % 2 ? -1 : 1; L_.push({ a: side * rnd(.35, .8), b: top * rnd(.55, .9), c: n < 3 ? rnd(-.5, .5) : lerp(-.75, .75, i / (n - 1)), tg: null, n: 0, k: 0, sk: 1, cd: rnd(0, 1.5), ph: rnd(0, 60), dx: 0, dy: 0, dz: 0, ox: 0, oy: 0, kt: 0, wx: 0, wy: 0, wz: 0, gx: 0, gy: 1, gz: 0 }); } return L_;
+  const n = FLAK.N[s.kind] || 2, L_ = []; for (let i = 0; i < n; i++) { const top = i % 2 ? -1 : 1, side = (i >> 1) % 2 ? -1 : 1; L_.push({ a: side * rnd(.35, .8), b: top * rnd(.55, .9), c: n < 3 ? rnd(-.5, .5) : lerp(-.75, .75, i / (n - 1)), tg: null, n: 0, k: 0, sk: 1, cd: rnd(0, 1.5), ph: rnd(0, 60), dx: 0, dy: 0, dz: 0, wx: 0, wy: 0, wz: 0, gx: 0, gy: 1, gz: 0 }); } return L_;
 }
 /* 最近的敵機清單（每 0.4 秒更新一次）；敵艦也會盯上玩家 */
 function flakScan(s, foes, R) {
   const L_ = s.flC || (s.flC = []); L_.length = 0; for (let i = 0; i < foes.length; i++) { const e = foes[i]; if (e.dead || e.hidden && !e.isPlayer || e.d.cls !== 'fgt' || (e.isPlayer && (player.dead || LAUNCH.on || DYING.on))) continue; const dx = e.x - s.x, dy = e.y - s.y, dz = e.z - s.z, d = dx * dx + dy * dy + dz * dz; if (d > R * R) continue; let j = L_.length; if (j >= 7) { if (d >= L_[6][0]) continue; L_.pop(); j--; } while (j > 0 && L_[j - 1][0] > d) j--; L_.splice(j, 0, [d, e]); }
 }
-/* v3 build 60：砲塔像真的方陣快砲。砲口方向是有慣性的（帶阻尼的彈簧追著預判點，會甩過頭再拉回），每發沿「當下的砲口方向」直飛，
- * 高射速下先後射出的彈排起來就是一條甩動的弧線。沒打中的繼續飛出去、到遠處才淡掉；目標死了不停火，直接甩向下一架。 */
+/* v3 build 60：砲塔像真的方陣快砲。砲口方向是有慣性的（追著預判點轉），每發沿「當下的砲口方向」直飛，
+ * 高射速下先後射出的彈排起來，追瞄時自然拉出弧線。沒打中的繼續飛出去、到遠處才淡掉；目標死了不停火，直接轉向下一架。 */
 /* v3 build 62：同時看得見的彈鏈有上限（FLAK.MAX），艦隊再大畫面也不會被曳光淹沒；超過的砲塔照常結算命中，只是不畫 */
 const flakSlot = (sec) => { const V_ = FLAK.vis; for (let i = V_.length - 1; i >= 0; i--) if (V_[i] < G.t || V_[i] > G.t + 9) V_.splice(i, 1); if (V_.length >= FLAK.MAX) return false; V_.push(G.t + sec); return true; };
 const flakPick = (C, i) => { for (let k = 0; k < C.length; k++) { const e = C[((i / 2 | 0) + k) % C.length][1]; if (!e.dead) return e; } return null; };
@@ -39,16 +39,14 @@ function flakStep(s, foes, dt) {
       else if (hull === 1) { const B = _hb, a = T_.a * B.rx, b = T_.b * B.ry, c = T_.c * B.rz; _fg.set(s.x + B.ex.x * a + B.ey.x * b + B.ez.x * c, s.y + B.ex.y * a + B.ey.y * b + B.ez.y * c, s.z + B.ex.z * a + B.ey.z * b + B.ez.z * c); } else fleet.gunWorld(s, _fg);
       const bs = e && e.isPlayer ? fl.bs : fl.bs * 1.15; let dist = R, ang = 9;
       if (e) {
-        leadPoint(gun2(_fg), e, bs, _fa); dist = _fa.distanceTo(_fg) || 1; _fe.subVectors(_fa, _fg).divideScalar(dist); const t = G.t, sl = hyp(_fe.x, _fe.z) || 1, ux = -_fe.z / sl, uz = _fe.x / sl, j1 = Math.sin(t * 5.1 + T_.ph) * .016 + Math.sin(t * 2.3 + T_.ph * 3) * .014, j2 = Math.cos(t * 4.3 + T_.ph * 2) * .016;
-        // 看彈著修正：每隔一陣子往旁邊猛甩一下，再收回目標身上
-        if ((T_.kt -= gap) < 0) { T_.kt = rnd(.6, 1.6); const q = rnd(0, TAU), o = rnd(.22, .62); T_.ox = Math.cos(q) * o; T_.oy = Math.sin(q) * o; } const dk = Math.exp(-2.3 * gap); T_.ox *= dk; T_.oy *= dk;
-        _fe.x += ux * (j1 + T_.ox); _fe.y += j2 + T_.oy; _fe.z += uz * (j1 + T_.ox); _fe.normalize();
-        if (fresh) {   // 起手偏開 20～45 度再甩過去；同一架續打則從剛才停下的方向接著追
-          const d0 = T_.dx * _fe.x + T_.dy * _fe.y + T_.dz * _fe.z; if (!(d0 > .55 && d0 < .995)) { const q = rnd(0, TAU), o = rnd(.35, .8), cx = Math.cos(q) * o, cy = Math.sin(q) * o; T_.dx = _fe.x + ux * cx; T_.dy = _fe.y + cy; T_.dz = _fe.z + uz * cx; const l = hyp(T_.dx, T_.dy, T_.dz); T_.dx /= l; T_.dy /= l; T_.dz /= l; T_.wx = T_.wy = T_.wz = 0; }
+        leadPoint(gun2(_fg), e, bs, _fa); dist = _fa.distanceTo(_fg) || 1; _fe.subVectors(_fa, _fg).divideScalar(dist); const t = G.t, sl = hyp(_fe.x, _fe.z) || 1, ux = -_fe.z / sl, uz = _fe.x / sl, j1 = Math.sin(t * 5.1 + T_.ph) * .004, j2 = Math.cos(t * 4.3 + T_.ph * 2) * .004;   // 砲架的輕微抖動
+        _fe.x += ux * j1; _fe.y += j2; _fe.z += uz * j1; _fe.normalize();
+        if (fresh) {   // 從上次停下的方向轉過來；差太遠（或第一次開火）就當作已經預先轉到附近，只差幾度
+          const d0 = T_.dx * _fe.x + T_.dy * _fe.y + T_.dz * _fe.z; if (!(d0 > .8)) { const q = rnd(0, TAU), o = rnd(.05, .16), cx = Math.cos(q) * o, cy = Math.sin(q) * o; T_.dx = _fe.x + ux * cx; T_.dy = _fe.y + cy; T_.dz = _fe.z + uz * cx; const l = hyp(T_.dx, T_.dy, T_.dz); T_.dx /= l; T_.dy /= l; T_.dz /= l; T_.wx = T_.wy = T_.wz = 0; }
           FPVAudio.fire(side === 'a' ? 'ally' : 'enemy', s.kind === 'moon' ? e : s);
         } else if (T_.k % 30 === 0) FPVAudio.fire(side === 'a' ? 'ally' : 'enemy', s.kind === 'moon' ? e : s);
-        // 彈簧：角加速度 ∝ 偏差、帶阻尼（略微不足 → 會甩過頭）；最高約每秒 130 度
-        let cx = T_.dy * _fe.z - T_.dz * _fe.y, cy = T_.dz * _fe.x - T_.dx * _fe.z, cz = T_.dx * _fe.y - T_.dy * _fe.x; const cl = hyp(cx, cy, cz) || 1e-6; ang = Math.atan2(cl, T_.dx * _fe.x + T_.dy * _fe.y + T_.dz * _fe.z); const k = ang / cl * 34 * gap; ang += Math.abs(T_.ox) + Math.abs(T_.oy); const z = Math.exp(-4.4 * gap); T_.wx = T_.wx * z + cx * k; T_.wy = T_.wy * z + cy * k; T_.wz = T_.wz * z + cz * k; const wl = hyp(T_.wx, T_.wy, T_.wz); if (wl > 2.8) { const q = 2.8 / wl; T_.wx *= q; T_.wy *= q; T_.wz *= q; }
+        // 砲塔慣性：角加速度 ∝ 偏差、阻尼接近臨界（build 71：不再來回晃）；最高約每秒 100 度。彈鏈的弧線只來自追瞄：戰機急轉、掠過、換目標時才會甩
+        let cx = T_.dy * _fe.z - T_.dz * _fe.y, cy = T_.dz * _fe.x - T_.dx * _fe.z, cz = T_.dx * _fe.y - T_.dy * _fe.x; const cl = hyp(cx, cy, cz) || 1e-6; ang = Math.atan2(cl, T_.dx * _fe.x + T_.dy * _fe.y + T_.dz * _fe.z); const k = ang / cl * 52 * gap, z = Math.exp(-11.5 * gap); T_.wx = T_.wx * z + cx * k; T_.wy = T_.wy * z + cy * k; T_.wz = T_.wz * z + cz * k; const wl = hyp(T_.wx, T_.wy, T_.wz); if (wl > 1.75) { const q = 1.75 / wl; T_.wx *= q; T_.wy *= q; T_.wz *= q; }
       }
       { const x = T_.dx + (T_.wy * T_.dz - T_.wz * T_.dy) * gap, y = T_.dy + (T_.wz * T_.dx - T_.wx * T_.dz) * gap, z = T_.dz + (T_.wx * T_.dy - T_.wy * T_.dx) * gap, l = hyp(x, y, z) || 1; T_.dx = x / l; T_.dy = y / l; T_.dz = z / l; }
       const sp = .0022, dx = T_.dx + rnd(-sp, sp), dy = T_.dy + rnd(-sp, sp), dz = T_.dz + rnd(-sp, sp), c = fl.col;

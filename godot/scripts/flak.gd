@@ -1,15 +1,15 @@
 class_name Flak
 extends RefCounted
 ## 防空彈幕（Build 50，移植自網頁 v3 build 57 的 sw-flak.js）
-## Build 62：像真的方陣快砲。砲口方向有慣性（帶阻尼的彈簧追著預判點，會甩過頭再拉回），每發沿當下的砲口方向直飛，
-## 高射速下先後射出的彈排起來就是一條甩動的弧線。沒打中的繼續飛、到遠處才淡掉；目標死了不停火，直接甩向下一架。
+## Build 62：像真的方陣快砲。砲口方向有慣性（追著預判點轉），每發沿當下的砲口方向直飛，
+## 高射速下先後射出的彈排起來，追瞄時自然拉出弧線。沒打中的繼續飛、到遠處才淡掉；目標死了不停火，直接轉向下一架。
 ## 曳光彈只在顯示卡上飛；打 NPC 依命中率結算，打玩家用真正的砲彈（躲得掉）。
 
 const N := {"frig": 2, "cruis": 5, "ipc": 5, "cap": 6, "hss": 9, "xzd": 10, "moon": 9, "whale": 3}
 const MAX_VIS := 66   # Build 64：同時看得見的彈鏈上限；超過的砲塔照常結算命中，只是不畫
 const R := {"frig": 1900.0, "cruis": 2400.0, "ipc": 2400.0, "cap": 2600.0, "hss": 2800.0, "xzd": 3000.0, "moon": 5600.0, "whale": 2000.0}
 const DMG := [26.0, 17.0]
-const HIT := [0.029, 0.040]
+const HIT := [0.0056, 0.0085]   # Build 74：砲塔追得更準，單發機率相應調低，實際命中量與上一版相同
 const GAP := 0.024
 
 class Turret:
@@ -25,8 +25,6 @@ class Turret:
 	var dir := Vector3.ZERO   # 砲口目前的方向
 	var w := Vector3.ZERO     # 砲口角速度
 	var gd := Vector3.UP
-	var off := Vector2.ZERO   # 看彈著修正的甩動
-	var kt := 0.0
 
 var bt            # battle.gd
 var fx: FxCore
@@ -168,7 +166,7 @@ func _step(s, foes: Array, dt: float) -> void:
 			rep += 1
 			var mul := 6 if t.sk == 0 and t.n > 6 else far_mul   # Build 67：這一輪沒有畫出來的砲塔，六發合併計算
 			var gap := gap0 * mul
-			var damp := exp(-4.4 * gap)
+			var damp := exp(-11.5 * gap)
 			var late := minf(-t.cd, 0.2)
 			var e = t.tg
 			var fresh := false
@@ -186,7 +184,7 @@ func _step(s, foes: Array, dt: float) -> void:
 				t.sk = 1
 				mul = far_mul
 				gap = gap0 * mul
-				damp = exp(-4.4 * gap)
+				damp = exp(-11.5 * gap)
 				fresh = true
 			elif e == null:   # 打到一半目標沒了：甩向下一架；真的沒有就順著慣性把尾巴甩完
 				e = _pick(C, i)
@@ -214,26 +212,20 @@ func _step(s, foes: Array, dt: float) -> void:
 				dist = maxf(aim.distance_to(g), 1.0)
 				var d := (aim - g) / dist
 				var sd := Vector3(-d.z, 0.0, d.x).normalized()
-				t.kt -= gap
-				if t.kt < 0.0:   # 每隔一陣子往旁邊猛甩一下，再收回目標身上
-					t.kt = randf_range(0.6, 1.6)
-					t.off = Vector2.from_angle(randf() * TAU) * randf_range(0.22, 0.62)
-				t.off *= exp(-2.3 * gap)
-				d = (d + sd * (sin(now * 5.1 + t.ph) * 0.016 + sin(now * 2.3 + t.ph * 3.0) * 0.014 + t.off.x) + Vector3.UP * (cos(now * 4.3 + t.ph * 2.0) * 0.016 + t.off.y)).normalized()
-				if fresh:   # 起手偏開 20～45 度再甩過去；同一架續打則從剛才停下的方向接著追
+				d = (d + sd * sin(now * 5.1 + t.ph) * 0.004 + Vector3.UP * cos(now * 4.3 + t.ph * 2.0) * 0.004).normalized()
+				if fresh:   # 從上次停下的方向轉過來；差太遠（或第一次開火）就當作已經預先轉到附近，只差幾度
 					var d0 := t.dir.dot(d)
-					if not (d0 > 0.55 and d0 < 0.995):
+					if not (d0 > 0.8):
 						var q := randf() * TAU
-						t.dir = (d + (sd * cos(q) + Vector3.UP * sin(q)) * randf_range(0.35, 0.8)).normalized()
+						t.dir = (d + (sd * cos(q) + Vector3.UP * sin(q)) * randf_range(0.05, 0.16)).normalized()
 						t.w = Vector3.ZERO
 				if t.k % 30 < mul and cam_p.distance_squared_to(s.pos) < 3.0e7:
 					cmd.append([5, "blaster" if side == 0 else "enemy_blaster", s.pos])
-				# 彈簧：角加速度 ∝ 偏差、帶阻尼（略微不足 → 會甩過頭）；最高約每秒 130 度
+				# 砲塔慣性：角加速度 ∝ 偏差、阻尼接近臨界（Build 74：不再來回晃）；最高約每秒 100 度。彈鏈的弧線只來自追瞄：戰機急轉、掠過、換目標時才會甩
 				var ax := t.dir.cross(d)
 				var al := maxf(ax.length(), 1e-6)
 				ang = atan2(al, t.dir.dot(d))
-				t.w = (t.w * damp + ax * (ang / al * 34.0 * gap)).limit_length(2.8)
-				ang += absf(t.off.x) + absf(t.off.y)
+				t.w = (t.w * damp + ax * (ang / al * 52.0 * gap)).limit_length(1.75)
 			t.dir = (t.dir + t.w.cross(t.dir) * gap).normalized()
 			var dir := t.dir + Vector3(randf_range(-0.0022, 0.0022), randf_range(-0.0022, 0.0022), randf_range(-0.0022, 0.0022))
 			if vs_pl and t.k % 10 >= 10 - mul:
