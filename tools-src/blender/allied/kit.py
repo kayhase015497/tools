@@ -100,6 +100,7 @@ class Kit:
         for Q, k in s.tint(T, n, col): s.face(Q, None, uv(Q), mat, k)
     def armor(s, P, n=None, rows=2., lens=(8, 14), gap=.12, h=(.18, .34), c=.10, col=None, mat=None, jit=.035, miss=0., lift=0., along=None, edge=0., bricks=True):
         """在平面多邊形 P 上鋪交錯的裝甲板。rows＝列高（公尺，可給清單），lens＝板長範圍（公尺），gap＝縫，h＝厚度範圍，c＝倒角；miss＝留空比例（露出底下機件）"""
+        if mat == 3: rows, lens, gap, h = tuple(r * 3.6 for r in np.atleast_1d(rows)), (lens[0] * 5, lens[1] * 6), gap * .55, (h[0] * .4, h[1] * .3)   # 白陶瓷：整片大板、極少接縫（磚牆感來自小板交錯）
         P = np.asarray(P, float); n = newell(P) if n is None else n; M = s.M; col = s.col if col is None else np.asarray(col, float); P = inset(P, n, edge * M) if edge else P
         if s.lite:
             for Q, c_ in s.tint(P + n * (h[1] + lift) * M, n, col * .93): s.face(Q, None, None, mat, c_)
@@ -230,6 +231,7 @@ class Kit:
     # ════ 曲面：以縱向稜線（rail）放樣，像真船的龍骨線
     def skin(s, A, B, rows=2, lens=(9, 16), h=(.16, .34), c=.10, gap=.14, col=None, mat=None, bulge=0., out=None, seg=2.6, base=True, jit=.035, u=(0., 1.), under=.5, bricks=True):
         """A、B：兩條 Rail；在兩線之間鋪弧面裝甲。rows＝橫列數；bulge＝中段鼓出（模型單位，可為函式 u→值）；out＝外側參考方向"""
+        if mat == 3: lens, gap, h = (lens[0] * 3, lens[1] * 3), gap * .55, (h[0] * .5, h[1] * .35)
         m = s.M; col = s.col if col is None else V3(col); L = max(A.L, B.L) * (u[1] - u[0]); bf = bulge if callable(bulge) else (lambda t: bulge); du, dv = 1e-3, 1e-2
         def raw(t, v):
             a, b = A(t), B(t); q = a * (1 - v) + b * v; bb = bf(t)

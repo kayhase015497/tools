@@ -105,10 +105,10 @@ def trim():
         ix, X, Y = S.reg(0, yy, 32 - 1e-6, 2 * r, .06); q = (Y - yy - r) / r; prof = np.sqrt(np.clip(1 - q * q, 0, 1)); k = np.abs(q) < 1; c = R.uniform(.38, .62); S.h[ix] = np.maximum(S.h[ix], prof * r * .8); S.a[ix] = np.where(k, c, S.a[ix]); S.mt[ix] = np.where(k, .85, S.mt[ix]); S.r[ix] = np.where(k, .36, S.r[ix]); S.ao[ix] = np.where(k, .55 + .45 * prof, S.ao[ix] * .6)
         for x in np.arange(R.random() * 2, 32, 32 / 12): ix, d = S.box(x, yy - .03, .16, 2 * r + .06, .02, .03); t = d < 0; S.h[ix] += .03 * t; S.a[ix] = np.where(t, .32, S.a[ix])
         yy += 2 * r + .09
-    y0 = strip('greeb', 4.0); fill(y0, 4., .26, .5, .55)   # 機件面：多層方塊、導軌、管束
-    for lay, (n, sx, sy, hg) in enumerate([(90, (1.2, 3.6), (.5, 1.4), .06), (150, (.5, 1.6), (.3, .8), .06), (260, (.2, .7), (.12, .4), .05)]):
+    y0 = strip('greeb', 4.0); fill(y0, 4., .26, .62, .15)   # 機件面：多層方塊、導軌、管束
+    for lay, (n, sx, sy, hg) in enumerate([(60, (2.0, 5.2), (.7, 1.6), .05), (60, (.9, 2.4), (.4, .9), .045), (40, (.4, 1.0), (.2, .5), .04)]):
         for _ in range(n):
-            w, h = np.round(R.uniform(*sx) / .1) * .1, np.round(R.uniform(*sy) / .1) * .1; x, yy = np.round(R.uniform(0, 32) / .2) * .2, y0 + .1 + np.round(R.uniform(0, 3.8 - h) / .1) * .1; ix, d = S.box(x, yy, w, h, .02, .08); t = 1 - st(-.02, 0, d); hh = R.choice([hg, hg * 1.6, -hg * .8]); S.h[ix] += hh * t; c = R.uniform(.20, .46); S.a[ix] = S.a[ix] * (1 - t) + c * t; o = 1 - st(0, .08, np.maximum(d, 0)); S.ao[ix] *= 1 - .4 * o * (d > 0); S.r[ix] = np.where(d < 0, R.uniform(.32, .6), S.r[ix])
+            w, h = np.round(R.uniform(*sx) / .1) * .1, np.round(R.uniform(*sy) / .1) * .1; x, yy = np.round(R.uniform(0, 32) / .2) * .2, y0 + .1 + np.round(R.uniform(0, 3.8 - h) / .1) * .1; ix, d = S.box(x, yy, w, h, .02, .08); t = 1 - st(-.02, 0, d); hh = R.choice([hg, hg * 1.6, -hg * .8]); S.h[ix] += hh * t; c = R.uniform(.20, .46); S.a[ix] = S.a[ix] * (1 - t) + c * t; o = 1 - st(0, .08, np.maximum(d, 0)); S.ao[ix] *= 1 - .4 * o * (d > 0); S.r[ix] = np.where(d < 0, R.uniform(.5, .7), S.r[ix])
             if lay == 1 and R.random() < .3:
                 for k in np.arange(.1, w - .05, .12): ix, d = S.box(x + k, yy + .06, .05, h - .12, .01, .02); S.h[ix] -= .04 * (d < 0); S.a[ix] *= np.where(d < 0, .4, 1)
     for _ in range(26): x, yy = R.uniform(0, 32), y0 + R.uniform(.3, 3.7); ix, d = S.disc(x, yy, .05, .04); g = 1 - st(-.01, .01, d); S.e[ix] += g[..., None] * (WARM if R.random() < .7 else COOL)

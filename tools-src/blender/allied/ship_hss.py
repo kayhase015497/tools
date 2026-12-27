@@ -2,7 +2,7 @@
 from kit import *
 def build(atlas, lite=False):
     M = 77 / 2040; k = Kit(M, 77, atlas, lite); k.T = 44 * M; m = M; Y = V3(0, 1, 0); Z = V3(0, 0, 1); W, W2, GY, DK, X, YE = V3(.60, .615, .645), V3(.42, .44, .485), V3(.19, .20, .23), V3(.036, .040, .050), V3(.018, .020, .026), V3(.78, .43, .07); CE = 3
-    wp = dict(rows=(26, 34, 22), lens=(80, 170), gap=.9, h=(.7, 1.8), c=.55, mat=CE); dp = dict(rows=(13, 17), lens=(26, 60), gap=.9, h=(.7, 1.9), c=.5)
+    wp = dict(rows=(26, 34, 22), lens=(80, 170), gap=.9, h=(.7, 1.8), c=.55, mat=CE); dp = dict(rows=(34, 46), lens=(110, 260), gap=.9, h=(.7, 1.6), c=.5)
     def L_(secs, col, c=.1, mat=None): In, Nf, f = k.loft(secs, c, col=col * .6, mat=mat); return In, Nf, len(secs[0][1])
     def clad(L, js=None, col=W, i=None, **kw):
         for q in range(2, len(L[0])):

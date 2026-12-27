@@ -22,7 +22,7 @@
   };
 
   /* 超過這個距離（公尺，以 55° 視角計）改畫簡化模型；放大瞄準時門檻等比拉遠 */
-  const LOD_FAR = { frig: 1300, cruis: 2800, ipc: 2800, whale: 2600 };
+  const LOD_FAR = { frig: 1000, cruis: 2000, ipc: 2000, whale: 2600 };
 
   const GLOW_VS = 'attribute float size; attribute vec3 aColor; uniform float scale; varying vec3 vC; void main(){ vC = aColor; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = clamp(size * scale / max(1.0, -mv.z), 1.0, 160.0); gl_Position = projectionMatrix * mv; }';
   const GLOW_FS = 'varying vec3 vC; void main(){ float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, d); a = a * a * 1.3 + exp(-d * d * 120.0) * 0.8; gl_FragColor = vec4(vC * a, 1.0); }';
