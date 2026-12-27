@@ -24,6 +24,6 @@ void fragment() {
 	vec3 a = decks(q, px * 0.6), c = decks(q + vec2(ray.x + ray.z * 0.7, ray.y) * 0.9, px * 0.6);   // 表面一層、往內 0.9 格再一層
 	float fire = smoothstep(0.80, 0.86, c.y) * clamp(b * 2.2 - c.y * 6.0 + 4.6, 0.0, 1.0), edge = smoothstep(0.56, 0.80, s2.a * 0.6 + s.b * 0.5) * b * b;
 	float bar = mix(max(a.x, c.x * 0.45), 0.35, far); ALBEDO = vec3(0.075, 0.070, 0.066) * bar * (0.6 + 0.8 * s2.r) + 0.004; ROUGHNESS = 0.85; METALLIC = 0.35 * bar;
-	float g = mix(a.x * edge * 1.1 + (1.0 - a.x) * (1.0 - c.x) * fire * (0.35 + 0.9 * s2.b), 0.20 * b * b, far) * (0.85 + 0.15 * sin(TIME * 6.0 + c.y * 40.0));
+	float g = mix(a.x * edge * 1.1 + (1.0 - a.x) * (1.0 - c.x) * fire * (0.05 + 0.85 * smoothstep(0.42, 0.74, s2.a * 0.5 + s2.b * 0.5)), 0.20 * b * b, far) * (0.85 + 0.15 * sin(TIME * 6.0 + c.y * 40.0));
 	EMISSION = mix(ember_color * vec3(1.0, 0.55, 0.5), mix(ember_color, vec3(1.0, 0.8, 0.6), 0.18), smoothstep(0.2, 1.0, g)) * g;
 }

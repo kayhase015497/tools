@@ -5,7 +5,7 @@
  * 群的外緣鎖住，所以相鄰的群可以各用不同細節而沒有裂縫；每個叢集記錄自己與父層的誤差球，執行時各自判斷要不要畫。
  *
  * 檔案：uint32 標頭長度、JSON 標頭、verts(float32×8：位置 3、法線八面體 12+12 位元、UV 2、頂點色 24 位元、AO)、corners(float32 頂點索引)、clusters(float32×20) */
-import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS } from '@gltf-transform/extensions'; import { MeshoptSimplifier as S } from 'meshoptimizer/simplifier'; import { MeshoptClusterizer as C } from 'meshoptimizer/clusterizer'; import { MeshoptDecoder } from 'meshoptimizer/decoder'; import fs from 'node:fs';
+import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS } from '@gltf-transform/extensions'; import { MeshoptSimplifier as S } from 'meshoptimizer/simplifier'; import { MeshoptClusterizer as C } from 'meshoptimizer/clusterizer'; import { MeshoptDecoder } from 'meshoptimizer/decoder'; import fs from 'node:fs'; import zlib from 'node:zlib';
 await S.ready; await C.ready; await MeshoptDecoder.ready; const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }); const [out, ...args] = process.argv.slice(2), MT = 128, MV = 128, GROUP = 8;
 const V = [], K = [], CL = [], models = {}; let nv = 0, nk = 0;
 const mulP = (m, x, y, z) => [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]], mulN = (m, x, y, z) => { const r = [m[0] * x + m[4] * y + m[8] * z, m[1] * x + m[5] * y + m[9] * z, m[2] * x + m[6] * y + m[10] * z], l = Math.hypot(...r) || 1; return r.map((v) => v / l); };
@@ -44,4 +44,5 @@ for (const a of args) {
   }
   models[name] = { surfaces: surf, lo, hi }; console.log(name.padEnd(12), '三角形', T0, '叢集', surf.reduce((a, s) => a + s.count, 0), '層數', maxd + 1, '最粗', surf.reduce((a, s) => a + s.rootTris, 0), '三角形／', surf.reduce((a, s) => a + s.root, 0), '叢集');
 }
-const head = Buffer.from(JSON.stringify({ models, verts: nv, corners: nk, clusters: CL.length / 20 })), pad = Buffer.alloc((4 - head.length % 4) % 4, 32), H = Buffer.concat([head, pad]), n = Buffer.alloc(4); n.writeUInt32LE(H.length); const f = (a) => Buffer.from(new Float32Array(a).buffer); fs.writeFileSync(out, Buffer.concat([n, H, f(V), f(K), f(CL)])); console.log('頂點', nv, '角', nk, '叢集', CL.length / 20, (fs.statSync(out).size / 1e6).toFixed(1), 'MB');
+const Z = (a) => zlib.zstdCompressSync(Buffer.from(new Float32Array(a).buffer), { params: { [zlib.constants.ZSTD_c_compressionLevel]: 19 } }), B = [Z(V), Z(K), Z(CL)];   // 三段各自 zstd 壓縮（Node 22.15 以上），標頭 z＝壓縮後長度
+const head = Buffer.from(JSON.stringify({ models, verts: nv, corners: nk, clusters: CL.length / 20, z: B.map((b) => b.length) })), n = Buffer.alloc(4); n.writeUInt32LE(head.length); fs.writeFileSync(out, Buffer.concat([n, head, ...B])); console.log('頂點', nv, '角', nk, '叢集', CL.length / 20, (fs.statSync(out).size / 1e6).toFixed(1), 'MB');
