@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 76   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 77   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -397,7 +397,7 @@ func opt_defaults(preset: int) -> Dictionary:
 	return {
 		"preset": p,
 		"res_scale": [1.0, 1.0, 0.8][p], "dyn_res": true, "aa": [3, 1, 1][p], "vsync": false, "fps_cap": 0,
-		"shadows": [2, 0, 0][p], "lighting_v1": true, "near_detail": p < 2, "bloom": p < 2, "bloom_strength": 1.0,
+		"shadows": [2, 0, 0][p], "lighting_v1": true, "near_detail": p < 2, "soft_fx": p < 2, "contact_ao": p < 2, "bloom": p < 2, "bloom_strength": 1.0,
 		"explosion_budget": p >= 1, "explosion_max": [14, 8, 5][p], "particle_density": [1.0, 0.8, 0.5][p], "engine_glow": true,
 		"wreck_max": [14, 8, 4][p], "wreck_life": [60.0, 40.0, 20.0][p],
 		"radar": true, "mouse_sens": 1.0, "invert_y": false, "pov_head": 1.0, "pov_shake": 1.0, "pov_fov": 1.0, "cockpit_start": true, "launch": 0, "death_fx": true, "cinematics": true, "vol_fog": true, "vgeo": true, "motion_blur": 0.0, "pilot_voice": 0,
@@ -415,6 +415,8 @@ func load_settings() -> void:
 				continue
 			if cf.has_section_key("g", k):
 				opt[k] = cf.get_value("g", k)
+			elif k in ["soft_fx", "contact_ao"]:   # Build 77 新增：舊存檔沒有這兩項，照存檔的檔位決定（低畫質關閉）
+				opt[k] = int(cf.get_value("g", "preset", 1)) != 2
 	apply_settings()
 
 func save_settings() -> void:
@@ -485,6 +487,19 @@ func apply_settings() -> void:
 		post_mat.set_shader_parameter("vignette", float(opt["post_vignette"]))
 	Lighting.apply(self, bool(opt["lighting_v1"]), ([2, 1, 0] as Array)[int(opt["shadows"])])
 	_apply_air()
+	_apply_soft_ao()
+
+## Build 77：接觸陰影與柔邊爆炸。兩個都能在設定選單關掉，關掉就和 Build 76 一樣
+var ao_main: ContactAO = null
+func _apply_soft_ao() -> void:
+	RenderingServer.global_shader_parameter_set("soft_k", 1.0 if opt.get("soft_fx", true) else 0.0)
+	var on: bool = opt.get("contact_ao", true)
+	if on and ao_main == null and cam != null and RenderingServer.get_rendering_device() != null:   # 第一次開啟才建立
+		ao_main = ContactAO.attach(cam, self, false)
+	if ao_main != null:
+		ao_main.set_on(on)
+	if cabin != null:
+		cabin.set_contact_ao(on)
 
 func _apply_air() -> void:   # Build 58：遠近層次——遠處偏冷、融進星雲；高檔位再加體積霧，爆炸與引擎的光會在空間裡暈開
 	var env: Environment = null

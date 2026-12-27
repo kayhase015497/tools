@@ -17,6 +17,7 @@ import * as cabinMat from './engine/cabin-mat.js';
 import { boomMaterial } from './engine/boom-mat.js';
 import { nearize, NEAR } from './engine/near-detail.js';
 import { createPost } from './engine/post.js';
+import { SOFT } from './engine/soft.js';
 import { batchWrites, mergeRanges, freshOnly } from './engine/batch-writes.js';
 
 W.ColorManagement.enabled = false;
@@ -34,6 +35,7 @@ const TIER_NAMES = ['low', 'medium', 'high', 'ultra'];
 let TIER_NAME = Q.get('q'); try { TIER_NAME = TIER_NAME || localStorage.getItem('sw-tier'); } catch (e) {}
 if (!TIER_NAMES.includes(TIER_NAME)) TIER_NAME = coarse ? 'low' : 'high';
 const QUALITY = TIER_NAME === 'low' ? 'low' : 'high';   // 既有程式只分兩級；四級的差異在 sw-gov.js
+SOFT.on = Q.get('soft') !== '0' && TIER_NAME !== 'low'; try { SOFT.k.value = localStorage.getItem('sw-soft') === 'off' ? 0 : 1; } catch (e) {}
 const wantGPU = Q.get('r') === 'gl' ? false : !!navigator.gpu;
 
 const canvas = document.getElementById('b-canvas');
@@ -73,14 +75,14 @@ const THREE = Object.assign({}, W, {
   sRGBEncoding: 3001, LinearEncoding: 3000, GLTFLoader
 });
 window.THREE = THREE;
-window.SW2 = { W, THREE, renderer, WB, FRESH, QUALITY, TIER_NAME, isGPU, backend: isGPU ? 'WebGPU' : 'WebGL2', nodes: Object.assign({}, nodes, { boomMaterial, nearize, NEAR }), load: { done: 0, total: 0 }, cabinMat, createPost, envTex: null, skyTex: null };
+window.SW2 = { W, THREE, renderer, WB, FRESH, QUALITY, TIER_NAME, isGPU, backend: isGPU ? 'WebGPU' : 'WebGL2', nodes: Object.assign({}, nodes, { boomMaterial, nearize, NEAR }), SOFT, load: { done: 0, total: 0 }, cabinMat, createPost, envTex: null, skyTex: null };
 window.hyp = (x, y, z = 0) => Math.sqrt(x * x + y * y + z * z);   // 取代 Math.hypot（多了溢位保護，慢好幾倍）
 window.FPVPost = { create: (...a) => createPost(...a) };
 console.info('[v3] backend:', window.SW2.backend, '· quality:', QUALITY);
 
 const BASE3 = new URL('./legacy/', import.meta.url).href, BASE2 = new URL('../v2/legacy/', import.meta.url).href;   // v3 只放有改的檔案，其餘沿用 v2
 const V3_FILES = new Set(['sw-menu', 'sw-flak', 'sw-death', 'sw-radio-lines', 'sw-radio', 'sw-director', 'sw-traffic', 'sw-dock', 'sw-walk', 'sw-cockfx', 'sw-hands', 'sw-mfd', 'sw-hangar', 'sw-launch', 'sw-cabin', 'sw-pov', 'sw-gov', 'sw-bench', 'sw-settings', 'sw-fleet', 'sw-gunner', 'sw-rts', 'sw-clash', 'sw-fx', 'sw-breakup', 'fpv-audio', 'battle-render', 'sw-trails', 'sw-plumes', 'sw-scenery', 'battle-sim', 'battle-ui', 'battle-main']);
-const BUILD = 77;   // F3 面板顯示的版號；同時當作腳本網址參數，避免瀏覽器讀到舊快取
+const BUILD = 78;   // F3 面板顯示的版號；同時當作腳本網址參數，避免瀏覽器讀到舊快取
 window.SW2.BUILD = BUILD;
 const FILES = ['sw-assets', 'sw-env', 'sw-fx', 'sw-fleet', 'sw-breakup', 'fpv-audio', 'battle-core', 'battle-render', 'sw-trails', 'sw-plumes', 'sw-scenery', 'sw-cabin', 'sw-pov', 'battle-sim', 'sw-flak', 'battle-ui', 'sw-radio-lines', 'sw-radio', 'sw-hangar', 'sw-mfd', 'sw-hands', 'sw-cockfx', 'sw-death', 'sw-launch', 'sw-dock', 'sw-walk', 'sw-traffic', 'sw-rts', 'sw-clash', 'sw-gunner', 'sw-director', 'sw-gov', 'sw-settings', 'sw-bench', 'sw-menu', 'battle-main'];
 /* build 68：同時下載、依序執行（async = false）。原本一支載完才要下一支，三十幾次來回白等 */

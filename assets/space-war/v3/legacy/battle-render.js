@@ -495,9 +495,11 @@ function updateShadows() {
   L.position.copy(L.target.position).addScaledVector(SUN_DIR, 6000); L.target.updateMatrixWorld();
 }
 /* ── 效能旋鈕（F3 面板顯示；F4 解析度、F5 抗鋸齒、F6 泛光、F7 體積光、F8 護盾／損傷特效） ── */
-const knobs = { res: QUALITY === 'high' ? 1.5 : 1.25, msaa: 0, bloom: false, cinema: false, shadow: false };
+const knobs = { res: QUALITY === 'high' ? 1.5 : 1.25, msaa: 0, bloom: false, cinema: false, shadow: false, ao: Q.get('ao') !== '0' };
+try { if (localStorage.getItem('sw-ao') === 'off') knobs.ao = false; } catch (e) {}
 function rebuildPost() {   // v2：拿掉拉絲光與鏡頭鬼影（座艙裡像玻璃反光，太擋畫面）；保留體積光
-  post = FPVPost.create(renderer, scene, camera, cockScene, cockCam, { width: innerWidth, height: innerHeight, samples: knobs.msaa, fxaa: TIER > 0 && !knobs.msaa, hdrBloom: true, strength: 0.42, threshold: 1.15, radius: 0.55, bloom: knobs.bloom, cinema: knobs.cinema, streak: 0, ghost: 0 });
+  if (post && post.dispose) post.dispose();
+  post = FPVPost.create(renderer, scene, camera, cockScene, cockCam, { width: innerWidth, height: innerHeight, samples: knobs.msaa, fxaa: TIER > 0 && !knobs.msaa, hdrBloom: true, strength: 0.42, threshold: 1.15, radius: 0.55, bloom: knobs.bloom, cinema: knobs.cinema, ao: knobs.ao && TIER > 0, aoView: Q.get('aov') === '1' || window.__aov, streak: 0, ghost: 0 });
   post.u.uContrast.value = 1.15; post.u.uGrain.value = 0.03; post.u.uVig.value = 0.5; post.u.uSat.value = 1.15; govApply();
 }
 function setKnob(name, v) {
@@ -505,6 +507,7 @@ function setKnob(name, v) {
   else if (name === 'msaa') { knobs.msaa = v; rebuildPost(); }
   else if (name === 'bloom') { knobs.bloom = v; rebuildPost(); }
   else if (name === 'cinema') { knobs.cinema = v; rebuildPost(); }
+  else if (name === 'ao') { knobs.ao = v; rebuildPost(); }   // v3 build 78：接觸陰影
   else if (name === 'fx') { G.lite = !v; }
   else if (name === 'shadow') { knobs.shadow = v; setupShadows(v); }
 }

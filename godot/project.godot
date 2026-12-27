@@ -24,6 +24,10 @@ environment/defaults/default_clear_color=Color(0.0, 0.0, 0.01, 1)
 
 [shader_globals]
 
+soft_k={
+"type": "float",
+"value": 1.0
+}
 cab_accent={
 "type": "vec4",
 "value": Vector4(0.16, 0.82, 1, 1)

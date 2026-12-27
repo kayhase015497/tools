@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://b8grmu7tcpldu"
+path="res://.godot/imported/contact_ao.glsl-631b4707c4c18ebb5873136f5882e57c.res"
+
+[deps]
+
+source_file="res://shaders/contact_ao.glsl"
+dest_files=["res://.godot/imported/contact_ao.glsl-631b4707c4c18ebb5873136f5882e57c.res"]
+
+[params]
+

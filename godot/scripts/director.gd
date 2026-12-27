@@ -42,8 +42,10 @@ func setup(battle) -> void:
 	b.cam.attributes = attr
 	if RenderingServer.get_rendering_device() != null:
 		mb = MotionBlur.new()
-		var c := Compositor.new()
-		c.compositor_effects = [mb]
+		var c: Compositor = b.cam.compositor if b.cam.compositor != null else Compositor.new()   # 接觸陰影也掛在這裡，不能整個換掉
+		var es: Array[CompositorEffect] = c.compositor_effects
+		es.append(mb)
+		c.compositor_effects = es
 		b.cam.compositor = c
 	layer = CanvasLayer.new()
 	layer.layer = 5
