@@ -8,6 +8,8 @@ extends Node3D
 const Lighting = preload("res://scripts/lighting.gd")
 
 const FRAG_DIR := "res://assets/models/frag/"
+const SHIP_DIR := "res://assets/models/"
+static var segs := {}      # 艦種 → {plans: {A: [切面編號…]}}：模型檔已切成 6 段（名稱結尾 _0…_5），依方案分組
 static var _break_mat: ShaderMaterial
 static var _plans := {}
 
@@ -17,6 +19,14 @@ static func preload_all() -> void:
 	for f in DirAccess.get_files_at(FRAG_DIR):
 		var p := FRAG_DIR + f.trim_suffix(".import").trim_suffix(".remap")
 		if p.ends_with(".glb") and not _scenes.has(p):
+			_scenes[p] = null
+			ResourceLoader.load_threaded_request(p)
+	var j: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/frag_planes.json"))
+	if j is Dictionary:
+		segs = j
+	for k in segs:   # 重建艦的碎塊就是完整模型的 6 段，不另存檔
+		var p := SHIP_DIR + (k as String) + ".glb"
+		if not _scenes.has(p) and ResourceLoader.exists(p):
 			_scenes[p] = null
 			ResourceLoader.load_threaded_request(p)
 	_shader = load("res://shaders/ship_break.gdshader")
@@ -96,15 +106,20 @@ static func spawn(parent: Node, kind: String, xf: Transform3D, ship_vel: Vector3
 	var plans := ["A", "B", "C"]
 	if plan == "":
 		plan = plans[randi() % plans.size()]
-	var path := FRAG_DIR + kind + "_frag_" + plan + ".glb"
+	var seg := segs.has(kind)
+	if seg and not _loaded(SHIP_DIR + kind + ".glb"):
+		return null
+	var mid := "_caps_" if seg else "_frag_"
+	var path := FRAG_DIR + kind + mid + plan + ".glb"
 	if not _scenes.has(path) and not ResourceLoader.exists(path):
 		return null
 	if not _loaded(path):   # 這個方案還沒載好：換同艦種已經載好的，都沒有就只放爆炸
 		path = ""
 		for q in plans:
-			var alt: String = FRAG_DIR + kind + "_frag_" + q + ".glb"
+			var alt: String = FRAG_DIR + kind + mid + q + ".glb"
 			if _scenes.has(alt) and _loaded(alt):
 				path = alt
+				plan = q
 				break
 		if path == "":
 			return null
@@ -118,7 +133,7 @@ static func spawn(parent: Node, kind: String, xf: Transform3D, ship_vel: Vector3
 		return null
 	active.append(root)
 	if ship != null:
-		root.dmg_v = parent.hdmg.to_wreck(ship, root, path.get_file().get_basename())
+		root.dmg_v = parent.hdmg.to_wreck(ship, root, kind + "_frag_" + plan)
 	while active.size() > MAX_ACTIVE:
 		var old = active.pop_front()
 		if is_instance_valid(old):
@@ -128,12 +143,32 @@ static func spawn(parent: Node, kind: String, xf: Transform3D, ship_vel: Vector3
 	var meshes: Array = []
 	_collect(scene, meshes)
 	var groups := {}
+	if seg:
+		var whole := _scene(SHIP_DIR + kind + ".glb").instantiate() as Node3D
+		root.add_child(whole)
+		var hm: Array = []
+		_collect(whole, hm)
+		var cuts: Array = segs[kind]["plans"][plan]
+		for mi in hm:
+			var a_ := int((mi as Node).name.get_slice("_", (mi as Node).name.get_slice_count("_") - 1))
+			var gi := 0
+			for c_ in cuts:
+				if a_ > int(c_):
+					gi += 1
+			var gk := "FRAG%d" % gi
+			if not groups.has(gk):
+				groups[gk] = []
+			groups[gk].append(mi)
 	for mi in meshes:
 		var nm: String = (mi as Node).name
 		var key := nm.substr(0, nm.find("_")) if nm.find("_") > 0 else nm   # FRAG0_xxx → FRAG0
 		if not groups.has(key):
 			groups[key] = []
 		groups[key].append(mi)
+	if seg:
+		meshes.clear()
+		for key in groups:
+			meshes.append_array(groups[key])
 	var bmat := _get_break_material(ember)
 	# 以所有斷片的總 AABB 中心當作艦心
 	var total := AABB()

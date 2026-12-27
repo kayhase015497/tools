@@ -304,6 +304,11 @@ func _convert_materials(mesh: Mesh, kind: String = "") -> void:
 			var bm := mesh.surface_get_material(si) as BaseMaterial3D
 			if bm == null:
 				continue
+			if AxMat.is_ax(bm.resource_name):   # Build 81：聯軍重建艦的共用材質
+				var ax := AxMat.of(bm.resource_name)
+				mesh.surface_set_material(si, ax)
+				_hull_by_name[ax.resource_name] = ax
+				continue
 			if bm.resource_name == "v3_glass":   # Build 37：城市穹頂玻璃
 				var gm := ShaderMaterial.new()
 				gm.shader = load("res://shaders/dome_glass.gdshader")

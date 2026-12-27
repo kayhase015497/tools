@@ -14,4 +14,10 @@ for kv in sys.argv[4:]:
 for f in (pj,G+'/frag_planes.json'): json.dump(J,open(f,'w'),separators=(',',':'))
 for f in (cj,G+'/frag_cuts.json'): json.dump(C,open(f,'w'),separators=(',',':'))
 P
+# Godot：只量化（讀不了 meshopt），斷面照舊，並重建虛擬幾何 ships.vg；裝完在 godot/ 跑一次 --import
+cp "$R/tools-src/pack/quant_godot.mjs" "$N/quant_godot.mjs"; mkdir -p "$T/c" "$T/d"; GM=$R/godot/assets/models
+for kv in "$@"; do k=${kv%%=*}; cp "$T/a/${k}_v3.glb" "$T/c/$k.glb"; done
+(cd "$N" && node quant_godot.mjs "$GM" "$T"/c/*.glb >/dev/null 2>&1); ls "$T"/b/*.glb >/dev/null 2>&1 && cp "$T"/b/*.glb "$GM/frag/"
+cp "$R"/assets/space-war/v3/tex/ax_*.webp "$R/godot/assets/tex/"
+cp "$R/tools-src/vgeo/build_vgeo.mjs" "$N/build_vgeo.mjs"; (cd "$N" && node build_vgeo.mjs "$R/godot/data/vgeo/ships.vg" $(for k in cruiser frigate hss ipc ipc_sid xzd moon whale fighter ipc_fighter butterfly; do echo $k=$GM/$k.glb; done) | tail -1)
 rm -rf "$T"

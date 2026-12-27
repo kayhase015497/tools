@@ -71,9 +71,10 @@ func load_data(path: String) -> bool:
 	var nv := int(head["verts"])
 	var nk := int(head["corners"])
 	var nc := int(head["clusters"])
-	var vb := f.get_buffer(nv * 32)
-	var kb := f.get_buffer(nk * 4)
-	var cb := f.get_buffer(nc * 80)
+	var z: Array = head["z"]
+	var vb := f.get_buffer(int(z[0])).decompress(nv * 32, FileAccess.COMPRESSION_ZSTD)
+	var kb := f.get_buffer(int(z[1])).decompress(nk * 4, FileAccess.COMPRESSION_ZSTD)
+	var cb := f.get_buffer(int(z[2])).decompress(nc * 80, FileAccess.COMPRESSION_ZSTD)
 	f.close()
 	var vh := int(ceil(nv / 2048.0))
 	vb.resize(vh * 4096 * 16)
@@ -150,7 +151,7 @@ func add_kind(kind: String, model: String, src: Dictionary, cap: int, shadow_mas
 			continue
 		var mat := _material(src[s["mat"]])
 		mat.set_shader_parameter("near_style", 1.0 if kind in ["whale", "fly"] else (2.0 if kind == "hss" else 0.0))
-		mat.set_shader_parameter("near_k", float(NEAR_K.get(kind, 1.0)))
+		mat.set_shader_parameter("near_k", 0.0 if AxMat.is_ax(s["mat"]) else float(NEAR_K.get(kind, 1.0)))   # 重建艦的貼圖本身就到公分級，不再疊程序細節
 		if hdmg != null:
 			hdmg.use(mat)
 		if not by_name.has(kind):
