@@ -3,6 +3,7 @@ render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabl
 // FxCore 粒子（Build 50）。矩陣當資料：原點＝位置、x 軸＝速度、y 軸＝(出生, 壽命, 阻力)、z 軸＝(大小, 種類, 膨脹)
 // 種類：0 柔光點、1 星芒閃光、2 震波殼、3 火星（沿速度方向拉長）
 uniform float now = 0.0;
+global uniform float soft_k;   // 柔邊開關（設定選單）
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 varying vec4 v_c;
 varying vec2 v_q;
@@ -44,7 +45,7 @@ void fragment() {
 	}
 	float z = textureLod(depth_tex, SCREEN_UV, 0.0).r;   // 與艦體交界處柔化，不會切出硬邊
 	vec4 vp = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, z, 1.0);
-	a *= clamp((v_z - vp.z / vp.w) / max(v_sz * 0.35, 0.02), 0.0, 1.0);
+	a *= mix(1.0, clamp((v_z - vp.z / vp.w) / max(v_sz * 0.35, 0.02), 0.0, 1.0), soft_k);
 	ALBEDO = v_c.rgb * (v_c.a * a * 1.6);
 	ALPHA = 1.0;
 }

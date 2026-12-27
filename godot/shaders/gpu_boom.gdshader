@@ -4,6 +4,7 @@ render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shado
 // 比網頁版多：艦體交界柔化、用熱度梯度推動的細節擾動（近看不糊）、火光照亮自己的煙。
 // 矩陣當資料：原點＝位置、x 軸＝速度、y 軸＝(出生, 壽命, 阻力)、z 軸＝(半徑, 旋轉, 套別＋陣營×10)；COLOR.r＝亮度
 uniform float now = 0.0;
+global uniform float soft_k;   // 柔邊開關（設定選單）
 uniform vec3 sun_dir = vec3(0.5, 0.7, 0.4);
 uniform sampler2D atlas_a : filter_linear_mipmap, repeat_disable;
 uniform sampler2D atlas_b : filter_linear_mipmap, repeat_disable;
@@ -53,7 +54,7 @@ void fragment() {
 	smoke += fire * 0.06 * (1.0 - v_d.x);   // 火光映在自己的煙上
 	float z = textureLod(depth_tex, SCREEN_UV, 0.0).r;
 	vec4 vp = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, z, 1.0);
-	float soft = clamp((v_z - vp.z / vp.w) / (v_r * 0.35), 0.0, 1.0);
+	float soft = mix(1.0, clamp((v_z - vp.z / vp.w) / (v_r * 0.35), 0.0, 1.0), soft_k);
 	ALBEDO = (smoke * al + fire * fade) * soft;
 	ALPHA = al * soft;
 }

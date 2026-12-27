@@ -299,12 +299,31 @@ func show_near(v: bool) -> void:
 	rect.visible = v
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if v else SubViewport.UPDATE_DISABLED
 
+var ao_fx: ContactAO = null
+var ao_new := false
+func set_contact_ao(on: bool) -> void:   # Build 77：開＝新的（座艙與機庫都有）；關＝恢復原本引擎內建的
+	ao_new = on and RenderingServer.get_rendering_device() != null
+	if ao_new and ao_fx == null:
+		ao_fx = ContactAO.attach(cam, vp, true)
+		ao_fx.checked.connect(_ao_checked)
+	if ao_fx != null:
+		ao_fx.set_on(ao_new)
+		ao_fx.check_n = 30 if ao_new else -1
+	env.ssao_enabled = preset < 2 and not ao_new
+
+func _ao_checked(ok: bool) -> void:   # 這張顯示卡讀不到深度：座艙退回引擎內建的做法
+	print("[ao] depth ", "ok" if ok else "empty, using built-in")
+	if not ok:
+		ao_new = false
+		ao_fx.set_on(false)
+		env.ssao_enabled = preset < 2
+
 func apply_quality(q: int) -> void:
 	preset = q
 	hq = q == 0
 	vp.msaa_3d = [Viewport.MSAA_4X, Viewport.MSAA_2X, Viewport.MSAA_DISABLED][preset]
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if preset > 0 else Viewport.SCREEN_SPACE_AA_DISABLED
-	env.ssao_enabled = preset < 2
+	env.ssao_enabled = preset < 2 and not ao_new
 	env.ssil_enabled = preset == 0
 	key.shadow_enabled = preset < 2
 

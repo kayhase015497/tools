@@ -12,6 +12,14 @@ uniform float radius = 100.0;                                      // 火光影�
 uniform float fire_glow = 1.0;
 varying float age;
 varying float seed;
+uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
+global uniform float soft_k;   // 柔邊開關（設定選單）
+varying float v_r;
+// Build 77：靠近艦體表面時淡出，不切出硬邊
+float soft_edge(float vz, vec2 suv, mat4 inv_p) {
+	vec4 vp = inv_p * vec4(suv * 2.0 - 1.0, textureLod(depth_tex, suv, 0.0).r, 1.0);
+	return mix(1.0, clamp((vz - vp.z / vp.w) / max(v_r * 0.35, 0.05), 0.0, 1.0), soft_k);
+}
 varying vec2 ldir_v;
 varying float dist_k;
 
@@ -22,6 +30,7 @@ float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a
 float height(vec2 q, float r) { return smoothstep(0.18, 0.7, fbm(q) * 1.15 + (1.0 - r) * 0.6); }
 
 void vertex() {
+	v_r = length(MODEL_MATRIX[0].xyz) * 0.5;
 	age = INSTANCE_CUSTOM.y;
 	seed = float(INSTANCE_ID) * 3.17 + INSTANCE_CUSTOM.x;
 	vec3 wp = MODEL_MATRIX[3].xyz;
@@ -58,5 +67,5 @@ void fragment() {
 	vec3 fcol = mix(fire_color, fire_color2, shift * smoothstep(0.1, 0.4, age));
 	vec3 col = smoke_color * (0.8 + 1.2 * h) * ao + key_color * pow(facing_key, 2.2) * 0.42 * smoothstep(0.0, 0.12, age) + fcol * fire + mix(vec3(1.0, 0.32, 0.06), fire_color2, shift * smoothstep(0.1, 0.4, age)) * ember;
 	ALBEDO = col;
-	ALPHA = a;
+	ALPHA = a * soft_edge(VERTEX.z, SCREEN_UV, INV_PROJECTION_MATRIX);
 }

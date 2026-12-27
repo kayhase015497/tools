@@ -12,6 +12,14 @@ uniform vec3 hot_color2 : source_color = vec3(2.0, 1.55, 2.4);
 uniform float shift = 0.0;
 varying float age;
 varying float seed;
+uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
+global uniform float soft_k;   // 柔邊開關（設定選單）
+varying float v_r;
+// Build 77：靠近艦體表面時淡出，不切出硬邊
+float soft_edge(float vz, vec2 suv, mat4 inv_p) {
+	vec4 vp = inv_p * vec4(suv * 2.0 - 1.0, textureLod(depth_tex, suv, 0.0).r, 1.0);
+	return mix(1.0, clamp((vz - vp.z / vp.w) / max(v_r * 0.35, 0.05), 0.0, 1.0), soft_k);
+}
 
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -19,6 +27,7 @@ float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * vn(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; } return s; }
 
 void vertex() {
+	v_r = length(MODEL_MATRIX[0].xyz) * 0.5;
 	age = INSTANCE_CUSTOM.y;
 	seed = float(INSTANCE_ID) * 7.31 + INSTANCE_CUSTOM.x;
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
@@ -43,5 +52,5 @@ void fragment() {
 	col = mix(col, hot, smoothstep(0.62, 1.0, heat));
 	float fade = pow(clamp(1.0 - age, 0.0, 1.0), 1.4);
 	ALBEDO = col * dens * fade * intensity;
-	ALPHA = dens * fade;
+	ALPHA = dens * fade * soft_edge(VERTEX.z, SCREEN_UV, INV_PROJECTION_MATRIX);
 }

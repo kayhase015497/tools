@@ -13,6 +13,7 @@ import {
 } from 'three/tsl';
 import { hash3, fbm3, fbm2, vn2, pointSpriteClip } from './tsl-lib.js';
 import { detailTexture } from './cabin-mat.js';
+import { softFade } from './soft.js';
 
 const ADD = W.AdditiveBlending;
 /* v3 build 68：遊戲時間全部材質共用一個參數區塊，一幀只寫一次（原本每個物件各寫 4 個位元組） */
@@ -79,6 +80,8 @@ export function particleMaterial(nz) {
 
 /* ───────── 體積火球／煙霧（對應 v1 的 VOL_VS / FIRE_FS / SMOKE_FS） ───────── */
 /* v2 原版體積火球／煙霧（艦艇爆炸、飛彈火光／煙霧／體積雲都用這個） */
+/* 煙：把「還看得到多少後面的東西」留在場景的 alpha，後製的接觸陰影才不會印在煙上（顏色混合方式不變） */
+export function smokeMask(m) { m.blending = W.CustomBlending; m.blendEquation = W.AddEquation; m.blendSrc = W.SrcAlphaFactor; m.blendDst = W.OneMinusSrcAlphaFactor; m.blendSrcAlpha = W.ZeroFactor; m.blendDstAlpha = W.OneMinusSrcAlphaFactor; }
 export function puffMaterial(kind) {
   const aPos = attribute('aPos', 'vec3'), aVel = attribute('aVel', 'vec3'), aC = attribute('aC', 'vec3'), aT = attribute('aT', 'vec4'), aS = attribute('aS', 'vec2'), aSeed = attribute('aSeed', 'float');
   const uTime = uniform(0);
@@ -92,9 +95,9 @@ export function puffMaterial(kind) {
     return cameraProjectionMatrix.mul(vec4(mv.xyz, 1.0));
   })();
   const isFire = kind === 'fire';
-  const m = fxMaterial({ blending: isFire ? ADD : W.NormalBlending });
+  const m = fxMaterial({ blending: isFire ? ADD : W.NormalBlending }); if (!isFire) smokeMask(m);
   m.vertexNode = select(dead, vec4(2.0, 2.0, 2.0, 1.0), clipPos);
-  const vUv = varying(positionLocal.xy.mul(2.0), 'vVU'), vD = varying(vec4(a, size, aSeed, aT.w), 'vVD'), vC = varying(aC, 'vVC');
+  const vUv = varying(positionLocal.xy.mul(2.0), 'vVU'), vD = varying(vec4(a, size, aSeed, aT.w), 'vVD'), vC = varying(aC, 'vVC'), vZ = varying(cameraViewMatrix.mul(vec4(aPos.add(aVel.mul(travel)), 1.0)).z, 'vVZ');
   m.colorNode = isFire ? Fn(() => {
     const r = length(vUv); If(r.greaterThan(1.0), () => { Discard(); });
     const age = vD.x, q = vUv.mul(1.5).add(vec2(vD.z.mul(13.1), vD.z.mul(7.7)));
@@ -104,7 +107,7 @@ export function puffMaterial(kind) {
     const heat = clamp(core.mul(1.15).add(n.mul(0.55)).sub(age.mul(1.15)), 0.0, 1.0);
     const hot = vec3(1.0, 0.9, 0.7).mul(3.3), mid = vC.mul(1.9), cool = vC.mul(vec3(0.55, 0.14, 0.08)).mul(0.8);
     const col = mix(mix(cool, mid, smoothstep(0.1, 0.55, heat)), hot, smoothstep(0.62, 1.0, heat));
-    return vec4(col.mul(dens).mul(pow(oneMinus(age), 1.3)).mul(vD.w), 1.0);
+    return vec4(col.mul(dens).mul(pow(oneMinus(age), 1.3)).mul(vD.w).mul(softFade(vZ, vD.y)), 1.0);
   })() : Fn(() => {
     const r = length(vUv); If(r.greaterThan(1.0), () => { Discard(); });
     const age = vD.x, q = vUv.mul(1.3).add(vec2(vD.z.mul(5.3), vD.z.mul(11.9)));
@@ -112,7 +115,7 @@ export function puffMaterial(kind) {
     const dens = smoothstep(0.05, 0.6, n.mul(0.9).add(n2.mul(0.35)).add(oneMinus(r).mul(0.9)).sub(0.62));
     If(dens.lessThan(0.01), () => { Discard(); });
     const lit = n2.mul(0.8).add(0.6), col = mix(vec3(0.075, 0.07, 0.068).mul(lit), vC.mul(0.42), pow(oneMinus(age), 2.2).mul(oneMinus(r.mul(0.6))));
-    return vec4(col, dens.mul(0.78).mul(pow(oneMinus(age), 0.7)).mul(vD.w));
+    return vec4(col, dens.mul(0.78).mul(pow(oneMinus(age), 0.7)).mul(vD.w).mul(softFade(vZ, vD.y)));
   })();
   m.uniforms = { uTime };
   return m;
@@ -134,9 +137,9 @@ export function puffMaterial3(kind) {
     return cameraProjectionMatrix.mul(vec4(mv.xyz, 1.0));
   })();
   const isFire = kind === 'fire';
-  const m = fxMaterial({ blending: isFire ? ADD : W.NormalBlending });
+  const m = fxMaterial({ blending: isFire ? ADD : W.NormalBlending }); if (!isFire) smokeMask(m);
   m.vertexNode = select(dead, vec4(2.0, 2.0, 2.0, 1.0), clipPos);
-  const vUv = varying(positionLocal.xy.mul(2.0), 'vVU'), vD = varying(vec4(a, size, aSeed, aT.w), 'vVD'), vC = varying(aC, 'vVC'), vX = varying(aX, 'vVX');
+  const vUv = varying(positionLocal.xy.mul(2.0), 'vVU'), vD = varying(vec4(a, size, aSeed, aT.w), 'vVD'), vC = varying(aC, 'vVC'), vX = varying(aX, 'vVX'), vZ = varying(cameraViewMatrix.mul(vec4(wpos, 1.0)).z, 'vVZ');
   const toC = aCen.sub(wpos), dC = length(toC), ldW = toC.div(max(dC, 0.001));
   const vL = varying(cameraViewMatrix.mul(vec4(ldW, 0.0)).xy, 'vVL'), vK = varying(exp(dC.negate().div(max(aX.y, 1.0))), 'vVK');
   m.colorNode = isFire ? Fn(() => {
@@ -153,7 +156,7 @@ export function puffMaterial3(kind) {
     const cool = mid.mul(mix(vec3(0.55, 0.24, 0.5), vec3(0.35, 0.18, 0.45), purple)), hot = mix(vec3(2.2, 2.0, 1.55), vec3(2.0, 1.55, 2.4), purple);
     const col = mix(mix(cool, mid, smoothstep(0.1, 0.55, heat)), hot, smoothstep(0.62, 1.0, heat));
     const fade = pow(clamp(oneMinus(age), 0.0, 1.0), 1.4);
-    return vec4(col.mul(dens).mul(fade).mul(1.05).mul(vD.w), 1.0);
+    return vec4(col.mul(dens).mul(fade).mul(1.05).mul(vD.w).mul(softFade(vZ, vD.y)), 1.0);
   })() : Fn(() => {
     /* 濃煙：移植自 Godot 的 smoke.gdshader（近黑的花椰菜雲：高度場假法線、暗心亮邊、火光只染朝向爆炸中心的一側） */
     const r = length(vUv); If(r.greaterThan(1.0), () => { Discard(); });
@@ -174,7 +177,7 @@ export function puffMaterial3(kind) {
     const ember = smoothstep(0.88, 0.96, vn2(q.mul(8.0).add(age.mul(2.0)))).mul(oneMinus(age)).mul(2.0).mul(vK.add(0.4));
     const shk = vX.x.mul(smoothstep(0.1, 0.4, age)), fcol = mix(vC, vec3(0.62, 0.25, 1.0), shk);
     const col = vec3(0.012, 0.011, 0.013).mul(h.mul(1.2).add(0.8)).mul(ao).add(vec3(0.30, 0.33, 0.42).mul(pow(facingKey, 2.2)).mul(0.42).mul(smoothstep(0.0, 0.12, age))).add(fcol.mul(fire)).add(mix(vec3(1.0, 0.32, 0.06), vec3(0.62, 0.25, 1.0), shk).mul(ember));
-    return vec4(col, al.mul(vD.w));
+    return vec4(col, al.mul(vD.w).mul(softFade(vZ, vD.y)));
   })();
   m.uniforms = { uTime };
   return m;

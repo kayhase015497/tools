@@ -1,0 +1,21 @@
+<!DOCTYPE html><meta charset="utf-8"><title>後製／接觸陰影／柔邊粒子：WebGPU 與 WebGL2 小場景驗證（?r=gpu|gl&ao=0&soft=0&aov=1&far=1）</title>
+<script type="importmap">{ "imports": { "three": "/assets/space-war/v2/vendor/three/build/three.webgpu.js", "three/webgpu": "/assets/space-war/v2/vendor/three/build/three.webgpu.js", "three/tsl": "/assets/space-war/v2/vendor/three/build/three.tsl.js", "three/addons/": "/assets/space-war/v2/vendor/three/examples/jsm/" } }</script>
+<canvas id="c" width="480" height="270"></canvas>
+<script type="module">
+import * as W from 'three/webgpu'; import { createPost } from '/assets/space-war/v3/engine/post.js'; import { boomMaterial } from '/assets/space-war/v3/engine/boom-mat.js'; import { puffMaterial, puffMaterial3, quadGeometry } from '/assets/space-war/v3/engine/nodes.js'; import { SOFT } from '/assets/space-war/v3/engine/soft.js';
+const Q = new URLSearchParams(location.search), errs = []; window.RESULT = { done: false }; W.ColorManagement.enabled = false; SOFT.on = Q.get('soft') !== '0';
+try {
+  const r = new W.WebGPURenderer({ canvas: document.getElementById('c'), forceWebGL: Q.get('r') === 'gl' }); await r.init(); r.setSize(480, 270, false); r.setPixelRatio(1); const dev = r.backend.device; if (dev) dev.addEventListener('uncapturederror', (e) => errs.push(e.error.message.slice(0, 700)));
+  const s = new W.Scene(), k = Q.get('far') ? 30 : 1; s.background = new W.Color(.02, .02, .06); const cam = new W.PerspectiveCamera(50, 480 / 270, 1, 60000); cam.position.set(14 * k, 12 * k, 22 * k); cam.lookAt(0, 2 * k, 0); s.add(new W.HemisphereLight(0xffffff, 0x888888, 2.2)); const mt = new W.MeshStandardNodeMaterial({ color: 0xcccccc, roughness: .8 }), box = (x, y, z, a, b, c) => { const m = new W.Mesh(new W.BoxGeometry(a * k, b * k, c * k), mt); m.position.set(x * k, y * k, z * k); s.add(m); }; box(0, -1, 0, 30, 2, 30); box(0, 3, 0, 6, 6, 6); box(-6, 1.5, 2, 3, 3, 8); box(6, 1, 4, 4, 2, 2);
+  const A = (o) => { const g = quadGeometry(1, Object.fromEntries(Object.entries(o).map(([n, v]) => [n, new W.InstancedBufferAttribute(new Float32Array(v), v.length)]))); g.instanceCount = 1; return g; };
+  const add = (g, m) => { const q = new W.Mesh(g, m); q.frustumCulled = false; q.renderOrder = 4; m.uniforms.uTime.value = .6; s.add(q); }, puff = (x, c) => A({ aPos: [x * k, 2.5 * k, 5 * k], aVel: [0, 0, 0], aC: c, aT: [0, 2, 0, 1], aS: [2 * k, 3 * k], aSeed: [3], aX: [0, 1], aCen: [x * k, 0, 0] });
+  if (Q.get('fx') !== '0') { add(A({ aPos: [0, 2 * k, 5 * k], aVel: [0, 0, 0], aT: [0, 3, 0, 1], aS: [5 * k, .4, 0, 0] }), boomMaterial(new W.Vector3(.5, .7, .4))); add(puff(-7, [.3, .12, .05]), puffMaterial('smoke')); add(puff(7, [1, .5, .2]), puffMaterial3('fire')); }
+  const cs = new W.Scene(), cc = new W.PerspectiveCamera(50, 480 / 270, .05, 600); cs.add(new W.HemisphereLight(0xffffff, 0x777777, 2)); const d1 = new W.Mesh(new W.BoxGeometry(1.2, .2, .3), mt); d1.position.set(0, -.42, -1); const d2 = new W.Mesh(new W.BoxGeometry(.2, .2, .2), mt); d2.position.set(.2, -.3, -.9); cs.add(d1, d2);
+  const post = createPost(r, s, cam, cs, cc, { width: 480, height: 270, fxaa: true, hdrBloom: true, bloom: true, strength: .4, ao: Q.get('ao') !== '0', aoView: Q.get('aov') === '1' }); post.uAsp.value = 480 / 270; post.u.uGrain.value = 0;
+  /* 只畫到貼圖、不畫到畫布：雲端的軟體 WebGPU 一輸出到畫布就會遺失裝置 */
+  const RT = new W.RenderTarget(480, 270, { type: W.UnsignedByteType }); const draw = () => { r.setRenderTarget(RT); post.composer.render(); r.setRenderTarget(null); };
+  await new Promise((q) => setTimeout(q, 1500)); for (let i = 0; i < 4; i++) { draw(); await new Promise((q) => setTimeout(q, 200)); } post.setSize(480, 270); draw();
+  const px = await r.readRenderTargetPixelsAsync(RT, 0, 0, 480, 270), o = document.createElement('canvas'); o.width = 480; o.height = 270; const im = new ImageData(480, 270), stride = dev ? 2048 : 1920; for (let y = 0; y < 270; y++) for (let x = 0; x < 480; x++) { const a = (dev ? y : 269 - y) * stride + x * 4, b = (y * 480 + x) * 4; im.data[b] = px[a]; im.data[b + 1] = px[a + 1]; im.data[b + 2] = px[a + 2]; im.data[b + 3] = 255; } o.getContext('2d').putImageData(im, 0, 0);
+  window.RESULT = { done: true, backend: dev ? 'WebGPU' : 'WebGL2', errs: [...new Set(errs)], png: o.toDataURL() };
+} catch (e) { window.RESULT = { done: true, errs: [String(e && e.stack || e).slice(0, 900)] }; }
+</script>

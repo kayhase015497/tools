@@ -9,6 +9,7 @@
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import * as W from 'three/webgpu';
 import { pass, rtt, uniform, uv, vec2, vec3, vec4, float, Fn, Loop, mix, smoothstep, clamp, max, min, abs, exp, dot, length, pow, step, fract, select, oneMinus, viewportSize, luminance, If, perspectiveDepthToViewZ } from 'three/tsl';
+import { createAO } from './ao.js';
 import { bloom as bloomNode } from 'three/addons/tsl/display/BloomNode.js';
 
 const LUMW = vec3(0.3, 0.55, 0.15);
@@ -37,6 +38,10 @@ export function createPost(renderer, scene, camera, cockScene, cockCam, o) {
   };
   const sceneTex = sp.getTextureNode('output'), cockTex = cp.getTextureNode('output');
   const baseAt = (uvN) => { const s = sceneTex.sample(uvN), c = cockTex.sample(uvN); return s.rgb.mul(oneMinus(c.a.mul(uCockOn))).add(c.rgb.mul(uCockOn)); };
+
+  // v3 build 78：接觸陰影。只壓環境光為主的區域：亮處（自發光、火光、航母裂紋）與煙霧覆蓋的地方不壓
+  const uAO = uniform(o.aoK != null ? o.aoK : 0.85), ao = o.ao && !o.samples ? createAO(renderer, sp, cp, uCockOn, { width: o.width || innerWidth, height: o.height || innerHeight }) : null;
+  const aoAt = (p) => { if (!ao) return null; const t = ao.node.sample(p), s = sceneTex.sample(p), c = cockTex.sample(p), k = (v, col, m) => mix(float(1), v, uAO.mul(m).mul(oneMinus(smoothstep(1.4, 4.5, dot(col, LUMW)))).mul(oneMinus(smoothstep(0.8, 1.7, max(col.r, max(col.g, col.b)).sub(min(col.r, min(col.g, col.b))))))); return vec2(k(t.x, s.rgb, clamp(s.a, 0.0, 1.0)), k(t.y, c.rgb.div(max(c.a, 0.05)), float(1))).toVar(); };
 
   // ── 泛光：v1 的泛光暫存是 8-bit（亮度夾在 0~1），先沿用 → 階段 C 再改成 HDR ──
   const bThr = uniform(o.threshold != null ? o.threshold : 0.9);
@@ -91,7 +96,8 @@ export function createPost(renderer, scene, camera, cockScene, cockCam, o) {
   const rp = new W.RenderPipeline(renderer); rp.outputColorTransform = false;
   const finalNode = Fn(() => {
     const vUv = warp(uv()), c = vUv.sub(0.5), r2 = dot(c, c), ca = u.uCA.mul(float(0.35).add(r2.mul(3.2))).mul(float(1.0).add(u.uHurt.mul(2.5)));
-    const acc = vec3(baseAt(vUv.sub(c.mul(ca))).r, baseAt(vUv).g, baseAt(vUv.add(c.mul(ca))).b).toVar();
+    const aoF = aoAt(vUv), at = (p) => { if (!aoF) return baseAt(p); const s = sceneTex.sample(p), k = cockTex.sample(p); return s.rgb.mul(aoF.x).mul(oneMinus(k.a.mul(uCockOn))).add(k.rgb.mul(aoF.y).mul(uCockOn)); };
+    const acc = vec3(at(vUv.sub(c.mul(ca))).r, at(vUv).g, at(vUv.add(c.mul(ca))).b).toVar();
     // v3 build 47：電影鏡頭的淺景深（只有 DIR 播放時才取樣）
     If(u.uDof.greaterThan(0.01), () => {
       const z = max(perspectiveDepthToViewZ(sp.getTextureNode('depth').sample(vUv), sp._cameraNear, sp._cameraFar).negate(), 1.0), coc = clamp(abs(z.sub(u.uFocus)).div(z.max(u.uFocus)).sub(0.25), 0.0, 1.0).mul(u.uDof).mul(0.0075), s = vec3(0).toVar();
@@ -109,6 +115,7 @@ export function createPost(renderer, scene, camera, cockScene, cockCam, o) {
     col.mulAssign(oneMinus(u.uVig.mul(smoothstep(0.3, 1.0, rr))));
     col.addAssign(vec3(0.30, 0.02, 0.04).mul(u.uHurt).mul(smoothstep(0.3, 1.0, rr)));
     col.addAssign(hash(vUv.mul(viewportSize).add(fract(u.uTime).mul(91.7))).sub(0.5).mul(u.uGrain));
+    if (ao && o.aoView) { const t = ao.node.sample(uv()); return vec4(vec3(mix(t.x, t.y, cockTex.sample(uv()).a.mul(uCockOn))), 1.0); }   // ?aov=1：只看陰影圖（除錯用）
     return vec4(enc(col), 1.0);
   })();
   rp.outputNode = o.fxaa ? fxaa(finalNode) : finalNode;   // v3 build 30：後製反鋸齒，取代耗效能的 4× MSAA
@@ -116,12 +123,13 @@ export function createPost(renderer, scene, camera, cockScene, cockCam, o) {
   const post = {
     shocks, uAsp,
     setScale(v) { sp.setResolutionScale(v); cp.setResolutionScale(Math.max(v, 0.75)); },   // 動態解析度：只縮 3D 場景，最終合成與 HUD 維持全解析度
-    composer: { render() { rp.render(); } },
+    composer: { render() { if (ao) ao.update(camera, cockCam); rp.render(); } }, uAO, ao, dispose() { if (ao) ao.dispose(); },
     bloom: { get enabled() { return bloomStrength ? bloomStrength.value > 0 : false; }, set enabled(v) { if (bloomStrength) bloomStrength.value = v ? (o.strength != null ? o.strength : 0.75) : 0; } },
     cockpit: { get enabled() { return uCockOn.value > 0; }, set enabled(v) { uCockOn.value = v ? 1 : 0; } },
     cinema: { get enabled() { return cinemaState.enabled; }, set enabled(v) { cinemaState.enabled = v; u.uCinema.value = v ? 1 : 0; }, u: cu },
     final: { uniforms: u }, u,
     setSize(Wd, Hd) {
+      if (ao) ao.setSize(Wd, Hd);
       if (!small) return; const pr = renderer.getPixelRatio(), qw = Math.max(1, (Wd * pr / 4) | 0), qh = Math.max(1, (Hd * pr / 4) | 0);
       cinemaState.rtts.forEach((t) => t.setSize(qw, qh)); cinemaState.texS.value.set(1 / qw, 1 / qh); cinemaState.aspect.value = Wd / Hd;
     }
