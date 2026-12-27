@@ -393,7 +393,7 @@ function placeCamera(dt) {
   if (cam.shake > 0.01 && !(G.role === 'pilot' && cam.mode === 'cockpit' && !player.dead)) camera.position.add(V.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(cam.shake * (G.role === 'commander' ? 4 : 0.4)));
   cam.x = camera.position.x; cam.y = camera.position.y; cam.z = camera.position.z;
 }
-function cockpitVisible() { return !DIR.on && !PHOTO.on && G.role === 'pilot' && cam.mode === 'cockpit' && !player.dead && G.started && G.doom === 0; }
+function cockpitVisible() { return !DIR.on && !PHOTO.on && G.role === 'pilot' && cam.mode === 'cockpit' && !player.dead && G.started && G.doom === 0 && !G.fpEnd; }
 function render() {
   const cockOn = cockpitVisible();
   if (post) {

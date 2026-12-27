@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 79   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 80   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -225,6 +225,7 @@ var control := true          # 玩家可操控（白閃之後關閉）
 var hud_on := true
 var revealed := false
 var flashed := false
+var fp_done := false   # 結局：第一人稱已收掉
 var doom := 0
 var impacted := false
 var whiteout_done := false
@@ -3020,7 +3021,7 @@ func _core_sync(sep: bool = false) -> void:
 	var ps: BShip = pl.get("ship") if not pl.is_empty() else null
 	var pslot := ps.slot if ps != null else -1
 	if pslot >= 0:
-		var vis: bool = not (pl["dead"] or (cam_mode == 1 and not death.out and not cine.on and not cine.photo)) and not ps.hidden
+		var vis: bool = not (pl["dead"] or (cam_mode == 1 and doom == 0 and not death.out and not cine.on and not cine.photo)) and not ps.hidden
 		cb_aux[pslot] = Vector3(cb_aux[pslot].x, clampf(ps.thr + (0.5 if pl["boost"] else 0.0), 0.0, 1.5), 1.0 if vis else 0.0)
 	var mv: PackedFloat32Array = core.sync(cb_pos, cb_vel, cb_ang, cb_aux, cb_fix, n, tick_n if sep else -1, moon_ship.slot if moon_ship != null and not moon_ship.dead else -1, pslot)
 	for i in range(0, mv.size(), 4):
@@ -4174,6 +4175,8 @@ func _step_player(dt: float) -> void:
 	var P := pl
 	var s: BShip = P["ship"]
 	if P["dead"]:
+		if fp_done or doom > 0:   # 結局：不再重新起飛
+			return
 		P["respawn"] -= dt
 		if P["respawn"] <= 0.0:
 			_spawn_player(true)
@@ -4667,8 +4670,21 @@ func _update_subs() -> void:
 				var tx: Dictionary = data["text"][cur]
 				ui.show_cue(box, nm, Color(str(w["c"])), str(tx.get(lang, tx["en"])), float(c2["type"]))
 
+## 結局過場前（畫面全黑時）收掉第一人稱：座艙、發射軌道、走動、墜毀演出。玩家的戰機留在艦隊裡，之後一起被衝擊波炸毀
+func _end_first_person() -> void:
+	fp_done = true
+	death.cancel()
+	walk.end()
+	if launch.on:
+		launch.release(true)
+	cabin_hide()
+	pl["boost"] = false
+	ui.set_veil(Color.BLACK, 1.0, 0.0)
+
 func _doom_step(dt: float) -> void:
 	var T: Dictionary = data["T"]
+	if gt >= float(T["FLASH"]) + 1.3 and not fp_done and role == "pilot" and not pl.is_empty():
+		_end_first_person()
 	if gt >= float(T["FLASH"]) and not flashed:
 		flashed = true
 		control = false
@@ -4906,6 +4922,7 @@ func _update_cam(dt: float) -> void:
 		cam.global_position = Vector3(lerpf(lerpf(3400.0, 4300.0, o) - dw * 400.0, 2600.0, dk) - pa * 500.0, lerpf(lerpf(3400.0, 2500.0, o), 2600.0, dk) + pa * 500.0, TOMB_POS.z + lerpf(lerpf(10800.0, 7400.0, o) - dw * 600.0, 10800.0, dk) + pa * 600.0)
 		cam.look_at(Vector3(0, lerpf(lerpf(4600.0, 4500.0, o), 2700.0, dk) + pa * 300.0, TOMB_POS.z + 800.0), Vector3.UP)
 		cam.fov = 64.0
+		cabin_hide()   # 座艙是另一層畫面，不關會疊在過場上
 		return
 	if role == "commander":
 		var sp := sin(float(cc["pol"]))
@@ -4939,7 +4956,7 @@ func _update_cam(dt: float) -> void:
 	cam.global_transform = Transform3D(bas * Basis(Vector3.UP, PI), cam_pos_s + sh)
 	fov_k = lerpf(fov_k, (1.0 if pl["boost"] else 0.0), 1.0 - exp(-dt * (5.0 if pl["boost"] else 2.5)))   # Build 30：加速視野平滑拉伸
 	cam.fov = 70.0 + 11.0 * fov_k + 3.0 * float(pl["thr"])
-	var in_cp: bool = cam_mode == 1 and not pl["dead"] and doom == 0
+	var in_cp: bool = cam_mode == 1 and not pl["dead"] and doom == 0 and not fp_done
 	cam.near = 1.0   # 座艙有自己的相機，主相機不必再拉近（遠處深度更準）
 	if cabin == null:
 		return

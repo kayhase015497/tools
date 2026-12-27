@@ -10,7 +10,7 @@ const player = { ship: null, orig: null, q: new THREE.Quaternion(), pos: new THR
 const input = { keys: {}, mx: 0, my: 0, lmb: false, rmb: false };
 let nameN = 0, ironDmg = 0, nextWave = 8, nextReinf = 25, nextLaunch = 6, reinfN = 0, lastAlloc = 0, allocN = 0;
 const IRON_K = 1.4e6;
-G.waveR = 0; G.impacted = false; G.flashed = false; G.awacsPending = 0; G.enemyHp = 1; G.enemyDmg = 1;
+G.waveR = 0; G.impacted = false; G.flashed = false; G.fpEnd = false; G.awacsPending = 0; G.enemyHp = 1; G.enemyDmg = 1;
 const TOMB_T = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rad: 700, hp: 1e9, hpMax: 1e9, dead: false, isTomb: true, d: { hp: 1e9, name: 'Irontomb', cls: 'cap' }, kind: 'tomb' };
 const FWD = (s, out) => { const cp = Math.cos(s.p); return out.set(Math.sin(s.h) * cp, Math.sin(s.p), Math.cos(s.h) * cp); };
 
@@ -821,7 +821,7 @@ function stepPlayer(dt) {
   if (LAUNCH.on) { if (DIR.on) { railFrame(LAUNCH.st0); launchPose(); return; } launchStep(dt); return; }
   if (DYING.on) { dyingStep(dt); return; }
   if (!P.dead && LAND.req && landStep(dt)) return;
-  if (P.dead) { if (G.impacted) return; P.respawn -= dt; if (P.respawn <= 0) spawnPlayer('hss'); return; }
+  if (P.dead) { if (G.impacted || G.fpEnd || G.doom > 0) return; P.respawn -= dt; if (P.respawn <= 0) spawnPlayer('hss'); return; }
   if (WALK.on) walkStep(dt);
   const live = G.control && !WALK.on;
   const sens = 0.0016, inv = P.invert ? -1 : 1;
@@ -960,7 +960,12 @@ function flybys() {   // 敵機貼近玩家高速掠過時的「咻」聲
   }
 }
 /* ═════════ 導演：劇本事件、末日、每幀步進 ═════════ */
+/* 結局過場前（畫面全黑時）收掉第一人稱：座艙、發射軌道、走動、墜毀演出。玩家的戰機留在艦隊裡，之後一起被衝擊波炸毀 */
+function endFirstPerson() {
+  G.fpEnd = true; walkEnd(); dyingCancel(); if (LAUNCH.on) launchRelease(true); const s = player.ship; if (s) s.hidden = false; player.boost = false; setVeil('#000', 1, 0);
+}
 function doomStep(dt) {
+  if (G.t >= T.FLASH + 1.3 && !G.fpEnd && G.role === 'pilot') endFirstPerson();
   if (G.t >= T.FLASH && !G.flashed) { G.flashed = true; G.control = false; uiFlashStart(); }
   if (G.t >= T.DOOM && G.doom === 0) { G.doom = 1; uiDoomStart(); }
   if (G.t >= T.IMPACT && !G.impacted) { G.impacted = true; G.waveR = 0; cam.shake = 5; FPVAudio.explode(14); uiImpact(); }
