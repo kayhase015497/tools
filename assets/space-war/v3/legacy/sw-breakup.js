@@ -3,7 +3,7 @@
  * 艦艇被擊毀時，以 Blender 預先切好的斷片 GLB（assets/space-war/models/frag/<艦>_frag_<A|B|C>.glb，由 tools-src/blender/space-war/fracture_ships.py 產生）
  * 取代完整艦：2~4 塊大塊，每塊以簡單積分運動（初速＝艦速＋由艦心向外的分離速度、亂數角速度），
  * 斷面（break_face 材質）燃燒熔融：餘燼熱點＋自發光，由 1 降到 0（7 秒）；沿斷面放火焰（4.5 秒）、餘燼與細黑煙尾。
- * 外表沿用完整艦的材質（與艦隊一致），並帶一點燒焦（aDmg）。
+ * 外表沿用完整艦的材質，並接手炸開前的損傷紀錄（v3 build 80：userData.wk），炸開前後看起來一模一樣。
  * 效能保護：同時最多 7 組、存活 20 秒（最後 4 秒縮小淡出）、遠離鏡頭（>7 km）不放特效、>22 km 直接略過（Godot 最早布建的設置）。
  * 斷片檔在標題畫面背景載入並預熱（build 67）；還沒載好就先只有爆炸；每種艦隨機從 A／B／C 三個方案挑一個。
  * 全域介面：SWBreakup.spawn(ship, style)  style 0＝聯軍（橘色餘燼）、1＝軍團（紫色餘燼）
@@ -13,7 +13,7 @@
   const FRAG = { frig: 'frigate', cruis: 'cruiser', ipc: 'ipc', whale: 'whale', hss: 'hss', awacs: 'ipc_sid' };   // 艦種 → 斷片檔前綴
   const ASSET_KEY = { frig: 'frigate', cruis: 'cruiser', ipc: 'ipc', whale: 'whale', hss: 'hss', awacs: 'ipcsid' };   // 艦種 → sw-assets 的鍵
   const PLANS = { hss: ['A', 'B'] };            // hss 的 C 方案檔太大（6 MB），網頁版不用
-  const MAX_ACTIVE = 7, LIFETIME = 20, BURN_TIME = 7, FLAME_TIME = 4.5, FAR_NO_FX = 7000, FAR_REMOVE = 22000;   // Godot 最早布建的設置（同時 7 組、存活 20 秒、熔融 7 秒、火焰 4.5 秒）
+  const MAX_ACTIVE = 7, LIFETIME = 20, BURN_TIME = 15, FLAME_TIME = 4.5, FAR_NO_FX = 7000, FAR_REMOVE = 22000;   // Godot 最早布建的設置（同時 7 組、存活 20 秒、熔融 7 秒、火焰 4.5 秒）
   const BASE = '../assets/space-war/models/pack/frag/';   // v3 build 22：用精雕模型重切的斷片
   const cache = {};        // 'cruiser_A' → Promise<{ chunks:[{ center, meshes:[{ geo, partIdx, isBreak }] }], s }>
   const active = [];
@@ -56,15 +56,14 @@
         const chunks = Object.keys(groups).map((k) => {
           const gb = new THREE.Box3(); groups[k].meshes.forEach((m) => { m.geo.scale(s, s, s); m.geo.computeBoundingBox(); gb.union(m.geo.boundingBox); });
           const center = gb.getCenter(new THREE.Vector3());
-          groups[k].meshes.forEach((m) => { m.geo.translate(-center.x, -center.y, -center.z); });
           return { center, meshes: groups[k].meshes, size: gb.getSize(new THREE.Vector3()) };
         });
-        resolve({ chunks, s });
+        resolve({ chunks, s, key, len: rawZ * s });
       }, undefined, reject);
     }).catch((e) => { console.warn('斷片載入失敗', key, e); return null; }));
   }
 
-  function addDmg(m, part) { if (!m.isBreak && part && part.geometry.attributes.aDmg && !m.geo.attributes.aDmg) m.geo.setAttribute('aDmg', new THREE.BufferAttribute(new Float32Array(m.geo.attributes.position.count).fill(0.8), 1)); }
+  function addDmg(m, part) { if (!m.isBreak && part && part.geometry.attributes.aDmg && !m.geo.attributes.aDmg) m.geo.setAttribute('aDmg', new THREE.BufferAttribute(new Float32Array(m.geo.attributes.position.count), 1)); }
   function partFor(a, m) {   // 斷片物件 → 對應的完整艦零件（依零件名，找不到就用材質名，再不行用第一個）
     if (!a) return null;
     return a.parts.find((p) => p.name === m.objName) || a.parts.find((p) => p.material && p.material.name === m.matName) || a.parts[0];
@@ -99,7 +98,8 @@
     ensureHook();
     const emberCol = style === 1 ? [0.72, 0.3, 1.0] : [1.0, 0.3, 0.06];
     const bmat = takeMat(style, emberCol);
-    const grp = { chunks: [], age: 0, killed: -1, bmat, style, emberCol, fxOn: true, root: new THREE.Group() };
+    const grp = { chunks: [], age: 0, killed: -1, bmat, style, emberCol, fxOn: true, dead: false, root: new THREE.Group(), hull: [] };
+    grp.wk = window.SWDamage.toWreck(ship, grp, data.key, data.s);
     scene.add(grp.root);
     active.push(grp);
     while (active.length > MAX_ACTIVE) { const old = active.shift(); old.killed = old.age; pending.push(old); }   // 擠掉最舊的一組：1.2 秒內縮小消失
@@ -118,7 +118,7 @@
         if (m.isBreak) material = bmat;
         else material = part ? part.material : new THREE.MeshStandardMaterial({ color: 0x556677 });
         addDmg(m, part);
-        const mesh = new THREE.Mesh(m.geo, material); holder.add(mesh);   // 畫面外不畫（預設的視錐剔除）
+        const mesh = new THREE.Mesh(m.geo, material); mesh.position.copy(c.center).negate(); mesh.userData.len = data.len; if (!m.isBreak) { mesh.userData.wk = grp.wk; grp.hull.push(mesh); } holder.add(mesh);   // 畫面外不畫（預設的視錐剔除）
       });
       grp.root.add(holder);
       const out = off.clone().normalize();
@@ -131,7 +131,7 @@
 
   const _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _cp = new THREE.Vector3();
   function stepGroup(g, dt) {
-    g.age += dt;
+    g.age += dt; if (g.age - dt < 2) for (const m of g.hull) m.userData.wk = g.wk + Math.min(.99, g.age * .55);   // 餘電閃幾下後全滅
     let k = 1;
     if (g.killed >= 0) k = Math.max(0, 1 - (g.age - g.killed) / 1.2); else if (g.age > LIFETIME - 4) k = Math.max(0, (LIFETIME - g.age) / 4);
     if (k <= 0) return false;
@@ -163,7 +163,7 @@
     for (let i = active.length - 1; i >= 0; i--) if (!stepGroup(active[i], dt)) { dispose(active[i]); active.splice(i, 1); }
     for (let i = pending.length - 1; i >= 0; i--) if (!stepGroup(pending[i], dt)) { dispose(pending[i]); pending.splice(i, 1); }
   }
-  function dispose(g) { scene.remove(g.root); matPool[g.style].push(g.bmat); }
+  function dispose(g) { g.dead = true; scene.remove(g.root); matPool[g.style].push(g.bmat); }
 
   /* v3 build 67：標題畫面閒著時，把斷片一個一個載好，並在鏡頭前畫一次（縮到看不見）讓著色器先編好；開戰後第一次斷裂就不會頓 */
   const warmQ = []; let warmOn = null;

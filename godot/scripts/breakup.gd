@@ -20,11 +20,11 @@ static func preload_all() -> void:
 			_scenes[p] = null
 			ResourceLoader.load_threaded_request(p)
 	_shader = load("res://shaders/ship_break.gdshader")
-	_height = load("res://assets/models/frag/break_height.png")
+	_det = Cabin.mip("res://assets/tex/detail.png")
 	Explosion._prep()
 
 static var _shader: Shader
-static var _height: Texture2D
+static var _det: Texture2D
 
 ## Build 71：這個斷片載好了沒。還在背景載入時不能硬拿，會讓整個畫面停下來等（量到一次 60 毫秒）
 static func _loaded(p: String) -> bool:
@@ -61,16 +61,19 @@ var age := 0.0
 var killed := -1.0
 var fx_nodes: Array = []
 var fx_on := true
+var dead := false          # 給 hull_damage.gd 判斷這一列能不能回收
+var dmg_v := 0.0           # 損傷 ＋ 4×列號；損傷 2→3＝燈光熄滅
+var hull: Array = []       # 外殼網格
 
 ## Build 71：標題畫面閒著時，在鏡頭前放一組小到看不見的斷裂（兩陣營各一），讓著色器與粒子先準備好；開戰後第一次斷裂就不會頓
 static var _warm := 0
-static func warm(parent: Node3D, cam: Camera3D, hull_mats: Dictionary) -> void:
+static func warm(parent: Node3D, cam: Camera3D, mats_of: Callable) -> void:
 	if _warm >= 2 or cam == null:
 		return
 	for p in _scenes:
 		if _scenes[p] == null:   # 還沒全部載好
 			return
-	var g := spawn(parent, ["frigate", "whale"][_warm], Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 1e-4), cam.global_position - cam.global_basis.z * 40.0), Vector3.ZERO, _warm, hull_mats)
+	var g := spawn(parent, ["frigate", "whale"][_warm], Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 1e-4), cam.global_position - cam.global_basis.z * 40.0), Vector3.ZERO, _warm, mats_of.call(["frig", "whale"][_warm]))
 	_warm += 1
 	if g != null:
 		get_tree_delay_node(g, 0.4, g.queue_free)
@@ -78,16 +81,8 @@ static func warm(parent: Node3D, cam: Camera3D, hull_mats: Dictionary) -> void:
 static func _get_break_material(ember: Color) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = _shader if _shader != null else load("res://shaders/ship_break.gdshader")
-	m.set_shader_parameter("albedo_color", Color(0.04, 0.035, 0.035))
-	m.set_shader_parameter("height_tex", _height if _height != null else load("res://assets/models/frag/break_height.png"))
-	m.set_shader_parameter("roughness", 0.95)
-	m.set_shader_parameter("metallic", 0.25)
-	m.set_shader_parameter("parallax_depth", 0.09)
-	m.set_shader_parameter("lod_distance", 6000.0)
-	m.set_shader_parameter("wear", 0.9)
-	m.set_shader_parameter("bump_strength", 1.8)
+	m.set_shader_parameter("detail_tex", _det if _det != null else Cabin.mip("res://assets/tex/detail.png"))
 	m.set_shader_parameter("ember_color", Vector3(ember.r, ember.g, ember.b))
-	m.set_shader_parameter("ember_gain", 4.5)
 	m.set_shader_parameter("burn_override", 1.0)
 	return m
 
@@ -97,7 +92,7 @@ static func _collect(n: Node, out: Array) -> void:
 	for c in n.get_children():
 		_collect(c, out)
 
-static func spawn(parent: Node, kind: String, xf: Transform3D, ship_vel: Vector3, style: int, hull_mats: Dictionary, plan: String = "") -> Breakup:
+static func spawn(parent: Node, kind: String, xf: Transform3D, ship_vel: Vector3, style: int, hull_mats: Dictionary, plan: String = "", ship = null) -> Breakup:
 	var plans := ["A", "B", "C"]
 	if plan == "":
 		plan = plans[randi() % plans.size()]
@@ -122,6 +117,8 @@ static func spawn(parent: Node, kind: String, xf: Transform3D, ship_vel: Vector3
 		root.queue_free()
 		return null
 	active.append(root)
+	if ship != null:
+		root.dmg_v = parent.hdmg.to_wreck(ship, root, path.get_file().get_basename())
 	while active.size() > MAX_ACTIVE:
 		var old = active.pop_front()
 		if is_instance_valid(old):
@@ -146,6 +143,7 @@ static func spawn(parent: Node, kind: String, xf: Transform3D, ship_vel: Vector3
 		total = a if first else total.merge(a)
 		first = false
 	var ship_center := total.get_center()
+	bmat.set_shader_parameter("ship_len", total.size.z)
 	var span_w := maxf(total.size.length() * sc, 1.0)   # 世界尺度的艦體尺寸
 	for key in groups.keys():
 		var holder := Node3D.new()
@@ -168,10 +166,15 @@ static func spawn(parent: Node, kind: String, xf: Transform3D, ship_vel: Vector3
 			for si in range(mesh.get_surface_count()):   # 只換材質、不複製網格（複製要把資料從顯示卡讀回來）
 				var sm := mesh.surface_get_material(si)
 				var nm2: String = sm.resource_name if sm != null else ""
+				mnode.set_instance_shader_parameter("c_off", gt.origin)
 				if nm2 == "break_face":
 					mnode.set_surface_override_material(si, bmat)
 				elif hull_mats.has(nm2):
 					mnode.set_surface_override_material(si, hull_mats[nm2])
+					if root.dmg_v > 0.0:
+						mnode.set_instance_shader_parameter("c_dmg", root.dmg_v)
+						if not root.hull.has(mnode):
+							root.hull.append(mnode)
 		var c := Chunk.new()
 		c.node = holder
 		var out_dir := (cen - ship_center)
@@ -278,10 +281,14 @@ func kill() -> void:   # 預算超限：1.2 秒內縮小消失
 		killed = age
 
 func _exit_tree() -> void:
+	dead = true
 	active.erase(self)
 
 func _process(dt: float) -> void:
 	age += dt
+	if dmg_v > 0.0 and age - dt < 2.0:   # 餘電閃幾下後全滅
+		for m in hull:
+			(m as MeshInstance3D).set_instance_shader_parameter("c_dmg", dmg_v + minf(age * 0.55, 0.99))
 	var sc_fade := 1.0
 	if killed >= 0.0:
 		sc_fade = clampf(1.0 - (age - killed) / 1.2, 0.0, 1.0)

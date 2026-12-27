@@ -86,8 +86,8 @@
   function create(opts) {
     const scene = opts.scene, assets = opts.assets;
     const fleet = { kinds: {} }, _o = new THREE.Vector3();
-    const dmgFx = !!opts.damageFx, dmgTime = window.SW2 ? window.SW2.nodes.damageTime : { value: 0 };
-    /* 艦體損傷（僅統一版）：每個實例一個 aDmg（0~1），材質依此把艦體燒黑、並讓「裂縫」發出熔岩般的橘光（TSL 節點，見 v2/engine/nodes.js） */
+    const dmgFx = !!opts.damageFx;
+    /* 艦體損傷（僅統一版）：每個實例一個 aDmg＝損傷＋彈孔紀錄的列號（sw-damage.js），著色在 engine/hull-damage.js */
     function damageMaterial(m) { if (m.isNodeMaterial) window.SW2.nodes.damageize(m); }
 
     Object.keys(KIND_MODEL).forEach((kind) => {
@@ -142,6 +142,7 @@
     const up = (at, n) => { at.clearUpdateRanges(); at.addUpdateRange(0, n * at.itemSize); at.needsUpdate = true; };   // 只上傳實際用到的那一段
     /* 每幀：把模擬層的艦艇寫進實例矩陣 */
     fleet.update = function (listA, listB) {
+      window.SWDamage.flush();
       const ks = fleet.kinds; let ne = 0, nr = 0;
       for (const k in ks) { ks[k].n = 0; if (ks[k].lod) ks[k].lod.n = 0; }
       const cm = window.__lodCam, zoom = cm ? Math.pow(1 / (window.__lodK || 1), 2) * Math.pow(Math.tan(cm.fov * Math.PI / 360) / Math.tan(55 * Math.PI / 360), 2) : 1;
@@ -153,7 +154,7 @@
           const full = ks[s.kind]; if (K.n >= full.cap) continue;
           const sc = s.scale || 1;
           if (s.q) writeQuat(K.attr.array, K.n * 16, s.x, s.y, s.z, s.q.x, s.q.y, s.q.z, s.q.w, sc); else writeMat(K.attr.array, K.n * 16, s.x, s.y, s.z, s.h, s.p, s.roll || 0, (s.sx || 1) * sc, sc, sc);
-          if (K.dmg) K.dmg.array[K.n] = s.d && s.d.hp > 1000 && s.hpMax ? (s.doomed ? 1 + Math.min(1, (window.G.t - s.doomT) / s.doomL) : Math.min(1, Math.max(0, (1 - s.hp / s.hpMax - 0.12) / 0.8))) : 0;
+          if (K.dmg) K.dmg.array[K.n] = window.SWDamage.pack(s);
           K.n++;
           const en = ENGINE[s.kind];
           if (en && en[0] > 0 && full.engines.length) {
@@ -169,7 +170,6 @@
         }
       };
       proc(listA); if (listB) proc(listB);
-      dmgTime.value += 0.016;
       for (const k in ks) for (const K of [ks[k], ks[k].lod]) { if (!K) continue; if (K.n) { up(K.attr, K.n); if (K.dmg) up(K.dmg, K.n); } K.meshes.forEach((m) => { m.count = K.n; m.visible = K.n > 0; }); }
       eGeo.instanceCount = ne;
       if (ne) { up(ePosA, ne); up(eSizeA, ne); up(eColA, ne); }
