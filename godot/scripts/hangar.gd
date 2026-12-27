@@ -22,6 +22,7 @@ var door_x := 0.0
 var t := 0.0
 var parked := false
 var _m := {}
+var vg: HangarVG   # 固定部分（發射道、起點艙、整備區）走虛擬幾何；沒有時用一般網格
 
 func setup(c: Cabin) -> void:
 	cab = c
@@ -35,7 +36,10 @@ func setup(c: Cabin) -> void:
 		(N[n] as Node).get_parent().remove_child(N[n])
 	remove_child(src)
 	src.queue_free()
+	_vgeo()
 	for i in range(14):
+		if vg != null:
+			break
 		var m := (N["Mod"] as Node3D).duplicate() as Node3D
 		m.position = Vector3(0, 0, -280 + i * 20)
 		rail.add_child(m)
@@ -72,11 +76,54 @@ func setup(c: Cabin) -> void:
 		for z in [-350.0, -334.0, -318.0, -302.0]:
 			_cone(bay, Vector3(x, -9.7, z), 1.2, 5.5, 22.0)
 			spots.append(_spot(bay, Vector3(x, -9.9, z), 26.0, 3.2, 30.0, z in [-334.0, -318.0]))
+	for x in [-23.0, 23.0]:   # 地板反光：照亮停放戰機的機腹
+		var l := OmniLight3D.new()
+		l.position = Vector3(x, BAY_FLOOR + 1.4, -325.0)
+		l.omni_range = 30.0
+		l.omni_attenuation = 0.7
+		l.light_energy = 7.0
+		l.light_cull_mask = 1 << 18   # 只照戰機（cabin.ship_node 會加上這一層），不影響已烘好光的艙壁
+		l.light_specular = 0.4
+		l.light_color = Color(0.72, 0.84, 1.0)
+		l.light_volumetric_fog_energy = 0.0
+		bay.add_child(l)
 	for z in [-332.0, -304.0]:
 		_cone(rail, Vector3(0, 14.2, z), 3.4, 8.0, 18.0)
 		spots.append(_spot(rail, Vector3(0, 14.0, z), 24.0, 3.0, 36.0, false))
 	for i in range(2):
 		sweep.append(_spot(self, Vector3.ZERO, 26.0, 0.0, 62.0, i == 0))
+
+func _vgeo() -> void:
+	var cf := ConfigFile.new()
+	cf.load("user://settings.cfg")
+	if "--no-vg" in OS.get_cmdline_user_args() or cab.battle.vg == null or not cab.battle.vg.ok:
+		return
+	var q := HangarVG.new()
+	cab.vp.add_child(q)
+	if not q.load_data("res://data/vgeo/hangar.vg"):
+		q.queue_free()
+		return
+	for k in ["Mod", "Mouth", "Start", "Bay", "Table"]:
+		q.add_part(k, func(nm: String) -> ShaderMaterial: return _mat(nm, true), 14 if k == "Mod" else 1)
+		(N[k] as Node3D).visible = false
+	vg = q
+
+## 每幀：由 launch.view 在鏡頭更新後呼叫
+func draw(c: Camera3D, height: float) -> void:
+	if vg == null:
+		return
+	vg.begin()
+	if visible:
+		var g := global_transform
+		vg.start_kind("Mod")
+		if rail.visible:
+			for i in range(14):
+				vg.push("Mod", g * Transform3D(Basis.IDENTITY, Vector3(0, 0, -280 + i * 20)), 1.0, 0.0, 0.0)
+		for k in ["Mouth", "Start", "Bay", "Table"]:
+			vg.start_kind(k)
+			if (bay if k in ["Bay", "Table"] else rail).visible:
+				vg.push(k, g, 1.0, 0.0, 0.0)
+	vg.finish(c, height)
 
 func _spot(par: Node, p: Vector3, r: float, e: float, ang: float, sh: bool) -> SpotLight3D:
 	var l := SpotLight3D.new()
@@ -87,8 +134,8 @@ func _spot(par: Node, p: Vector3, r: float, e: float, ang: float, sh: bool) -> S
 	l.spot_attenuation = 0.8
 	l.spot_angle_attenuation = 0.7
 	l.light_energy = e
-	l.light_color = Color(1.0, 0.92, 0.80)
-	l.light_volumetric_fog_energy = 14.0
+	l.light_color = Color(0.94, 0.97, 1.0)
+	l.light_volumetric_fog_energy = 5.0
 	l.shadow_enabled = sh
 	l.light_size = 0.12
 	par.add_child(l)
@@ -112,16 +159,30 @@ func _cone(par: Node, p: Vector3, r0: float, r1: float, h: float) -> void:
 	par.add_child(mi)
 	cones.append(mi)
 
-func _mat(nm: String) -> Material:
-	if _m.has(nm):
-		return _m[nm]
+const EM := {"h_neon": [2, .12, .72, 1.0], "h_blue": [2, .16, .42, 1.7], "h_amb": [2, 1.5, .86, .36], "h_purp": [2, .72, .26, 1.5], "h_line": [2, .06, .26, .34], "h_sign": [5, .22, 1.25, 1.05], "h_signo": [5, 1.7, .78, .18]}
+const PAINT := {"h_decal": [.42, .42, .44], "h_paint": [.045, .17, .72], "h_paintw": [.55, .57, .60], "h_goldp": [.62, .42, .09]}
+func _mat(nm: String, vgs := false) -> ShaderMaterial:
+	var key := nm + ("#" if vgs else "")
+	if _m.has(key):
+		return _m[key]
 	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/hangar.gdshader")
+	m.shader = load("res://shaders/vg_hangar.gdshader" if vgs else "res://shaders/hangar.gdshader")
 	m.set_shader_parameter("detail", cab.detail)
-	var k := {"h_lamp": 1, "h_neon": 2, "h_red": 3, "h_decal": 4}
-	m.set_shader_parameter("kind", int(k.get(nm, 0)))
-	if nm == "h_decal":
-		m.set_shader_parameter("decals", Cabin.mip("res://assets/tex/decals.png"))
+	var kind := int({"h_lamp": 1, "h_red": 3}.get(nm, 0))
+	if EM.has(nm):
+		var e: Array = EM[nm]
+		kind = e[0]
+		m.set_shader_parameter("ecol", Vector3(e[1], e[2], e[3]))
+		m.set_shader_parameter("wave_k", 1.0 if nm == "h_neon" else (0.5 if nm == "h_blue" else 0.0))
+	if PAINT.has(nm):
+		kind = 4
+		var c: Array = PAINT[nm]
+		m.set_shader_parameter("base", Vector3(c[0], c[1], c[2]))
+	if kind >= 4:
+		if not _m.has("_d" + str(nm == "h_decal")):
+			_m["_d" + str(nm == "h_decal")] = Cabin.mip("res://assets/tex/decals.png" if nm == "h_decal" else "res://assets/tex/signs.png")
+		m.set_shader_parameter("decals", _m["_d" + str(nm == "h_decal")])
+	m.set_shader_parameter("kind", kind)
 	if Cabin.MAT.has(nm):
 		var q: Array = Cabin.MAT[nm]
 		m.set_shader_parameter("base", Vector3(q[0], q[1], q[2]))
@@ -130,8 +191,8 @@ func _mat(nm: String) -> Material:
 		m.set_shader_parameter("wear_k", q[5])
 		m.set_shader_parameter("scale", q[6])
 		m.set_shader_parameter("finish", 1.0 if nm == "h_floor" else (2.0 if nm in ["h_metal", "h_gold"] else 0.0))
-		m.set_shader_parameter("mirror", 1.0 if nm in ["h_floor", "h_metal", "h_gold"] else 0.0)
-	_m[nm] = m
+		m.set_shader_parameter("mirror", 1.0 if nm in ["h_floor", "h_metal", "h_gold", "h_wall2", "h_orange2"] else 0.0)
+	_m[key] = m
 	return m
 
 ## 停放的友軍戰機（共用艦隊模型）

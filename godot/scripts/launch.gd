@@ -162,7 +162,7 @@ func _enter() -> void:
 	amb.play()
 	cab.env.background_energy_multiplier = 0.25
 	cab.env.volumetric_fog_enabled = cab.preset < 2
-	cab.env.volumetric_fog_density = 0.011
+	cab.env.volumetric_fog_density = 0.006
 	cab.env.volumetric_fog_albedo = Color(0.85, 0.92, 1.0)
 	cab.env.volumetric_fog_length = 110.0
 	cab.env.volumetric_fog_anisotropy = 0.35
