@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 77   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 78   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -3047,7 +3047,7 @@ func _core_step(dt: float) -> void:
 				_msl_ignite(h[1])
 				continue
 			-3:
-				_msl_hit(h[1], h[4], h[5])
+				_msl_hit(h[1], h[4], h[5], hull_out(core_ships[int(h[3])], h[1]))
 				damage(core_ships[int(h[3])], h[2], h[1], h[6])
 				continue
 		var s: BShip = core_ships[int(h[0])]
@@ -3061,8 +3061,8 @@ func _msl_ignite(pos: Vector3) -> void:   # 主發動機點火（閃光＋熱浪
 	fxe.heat_ring(pos, 40.0)
 	sfx_play("afterburner", pos, -12.0, 0.25, 500.0)
 
-func _msl_hit(pos: Vector3, big: bool, side: int) -> void:
-	Explosion.spawn(self, pos, 40.0 if big else 28.0, side, 0, false)
+func _msl_hit(pos: Vector3, big: bool, side: int, out: Vector3) -> void:
+	Explosion.spawn(self, pos, 40.0 if big else 28.0, side, 0, false, out)
 	fxe.heat_ring(pos, 30.0)
 	boom_sfx(pos, 1.4)
 
@@ -3186,7 +3186,7 @@ func _kill(s: BShip, src: BShip) -> void:
 		var bs := basis_of(s) * float(f["sc"]) * s.k
 		var xf := Transform3D(bs, s.pos - bs * (f["center"] as Vector3))
 		Breakup.spawn(self, frag, xf, s.vel, style, _hull_by_name)
-	Explosion.spawn(self, s.pos, size, style, -1, s.d["boom"] >= 3.0)
+	Explosion.spawn(self, s.pos, size, style, -1, s.d["boom"] >= 3.0, Vector3.ZERO if s.d["boom"] >= 3.0 else s.vel.normalized())   # 戰機順著慣性往前散；大艦整艘炸開不偏向
 	if size >= 60.0:
 		fxe.heat_ring(s.pos, size)
 	var bm_: float = s.d["boom"]
@@ -3245,7 +3245,7 @@ func _player_die(quiet := false) -> void:
 	deaths += 1
 	s.dead = true
 	if not quiet:
-		Explosion.spawn(self, s.pos, 60.0, 0)
+		Explosion.spawn(self, s.pos, 60.0, 0, -1, true, s.vel.normalized())
 		fxc.boom(s.pos, s.vel, 30.0, 2.4, 0)
 	say("Pilot lost. Re-deploying from the HSS hangar…", "飛行員陣亡，正從 HSS 機庫重新部署…", true)
 	if s.is_orig:
@@ -3425,7 +3425,7 @@ func _step_vls(m: BShot, dt: float) -> bool:
 		var sl := minf(1.0, 4.2 * dt)   # 速度向量延遲追上彈頭方向（慣性滑移）
 		m.vel += (m.fwd * m.spd - m.vel) * sl
 		if dist < tg.rad + 14.0:
-			Explosion.spawn(self, m.pos, 40.0, m.side, 0, false)
+			Explosion.spawn(self, m.pos, 40.0, m.side, 0, false, hull_out(tg, m.pos))
 			fxe.heat_ring(m.pos, 30.0)
 			boom_sfx(m.pos, 1.4)
 			damage(tg, m.dmg, m.pos, m.src)
@@ -3450,7 +3450,7 @@ func _step_missile(m: BShot, dt: float) -> bool:
 		m.vel = v * sp
 		m.fwd = v
 		if dist < tg.rad + 14.0:
-			Explosion.spawn(self, m.pos, 40.0 if m.big else 28.0, m.side, 0, false)
+			Explosion.spawn(self, m.pos, 40.0 if m.big else 28.0, m.side, 0, false, hull_out(tg, m.pos))
 			fxe.heat_ring(m.pos, 30.0)
 			boom_sfx(m.pos, 1.4)
 			damage(tg, m.dmg, m.pos, m.src)
@@ -3823,6 +3823,14 @@ func ai_capital(s: BShip, dt: float) -> void:
 				_fire_ship_missiles(s, tg4, ms)
 	if d.has("flak"):
 		flak.step(s, dt)
+
+## 爆炸往哪邊噴：大艦＝命中點的外殼法線（橢球），小艇＝飛行方向
+func hull_out(s: BShip, p: Vector3) -> Vector3:
+	if s.d["hp"] <= 1000.0:
+		return s.vel.normalized()
+	var bs := basis_of(s)
+	var e := hull_ext(s).max(Vector3.ONE * s.rad * 0.12)
+	return (bs * ((bs.transposed() * (p - s.pos)) / (e * e))).normalized()
 
 func hull_ext(s: BShip) -> Vector3:   # 艦體半長（公尺，艦體座標）
 	var f: Dictionary = fleets.get(s.kind, {})

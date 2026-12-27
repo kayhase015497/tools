@@ -207,7 +207,7 @@ function stepDamageFx(dt) {
 /* 大艦瀕死：先是內部接連殉爆、燈光閃滅，最後才斷裂 */
 function doomShip(s, src) {
   const L = clamp(s.rad / 260, .9, 3.2); s.doomed = true; s.hp = 1; s.doomT = G.t; s.doomL = L; const n = Math.round(3 + L * 2.4), e = s.side === 'e', U = clamp(s.scale * .3, 2, 10);
-  for (let i = 0; i < n; i++) fx.later(L * Math.pow(i / n, .75), () => { if (s.dead || !hullSetup(s)) return; const B = _hb, a = rnd(-.6, .6) * B.rx, b = rnd(-.5, .7) * B.ry, c = rnd(-.85, .85) * B.rz, x = s.x + B.ex.x * a + B.ey.x * b + B.ez.x * c, y = s.y + B.ex.y * a + B.ey.y * b + B.ez.y * c, z = s.z + B.ex.z * a + B.ey.z * b + B.ez.z * c; fx.explode(x, y, z, 1.6 + L * .5, e, U * .55); boomLight(x, y, z, 1.6, e ? [.7, .4, 1] : [1, .6, .3]); FPVAudio.explode(4, { x, y, z }); });
+  for (let i = 0; i < n; i++) fx.later(L * Math.pow(i / n, .75), () => { if (s.dead || !hullSetup(s)) return; const B = _hb, a = rnd(-.6, .6) * B.rx, b = rnd(-.5, .7) * B.ry, c = rnd(-.85, .85) * B.rz, x = s.x + B.ex.x * a + B.ey.x * b + B.ez.x * c, y = s.y + B.ex.y * a + B.ey.y * b + B.ez.y * c, z = s.z + B.ex.z * a + B.ey.z * b + B.ez.z * c; fx.explode(x, y, z, 1.6 + L * .5, e, U * .55, hullOut(s, x, y, z)); boomLight(x, y, z, 1.6, e ? [.7, .4, 1] : [1, .6, .3]); FPVAudio.explode(4, { x, y, z }); });
   fx.later(L, () => { if (!s.dead) killShip(s, src); });
 }
 function damage(s, dmg, x, y, z, src) {
@@ -247,7 +247,7 @@ function killShip(s, src) {
   /* v3：爆炸大小≈船長×0.35（25~300 m）；橘＝聯軍、紫＝軍團；有斷片的艦種同時斷裂成數塊（sw-breakup.js） */
   const lenM = ((fleet.kinds[s.kind] && fleet.kinds[s.kind].length) || 14) * (s.scale || 1), boomSize = clamp(lenM * 0.35, 25, 300), style = s.side === 'e' ? 1 : 0;
   if (big) fx.explode(s.x, s.y, s.z, d.boom, s.side === 'e', U);   // 艦艇爆炸：v2 原版（戰機不用 v2，改用下面的 v3 爆焰）
-  fx.explode3(s.x, s.y, s.z, big ? boomSize : Math.max(boomSize * 1.5, 38), style, -1, { noChain: true, flameOnly: true });   // ＋v3 的 8 種爆焰火團／火花（隨機；橘＝聯軍、紫＝軍團）
+  fx.explode3(s.x, s.y, s.z, big ? boomSize : Math.max(boomSize * 1.5, 38), style, -1, { noChain: true, flameOnly: true, out: big ? null : unit3(s.vx, s.vy, s.vz) });   // ＋v3 的 8 種爆焰火團／火花（隨機；橘＝聯軍、紫＝軍團）
   boomLight(s.x, s.y, s.z, d.boom, s.side === 'e' ? [1, 0.55, 0.3] : [0.55, 0.8, 1]);
   if (big && window.SWBreakup) SWBreakup.spawn(s, style);
   if (big) {
@@ -283,6 +283,13 @@ function hullSetup(s) {
   const sc = s.scale || 1, cy = Math.cos(s.h), sn = Math.sin(s.h), cp = Math.cos(s.p), sp = Math.sin(s.p);
   _hb.rx = Math.max(sz.x * sc * 0.45, s.rad * 0.2); _hb.ry = Math.max(sz.y * sc * 0.45, s.rad * 0.15); _hb.rz = Math.max(sz.z * sc * 0.47, s.rad * 0.3);
   _hb.ex.set(cy, 0, -sn); _hb.ey.set(-sn * sp, cp, -cy * sp); _hb.ez.set(sn * cp, sp, cy * cp); return true;
+}
+/* 爆炸往哪邊噴：大艦＝命中點的外殼法線（橢球），小艇＝飛行方向 */
+function unit3(x, y, z) { const l = hyp(x, y, z); return l > 1e-3 ? [x / l, y / l, z / l] : null; }
+function hullOut(s, x, y, z) {
+  if (!(s.d && s.d.hp > 1000)) return unit3(s.vx, s.vy, s.vz); const rx = x - s.x, ry = y - s.y, rz = z - s.z; if (!hullSetup(s)) return unit3(rx, ry, rz);
+  const B = _hb, a = (rx * B.ex.x + ry * B.ex.y + rz * B.ex.z) / (B.rx * B.rx), b = (rx * B.ey.x + ry * B.ey.y + rz * B.ey.z) / (B.ry * B.ry), c = (rx * B.ez.x + ry * B.ez.y + rz * B.ez.z) / (B.rz * B.rz);
+  return unit3(a * B.ex.x + b * B.ey.x + c * B.ez.x, a * B.ex.y + b * B.ey.y + c * B.ez.y, a * B.ex.z + b * B.ey.z + c * B.ez.z);
 }
 function hullRay(s, ox, oy, oz, dx, dy, dz) {   // 線 o + t·d 與艦體橢球的進入點參數 t（起點在內部回 0，沒碰到回 -1）；同時把命中點外法線寫進 _hb.n*
   const rx = ox - s.x, ry = oy - s.y, rz = oz - s.z, B = _hb;
@@ -368,14 +375,14 @@ function stepShots(dt) {
 }
 function missileLost(m, dt) {   // 目標已被摧毀（或沒有目標）：延遲 3~5 秒（每顆不同）自毀，不留遊蕩飛彈；這段時間繼續直飛，戰場上保持熱鬧
   if (m.sd == null) m.sd = rnd(3, 5); m.sd -= dt; if (m.sd > 0) return false;
-  fx.explode(m.x, m.y, m.z, 0.8, m.side === 'e', 1); fx.emit(m.x, m.y, m.z, 0, 0, 0, 1, 0.8, 0.5, 40, 0.18, 0, 1);   // v2 原版火光／煙
-  fx.explode3(m.x, m.y, m.z, m.big ? 70 : 42, m.side === 'e' ? 1 : 0, -1, { noChain: true, flameOnly: true }); return true;   // ＋v3 的 8 種爆焰（隨機）
+  const out = unit3(m.vx, m.vy, m.vz); fx.explode(m.x, m.y, m.z, 0.8, m.side === 'e', 1, out); fx.emit(m.x, m.y, m.z, 0, 0, 0, 1, 0.8, 0.5, 40, 0.18, 0, 1);   // v2 原版火光／煙
+  fx.explode3(m.x, m.y, m.z, m.big ? 70 : 42, m.side === 'e' ? 1 : 0, -1, { noChain: true, flameOnly: true, out }); return true;   // ＋v3 的 8 種爆焰（隨機）
 }
 function missileHit(m, tg, dist) {   // 飛彈是否已碰到目標（大艦用艦體橢球，其餘用球）；碰到就引爆並結算傷害
   const inH = tg.d && tg.d.hp > 1000 ? inHull(tg, m.x, m.y, m.z, 14) : null;
   if (!(inH === null ? dist < tg.rad + 14 : inH)) return false;
-  impact(m.x, m.y, m.z, 8, [1, 0.8, 0.4]); fx.explode(m.x, m.y, m.z, 1.4, m.side === 'e', 1); if (!fx.sim) smokeCloud(m.x, m.y, m.z, 48, 22); boomLight(m.x, m.y, m.z, 1.4, [1, 0.7, 0.4]);   // v2 原版：火光＋濃煙＋體積雲
-  fx.explode3(m.x, m.y, m.z, m.big ? 85 : 55, tg.side === 'e' ? 2 : 0, -1, { noChain: true, flameOnly: true });   // ＋v3 的 8 種爆焰火團／火花（隨機；命中軍團艦為先橘後紫）
+  const out = hullOut(tg, m.x, m.y, m.z); impact(m.x, m.y, m.z, 8, [1, 0.8, 0.4]); fx.explode(m.x, m.y, m.z, 1.4, m.side === 'e', 1, out); if (!fx.sim) smokeCloud(m.x, m.y, m.z, 48, 22); boomLight(m.x, m.y, m.z, 1.4, [1, 0.7, 0.4]);   // v2 原版：火光＋濃煙＋體積雲
+  fx.explode3(m.x, m.y, m.z, m.big ? 85 : 55, tg.side === 'e' ? 2 : 0, -1, { noChain: true, flameOnly: true, out });   // ＋v3 的 8 種爆焰火團／火花（隨機；命中軍團艦為先橘後紫）
   FPVAudio.explode(1.4, m); damage(tg, m.dmg, m.x, m.y, m.z, m.src); return true;
 }
 /* 艦載飛彈（垂直發射、兩段點火）：

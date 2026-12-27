@@ -98,5 +98,11 @@ static func rdir() -> Vector3:
 	var c := sqrt(1.0 - u * u)
 	return Vector3(cos(a) * c, u, sin(a) * c)
 
+## 朝 out 那半邊的隨機方向（out 為零＝四面八方）
+static func half(out: Vector3) -> Vector3:
+	var d := rdir()
+	var k := d.dot(out)
+	return (d - out * 2.0 * k if k < 0.0 else d)
+
 static func cone(axis: Vector3, deg: float) -> Vector3:
 	return (axis + rdir() * tan(deg_to_rad(deg))).normalized()

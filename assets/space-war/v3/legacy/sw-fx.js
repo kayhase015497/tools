@@ -271,10 +271,14 @@
     fx.later = function (delay, fn) { queue.push({ t: fx.time + delay, fn }); };
 
     /* ── 爆炸：星芒＋火球＋火花＋衝擊環＋碎片 ── */
-    fx.explode = function (x, y, z, k, enemy, U) {
+    /* 噴發方向 out＝[x,y,z] 單位向量（不給＝四面八方）：打在艦體上＝外殼法線，空中爆＝飛行方向。只決定生成時的初速，之後由顯示卡推算。網址加 ?vent=0 可關 */
+    const VENT = !/[?&]vent=0/.test(location.search);
+    const halfDir = (d, out) => { if (!out) return d; const k = d[0] * out[0] + d[1] * out[1] + d[2] * out[2]; return k < 0 ? [d[0] - 2 * k * out[0], d[1] - 2 * k * out[1], d[2] - 2 * k * out[2]] : d; };
+    fx.explode = function (x, y, z, k, enemy, U, out) {
+      if (!VENT) out = null;
       U = U || 1;   // 單位倍率：FPV 以公尺計，爆炸的尺寸與速度整體放大
       const kk = Math.max(0.3, k);
-      if (pro) return proExplode(x, y, z, kk, enemy, U);
+      if (pro) return proExplode(x, y, z, kk, enemy, U, out);
       // 十字星芒與核心閃光
       fx.emit(x, y, z, 0, 0, 0, 1, 0.95, 0.8, (26 * kk + 8) * U, 0.26, 0, 1);
       fx.emit(x, y, z, 0, 0, 0, 1, 1, 1, (10 * kk + 4) * U, 0.18, 0, 0, 1.2);
@@ -302,11 +306,11 @@
 
 
     /* 擬真爆炸：白熱閃光 → 翻騰的火球（噪聲著色器）→ 緩慢擴散的黑煙，另有迸射的火星、衝擊環與碎片 */
-    function proExplode(x, y, z, kk, enemy, U) {
+    function proExplode(x, y, z, kk, enemy, U, out) {
       const R = (4 + 4 * Math.sqrt(kk)) * U, flame = enemy ? [0.8, 0.28, 1.0] : [1.0, 0.5, 0.12];
       fx.emit(x, y, z, 0, 0, 0, 1, 0.9, 0.75, R * 2.2, 0.16, 0, 0, 1.1);                     // 瞬間白閃（柔光）
       fx.emit(x, y, z, 0, 0, 0, 1, 0.8, 0.5, R * 2.0, 0.11, 0, 1);                          // 極短的星芒，只留一點鏡頭感
-      if (fx.sim) { const L0 = 1.3 * Math.sqrt(Math.max(R, 8) / 16), st_ = enemy ? 1 : 0; fx.boom(x, y, z, 0, 0, 0, R * 2.1, L0 * 1.2, st_, 0, 1); if (kk >= 3) for (let i = 0; i < 2; i++) { const a = rnd(0, 6.28), q = R * rnd(.8, 1.5); fx.boom(x + Math.cos(a) * q, y + rnd(-.5, .5) * R, z + Math.sin(a) * q, Math.cos(a) * R * .2, 0, Math.sin(a) * R * .2, R * rnd(1.1, 1.6), L0 * rnd(.9, 1.2), st_, rnd(.08, .4), 1); } }
+      if (fx.sim) { const L0 = 1.3 * Math.sqrt(Math.max(R, 8) / 16), st_ = enemy ? 1 : 0, w = R * 1.1, ov = out || [0, 0, 0]; fx.boom(x, y, z, ov[0] * w, ov[1] * w, ov[2] * w, R * 2.1, L0 * 1.2, st_, 0, 1); if (kk >= 3) for (let i = 0; i < 2; i++) { const a = rnd(0, 6.28), q = R * rnd(.8, 1.5); fx.boom(x + Math.cos(a) * q, y + rnd(-.5, .5) * R, z + Math.sin(a) * q, Math.cos(a) * R * .2, 0, Math.sin(a) * R * .2, R * rnd(1.1, 1.6), L0 * rnd(.9, 1.2), st_, rnd(.08, .4), 1); } }
       const nf = fx.sim ? 0 : Math.min(16, 3 + Math.floor(kk * 1.4));
       for (let i = 0; i < nf; i++) {
         const a = rnd(0, 6.28), u = rnd(-1, 1), c = Math.sqrt(1 - u * u), sp = R * rnd(0.3, 1.1), off = R * rnd(0, 0.5);
@@ -358,23 +362,25 @@
     }
     fx.explode3 = function (x, y, z, size, style, variant, o) {
       o = o || {};
+      const out = VENT ? o.out : null;
       const V = VARIANTS[variant != null && variant >= 0 ? variant : (Math.random() * VARIANTS.length) | 0];
       const nCrowd = crowd(), lite = !!(window.G && window.G.lite), lod = lodFor(x, y, z, size) * (lite ? 0.5 : 1) * (nCrowd > 10 ? 0.6 : 1) * (nCrowd > 20 ? 0.6 : 1);
       const purple = style === 1, shift = style === 2 ? 1 : 0;
       size *= rnd(0.88, 1.15);
       const cnt = (n, k) => Math.max(2, Math.floor(n * (k == null ? lod : k)));
-      const ja = rnd(0, Math.PI * 2), ju = rnd(-0.6, 1), jc = Math.sqrt(1 - ju * ju), jd = [Math.cos(ja) * jc, ju, Math.sin(ja) * jc];   // 噴流方向
+      const ja = rnd(0, Math.PI * 2), ju = rnd(-0.6, 1), jc = Math.sqrt(1 - ju * ju), jd = halfDir([Math.cos(ja) * jc, ju, Math.sin(ja) * jc], out);   // 噴流方向
       const delay = V.delay || 0, ring = !!V.ring, flameOnly = !!o.flameOnly;   // flameOnly：只放 8 種爆焰的火團＋火花（飛彈用；煙／體積雲／餘燼／碎片／光源走 v2 原版）
-      const randDir = () => { const a = rnd(0, 6.283), u = rnd(-1, 1), c = Math.sqrt(1 - u * u); return [Math.cos(a) * c, u, Math.sin(a) * c]; };
-      const coneDir = (axis, deg) => { const t = Math.tan(deg * Math.PI / 180), r = randDir(); let d = [axis[0] + r[0] * t, axis[1] + r[1] * t, axis[2] + r[2] * t]; const l = hyp(d[0], d[1], d[2]) || 1; return [d[0] / l, d[1] / l, d[2] / l]; };
+      const randAll = () => { const a = rnd(0, 6.283), u = rnd(-1, 1), c = Math.sqrt(1 - u * u); return [Math.cos(a) * c, u, Math.sin(a) * c]; }, randDir = () => halfDir(randAll(), out);
+      const coneDir = (axis, deg) => { const t = Math.tan(deg * Math.PI / 180), r = randAll(); let d = [axis[0] + r[0] * t, axis[1] + r[1] * t, axis[2] + r[2] * t]; const l = hyp(d[0], d[1], d[2]) || 1; return [d[0] / l, d[1] / l, d[2] / l]; };
       const fireCol = purple ? [rnd(0.5, 0.75), rnd(0.15, 0.3), rnd(0.9, 1.0)] : [1.0, rnd(0.28, 0.55), rnd(0.04, 0.12)];
       const smokeFire = purple ? [0.62, 0.25, 1.0] : [1.0, 0.38, 0.09];
       const exF = (d) => ({ delay: d, shift, purple: purple ? 1 : 0 });
       // 1) 火團：多團，錯時冒出
       const sim = fx.sim;
       if (sim) {   // 主體一團＋錯時的副團；八種性格靠數量、方向、延遲與大小區分
-        const st_ = purple ? 1 : shift ? .5 : 0, LT = 1.45 * Math.sqrt(Math.max(size, 25) / 25) * (.8 + V.fire_life * .25), RR = size * (.72 + V.fire_size * .22), extra = Math.round((V.chain ? 4 : V.fire_n > 12 ? 3 : 2) * (size < 60 ? .5 : 1) * (nCrowd > 16 ? .5 : 1));
-        fx.boom(x, y, z, 0, 0, 0, RR, LT, st_, delay, V.light);
+        const st_ = purple ? 1 : shift ? .5 : 0, LT = 1.45 * Math.sqrt(Math.max(size, 25) / 25) * (.8 + V.fire_life * .25), RR = size * (.72 + V.fire_size * .22), extra = Math.max(0, Math.round((V.chain ? 4 : V.fire_n > 12 ? 3 : 2) * (size < 60 ? .5 : 1) * (nCrowd > 16 ? .5 : 1)) - (out ? 2 : 0));
+        const ov = out || [0, 0, 0], w0_ = size * .5; fx.boom(x, y, z, ov[0] * w0_, ov[1] * w0_, ov[2] * w0_, RR, LT, st_, delay, V.light);
+        if (out) { const np = (size < 60 ? 3 : 5) - (nCrowd > 16 ? 1 : 0), q = size * .2; for (let i = 0; i < np; i++) { const f = (i + .6) / np, p = coneDir(out, 24), sp = size * (.9 + 1.4 * f); fx.boom(x + out[0] * q, y + out[1] * q, z + out[2] * q, p[0] * sp, p[1] * sp, p[2] * sp, RR * (.72 - .3 * f), LT * rnd(1, 1.35), st_, delay + rnd(0, .12) + .1 * (np - 1 - i), .85); } }   // 煙柱：越遠越小
         for (let i = 0; i < extra; i++) { const p = V.jet ? coneDir(jd, 26) : randDir(), q = size * rnd(.35, .85), sp = size * (V.jet ? .75 : .18) * rnd(.6, 1); fx.boom(x + p[0] * q, y + p[1] * q, z + p[2] * q, p[0] * sp, p[1] * sp, p[2] * sp, RR * rnd(.42, .72), LT * rnd(.7, 1), st_, delay + rnd(.05, V.chain ? .8 : .35), 1); }
         if (ring && nCrowd < 16) { const u0 = Math.abs(jd[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], t1 = [jd[1] * u0[2] - jd[2] * u0[1], jd[2] * u0[0] - jd[0] * u0[2], jd[0] * u0[1] - jd[1] * u0[0]], tl = Math.hypot(...t1) || 1, e1 = t1.map((v) => v / tl), e2 = [jd[1] * e1[2] - jd[2] * e1[1], jd[2] * e1[0] - jd[0] * e1[2], jd[0] * e1[1] - jd[1] * e1[0]]; for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283 + rnd(-.2, .2), d = [0, 1, 2].map((q) => Math.cos(a) * e1[q] + Math.sin(a) * e2[q]), sp = size * rnd(1.0, 1.4); fx.boom(x + d[0] * size * .3, y + d[1] * size * .3, z + d[2] * size * .3, d[0] * sp, d[1] * sp, d[2] * sp, size * .30, LT * .7, st_, delay, 1); } }
       }
