@@ -25,7 +25,7 @@ const P = {
   c_paint: [0.034, 0.039, 0.054, 0.50, 0.30, 1.0, 2.2], c_panel: [0.095, 0.107, 0.135, 0.44, 0.45, 0.8, 2.2], c_ivory: [0.60, 0.57, 0.50, 0.40, 0.05, 0.7, 2.2], c_gold: [0.60, 0.37, 0.11, 0.30, 1.0, 0.3, 3],
   c_rubber: [0.013, 0.013, 0.015, 0.74, 0.0, 0.0, 5], c_fabric: [0.040, 0.046, 0.064, 0.93, 0.0, 0.0, 6], c_metal: [0.42, 0.43, 0.46, 0.30, 1.0, 0.2, 4], c_btn: [0.30, 0.31, 0.33, 0.48, 0.0, 0.5, 6], c_red: [0.42, 0.018, 0.014, 0.42, 0.0, 0.7, 4],
   g_armor: [0.165, 0.190, 0.160, 0.52, 0.08, 0.22, 7], g_plate: [0.060, 0.066, 0.076, 0.46, 0.25, 0.22, 7], g_under: [0.030, 0.032, 0.038, 0.80, 0.0, 0.0, 9],
-  h_wall: [0.44, 0.45, 0.475, 0.46, 0.10, 0.5, 0.16], h_dark: [0.055, 0.060, 0.075, 0.48, 0.45, 0.7, 0.2], h_floor: [0.125, 0.132, 0.150, 0.50, 0.35, 0.6, 0.12], h_gold: [0.46, 0.27, 0.085, 0.36, 0.9, 0.4, 0.3], h_metal: [0.34, 0.35, 0.38, 0.36, 1.0, 0.3, 0.3], h_hazard: [0.50, 0.27, 0.025, 0.55, 0.0, 0.8, 0.25]
+  h_wall: [0.5, 0.53, 0.58, 0.42, 0.08, 0.15, 0.16], h_wall2: [0.3, 0.32, 0.36, 0.46, 0.1, 0.1, 0.16], h_white: [0.66, 0.68, 0.71, 0.36, 0.05, 0.15, 0.3], h_navy: [0.1, 0.132, 0.22, 0.46, 0.25, 0.2, 0.16], h_navy2: [0.06, 0.104, 0.19, 0.6, 0.05, 0.1, 0.3], h_teal: [0.035, 0.17, 0.23, 0.4, 0.2, 0.2, 0.3], h_teal2: [0.08, 0.216, 0.288, 0.58, 0.05, 0.1, 0.3], h_orange: [0.4, 0.18, 0.06, 0.45, 0.2, 0.1, 0.3], h_orange2: [0.225, 0.112, 0.054, 0.5, 0.1, 0.1, 0.16], h_leaf: [0.07, 0.23, 0.05, 0.55, 0.0, 0.0, 0.5], h_leafr: [0.34, 0.05, 0.12, 0.55, 0.0, 0.0, 0.5], h_dark: [0.093, 0.102, 0.128, 0.48, 0.45, 0.7, 0.2], h_floor: [0.14, 0.154, 0.188, 0.5, 0.35, 0.6, 0.12], h_gold: [0.46, 0.27, 0.085, 0.36, 0.9, 0.4, 0.3], h_metal: [0.34, 0.35, 0.38, 0.36, 1.0, 0.3, 0.3], h_hazard: [0.50, 0.27, 0.025, 0.55, 0.0, 0.8, 0.25]
 };
 const cache = new Map();
 export function cabinMat(name, o) {
@@ -94,30 +94,37 @@ const toRail = Fn(([v]) => vec3(v.x.mul(HGU.uRot.x).add(v.z.mul(HGU.uRot.y)), v.
 const HP = Fn(() => toRail(positionWorld.sub(HGU.uRoot)));
 const lampOn = Fn(([p]) => { const rail = smoothstep(HGU.uLit.add(1.0), HGU.uLit.sub(3.0), p.z); return mix(mix(rail, HGU.uStart, step(p.z, -286.0)), HGU.uBay, step(p.y, -7.0)); });
 const waveAt = Fn(([z]) => exp(pow(z.sub(HGU.uWave).div(13.0), 2.0).negate()));
-const LAMPC = vec3(1.0, 0.92, 0.80);
+const LAMPC = vec3(0.92, 0.97, 1.0);
+const lampTint = (t) => mix(mix(vec3(1.0, 0.64, 0.34), LAMPC, clamp(t.mul(2.0), 0.0, 1.0)), vec3(0.34, 0.86, 1.0), clamp(t.mul(2.0).sub(1.0), 0.0, 1.0));   // 頂點色 B＝燈色：0 琥珀、.5 冷白、1 青藍
+const HEM = { h_neon: [.12, .72, 1, 1], h_blue: [.16, .42, 1.7, .5], h_amb: [1.5, .86, .36, 0], h_purp: [.72, .26, 1.5, 0], h_line: [.06, .26, .34, 0] }, HSG = { h_sign: [.22, 1.25, 1.05], h_signo: [1.7, .78, .18] }, HPT = { h_paint: [.045, .17, .72], h_paintw: [.55, .57, .60], h_goldp: [.62, .42, .09] };   // 與 godot/scripts/hangar.gd 相同
+let signT = null; const signTex = () => { if (!signT) { signT = new W.TextureLoader().load(new URL('../tex/signs.png', import.meta.url).href); signT.anisotropy = 8; signT.flipY = false; } return signT; };
 export function hangarMat(name) {
   if (cache.has(name)) return cache.get(name); let m; const p = HP();
   if (name === 'h_decal') m = cabinMat(name, {});
-  else if (name === 'h_lamp' || name === 'h_neon' || name === 'h_red') {
+  else if (HSG[name]) {   // 招牌與螢幕
+    m = new W.MeshBasicNodeMaterial({ fog: false }); m.toneMapped = false; const k = texture(signTex(), uv()).a, e = HSG[name]; m.colorNode = vec3(0.004, 0.006, 0.009).add(vec3(e[0], e[1], e[2]).mul(float(0.02).add(k.mul(k))).mul(float(0.04).add(lampOn(p))));
+  } else if (HPT[name]) {   // 塗裝
+    m = new W.MeshBasicNodeMaterial({ fog: false, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); m.toneMapped = false; const c = HPT[name]; m.colorNode = vec3(c[0], c[1], c[2]).mul(lampOn(p).mul(0.42).add(0.02)); m.opacityNode = texture(signTex(), uv()).a.mul(0.95);
+  } else if (name === 'h_lamp' || HEM[name] || name === 'h_red') {
     m = new W.MeshBasicNodeMaterial({ fog: false }); m.toneMapped = false;
-    m.colorNode = name === 'h_red' ? vec3(3.2, 0.12, 0.05).mul(float(0.08).add(HGU.uRed.mul(pow(sin(time.mul(5.0).add(p.x.mul(0.2))).mul(0.5).add(0.5), 3.0)))) : name === 'h_lamp' ? LAMPC.mul(float(0.02).add(lampOn(p).mul(1.7))) : vec3(0.12, 0.72, 1.0).mul(float(0.05).add(lampOn(p).mul(1.0)).add(waveAt(p.z).mul(step(-7.0, p.y)).mul(4.5)));
+    m.colorNode = name === 'h_red' ? vec3(3.2, 0.12, 0.05).mul(float(0.08).add(HGU.uRed.mul(pow(sin(time.mul(5.0).add(p.x.mul(0.2))).mul(0.5).add(0.5), 3.0)))) : name === 'h_lamp' ? LAMPC.mul(float(0.02).add(lampOn(p).mul(1.7))) : (HEM[name] ? vec3(HEM[name][0], HEM[name][1], HEM[name][2]).mul(float(0.05).add(lampOn(p)).add(waveAt(p.z).mul(step(-7.0, p.y)).mul(4.5 * HEM[name][3]))) : null);
   } else {
     const q = P[name] || P.h_wall, vc = attribute('color', 'vec4'), ao = vc.x, d = tri(q[6]), dust = tri(q[6] * 0.23), n0 = toRail(normalize(normalWorld)), v = toRail(normalize(positionWorld.sub(cameraPosition))), on = lampOn(p);
     m = new W.MeshBasicNodeMaterial({ fog: false }); m.toneMapped = false;
     const chip = smoothstep(0.50, 0.60, vc.y.mul(0.40 * q[5] + 0.02).add(d.w.mul(0.54))).mul(vc.y).mul(0.6), grime = float(1.0).sub(oneMinus(ao).mul(0.35)).mul(float(0.95).add(dust.z.mul(0.10)));
     // build 71：乾淨的室內材質——艙壁整齊板縫、地板花紋鋼板、金屬拉絲（同 godot/shaders/hangar.gdshader）
     const inn = interior((nq, px, O) => { if (name === 'h_floor') { strake(nq, 3.0, 1.5, 0.010, px, float(2.0), float(1.0), 0.42, O); tread(nq, px, 1.0, O); } else if (name === 'h_metal' || name === 'h_gold') brushed(nq, 26.0, px, 1.0, O); else { strake(nq, 3.6, 4.2, 0.010, px, FLAT(1.0), float(1.0), 0.24, O); brushed(nq, 34.0, px, 0.3, O); } }, 'H'), n = normalize(n0.add(toRail(inn.tilt).mul(0.35)));
-    const alb = mix(vec3(q[0], q[1], q[2]).mul(float(0.88).add(vc.z.mul(0.18))).mul(grime).mul(float(0.98).add(d.x.sub(0.5).mul(0.05))).mul(inn.st.x), vec3(0.32, 0.33, 0.35), chip);
-    const lt = vc.w.mul(vc.w).mul(4.0).mul(on), amb = ao.mul(ao).mul(float(0.018).add(on.mul(mix(float(0.12), float(0.24), step(p.y, -7.0))))), wv = waveAt(p.z).mul(step(-7.0, p.y)).mul(ao).mul(0.30);
-    let col = alb.mul(LAMPC.mul(lt.mul(0.46)).add(vec3(0.62, 0.78, 1.0).mul(amb)).add(vec3(0.10, 0.55, 0.85).mul(wv)).add(vec3(1.0, 0.10, 0.04).mul(HGU.uRed.mul(pow(sin(time.mul(5.0)).mul(0.5).add(0.5), 3.0)).mul(ao).mul(0.22))));
+    const alb = mix(vec3(q[0], q[1], q[2]).mul(0.97).mul(grime).mul(float(0.98).add(d.x.sub(0.5).mul(0.05))).mul(inn.st.x), vec3(0.32, 0.33, 0.35), chip);
+    const lt = vc.w.mul(vc.w).mul(4.0).mul(on), amb = ao.mul(ao).mul(float(0.018).add(on.mul(mix(float(0.24), float(0.46), step(p.y, -7.0))))), wv = waveAt(p.z).mul(step(-7.0, p.y)).mul(ao).mul(0.30);
+    const LC = lampTint(vc.z); let col = alb.mul(LC.mul(lt.mul(0.44)).add(vec3(0.62, 0.78, 1.0).mul(amb)).add(vec3(0.10, 0.55, 0.85).mul(wv)).add(vec3(1.0, 0.10, 0.04).mul(HGU.uRed.mul(pow(sin(time.mul(5.0)).mul(0.5).add(0.5), 3.0)).mul(ao).mul(0.22))));
     const R = v.sub(n.mul(dot(v, n).mul(2.0))), F = pow(oneMinus(max(dot(v.negate(), n), 0.0)), 5.0).mul(0.9).add(q[4] > 0.6 ? 0.30 : 0.045), gl = clamp(float(1.0).sub(q[3]).sub(dust.z.sub(0.5).mul(0.16)).sub(inn.st.y), 0.05, 1.0);
-    if (name === 'h_floor' || name === 'h_metal' || name === 'h_gold') {   // 倒影：反射線打到側牆燈帶、頂燈、地面霓虹的解析近似
+    if (['h_floor', 'h_metal', 'h_gold', 'h_wall2', 'h_orange2'].includes(name)) {   // 倒影：反射線打到側牆燈帶、頂燈、地面霓虹的解析近似
       const tx = float(17.8).sub(p.x.mul(step(0.0, R.x).mul(2.0).sub(1.0))).div(max(abs(R.x), 1e-3)), ty = select2(R.y, p.y), t = min2(tx, ty), h = p.add(R.mul(t)), bl = clamp(t.mul(0.022).add(0.35), 0.35, 1.6);
       const wall = exp(pow(h.y.sub(5.2).div(bl), 2.0).negate()).mul(step(16.5, abs(h.x))), ceil = exp(pow(h.x.div(3.2), 4.0).negate()).mul(smoothstep(0.35, 0.95, sin(h.z.mul(0.6545).add(1.45)).mul(0.5).add(0.5))).mul(step(13.0, h.y)), rail = step(-7.0, p.y);
       col = col.add(LAMPC.mul(wall.mul(1.5).add(ceil.mul(1.2))).mul(lampOn(h)).mul(rail).mul(F.add(0.05)).mul(gl).mul(1.6)).add(vec3(0.12, 0.72, 1.0).mul(waveAt(h.z)).mul(wall.add(ceil)).mul(rail).mul(F.add(0.04)).mul(1.5));
       const bayR = step(p.y, -7.0), hz = p.add(R.mul(float(-9.4).sub(p.y).div(max(R.y, 0.05)))), g = smoothstep(0.62, 0.98, sin(hz.x.mul(0.5712).add(0.4)).mul(0.5).add(0.5)).mul(smoothstep(0.62, 0.98, sin(hz.z.mul(0.3927).add(1.1)).mul(0.5).add(0.5))).mul(step(0.05, R.y)).mul(step(abs(hz.x), 34.0)).mul(step(abs(hz.z.add(326.0)), 28.0)).mul(exp(length(hz.xz.sub(p.xz)).mul(-0.045))); col = col.add(LAMPC.mul(g).mul(bayR).mul(HGU.uBay).mul(F.add(0.03)).mul(gl).mul(1.3));
     }
-    col = col.add(LAMPC.mul(lt.mul(F).mul(gl).mul(q[4] > 0.6 ? 0.9 : 0.35)).mul(q[4] > 0.6 ? vec3(q[0], q[1], q[2]).mul(1.6) : vec3(1)));
+    col = col.add(LC.mul(lt.mul(F).mul(gl).mul(q[4] > 0.6 ? 0.9 : 0.35)).mul(q[4] > 0.6 ? vec3(q[0], q[1], q[2]).mul(1.6) : vec3(1)));
     m.colorNode = col;
   }
   m.name = name; cache.set(name, m); return m;

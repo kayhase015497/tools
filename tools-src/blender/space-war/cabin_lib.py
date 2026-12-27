@@ -132,12 +132,12 @@ class Kit:
         for i in range(rays):
             z = 1 - (i + .5) / rays; rr = math.sqrt(1 - z * z); a = i * 2.39996; dirs.append(Vector((rr * math.cos(a), rr * math.sin(a), z)))
         for G in self.g.values():
-            G['ao'] = []; G['lt'] = []; cache = {}
+            G['ao'] = []; G['lt'] = []; G['tn'] = []; cache = {}
             for f in G['f']:
                 p = [G['v'][i] for i in f]; nr = Vector((0, 0, 0))
                 for i in range(len(p)): a, b = p[i], p[(i + 1) % len(p)]; nr += Vector(((a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y)))
-                if nr.length < 1e-14: G['ao'].append([1.0] * len(f)); G['lt'].append([0.0] * len(f)); continue
-                nr.normalize(); q = Vector((0, 0, 1)).rotation_difference(nr); cen = sum(p, Vector()) / len(p); out = []; lo = []
+                if nr.length < 1e-14: G['ao'].append([1.0] * len(f)); G['lt'].append([0.0] * len(f)); G['tn'].append([.5] * len(f)); continue
+                nr.normalize(); q = Vector((0, 0, 1)).rotation_difference(nr); cen = sum(p, Vector()) / len(p); out = []; lo = []; to = []
                 for i, v in zip(f, p):
                     k = (i, round(nr.x, 1), round(nr.y, 1), round(nr.z, 1))
                     if k not in cache:
@@ -145,15 +145,15 @@ class Kit:
                         for d in dirs:
                             t = bvh.ray_cast(o, q @ d, dist)
                             if t[0] is not None: h += 1 - t[3] / dist
-                        L = 0.0
-                        for lp, li in lamps or ():
+                        L = 0.0; TT = 0.0   # 燈可帶第三個值：色調 0 琥珀、.5 冷白、1 青藍
+                        for lp, li, *tn in lamps or ():
                             dv = lp - o; r2 = dv.length_squared; dn = dv.normalized(); c = nr.dot(dn)
                             if c <= 0.01 or li * c / r2 < 0.004: continue
                             t = bvh.ray_cast(o, dn, math.sqrt(r2) - .35)
-                            if t[0] is None: L += li * c / r2
-                        cache[k] = (max(0.0, 1 - h / rays * strength), min(1.0, math.sqrt(L / 4)))
-                    out.append(cache[k][0]); lo.append(cache[k][1])
-                G['ao'].append(out); G['lt'].append(lo)
+                            if t[0] is None: L += li * c / r2; TT += (tn[0] if tn else .5) * li * c / r2
+                        cache[k] = (max(0.0, 1 - h / rays * strength), min(1.0, math.sqrt(L / 4)), TT / L if L > 1e-6 else .5)
+                    out.append(cache[k][0]); lo.append(cache[k][1]); to.append(cache[k][2])
+                G['ao'].append(out); G['lt'].append(lo); G['tn'].append(to)
     def build(self, colors, smooth_deg=38):
         """建立 Blender 物件。colors：{材質名: (r,g,b)}（只供檢視；遊戲端依名稱給材質）"""
         E = {}; C = lambda p: Vector((p.x, -p.z, p.y))
@@ -168,7 +168,7 @@ class Kit:
             e, piv = E[node]; me = bpy.data.meshes.new(node + '_' + mat); me.from_pydata([C(p - piv) for p in G['v']], [], G['f']); me.materials.append(mats[mat])
             col = me.color_attributes.new('Color', 'FLOAT_COLOR', 'CORNER'); uvl = me.uv_layers.new(name='UVMap'); li = 0
             for pi, poly in enumerate(me.polygons):
-                for k, l in enumerate(poly.loop_indices): col.data[l].color = (G['ao'][pi][k] if 'ao' in G else 1, G['w'][pi], G['r'][pi], G['lt'][pi][k] if self.lit else 1); uvl.data[l].uv = G['uv'][pi][k]
+                for k, l in enumerate(poly.loop_indices): col.data[l].color = (G['ao'][pi][k] if 'ao' in G else 1, G['w'][pi], G['tn'][pi][k] if getattr(self, 'tinted', False) and 'tn' in G else G['r'][pi], G['lt'][pi][k] if self.lit else 1); uvl.data[l].uv = G['uv'][pi][k]
             me.shade_smooth(); me.set_sharp_from_angle(angle=math.radians(smooth_deg)); o = bpy.data.objects.new(node + '_' + mat, me); bpy.context.scene.collection.objects.link(o); o.parent = e
             me.calc_loop_triangles(); tris += len(me.loop_triangles)
         self.E = E; return tris
