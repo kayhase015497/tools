@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 78   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 79   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -77,7 +77,9 @@ class BShip:
 	var doomed := false
 	var doom_t := 0.0
 	var doom_l := 1.0
-	var wounds: Array = []
+	var wounds: Array = []   # Build 79：彈孔（hull_damage.gd）
+	var wslot := 0
+	var wacc := 0.0
 	var hidden := false   # 玩家在艦內時不畫這艘艦
 	var is_player := false
 	var is_orig := false
@@ -1718,8 +1720,12 @@ func _make_tomb_b() -> void:
 	add_child(l)
 	tomb_light = l
 
+var hdmg: RefCounted   # 艦體損傷紀錄
+
 func _load_fleets() -> void:
+	hdmg = load("res://scripts/hull_damage.gd").new(self)
 	vg = VGeo.new()
+	vg.hdmg = hdmg
 	add_child(vg)
 	var vcf := ConfigFile.new()   # 此時設定還沒載入，直接讀檔
 	vcf.load(SETTINGS_PATH)
@@ -1751,6 +1757,8 @@ func _load_fleets() -> void:
 		root.queue_free()
 		var cap: int = int(spec[3])
 		var parts: Array = []
+		if vg.ok and kind in ["frig", "cruis", "ipc", "whale", "hss", "awacs"]:
+			hdmg.add_kind(kind, parts_src)
 		if vg.ok:   # 材質齊全就走虛擬幾何；有特殊材質（玻璃穹頂等）的艦種沿用一般繪製
 			var src := {}
 			for p in parts_src:
@@ -2993,7 +3001,7 @@ func _core_sync(sep: bool = false) -> void:
 			cb_pos[n] = s.pos
 			cb_vel[n] = s.vel
 			cb_ang[n] = Vector3(s.h, s.p, s.roll)
-			cb_aux[n] = Vector3(HullFx.dmg_of(s, gt) if s.hp_max > 1000.0 else 0.0, minf(s.thr, 1.5), 0.0 if s.hidden else 1.0)
+			cb_aux[n] = Vector3(hdmg.pack(s) if s.hp_max > 1000.0 else 0.0, minf(s.thr, 1.5), 0.0 if s.hidden else 1.0)
 			n += 1
 	if tomb_on:   # 鐵墓也能當飛彈目標（不參與砲彈命中，另外用命中球）
 		if core_ships[n] != tomb_t:
@@ -3155,6 +3163,7 @@ func damage(s: BShip, dmg: float, pos: Vector3, src: BShip) -> void:
 		if dmg <= 0.0:
 			return
 	s.hp -= dmg
+	hdmg.hit(s, dmg, pos)
 	if s.side == 0 and s.hp > 0.0 and s.hp < s.hp_max * 0.5 and not s.hit_called:
 		s.hit_called = true
 		radio_say(s, "hit")
@@ -3185,7 +3194,7 @@ func _kill(s: BShip, src: BShip) -> void:
 		var f: Dictionary = fleets[s.kind]
 		var bs := basis_of(s) * float(f["sc"]) * s.k
 		var xf := Transform3D(bs, s.pos - bs * (f["center"] as Vector3))
-		Breakup.spawn(self, frag, xf, s.vel, style, _hull_by_name)
+		Breakup.spawn(self, frag, xf, s.vel, style, vg.chunk_mats(s.kind, _hull_by_name), "", s)
 	Explosion.spawn(self, s.pos, size, style, -1, s.d["boom"] >= 3.0, Vector3.ZERO if s.d["boom"] >= 3.0 else s.vel.normalized())   # 戰機順著慣性往前散；大艦整艘炸開不偏向
 	if size >= 60.0:
 		fxe.heat_ring(s.pos, size)
@@ -4440,7 +4449,7 @@ func _process(delta: float) -> void:
 		bhud.queue_redraw()
 		return
 	if not started:
-		Breakup.warm(self, cam, _hull_by_name)
+		Breakup.warm(self, cam, func(k: String): return vg.chunk_mats(k, _hull_by_name))
 		menu_cam(delta)
 		bhud.queue_redraw()
 		return
@@ -4748,6 +4757,7 @@ func _update_doom_visuals(dt: float) -> void:
 		(wave_shell.material_override as ShaderMaterial).set_shader_parameter("alpha", clampf(1.0 - (gt - float(T["IMPACT"])) / 20.0, 0.0, 1.0) * 0.9 + 0.1)
 
 func _render_ships() -> void:
+	hdmg.flush()
 	var by_kind := {}
 	if core != null and core_dirty:   # 艦隊有增減時才重整（原生核心處理不到的艦種：玻璃穹頂、導引光束）
 		core_dirty = false
@@ -4775,7 +4785,7 @@ func _render_ships() -> void:
 			var cen: Vector3 = fv["center"]
 			for s in by_kind.get(kind, []):
 				var bs2: Basis = s.bas * (csc * s.k)
-				vg.push(kind, Transform3D(bs2, s.pos - bs2 * cen), csc * s.k, float(s.id % 97) / 97.0, HullFx.dmg_of(s, gt), clampf(s.thr + (0.5 if (s.is_player and pl["boost"]) else 0.0), 0.0, 1.5))
+				vg.push(kind, Transform3D(bs2, s.pos - bs2 * cen), csc * s.k, float(s.id % 97) / 97.0, hdmg.pack(s), clampf(s.thr + (0.5 if (s.is_player and pl["boost"]) else 0.0), 0.0, 1.5))
 		vg.bg_t = gt
 		vg.finish(cam, float(get_viewport().get_visible_rect().size.y) * get_viewport().scaling_3d_scale)
 	for kind in fleets.keys():

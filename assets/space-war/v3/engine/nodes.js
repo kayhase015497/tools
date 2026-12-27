@@ -394,41 +394,12 @@ export function rimize(nm) {   // v3 build 9：艦艇輪廓光（上緣冷藍、
   nm.emissiveNode = (nm.emissiveNode || materialEmissive).add(tint.mul(f).mul(0.55));
   return nm;
 }
-const dmgTime = uniform(0).setGroup(timeGroup);
-export const damageTime = dmgTime;
-export function damageize(nm) {   // v3 build 44：每個實例的 aDmg。0～1＝受損程度（焦痕→熔融裂縫→大片燃燒），1～2＝瀕死（燈光閃滅、內部透光）
-  const dmg = attribute('aDmg', 'float'), vDmg = varying(dmg, 'vDmg'), t = detailTexture(), pl = positionGeometry;
-  const st = Fn(() => {   // 回傳 (變暗, 裂縫光, 燈光倍率, 內部透光)；未受損直接跳過取樣
-    const o = vec4(1.0, 0.0, 1.0, 0.0).toVar();
-    If(vDmg.greaterThan(0.02), () => {
-      const s1 = texture(t, pl.xz.mul(0.030).add(pl.y.mul(0.021))).level(0), s2 = texture(t, pl.zy.mul(0.017).add(pl.x.mul(0.023))).level(0), k = min(vDmg, 1.0), n = s1.w.mul(0.55).add(s2.z.mul(0.45));
-      const scorch = smoothstep(oneMinus(k).mul(0.62).add(0.18), oneMinus(k).mul(0.62).add(0.36), n), ridge = oneMinus(abs(s2.w.mul(2.0).sub(1.0))), crack = smoothstep(0.93, 1.0, ridge.add(s1.x.mul(0.05))).mul(smoothstep(0.30, 0.75, k)), core = smoothstep(oneMinus(k).mul(0.55).add(0.52), oneMinus(k).mul(0.55).add(0.70), n.add(s1.y.mul(0.05))).mul(smoothstep(0.45, 0.9, k));
-      const die = max(vDmg.sub(1.0), 0.0), fl = step(0.45, fract(sin(floor(dmgTime.mul(17.0)).add(floor(pl.z.mul(0.35)).mul(3.1))).mul(43758.5)));
-      o.assign(vec4(oneMinus(scorch.mul(0.86)), crack.mul(1.1).add(core.mul(0.6).mul(sin(dmgTime.mul(6.0).add(pl.z.mul(0.9)).add(n.mul(20.0))).mul(0.3).add(0.7))), mix(float(1.0), fl.mul(oneMinus(die.mul(0.85))), step(0.001, die)), die.mul(smoothstep(0.42, 0.75, s2.z)).mul(sin(dmgTime.mul(23.0).add(pl.z.mul(0.5))).mul(0.4).add(0.6))));
-    });
-    return o;
-  })();
-  nm.colorNode = (nm.colorNode || materialColor).mul(vec4(vec3(st.x), 1.0));
-  nm.emissiveNode = (nm.emissiveNode || materialEmissive).mul(st.z).add(vec3(2.1, 0.46, 0.07).mul(st.y)).add(vec3(3.0, 1.1, 0.3).mul(st.w));
-  return nm;
-}
+export { damageize, breakMaterial } from './hull-damage.js';   // v3 build 80：彈孔、焦黑、破口、斷面
 export function tombize(nm, albedoK) {   // 鐵墓：本體壓暗，只留一圈紅色菲涅爾輪廓光
   const rim = pow(oneMinus(clamp(dot(normalize(normalView), normalize(positionView.negate())), 0.0, 1.0)), 3.4);
   nm.colorNode = (nm.colorNode || materialColor).mul(vec4(albedoK, albedoK, albedoK, 1.0));
   nm.emissiveNode = (nm.emissiveNode || vec3(0)).add(vec3(3.0, 0.12, 0.24).mul(rim).mul(0.85));
   return nm;
-}
-
-/* ───────── v3：艦艇斷面熔融材質（對應 Godot 的 ship_break.gdshader 熔融部分）：近黑底＋餘燼熱點自發光，uBurn 由 1 降到 0 ───────── */
-export function breakMaterial(ember) {
-  const uBurn = uniform(1.0);
-  const m = new W.MeshStandardNodeMaterial({ color: 0x120f0e, roughness: 0.95, metalness: 0.25, side: W.DoubleSide });
-  const n = fbm3(positionLocal.mul(0.9).add(vec3(3.1, 1.7, 5.3))), n2 = fbm3(positionLocal.mul(2.6).add(vec3(8.0, 8.0, 8.0)));
-  const hot = smoothstep(0.42, 0.78, n.mul(0.7).add(n2.mul(0.4)));
-  const flick = float(0.88).add(sin(damageTime.mul(7.0).add(n.mul(25.0))).mul(0.12));
-  m.emissiveNode = vec3(ember[0], ember[1], ember[2]).mul(float(0.25).add(hot.mul(2.4))).mul(flick).mul(uBurn).mul(2.2);
-  m.uniforms = { uBurn };
-  return m;
 }
 
 /* v3 build 34：發射軌道燈——沿 Z（軌道座標，出口＝0）由近到遠點亮，並有往出口跑的充能脈衝 */

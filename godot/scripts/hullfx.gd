@@ -69,6 +69,7 @@ func doom(s, src) -> void:
 			var e: Vector3 = b.hull_ext(s)
 			var p: Vector3 = s.pos + b.basis_of(s) * Vector3(randf_range(-.6, .6) * e.x, randf_range(-.5, .7) * e.y, randf_range(-.85, .85) * e.z)
 			var r := clampf(s.rad * .16, 14.0, 110.0) * randf_range(.8, 1.3)
+			b.hdmg.add(s, p, b.hdmg.size_of(s) * 1.25)   # 每次殉爆都炸出一個破口
 			Explosion.spawn(b, p, r, s.side, -1, false, b.hull_out(s, p))
 			b.fxc.boom(p, s.vel + b.hull_out(s, p) * r * 0.8, r * 1.2, 1.4, s.side)
 			for k in range(16):
@@ -111,17 +112,18 @@ func damage_fx(dt: float) -> void:
 			n += 1
 			if n > 9:
 				return
-			if s.wounds.is_empty():
-				for i in range(3):
-					s.wounds.append(Vector3(randf_range(-.7, .7), randf_range(.1, .8) * (1.0 if i % 2 else -1.0), randf_range(-.75, .75)).normalized())
-			var ext: Vector3 = b.hull_ext(s) * .8
-			var bs: Basis = b.basis_of(s)
+			if s.wounds.is_empty():   # 腳本直接扣血、沒有命中點的情況
+				var e: Vector3 = b.hull_ext(s)
+				b.hdmg.add(s, s.pos + b.basis_of(s) * (FxCore.rdir() * e), b.hdmg.size_of(s))
+				if s.wounds.is_empty():
+					continue
 			var k := clampf((dm - .32) / .6, 0.0, 1.0)
 			var f := .4 if dc > 4500.0 else 1.0
 			var foe: bool = s.side == 1
-			for i in range(mini(3, 1 + int(k * 2.4))):
-				var p: Vector3 = s.pos + bs * ((s.wounds[i] as Vector3) * ext)
-				var o: Vector3 = (p - s.pos) / s.rad
+			for i in range(mini(s.wounds.size(), 1 + int(k * 2.4))):
+				var wp: Array = b.hdmg.world(s, s.wounds[i])   # 從真正的破口冒出來，沿船殼法線往外
+				var p: Vector3 = wp[0]
+				var o: Vector3 = wp[1] * .7
 				var r := minf(60.0, s.rad * .16) * (.6 + k * .7)
 				if randf() < .55 * f:   # 濃煙：壓得很暗的火團，會擋住後面的星空
 					fx.boom(p, s.vel * .15 + o * r * .9, r * randf_range(.16, .32), randf_range(1.8, 3.2), s.side, 0.0, .10)

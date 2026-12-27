@@ -194,9 +194,10 @@ function stepDamageFx(dt) {
   dmgFxT -= dt; if (dmgFxT > 0) return; const D = 0.11; dmgFxT = D; let n = 0; const c = camera.position;
   for (const list of [allies, enemies]) for (const s of list) {
     if (s.dead || s.hidden || s.d.hp < 2500 || s.kind === 'moon') continue; const dm = s.doomed ? 1 : 1 - s.hp / s.hpMax; if (dm < .32) continue; const dc = hyp(s.x - c.x, s.y - c.y, s.z - c.z); if (dc > 8000) continue; if (++n > 7) return;
-    if (!s.wounds) { s.wounds = []; for (let i = 0; i < 3; i++) s.wounds.push([rnd(-.7, .7), rnd(.1, .8) * (i % 2 ? 1 : -1), rnd(-.75, .75)]); } if (!hullSetup(s)) continue; const B = _hb, k = clamp((dm - .32) / .6, 0, 1), nw = 1 + Math.floor(k * 2.4), e = s.side === 'e';
-    for (let i = 0; i < nw && i < 3; i++) { const w = s.wounds[i], l = hyp(w[0], w[1], w[2]) || 1, ax = w[0] / l * B.rx * .8, ay = w[1] / l * B.ry * .8, az = w[2] / l * B.rz * .8, x = s.x + B.ex.x * ax + B.ey.x * ay + B.ez.x * az, y = s.y + B.ex.y * ax + B.ey.y * ay + B.ez.y * az, z = s.z + B.ex.z * ax + B.ey.z * ay + B.ez.z * az, r = Math.min(60, s.rad * .16) * (.6 + k * .7);
-      const ox = (x - s.x) / s.rad, oy = (y - s.y) / s.rad, oz = (z - s.z) / s.rad, f = dc > 4500 ? .4 : 1;
+    if (!s.wounds || !s.wounds.length) { SWDamage.add(s, s.x + rnd(-1, 1) * s.rad, s.y + rnd(-.6, .8) * s.rad, s.z + rnd(-1, 1) * s.rad, SWDamage.sizeOf(s)); if (!s.wounds || !s.wounds.length) continue; }   // 腳本直接扣血、沒有命中點的情況
+    if (!hullSetup(s)) continue; const B = _hb, k = clamp((dm - .32) / .6, 0, 1), nw = 1 + Math.floor(k * 2.4), e = s.side === 'e';
+    for (let i = 0; i < nw && i < s.wounds.length; i++) { const w = SWDamage.world(s, s.wounds[i]), x = w[0], y = w[1], z = w[2], r = Math.min(60, s.rad * .16) * (.6 + k * .7);
+      const ox = w[3] * .7, oy = w[4] * .7, oz = w[5] * .7, f = dc > 4500 ? .4 : 1;
       if (Math.random() < .42 * f) fx.smoke(x, y, z, s.vx * .25 + ox * r * .5, s.vy * .25 + oy * r * .5, s.vz * .25 + oz * r * .5, r * .3, r * rnd(1.4, 2.4), rnd(2.4, 4.2), e ? [.32, .12, .5] : [.5, .2, .06], .5, .85);
       if (k > .22 && Math.random() < .55 * f) fx.boom(x, y, z, s.vx * .7 + ox * r * .6, s.vy * .7 + oy * r * .6, s.vz * .7 + oz * r * .6, r * rnd(.7, 1.15), rnd(.7, 1.1), e ? 1 : 0, 0, .9);
       if (Math.random() < .5 * f) for (let j = 0; j < 3; j++) fx.emit(x, y, z, ox * rnd(20, 70) + rnd(-20, 20), oy * rnd(20, 70) + rnd(-20, 20), oz * rnd(20, 70) + rnd(-20, 20), e ? .9 : 1.3, e ? .4 : .7, e ? 1.4 : .25, rnd(1.2, 2.6), rnd(.5, 1.3), 1.2);
@@ -207,7 +208,7 @@ function stepDamageFx(dt) {
 /* 大艦瀕死：先是內部接連殉爆、燈光閃滅，最後才斷裂 */
 function doomShip(s, src) {
   const L = clamp(s.rad / 260, .9, 3.2); s.doomed = true; s.hp = 1; s.doomT = G.t; s.doomL = L; const n = Math.round(3 + L * 2.4), e = s.side === 'e', U = clamp(s.scale * .3, 2, 10);
-  for (let i = 0; i < n; i++) fx.later(L * Math.pow(i / n, .75), () => { if (s.dead || !hullSetup(s)) return; const B = _hb, a = rnd(-.6, .6) * B.rx, b = rnd(-.5, .7) * B.ry, c = rnd(-.85, .85) * B.rz, x = s.x + B.ex.x * a + B.ey.x * b + B.ez.x * c, y = s.y + B.ex.y * a + B.ey.y * b + B.ez.y * c, z = s.z + B.ex.z * a + B.ey.z * b + B.ez.z * c; fx.explode(x, y, z, 1.6 + L * .5, e, U * .55, hullOut(s, x, y, z)); boomLight(x, y, z, 1.6, e ? [.7, .4, 1] : [1, .6, .3]); FPVAudio.explode(4, { x, y, z }); });
+  for (let i = 0; i < n; i++) fx.later(L * Math.pow(i / n, .75), () => { if (s.dead || !hullSetup(s)) return; const B = _hb, a = rnd(-.6, .6) * B.rx, b = rnd(-.5, .7) * B.ry, c = rnd(-.85, .85) * B.rz, x = s.x + B.ex.x * a + B.ey.x * b + B.ez.x * c, y = s.y + B.ex.y * a + B.ey.y * b + B.ez.y * c, z = s.z + B.ex.z * a + B.ey.z * b + B.ez.z * c; SWDamage.add(s, x, y, z, SWDamage.sizeOf(s) * 1.25); fx.explode(x, y, z, 1.6 + L * .5, e, U * .55, hullOut(s, x, y, z)); boomLight(x, y, z, 1.6, e ? [.7, .4, 1] : [1, .6, .3]); FPVAudio.explode(4, { x, y, z }); });
   fx.later(L, () => { if (!s.dead) killShip(s, src); });
 }
 function damage(s, dmg, x, y, z, src) {
@@ -218,7 +219,7 @@ function damage(s, dmg, x, y, z, src) {
   if (src) { const k = src.kind + '>' + s.kind; DBG.hits[k] = (DBG.hits[k] || 0) + 1; DBG.dmg[k] = (DBG.dmg[k] || 0) + dmg; }
   if (s.d.hp > 1000 && src && isFgtKind(src.kind)) dmg *= dmg > 100 ? 10 : 6;   // 戰機武器針對艦艇的反艦倍率
   if (s.sh > 0) { dmg = shieldAbsorb(s, dmg, x, y, z); if (dmg <= 0) return; }
-  s.hp -= dmg; s.hitT = G.t;
+  s.hp -= dmg; s.hitT = G.t; SWDamage.hit(s, dmg, x, y, z);
   if (s.side === 'a' && s.hp > 0 && s.hp < s.hpMax * 0.5 && !s.hitCalled) { s.hitCalled = true; radioSay(s, 'hit'); }
   if (s.hp <= 0) { if (s.d.boom >= 6 && G.doom === 0) doomShip(s, src); else killShip(s, src); }
 }

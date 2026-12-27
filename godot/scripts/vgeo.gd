@@ -35,6 +35,32 @@ var _bg_set: RID
 var _sh2: Shader
 
 
+var hdmg: RefCounted
+var by_name := {}      # 艦種 → 材質名 → 材質
+var _chunk := {}       # 艦種 → 材質名 → 斷片用材質（同一套外觀、一般頂點）
+
+## 碎塊的材質：與完整艦同參數，炸開前後看起來一模一樣
+func chunk_mats(kind: String, fallback: Dictionary) -> Dictionary:
+	if not by_name.has(kind):
+		return fallback
+	if not _chunk.has(kind):
+		var o := fallback.duplicate()
+		var sh := load("res://shaders/ship_chunk.gdshader") as Shader
+		for n in by_name[kind]:
+			var a := by_name[kind][n] as ShaderMaterial
+			var m := ShaderMaterial.new()
+			m.shader = sh
+			for u in sh.get_shader_uniform_list():
+				var v: Variant = a.get_shader_parameter(u["name"])
+				if v != null:
+					m.set_shader_parameter(u["name"], v)
+			m.resource_name = n
+			hdmg.use(m)
+			mats.append(m)
+			o[n] = m
+		_chunk[kind] = o
+	return _chunk[kind]
+
 func load_data(path: String) -> bool:
 	rd = RenderingServer.get_rendering_device()
 	if rd == null or not FileAccess.file_exists(path):
@@ -125,6 +151,11 @@ func add_kind(kind: String, model: String, src: Dictionary, cap: int, shadow_mas
 		var mat := _material(src[s["mat"]])
 		mat.set_shader_parameter("near_style", 1.0 if kind in ["whale", "fly"] else (2.0 if kind == "hss" else 0.0))
 		mat.set_shader_parameter("near_k", float(NEAR_K.get(kind, 1.0)))
+		if hdmg != null:
+			hdmg.use(mat)
+		if not by_name.has(kind):
+			by_name[kind] = {}
+		by_name[kind][s["mat"]] = mat
 		var mesh := _dummy()
 		mesh.surface_set_material(0, mat)
 		var c := clampi(int(s["count"]) * 5 + cap * 6 + 6000, 256, 90000)
