@@ -74,7 +74,7 @@ export function breakMaterial(ember) {
   const aa = px.mul(0.6), a = decks(q, aa).toVar('bkA'), c = decks(q.add(vec2(ray.x.add(ray.z.mul(0.7)), ray.y).mul(0.9)), aa).toVar('bkC');
   const fire = sm(0.80, 0.86, c.y).mul(clamp(b.mul(2.2).sub(c.y.mul(6.0)).add(4.6), 0, 1)), edge = sm(0.56, 0.80, s2.w.mul(0.6).add(s.z.mul(0.5))).mul(b).mul(b), bar = mix(max(a.x, c.x.mul(0.45)), float(0.35), far);
   m.colorNode = vec4(vec3(0.075, 0.070, 0.066).mul(bar).mul(s2.x.mul(0.8).add(0.6)).add(0.004), 1); m.roughnessNode = float(0.85); m.metalnessNode = bar.mul(0.35);
-  const g = mix(a.x.mul(edge).mul(1.1).add(inv(a.x).mul(inv(c.x)).mul(fire).mul(s2.z.mul(0.9).add(0.35))), b.mul(b).mul(0.20), far).mul(sin(HDMG.now.mul(6.0).add(c.y.mul(40.0))).mul(0.15).add(0.85)).toVar('bkG'), ec = vec3(ember[0], ember[1], ember[2]);
+  const g = mix(a.x.mul(edge).mul(1.1).add(inv(a.x).mul(inv(c.x)).mul(fire).mul(sm(0.42, 0.74, s2.w.mul(0.5).add(s2.z.mul(0.5))).mul(0.85).add(0.05))), b.mul(b).mul(0.20), far).mul(sin(HDMG.now.mul(6.0).add(c.y.mul(40.0))).mul(0.15).add(0.85)).toVar('bkG'), ec = vec3(ember[0], ember[1], ember[2]);
   m.emissiveNode = mix(ec.mul(vec3(1.0, 0.55, 0.5)), mix(ec, vec3(1.0, 0.8, 0.6), 0.18), sm(0.2, 1.0, g)).mul(g);
   m.uniforms = { uBurn }; return m;
 }

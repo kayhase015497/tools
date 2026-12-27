@@ -111,7 +111,7 @@
       if (low) {
         const la = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16).setUsage(THREE.DynamicDrawUsage);
         const ld = dmgFx ? new THREE.InstancedBufferAttribute(new Float32Array(cap), 1).setUsage(THREE.DynamicDrawUsage) : null;
-        const lm = mergeParts(low.parts, (p) => (a.parts.find((q) => q.name === p.name) || a.parts[0]).material).map((p) => {
+        const lm = mergeParts(low.parts, (p) => (a.parts.find((q) => AX.is(p.material) ? q.material.name === p.material.name : q.name === p.name) || a.parts[0]).material).map((p) => {
           if (dmgFx) p.geometry.setAttribute('aDmg', ld);
           const im = new THREE.InstancedMesh(p.geometry, p.material, cap);
           im.instanceMatrix = la; im.matrixAutoUpdate = false; im.frustumCulled = false; im.count = 0; scene.add(im);

@@ -95,6 +95,7 @@ const NEAR_K = { moon: .5, xzd: .6 }, NEAR_M = { frigate: 9, cruiser: 22, hss: 3
 function prepMaterial(m, panelK) {   // sRGB 顯示色 → 線性；轉成節點材質；硬表面加程序化面板接縫
   if (LINEARIZED.has(m)) return LINEARIZED.get(m);
   if (m.name === 'v3_glass') { const g = window.SW2.nodes.glassMaterial(); g.name = m.name; LINEARIZED.set(m, g); return g; }
+  if (AX.is(m)) { const nm = window.SW2.nodes.toNode(renderer, AX.apply(m)); if (panelK && panelK < 3) window.SW2.nodes.rimize(nm); LINEARIZED.set(m, nm); return nm; }   // v3 build 82：聯軍重建模型（共用貼圖＋頂點色）
   if (m.color) { m.color.convertSRGBToLinear(); if (!(m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.01)) m.color.multiplyScalar(0.78); }   // v2：非發光面（裝甲）反照率 ×0.78
   const emissive = m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.01;
   if (m.emissive) m.emissive.convertSRGBToLinear();
@@ -103,7 +104,7 @@ function prepMaterial(m, panelK) {   // sRGB 顯示色 → 線性；轉成節點
   if (panelK && panelK < 3) window.SW2.nodes.rimize(nm);
   LINEARIZED.set(m, nm); return nm;
 }
-function prepAsset(a, panelK, kind) { a.parts.forEach((p) => { p.material = prepMaterial(p.material, panelK); if (kind && window.SW2.TIER_NAME !== 'low' && p.material.isMeshStandardNodeMaterial && p.material.name !== 'v3_glass') window.SW2.nodes.nearize(p.material, kind === 'whale' || kind === 'butterfly' ? 1 : kind === 'hss' ? 2 : 0, NEAR_K[kind] || 1, NEAR_M[kind] || 1); }); }
+function prepAsset(a, panelK, kind) { a.parts.forEach((p) => { p.material = prepMaterial(p.material, panelK); if (kind && window.SW2.TIER_NAME !== 'low' && p.material.isMeshStandardNodeMaterial && p.material.name !== 'v3_glass' && !AX.is(p.material)) window.SW2.nodes.nearize(p.material, kind === 'whale' || kind === 'butterfly' ? 1 : kind === 'hss' ? 2 : 0, NEAR_K[kind] || 1, NEAR_M[kind] || 1); }); }
 
 let fx = null, fleet = null, assets = null, tombMeshes = null, tombArms = null;
 

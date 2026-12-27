@@ -35,7 +35,7 @@
   function loadFrag(prefix, plan, assetKey) {
     const key = prefix + '_frag_' + plan;
     if (cache[key]) return cache[key];
-    const a = assets && assets[assetKey];
+    const a = assets && assets[assetKey]; if (AX.has(a)) return (cache[key] = AX.split(a, prefix, plan, key).catch((e) => { console.warn('斷片分塊失敗', key, e); return null; }));
     return (cache[key] = new Promise((resolve, reject) => {
       frameLoader().load(BASE + key + '.glb', (gltf) => {
         gltf.scene.updateMatrixWorld(true);
