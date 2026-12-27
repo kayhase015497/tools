@@ -13,8 +13,8 @@ var texs: Array[RID] = []
 var tsize := Vector2i.ZERO
 var out_tex := Texture2DRD.new()
 var quad: MeshInstance3D
-var sigma := 2.6
-var rk := Vector4(0.055, 28.0, 0.0, 0.0)          # 近距比例、上限、遠距比例、上限（公尺）
+var sigma := 2.9
+var rk := Vector4(0.075, 42.0, 0.0, 0.0)          # 近距比例、上限、遠距比例、上限（公尺）
 var rq := Vector4(3200.0, 2.4e-7, 0.012, 0.02)   # 淡出距離、深度誤差、模糊容差（相對、絕對）
 
 func _init() -> void:

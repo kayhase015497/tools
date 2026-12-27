@@ -69,8 +69,8 @@ func doom(s, src) -> void:
 			var e: Vector3 = b.hull_ext(s)
 			var p: Vector3 = s.pos + b.basis_of(s) * Vector3(randf_range(-.6, .6) * e.x, randf_range(-.5, .7) * e.y, randf_range(-.85, .85) * e.z)
 			var r := clampf(s.rad * .16, 14.0, 110.0) * randf_range(.8, 1.3)
-			Explosion.spawn(b, p, r, s.side, -1, false)
-			b.fxc.boom(p, s.vel, r * 1.2, 1.4, s.side)
+			Explosion.spawn(b, p, r, s.side, -1, false, b.hull_out(s, p))
+			b.fxc.boom(p, s.vel + b.hull_out(s, p) * r * 0.8, r * 1.2, 1.4, s.side)
 			for k in range(16):
 				b.fxc.emit(p, FxCore.rdir() * r * randf_range(1.0, 3.5) + s.vel, Color(3, 1.6, .5) if s.side == 0 else Color(1.7, .7, 3), r * .05, randf_range(.6, 1.6), 1.0, 3)
 			light(p, Color(1, .6, .3) if s.side == 0 else Color(.7, .4, 1), r * 9.0, 9.0, .6)

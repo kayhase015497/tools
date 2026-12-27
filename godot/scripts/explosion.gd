@@ -108,9 +108,11 @@ const VARIANTS := [
 
 ## style 0＝橘色火焰（聯軍艦艇被擊毀）、1＝紫色焰（反物質軍團艦艇被擊毀）、2＝先橘後紫（聯軍飛彈命中反物質軍團艦艇）
 ## variant：0~4 指定變體，-1＝隨機；每次還會對顏色、尺寸做小幅亂數，所以同一種也不會長得一樣。
-static func spawn(parent: Node, pos: Vector3, size: float, style: int = 0, variant: int = -1, allow_chain: bool = true) -> Node3D:
+## out：噴發方向（單位向量；零＝四面八方）。打在艦體上＝外殼法線，空中爆＝飛行方向。只決定生成時的初速，之後由顯示卡推算，不耗效能
+static var vent := true   # 退回用：設 false 就恢復成四面八方
+static func spawn(parent: Node, pos: Vector3, size: float, style: int = 0, variant: int = -1, allow_chain: bool = true, out: Vector3 = Vector3.ZERO) -> Node3D:
 	if core != null:
-		return _spawn_core(parent, pos, size, style, variant, allow_chain)
+		return _spawn_core(parent, pos, size, style, variant, allow_chain, out if vent else Vector3.ZERO)
 	_prep()
 	var purple := style == 1
 	var shift := 1.0 if style == 2 else 0.0
@@ -360,7 +362,8 @@ static func get_tree_delay(node: Node, sec: float, fn: Callable) -> void:
 
 # ───────────── Build 50：流體模擬版 ─────────────
 ## 主體一團＋錯時副團（流體序列圖）＋曳光火花＋火星＋餘燼＋震波＋翻滾碎片＋短命光源。八種性格沿用 VARIANTS。
-static func _spawn_core(parent: Node, pos: Vector3, size: float, style: int, variant: int, allow_chain: bool) -> Node3D:
+static func _spawn_core(parent: Node, pos: Vector3, size: float, style: int, variant: int, allow_chain: bool, out: Vector3) -> Node3D:
+	var dirv := out.length_squared() > 0.25
 	var V: Dictionary = VARIANTS[variant if variant >= 0 else randi() % VARIANTS.size()]
 	var crowd := active_count
 	var lod := clampf(_lod_for(parent, pos, size) * density, 0.15, 1.6) * (0.6 if crowd > 14 else 1.0) * (0.6 if crowd > 28 else 1.0)
@@ -371,14 +374,21 @@ static func _spawn_core(parent: Node, pos: Vector3, size: float, style: int, var
 	var ring: bool = V.get("ring", false)
 	var jets: int = V.get("jets", 0)
 	var delay: float = V.get("delay", 0.0)
-	var jd := FxCore.rdir()
+	var jd := FxCore.cone(out, 20.0) if dirv else FxCore.rdir()
 	var lt := 1.5 * sqrt(maxf(size, 25.0) / 25.0) * (0.8 + float(V["fire_life"]) * 0.25)
 	var rr_ := size * (0.72 + float(V["fire_size"]) * 0.22)
 	var chain: int = V["chain"]
 	var extra := roundi((4.0 if chain > 0 else (3.0 if int(V["fire_n"]) > 12 else 2.0)) * (0.5 if size < 60.0 else 1.4) * (0.5 if crowd > 20 else 1.0))
-	core.boom(pos, Vector3.ZERO, rr_, lt, style, delay, float(V["light"]))
+	if dirv:
+		extra = maxi(extra - 2, 0)   # 煙柱取代部分副團，總數不要多太多
+	core.boom(pos, out * size * 0.5, rr_, lt, style, delay, float(V["light"]))
+	if dirv:   # 煙柱：沿噴發方向連續噴出，越遠越小、越晚
+		var np := (3 if size < 60.0 else 5) - (1 if crowd > 20 else 0)
+		for i in range(np):
+			var f := (float(i) + 0.6) / float(np)
+			core.boom(pos + out * size * 0.2, FxCore.cone(out, 24.0) * size * lerpf(0.9, 2.3, f), rr_ * lerpf(0.72, 0.42, f), lt * randf_range(1.0, 1.35), style, delay + randf_range(0.0, 0.12) + 0.10 * float(np - 1 - i), 0.85)
 	for i in range(extra):
-		var p := FxCore.cone(jd, 26.0) if jet else FxCore.rdir()
+		var p := FxCore.cone(jd, 26.0) if jet else FxCore.half(out)
 		core.boom(pos + p * size * randf_range(0.35, 0.85), p * size * (0.75 if jet else 0.18) * randf_range(0.6, 1.0), rr_ * randf_range(0.42, 0.72), lt * randf_range(0.7, 1.0), style, delay + randf_range(0.05, 0.8 if chain > 0 else 0.35))
 	if ring and crowd < 20:
 		var e1 := jd.cross(Vector3.UP if absf(jd.y) < 0.9 else Vector3.RIGHT).normalized()
@@ -401,9 +411,9 @@ static func _spawn_core(parent: Node, pos: Vector3, size: float, style: int, var
 	var lilac := Color(1.0, 0.55, 0.95) if purple else (Color(0.85, 0.65, 1.0) if style == 2 else Color(1.0, 0.86, 0.6))
 	var jv: Array[Vector3] = []
 	for j in range(jets):
-		jv.append(FxCore.rdir())
+		jv.append(FxCore.half(out))
 	for i in range(ns):
-		var d := FxCore.cone(jv[i % jets], 14.0) if jets > 0 else (FxCore.cone(jd, 22.0) if jet else FxCore.rdir())
+		var d := FxCore.cone(jv[i % jets], 14.0) if jets > 0 else (FxCore.cone(jd, 22.0) if jet else FxCore.half(out))
 		var dist := size * float(V["spark_sp"]) * randf_range(0.5, 1.9)
 		core.beam(pos, pos + d * dist, (lilac if i % 2 == 1 else gold) * randf_range(1.0, 1.9), maxf(0.10, size * 0.0042) * randf_range(0.6, 1.4), randf_range(0.5, 1.3), size * 0.17 * float(V["spark_len"]) * randf_range(0.6, 1.4), delay + randf_range(0.0, 0.12) + (0.35 if style == 2 and i % 2 == 1 else 0.0), 1.2)
 	# 火星與餘燼
@@ -425,8 +435,8 @@ static func _spawn_core(parent: Node, pos: Vector3, size: float, style: int, var
 		var dm := ParticleProcessMaterial.new()
 		dm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
 		dm.emission_sphere_radius = size * 0.4
-		dm.direction = Vector3.ZERO
-		dm.spread = 180.0
+		dm.direction = out
+		dm.spread = 65.0 if dirv else 180.0
 		dm.initial_velocity_min = size * 0.15
 		dm.initial_velocity_max = size * 1.1
 		dm.gravity = Vector3.ZERO
