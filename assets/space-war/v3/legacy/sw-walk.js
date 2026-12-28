@@ -4,7 +4,10 @@
  * cabin：飛行與戰鬥中也能起身，走進座椅後方的小艙；戰機保持航向，但不能操作任何東西，敵人照樣會打你。
  * 位置：bay 用軌道座標、cabin 用近身座標（眼睛基準點為原點）。碰撞是手寫的方塊與圓柱。 */
 'use strict';
-const WALK = { on: false, mode: '', st: '', t: 0, p: new THREE.Vector3(), n: new THREE.Vector3(), yaw: 0, pitch: 0, vx: 0, vz: 0, bob: 0, dist: 0, run: 0, roll: 0, hot: null };
+const WALK = { on: false, mode: '', st: '', t: 0, p: new THREE.Vector3(), n: new THREE.Vector3(), yaw: 0, pitch: 0, vx: 0, vz: 0, run: 0, hot: null, g: GAIT.make(), hw: 0 };
+/* build 87：站姿的身體與雙腿（低頭看得到）。腳踩在哪由 sw-gait.js 決定，這裡只負責擺位 */
+const WALKER = { g: null, n: {} };
+function walkerInit() { return CABIN.load('walker_v3.glb', null, { shadow: true }).then((r) => { WALKER.g = r.scene; WALKER.n = r.nodes; for (const k in r.nodes) { const n = r.nodes[k]; if (/^(Torso|Pelvis|(Thigh|Shin|Foot)_[LR])$/.test(k)) { n.removeFromParent(); WALKER.g.add(n); n.matrixAutoUpdate = false; shadowProxy(n, []); } } r.scene.visible = false; cockScene.add(r.scene); }).catch((e) => console.warn('身體模型載入失敗', e)); }
 const EYE_H = 1.68, BAY_BOX = [   // [x0, x1, z0, z1]：軌道座標
   [-14.5, -12.9, -303.8, -302.2], [12.9, 15.0, -303.8, -302.2], [-14.5, -12.9, -333.8, -332.2], [12.9, 15.0, -333.8, -332.2],
   [-34.4, -31.6, -303.4, -297.6], [-31.4, -29.0, -301.6, -298.4], [31.5, 34.5, -354.5, -351.5], [28.7, 31.3, -355.3, -352.7], [-15.2, -11.8, -355.2, -352.8], [12.8, 15.2, -356.2, -353.8],
@@ -15,9 +18,9 @@ const BAY_CYL = [[-22, -297.5, 2.75]];
 const bayFloorY = (x, z) => RAIL.bayFloor + (Math.abs(x) < 9.8 && Math.abs(z + 318) < 13.5 ? .51 : 0);
 function walkStart() {
   const L = LAUNCH, P = player; if (WALK.on || P.dead || DYING.on || cam.mode !== 'cockpit' || !HANDS.ready) return false; const bay = L.on; if (bay && L.st !== 'parked') return false; if (!bay && (!CABIN.aft || G.doom > 0)) return false;
-  Object.assign(WALK, { on: true, mode: bay ? 'bay' : 'cabin', st: 'rise', t: 0, yaw: 0, pitch: 0, vx: 0, vz: 0, bob: 0, run: 0, hot: null }); LAND.req = LAND.auto = false; input.lmb = input.rmb = false; POV.free = false; HANDS.acts.length = 0; cockScene.add(HANDS.root); FPVAudio.play('harness', { vol: .9, wet: .05 }); if (bay) { FPVAudio.play('canopy', { vol: .9, wet: .1, extra: .35 }); if (!CABIN.ladder.parent || CABIN.ladder.parent !== cockScene) cockScene.add(CABIN.ladder); CABIN.ladder.position.set(1.02, -.12, .35); CABIN.ladder.rotation.y = Math.PI / 2; } return true;
+  Object.assign(WALK, { on: true, mode: bay ? 'bay' : 'cabin', st: 'rise', t: 0, yaw: 0, pitch: 0, vx: 0, vz: 0, run: 0, hot: null, g: GAIT.make(), hw: 0 }); LAND.req = LAND.auto = false; input.lmb = input.rmb = false; POV.free = false; HANDS.acts.length = 0; cockScene.add(HANDS.root); FPVAudio.play('harness', { vol: .9, wet: .05 }); if (bay) { FPVAudio.play('canopy', { vol: .9, wet: .1, extra: .35 }); if (!CABIN.ladder.parent || CABIN.ladder.parent !== cockScene) cockScene.add(CABIN.ladder); CABIN.ladder.position.set(1.02, -.12, .35); CABIN.ladder.rotation.y = Math.PI / 2; } return true;
 }
-function walkEnd() { if (!WALK.on) return; WALK.on = false; cockRoot.add(HANDS.root); HANDS.root.position.set(0, 0, 0); HANDS.root.quaternion.identity(); HANDS.shoulder = null; if (CABIN.ladder) CABIN.ladder.visible = false; if (HOLO.g) HOLO.g.visible = false; launchMe(false); povReset(); }
+function walkEnd() { if (!WALK.on) return; WALK.on = false; cockRoot.add(HANDS.root); HANDS.root.position.set(0, 0, 0); HANDS.root.quaternion.identity(); HANDS.shoulder = null; for (const k of ['L', 'R']) HANDS.side[k].pv = null; if (WALKER.g) WALKER.g.visible = false; if (CABIN.ladder) CABIN.ladder.visible = false; if (HOLO.g) HOLO.g.visible = false; launchMe(false); povReset(); }
 /* 起身／坐下的路徑（近身座標）：[時間比例, x, y, z, 偏航, 俯仰] */
 const PATH_BAY = [[0, 0, 0, 0, 0, 0], [.22, 0, .30, -.06, .25, .30], [.45, .62, .62, .10, .9, .55], [.62, 1.35, .30, .35, -1.45, .55], [.90, 1.75, -2.6, .35, -1.5, .15], [1, 2.3, 0, .35, -1.4, 0]], PATH_CAB = [[0, 0, 0, 0, 0, 0], [.25, 0, .30, .02, .1, .25], [.6, .05, .56, -.62, .9, .35], [1, 0, .52, -1.12, 2.6, .05]];
 function walkPath(P_, u, endY) { let i = 0; while (i < P_.length - 2 && u > P_[i + 1][0]) i++; const a = P_[i], b = P_[i + 1], k = smooth(clamp((u - a[0]) / (b[0] - a[0]), 0, 1)), y = (q) => (q === P_[P_.length - 1] && endY != null ? endY : q[2]); return [lerp(a[1], b[1], k), lerp(y(a), y(b), k), lerp(a[3], b[3], k), lerp(a[4], b[4], k), lerp(a[5], b[5], k)]; }
@@ -35,26 +38,52 @@ function walkStep(dt) {
     p.x = clamp(p.x, -35.2, 35.9); p.z = clamp(p.z, -358.4, -293.2); const R = .38; for (const b of BAY_BOX) if (p.x > b[0] - R && p.x < b[1] + R && p.z > b[2] - R && p.z < b[3] + R) { const d = [p.x - b[0] + R, b[1] + R - p.x, p.z - b[2] + R, b[3] + R - p.z], m = Math.min(...d), i = d.indexOf(m); if (i === 0) p.x = b[0] - R; else if (i === 1) p.x = b[1] + R; else if (i === 2) p.z = b[2] - R; else p.z = b[3] + R; }
     for (const c of BAY_CYL) walkPush(p, c[0], c[1], c[2]); for (const c of HANGAR.carts) walkPush(p, c.c.position.x, c.c.position.z, 2.1); p.y += (bayFloorY(p.x, p.z) + EYE_H - p.y) * Math.min(1, dt * 12);
   } else { p.z = clamp(p.z, -3.3, -.82); const w = p.z > -1.42 ? .46 : p.z > -2.05 ? .30 : .20; p.x = clamp(p.x, -Math.min(w, .32), w); p.y = .52; }
-  const v = Math.hypot(W_.vx, W_.vz); W_.dist += v * dt; W_.bob += v * dt * (v > 3 ? 1.55 : 2.1); const stride = v > 3 ? 1.35 : .82; if (W_.dist > stride) { W_.dist = 0; FPVAudio.play('step', { vol: bay ? .45 + W_.run * .3 : .3, wet: bay ? .25 : .05, rate: 1 + W_.run * .06 }); }
+  const g = GAIT.step(W_.g, dt, p.x, p.z, W_.yaw, W_.vx, W_.vz, W_.run); if (g.strikes || g.soft) FPVAudio.play('step', { vol: (bay ? .45 + W_.run * .3 : .3) * (g.strikes ? 1 : .45), wet: bay ? .25 : .05, rate: 1 + W_.run * .06 });   // 腳步聲＝腳真的著地的那一刻
   if (bay) { const h = L.st0; if (h && G.t - (h.hitT || -9) < .12 && Math.random() < .10) cam.shake = Math.max(cam.shake, rnd(.12, .4)); walkHot(); }
 }
 function walkPush(p, x, z, r) { const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz); if (d < r && d > 1e-4) { p.x = x + dx / d * r; p.z = z + dz / d * r; } }
 const _wq = new THREE.Quaternion(), _we = new THREE.Euler(0, 0, 0, 'YXZ');
 function walkCamera(dt) {   // 取代 povApply 的結果：兩台相機一起放到走路的位置
-  const W_ = WALK, L = LAUNCH, a = launchAnchor(), free = W_.st === 'free', b = free ? W_.bob : 0, am = POV.k * (free ? Math.min(1, Math.hypot(W_.vx, W_.vz) / 2) : 0), sh = Math.min(1, cam.shake) * POV.shakeK; if (free) { if (W_.mode === 'bay') W_.n.set(W_.p.x - L.x - a.x, W_.p.y - L.y - a.y, W_.p.z - L.z - a.z); else W_.n.copy(W_.p); }
-  const ph = b * Math.PI, up = Math.abs(Math.sin(ph)) * (.022 + W_.run * .022) * am, side = Math.sin(ph) * (.012 + W_.run * .010) * am; _we.set(W_.pitch + Math.cos(ph * 2) * .0022 * am + povNoise(POV.t * 23, 3) * sh * .02, W_.yaw + povNoise(POV.t * 21, 5) * sh * .02, side * .5); _wq.setFromEuler(_we); const c = Math.cos(W_.yaw), s = Math.sin(W_.yaw);
-  cockCam.position.set(W_.n.x + c * side, W_.n.y + up + povNoise(POV.t * 1.4, 1) * .002 + povNoise(POV.t * 33, 7) * sh * .03, W_.n.z - s * side); if (W_.mode === 'cabin') cockCam.position.add(POV.pos); cockCam.quaternion.copy(_wq).multiply(POV_FLIP); camera.position.copy(cockCam.position).add(a).applyQuaternion(player.q).add(player.pos); camera.quaternion.copy(player.q).multiply(cockCam.quaternion);
-  // 手臂跟著身體走
-  HANDS.root.position.copy(cockCam.position); _we.set(W_.pitch * .72, W_.yaw, 0); HANDS.root.quaternion.setFromEuler(_we);
+  const W_ = WALK, L = LAUNCH, a = launchAnchor(), free = W_.st === 'free', g = W_.g, am = free ? POV.k : 0, sh = Math.min(1, cam.shake) * POV.shakeK; if (free) { if (W_.mode === 'bay') W_.n.set(W_.p.x - L.x - a.x, W_.p.y - L.y - a.y, W_.p.z - L.z - a.z); else W_.n.copy(W_.p); }
+  _we.set(W_.pitch + g.pitch * am + povNoise(POV.t * 23, 3) * sh * .02, W_.yaw + g.look * am + povNoise(POV.t * 21, 5) * sh * .02, g.roll * am); _wq.setFromEuler(_we);
+  const c = Math.cos(W_.yaw), s = Math.sin(W_.yaw), nod = free ? Math.max(0, W_.pitch) : 0, fwd = nod * .085 + (free ? g.lean * .25 : 0);   // 低頭時脖子往前彎，眼睛跟著往前
+  cockCam.position.set(W_.n.x + c * g.side * am + s * fwd, W_.n.y + g.up * am - nod * nod * .022 + povNoise(POV.t * 1.4, 1) * .002 + povNoise(POV.t * 33, 7) * sh * .03, W_.n.z - s * g.side * am + c * fwd); if (W_.mode === 'cabin') cockCam.position.add(POV.pos); cockCam.quaternion.copy(_wq).multiply(POV_FLIP); camera.position.copy(cockCam.position).add(a).applyQuaternion(player.q).add(player.pos); camera.quaternion.copy(player.q).multiply(cockCam.quaternion);
+  // 手臂與身體掛在軀幹上，不跟著低頭抬頭轉
+  HANDS.root.position.set(W_.n.x + c * g.side, W_.n.y + g.up, W_.n.z - s * g.side); if (free) _we.set(g.lean * .6, g.body, 0); else _we.set(W_.pitch * .72, W_.yaw, 0); HANDS.root.quaternion.setFromEuler(_we); walkBody();
+}
+const _w1 = new THREE.Vector3(), _w2 = new THREE.Vector3(), _w3 = new THREE.Vector3(), _w4 = new THREE.Vector3(), _w5 = new THREE.Vector3(), _w6 = new THREE.Vector3();
+/* 骨頭：樞紐在 a，-Y 指向 b，+Z 盡量朝 f */
+function walkBone(n, a, b, f) { _w4.copy(a).sub(b).normalize(); _w5.crossVectors(_w4, f).normalize(); _w6.crossVectors(_w5, _w4); n.matrix.makeBasis(_w5, _w4, _w6).setPosition(a); n.matrixWorldNeedsUpdate = true; }
+function walkBody() {
+  const W_ = WALK, B = WALKER.g, N = WALKER.n, g = W_.g; if (!B) return; B.visible = W_.st === 'free' && W_.mode === 'bay' && !g.first; if (!B.visible) return;
+  B.position.set(W_.n.x - W_.p.x, W_.n.y - EYE_H, W_.n.z - W_.p.z); const sb = Math.sin(g.body), cb = Math.cos(g.body), at = (x, y, z) => _w1.set(W_.p.x + cb * x + sb * z, y, W_.p.z - sb * x + cb * z);
+  const pose = (n, y, yaw, lean, drop) => { _we.set(lean, yaw, 0); n.matrix.makeRotationFromEuler(_we).setPosition(at(g.side, y, GAIT.PZ)); n.matrixWorldNeedsUpdate = true; };
+  pose(N.Pelvis, g.pelvisY, g.body + g.pelvisYaw, g.lean * .4); pose(N.Torso, GAIT.HIP + g.up * .5 + (g.pelvisY - GAIT.HIP) * .55, g.body + g.torsoYaw * .6, g.lean * .8);
+  for (const k of ['L', 'R']) { const F = g[k], fy = g.body * 1 + GAIT.wrap(F.yaw - g.body) * .5; const H = _w1.set(F.hip[0], F.hip[1], F.hip[2]), K = _w2.set(F.k[0], F.k[1], F.k[2]), f = _w3.set(Math.sin(fy), 0, Math.cos(fy)); walkBone(N['Thigh_' + k], H, K, f); walkBone(N['Shin_' + k], K, _w1.set(F.a[0], F.a[1], F.a[2]), f); _we.set(F.toe, F.yaw, 0); N['Foot_' + k].matrix.makeRotationFromEuler(_we).setPosition(_w1); N['Foot_' + k].matrixWorldNeedsUpdate = true; }
 }
 function walkVisual() {   // 每幀（frameUpdate）：決定座艙、機外、後艙、全像桌的顯示
   if (CABIN.aft) CABIN.aft.visible = (WALK.on && WALK.mode === 'cabin') || Math.abs(POV.look.y) > .7 || DYING.on; if (!WALK.on) return; const bay = WALK.mode === 'bay';
   if (bay) { const u = WALK.st === 'free' ? 1 : (WALK.st === 'rise' ? 1 : -1) * WALK.t / 3.8 + (WALK.st === 'rise' ? 0 : 1), out = u > .50; if (out) { cockRoot.visible = false; launchMe(true); } CABIN.ladder.visible = out; for (const m of GLASS.meshes) m.visible = false; holoUpdate(); } HANDS.root.visible = true;
 }
-/* 走路時的手：自然擺動，跑步時收肘握拳 */
+/* 走路時的手（build 87）：由肩、肘、腕的角度往下推（角度來自步態），不是直接移動手掌。爬梯時雙手扶著兩側扶手 */
+const _wd1 = new THREE.Vector3(), _wd2 = new THREE.Vector3(), _wd3 = new THREE.Vector3(), _wcur = new Array(16);
 function walkHands(dt) {
-  const W_ = WALK, v = W_.st === 'free' ? Math.min(1, Math.hypot(W_.vx, W_.vz) / 2) : .3, r = W_.run, ph = W_.bob * Math.PI; if (!HANDS.shoulder) HANDS.shoulder = V3n(0, .02, .02);
-  for (const s of ['R', 'L']) { const S = HANDS.side[s], g = s === 'R' ? -1 : 1, sw = Math.sin(ph + (g > 0 ? Math.PI : 0)) * v; _hs1.splay = 0; freePose(_hs1, g * lerp(.27, .19, r) + sw * g * -.015, lerp(-.43, -.31, r) + Math.abs(sw) * lerp(.02, .06, r), lerp(.36, .42, r) + sw * lerp(.13, .17, r), [g * -.12, lerp(-.45, .55, r) + sw * .25, lerp(.88, .75, r)], [g * .95, lerp(.25, .15, r), .1], r > .5 ? 'fist' : 'relax'); const a = 1 - Math.exp(-dt * 14); S.pos.lerp(_hs1.pos, a); S.q.slerp(_hs1.q, a); for (let i = 0; i < 16; i++) S.cur[i] += (_hs1.cur[i] - S.cur[i]) * a; S.splay = 0; solveArm(s, S); }
+  const W_ = WALK, g = W_.g, free = W_.st === 'free', r = free ? g.arm.L.run || 0 : 0; if (!HANDS.shoulder) HANDS.shoulder = V3n(); const S0 = HANDS.shoulder.set(0, free ? .02 + r * .10 : .02, free ? .01 + r * .09 : .02); W_.hw = free ? Math.min(1, W_.hw + dt / .45) : 0;
+  const u = free ? 1 : (W_.st === 'rise' ? 1 : -1) * W_.t / (W_.mode === 'bay' ? 3.8 : 1.7) + (W_.st === 'rise' ? 0 : 1), rail = !free && W_.mode === 'bay' ? smooth(clamp((u - .50) / .10, 0, 1)) * (1 - smooth(clamp((u - .88) / .08, 0, 1))) : 0;
+  for (const s of ['R', 'L']) {
+    const S = HANDS.side[s], sg = s === 'R' ? -1 : 1, q = g.arm[s]; _hs1.splay = 0;
+    if (free && q.sh !== undefined) {
+      const ty = g.torsoYaw, sx = sg * .205, X = sx * Math.cos(ty) + S0.x, Z = -.05 - sx * Math.sin(ty) + S0.z, Y = -.265 + S0.y, fo = q.sh + q.el; _wd1.set(sg * Math.sin(q.out), -Math.cos(q.sh), Math.sin(q.sh)).normalize(); _wd2.set(-sg * Math.sin(q.inn), -Math.cos(fo), Math.sin(fo)).normalize();
+      S.pv = S.pv || V3n(); S.pv.copy(_wd1); _hs1.pos.set(X, Y, Z).addScaledVector(_wd1, GAIT.ARM_U).addScaledVector(_wd2, GAIT.ARM_F); _wd3.set(sg, .10 + .25 * r, .28 * (1 - r)); _wd2.addScaledVector(_wd3, -Math.sin(q.wr)); handQuat(_wd2, _wd3, _hs1.q); for (let i = 0; i < 16; i++) _wcur[i] = lerp(CURL.relax[i], CURL.fist[i], r * .84); _hs1.cur = _wcur;
+    } else {
+      S.pv = null; freePose(_hs1, sg * .25, -.44, .33, [sg * -.12, -.45, .88], [sg * .95, .25, .1], 'relax');
+      if (rail > 0) {   // 雙手順著梯子兩側的扶手往下滑：扶手的位置與斜度同 build_aft.py 的 Ladder
+        const p0 = _wd3.copy(_hs1.pos), q0 = _wq.copy(_hs1.q), y = HANDS.root.position.y - .30, yl = y + .12; _iq.copy(HANDS.root.quaternion).invert(); _wd1.set(1.02 + .14 - yl * .1014, y, .35 + sg * .20).sub(HANDS.root.position).applyQuaternion(_iq); _wd2.set(-.1014, 1, 0).normalize().applyQuaternion(_iq);
+        const px = p0.x, py = p0.y, pz = p0.z; gripPose(s, _wd1, _wd2, .30, .16, _hs1); _hs1.pos.set(lerp(px, _hs1.pos.x, rail), lerp(py, _hs1.pos.y, rail), lerp(pz, _hs1.pos.z, rail)); _hs1.q.slerpQuaternions(q0, _hs1.q, rail); if (rail > .4) _hs1.cur = CURL.grip;
+      }
+    }
+    const a = free ? 1 - Math.exp(-dt * lerp(9, 60, W_.hw)) : 1 - Math.exp(-dt * lerp(12, 45, rail)); S.pos.lerp(_hs1.pos, a); S.q.slerp(_hs1.q, a); for (let i = 0; i < 16; i++) S.cur[i] += (_hs1.cur[i] - S.cur[i]) * (1 - Math.exp(-dt * 12)); S.splay = 0; solveArm(s, S);
+  }
 }
 /* ── 互動點 ── */
 const WALK_STR = {

@@ -26,6 +26,8 @@ class HandSide:
 	var cur: Array = []
 	var splay := 0.0
 	var pole := 0.55
+	var pv := Vector3.ZERO      # 走路時直接指定上臂方向（零＝用 pole）
+	var twist := 0.0            # 走路時軀幹扭轉，肩膀跟著前後移
 	var E := Vector3.ZERO
 
 class Pose:   # 動作函式改寫的目標；cur 是 null 表示不動手指
@@ -150,7 +152,7 @@ func _solve(S: HandSide) -> void:
 				D = D.translated_local(Vector3(0, 0, float(((HF[i][1] if i < 4 else HT[1]) as Array)[j - 1])))
 			D.basis = D.basis * Basis(Vector3.RIGHT, S.cur[i * 3 + j])
 			_bone(nm, D)
-	var sh := Vector3(sg * .205, -.265, -.05) + shoulder
+	var sh := Vector3(sg * .205 * cos(S.twist), -.265, -.05 - sg * .205 * sin(S.twist)) + shoulder
 	var d := S.pos - sh
 	var L := maxf(d.length(), 0.001)
 	var st := maxf(1.0, L / (ARM_U + ARM_F - .004))
@@ -158,7 +160,7 @@ func _solve(S: HandSide) -> void:
 	var f := ARM_F * st
 	d /= L
 	var a := clampf((u * u + L * L - f * f) / (2.0 * u * L), -1.0, 1.0)
-	var pole := Vector3(sg * S.pole, -1, -.15)
+	var pole := S.pv if S.pv != Vector3.ZERO else Vector3(sg * S.pole, -1, -.15)
 	pole = (pole - d * pole.dot(d)).normalized()
 	S.E = sh + d * (u * a) + pole * (u * sqrt(1.0 - a * a))
 	var z := (S.pos - S.E).normalized()

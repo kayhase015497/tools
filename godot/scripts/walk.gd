@@ -28,9 +28,12 @@ var n := Vector3.ZERO
 var yaw := 0.0
 var pitch := 0.0
 var vel := Vector2.ZERO
-var bob := 0.0
-var dist := 0.0
 var run := 0.0
+var g := Gait.new()
+var hw := 0.0
+var wk := {}                   # 站姿的身體與雙腿：名稱 → 節點（build 87）
+var wk_root: Node3D
+var wk_l: Array = []            # 只照手臂與身體的補光（機庫牆面的光是烘好的，照不到會動的東西）
 var hot = null
 var cam_t := Transform3D.IDENTITY
 var aft: Node3D
@@ -72,6 +75,22 @@ func _init(battle) -> void:
 		var m := q.find_child("D_Msl", true, false) as Node3D
 		drones.append({"g": q, "L": q.find_child("D_ArmL", true, false), "R": q.find_child("D_ArmR", true, false), "M": m, "my": m.position.y, "sw": Vector2.ZERO, "ph": i * 2.1})
 	dr.free()
+	wk_root = c.part("walker", c.vp)
+	for nm in ["Torso", "Pelvis", "Thigh_L", "Thigh_R", "Shin_L", "Shin_R", "Foot_L", "Foot_R"]:
+		var q := wk_root.find_child(nm, true, false) as Node3D
+		q.get_parent().remove_child(q)
+		wk_root.add_child(q)
+		wk[nm] = q
+	wk_root.visible = false
+	for nd in [wk_root, c.hands_node]:
+		for q in (nd as Node).find_children("*", "MeshInstance3D", true, false):
+			(q as VisualInstance3D).layers |= 1 << 19
+	for q in [Color("e6eeff"), Color("9fc4ff")]:
+		var l := c._omni(Vector3.ZERO, q, 0.0, 4.5)
+		l.light_cull_mask = 1 << 19
+		l.light_specular = .4
+		l.visible = false
+		wk_l.append(l)
 	for q in [Vector3(0, .85, -1.6), Vector3(.1, .8, -3.0)]:
 		var l := c._omni(q, Color("bfe8ff"), 0.0, 3.2)
 		lamps.append(l)
@@ -115,8 +134,9 @@ func start() -> bool:
 	yaw = 0.0
 	pitch = 0.0
 	vel = Vector2.ZERO
-	bob = 0.0
 	run = 0.0
+	g = Gait.new()
+	hw = 0.0
 	hot = null
 	L.req = false
 	L.auto = false
@@ -136,6 +156,12 @@ func end() -> void:
 	c.root.add_child(c.hands_node)
 	c.hands_node.transform = Transform3D.IDENTITY
 	c.hands.shoulder = Vector3.ZERO
+	for s in ["R", "L"]:
+		c.hands.side[s].pv = Vector3.ZERO
+		c.hands.side[s].twist = 0.0
+	wk_root.visible = false
+	for l in wk_l:
+		l.visible = false
 	ladder.visible = false
 	c.root.visible = true
 	for g in c.glass_meshes:
@@ -230,12 +256,9 @@ func step(dt: float) -> void:
 		var w := .46 if p.z > -1.42 else (.30 if p.z > -2.05 else .20)
 		p.x = clampf(p.x, -minf(w, .32), w)
 		p.y = .52
-	var v := vel.length()
-	dist += v * dt
-	bob += v * dt * (1.55 if v > 3.0 else 2.1)
-	if dist > (1.35 if v > 3.0 else .82):
-		dist = 0.0
-		snd("step", .45 + run * .3 if bay else .3)
+	g.step(dt, p.x, p.z, yaw, vel.x, vel.y, run)
+	if g.strikes + g.soft > 0:   # 腳步聲＝腳真的著地的那一刻
+		snd("step", (.45 + run * .3 if bay else .3) * (1.0 if g.strikes > 0 else .45))
 	if bay:
 		hot = null
 		var bd := 1e9
@@ -320,35 +343,99 @@ func view(dt: float) -> void:
 			g.visible = false
 		_holo()
 	var P := c.pov
-	var am := P.k * (minf(1.0, vel.length() / 2.0) if st == "free" else 0.0)
+	var free := st == "free"
+	var am := P.k if free else 0.0
 	var sh := minf(1.0, b.cam_shake) * P.shake_k
-	var ph := (bob if st == "free" else 0.0) * PI
-	var up := absf(sin(ph)) * (.022 + run * .022) * am
-	var sd := sin(ph) * (.012 + run * .010) * am
-	var pos := n + Vector3(cos(yaw) * sd, up + Pov.noise(P.t * 1.4, 1) * .002 + Pov.noise(P.t * 33.0, 7) * sh * .03, -sin(yaw) * sd)
+	var nod := maxf(0.0, pitch) if free else 0.0   # 低頭時脖子往前彎，眼睛跟著往前
+	var fwd := nod * .085 + (g.lean * .25 if free else 0.0)
+	var cy := cos(yaw)
+	var sy := sin(yaw)
+	var pos := n + Vector3(cy * g.side * am + sy * fwd, g.up * am - nod * nod * .022 + Pov.noise(P.t * 1.4, 1) * .002 + Pov.noise(P.t * 33.0, 7) * sh * .03, -sy * g.side * am + cy * fwd)
 	if not bay:
 		pos += P.pos
-	cam_t = Transform3D(Basis.from_euler(Vector3(pitch + cos(ph * 2.0) * .0022 * am + Pov.noise(P.t * 23.0, 3) * sh * .02, yaw + Pov.noise(P.t * 21.0, 5) * sh * .02, sd * .5), EULER_ORDER_YXZ) * Pov.FLIP, pos)
-	c.hands_node.transform = Transform3D(Basis.from_euler(Vector3(pitch * .72, yaw, 0), EULER_ORDER_YXZ), pos)
+	cam_t = Transform3D(Basis.from_euler(Vector3(pitch + g.pitch * am + Pov.noise(P.t * 23.0, 3) * sh * .02, yaw + g.look * am + Pov.noise(P.t * 21.0, 5) * sh * .02, g.roll * am), EULER_ORDER_YXZ) * Pov.FLIP, pos)
+	# 手臂與身體掛在軀幹上，不跟著低頭抬頭轉
+	var hr := Vector3(g.lean * .6, g.body, 0) if free else Vector3(pitch * .72, yaw, 0)
+	c.hands_node.transform = Transform3D(Basis.from_euler(hr, EULER_ORDER_YXZ), n + Vector3(cy * g.side, g.up, -sy * g.side))
 	_arms(dt)
+	_body()
+	for i in range(2):   # 主光在頭頂前方、輔光在另一側偏低
+		wk_l[i].visible = bay and out
+		wk_l[i].light_energy = [1.5, .7][i]
+		wk_l[i].position = n + Basis(Vector3.UP, yaw) * ([Vector3(.7, .9, .8), Vector3(-1.1, -.3, 1.0)][i] as Vector3)
 
-func _arms(dt: float) -> void:   # 走路時自然擺動，跑步時收肘握拳
-	var v := minf(1.0, vel.length() / 2.0) if st == "free" else .3
-	c.hands.shoulder = Vector3(0, .02, .02)
+## 走路時的手：由肩、肘、腕的角度往下推（角度來自步態），不是直接移動手掌。爬梯時雙手扶著兩側扶手
+func _arms(dt: float) -> void:
+	var free := st == "free"
+	var r: float = g.arm["L"].run if free else 0.0
+	var S0 := Vector3(0, .02 + r * .10, .01 + r * .09) if free else Vector3(0, .02, .02)
+	c.hands.shoulder = S0
+	hw = minf(1.0, hw + dt / .45) if free else 0.0
+	var u := 1.0 if free else (1.0 if st == "rise" else -1.0) * t / (3.8 if mode == "bay" else 1.7) + (0.0 if st == "rise" else 1.0)
+	var rail := sm((u - .50) / .10) * (1.0 - sm((u - .88) / .08)) if not free and mode == "bay" else 0.0
 	for s in ["R", "L"]:
 		var A = c.hands.side[s]
-		var g := -1.0 if s == "R" else 1.0
-		var sw := sin(bob * PI + (PI if g > 0.0 else 0.0)) * v
+		var sg := -1.0 if s == "R" else 1.0
 		var q := Hands.Pose.new()
-		Hands.free_pose(q, Vector3(g * lerpf(.27, .19, run) - sw * g * .015, lerpf(-.43, -.31, run) + absf(sw) * lerpf(.02, .06, run), lerpf(.36, .42, run) + sw * lerpf(.13, .17, run)), Vector3(-g * .12, lerpf(-.45, .55, run) + sw * .25, lerpf(.88, .75, run)), Vector3(g * .95, lerpf(.25, .15, run), .1), "fist" if run > .5 else "relax")
-		var a := 1.0 - exp(-dt * 14.0)
+		var cur: Array = Hands.CURL["relax"]
+		if free:
+			var m: Gait.Arm = g.arm[s]
+			var ty := g.torso_yaw
+			var fo := m.sh + m.el
+			var d1 := Vector3(sg * sin(m.out), -cos(m.sh), sin(m.sh)).normalized()
+			var d2 := Vector3(-sg * sin(m.inn), -cos(fo), sin(fo)).normalized()
+			A.pv = d1
+			A.twist = ty
+			q.pos = Vector3(sg * .205 * cos(ty), -.265, -.05 - sg * .205 * sin(ty)) + S0 + d1 * Gait.ARM_U + d2 * Gait.ARM_F
+			var bk := Vector3(sg, .10 + .25 * r, .28 * (1.0 - r))
+			q.q = Hands.quat(d2 - bk * sin(m.wr), bk)
+			cur = []
+			for i in range(16):
+				cur.append(lerpf(Hands.CURL["relax"][i], Hands.CURL["fist"][i], r * .84))
+		else:
+			A.pv = Vector3.ZERO
+			A.twist = 0.0
+			Hands.free_pose(q, Vector3(sg * .25, -.44, .33), Vector3(-sg * .12, -.45, .88), Vector3(sg * .95, .25, .1), "relax")
+			if rail > 0.0:   # 扶手的位置與斜度同 build_aft.py 的 Ladder
+				var X: Transform3D = c.hands_node.transform.affine_inverse()
+				var y: float = c.hands_node.position.y - .30
+				var G := Hands.Pose.new()
+				c.hands._grip(s, X * Vector3(1.02 + .14 - (y + .12) * .1014, y, .35 + sg * .20), (X.basis * Vector3(-.1014, 1, 0)).normalized(), .30, .16, G)
+				q.pos = q.pos.lerp(G.pos, rail)
+				q.q = q.q.slerp(G.q.normalized(), rail)
+				if rail > .4:
+					cur = Hands.CURL["grip"]
+		var a := 1.0 - exp(-dt * (lerpf(9.0, 60.0, hw) if free else lerpf(12.0, 45.0, rail)))
 		A.pos = A.pos.lerp(q.pos, a)
-		A.q = A.q.slerp(q.q, a).normalized()
+		A.q = A.q.slerp(q.q.normalized(), a).normalized()
 		for i in range(16):
-			A.cur[i] += (q.cur[i] - A.cur[i]) * a
+			A.cur[i] += (cur[i] - A.cur[i]) * (1.0 - exp(-dt * 12.0))
 		A.splay = 0.0
 		A.pole = .55
 		c.hands._solve(A)
+
+static func _bone(a: Vector3, z: Vector3, f: Vector3) -> Transform3D:   # 樞紐在 a，-Y 指向 z，+Z 盡量朝 f
+	var y := (a - z).normalized()
+	var x := y.cross(f).normalized()
+	return Transform3D(Basis(x, y, x.cross(y)), a)
+
+func _body() -> void:
+	wk_root.visible = st == "free" and mode == "bay" and not g.first
+	if not wk_root.visible:
+		return
+	wk_root.position = Vector3(n.x - p.x, n.y - EYE, n.z - p.z)
+	var sb := sin(g.body)
+	var cb := cos(g.body)
+	var at := func(y: float) -> Vector3: return Vector3(p.x + cb * g.side + sb * Gait.PZ, y, p.z - sb * g.side + cb * Gait.PZ)
+	wk["Pelvis"].transform = Transform3D(Basis.from_euler(Vector3(g.lean * .4, g.body + g.pelvis_yaw, 0), EULER_ORDER_YXZ), at.call(g.pelvis_y))
+	wk["Torso"].transform = Transform3D(Basis.from_euler(Vector3(g.lean * .8, g.body + g.torso_yaw * .6, 0), EULER_ORDER_YXZ), at.call(Gait.HIP + g.up * .5 + (g.pelvis_y - Gait.HIP) * .55))
+	for k in ["L", "R"]:
+		var F: Gait.Foot = g.L if k == "L" else g.R
+		var fy := g.body + Gait.wrp(F.yaw - g.body) * .5
+		var f := Vector3(sin(fy), 0, cos(fy))
+		wk["Thigh_" + k].transform = _bone(F.hip, F.k, f)
+		wk["Shin_" + k].transform = _bone(F.k, F.a, f)
+		wk["Foot_" + k].transform = Transform3D(Basis.from_euler(Vector3(F.toe, F.yaw, 0), EULER_ORDER_YXZ), F.a)
 
 func _holo() -> void:   # 戰況桌：即時的立體戰場縮影
 	var L = b.launch
