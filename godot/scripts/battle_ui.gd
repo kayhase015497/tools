@@ -557,7 +557,7 @@ const PAUSE_SPEC := {
 		["music", "Music", "slider", [0.0, 1.0, 0.05, "%d%%", 100.0]],
 		["sfx", "Sound effects", "slider", [0.0, 1.0, 0.05, "%d%%", 100.0]],
 		["voice", "Voice", "slider", [0.0, 1.0, 0.05, "%d%%", 100.0]],
-		["pilot_voice", "Pilot voice (breath, screams)", "enum", ["Male", "Female", "Off"]],
+		["pilot_voice", "Pilot breathing", "enum", ["Male", "Female", "Off"]],
 	],
 	"CONTROLS": [
 		["mouse_sens", "Mouse sensitivity", "slider", [0.3, 3.0, 0.1, "x%.1f", 1.0]],
