@@ -1,0 +1,19 @@
+/* 步態自動檢查：node gait.js [--dump 檔案]（不需要瀏覽器）
+ * 每種移動方式都驗：腳步頻率、著地腳滑動、關節上限、關節跳動、腿長不足、腳步聲次數、週期首尾相接、與畫面更新率無關 */
+const G = require('../../../assets/space-war/v3/legacy/sw-gait.js'), fs = require('fs'), D = 180 / Math.PI; let fail = 0; const dump = [];
+const CASES = { 走路: [2.1, 0, 0], 跑步: [5.6, 1, 0], 小艙慢走: [1.1, 0, 0], 後退: [2.1, 0, Math.PI], 左移: [2.1, 0, Math.PI / 2], 右前: [2.1, 0, -Math.PI / 4], 原地轉身: [0, 0, 0, 2.2], 邊走邊轉: [2.1, 0, 0, 1.5], 走跑停: 'mix' };
+for (const fps of [30, 60, 144]) for (const [name, c] of Object.entries(CASES)) {
+  const g = G.make(), dt = 1 / fps; let x = 0, z = 0, yaw = 0, vx = 0, vz = 0, run = 0, steps = 0, slip = 0, jump = {}, gap = 0, lim = 0, kneeMax = 0, elb = [9, -9], prev = null, tSteady = 0, st0 = 0; const T = name === '走跑停' ? 9 : 6, cyc = [];
+  for (let i = 0; i < T * fps; i++) {
+    const t = i * dt; let sp, rn = 0, dir = 0; if (c === 'mix') { sp = t < 2 ? 2.1 : t < 4 ? 5.6 : t < 5 ? 2.1 : t < 6 ? 0 : t < 6.3 ? 2.1 : t < 7 ? 0 : 2.1; rn = t >= 2 && t < 4 ? 1 : 0; dir = t > 7.8 ? Math.PI : 0; if (t > 5.2 && t < 5.6) yaw += dt * 3; } else { sp = t < .3 ? 0 : c[0]; rn = c[1]; dir = c[2]; yaw += (c[3] || 0) * dt; }
+    run += (rn - run) * Math.min(1, dt * 6); const s = rn ? (sp ? 2.1 + 3.5 * run : 0) : sp, a = Math.min(1, dt * 9); vx += (Math.sin(yaw + dir) * s - vx) * a; vz += (Math.cos(yaw + dir) * s - vz) * a; x += vx * dt; z += vz * dt; const was = [g.L, g.R].map((F) => [F.down, F.x, F.z]); G.step(g, dt, x, z, yaw, vx, vz, run); steps += g.strikes; if (t > 3) { st0 += g.strikes; tSteady += dt; }
+    [g.L, g.R].forEach((F, k) => { if (i && was[k][0] && F.down) slip = Math.max(slip, Math.hypot(F.x - was[k][1], F.z - was[k][2])); if (t > .5) { if (F.down) gap = Math.max(gap, F.gap); kneeMax = Math.max(kneeMax, F.knee); } }); for (const k of 'LR') { elb = [Math.min(elb[0], g.arm[k].el), Math.max(elb[1], g.arm[k].el)]; if (g.arm[k].sh <= G.LIM.shoulder[0] || g.arm[k].sh >= G.LIM.shoulder[1] || g.arm[k].el <= G.LIM.elbow[0] || g.arm[k].el >= G.LIM.elbow[1]) lim++; }
+    // 相對身體的位置與角度，用來找跳動（每秒變化量）
+    const cur = { 膝L: g.L.knee, 膝R: g.R.knee, 踝L: g.L.toe, 踝R: g.R.toe, 肩: g.arm.L.sh, 肘: g.arm.L.el, 鏡頭: g.up * 10, 骨盆: g.pelvisY * 4 }; if (prev && t > .1) for (const k in cur) { const w = Math.abs(cur[k] - prev[k]) / dt; if (w > (jump[k] || 0)) jump[k] = w; } prev = cur;
+    if (fps === 60 && t > 4) cyc.push([g.ph, g.up, g.arm.R.sh, g.arm.R.el, g.L.knee]); if (fps === 60 && i % 6 === 0) dump.push([name, i, g.ph, g.up, g.side, g.pelvisY, g.L.x, g.L.z, g.L.h, g.L.knee, g.R.x, g.R.z, g.R.toe, g.arm.L.sh, g.arm.R.el, g.torsoYaw]);
+  }
+  let loop = 0; if (Array.isArray(c) && !c[3] && c[0]) { const n = cyc.length; for (let i = 0; i < n; i++) for (let j = i + 20; j < n; j++) if (Math.abs(cyc[i][0] - cyc[j][0]) < .0015) for (let k = 1; k < 5; k++) loop = Math.max(loop, Math.abs(cyc[i][k] - cyc[j][k])); }
+  const cad = st0 / tSteady, w = [], mx = Math.max(...Object.entries(jump).filter(([k]) => !/踝/.test(k)).map(([, q]) => q)); if (slip > 1e-6) w.push('腳滑'); if (gap > .07) w.push('腿不夠長'); if (kneeMax > G.LIM.knee) w.push('膝超限'); if (lim) w.push('手臂超限'); if (mx > (c === 'mix' || c[1] ? 36 : 27)) w.push('關節跳動'); if (loop > .13) w.push('循環不連續'); if (Array.isArray(c) && c[0] >= 1 && (cad < 1.5 || cad > 3.1)) w.push('步頻不合理'); if (w.length) fail++;
+  if (fps === 60 || w.length) console.log(`${fps} ${name}：每秒 ${cad.toFixed(2)} 步　腳滑 ${(slip * 1000).toFixed(2)} mm　腿差 ${(gap * 100).toFixed(1)} cm　膝最大 ${(kneeMax * D).toFixed(0)}°　肘 ${(elb[0] * D).toFixed(0)}～${(elb[1] * D).toFixed(0)}°　最快關節 ${mx.toFixed(1)}/s（${Object.entries(jump).map(([k, q]) => k + q.toFixed(0)).join(' ')}）循環差 ${loop.toFixed(3)}  ${w.join('、') || 'OK'}`);
+}
+const i = process.argv.indexOf('--dump'); if (i > 0) fs.writeFileSync(process.argv[i + 1], JSON.stringify(dump)); console.log(fail ? `失敗 ${fail} 項` : '全部通過'); process.exit(fail ? 1 : 0);

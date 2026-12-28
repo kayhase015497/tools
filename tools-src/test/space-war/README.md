@@ -14,3 +14,7 @@
 ## WebGPU 驗證（v3 build 48 起）
 雲端容器有軟體版 WebGPU，但一輸出到畫布就會崩潰，畫到離屏目標則正常。
 - `node wgsl.js`：逐一編譯網頁 v3 的 46 個材質與後處理（WebGPU 與 WebGL2 各一次），改材質後必跑。需先在 repo 根目錄開 `python3 -m http.server 8765`。
+
+## 步態（v3 build 87 起）
+- `node gait.js [--dump 檔案]`：九種移動方式 × 30／60／144 fps，檢查腳滑、腿長、關節上限、關節跳動、循環與步頻，不需要瀏覽器。
+- `godot --headless --path godot -s tools/gait_parity.gd -- <dump 檔>`：Godot 版逐幀對照。

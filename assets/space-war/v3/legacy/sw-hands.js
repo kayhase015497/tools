@@ -29,7 +29,7 @@ function handsInit() {
   const R = {}; H_F.forEach((f, i) => chain(f[0], V3n(.03 * (1.5 - i) * .6, 0, 1).normalize(), V3n(0, 1, 0), f[1]).forEach((m, j) => { R['f' + i + '_' + j] = m; })); chain(H_T[0], H_TD, H_TU.clone(), H_T[1]).forEach((m, j) => { R['t_' + j] = m; });
   for (const s of ['R', 'L']) for (const k in R) HANDS.F0[s + '_' + k] = s === 'L' ? mir(R[k]) : R[k];
   return Promise.all([CABIN.load('hands_v3.glb', HANDS.root, { skin: true }), CABIN.load('body_v3.glb', cockRoot, { shadow: true })]).then(([h, b]) => {
-    HANDS.body = b.scene; let sk = null; h.scene.traverse((m) => { if (m.isSkinnedMesh) { sk = sk || m.skeleton; m.frustumCulled = false; m.receiveShadow = true; m.castShadow = true; m.bindMode = 'detached'; m.bindMatrix.identity(); m.bindMatrixInverse.identity(); } });
+    HANDS.body = b.scene; let sk = null; h.scene.traverse((m) => { if (m.isSkinnedMesh) { sk = sk || m.skeleton; m.frustumCulled = false; m.receiveShadow = true; m.castShadow = true; m.bindMode = 'attached'; m.bindMatrix.identity(); } });   // attached：抵消自己的世界矩陣。build 86 以前是 detached，離座後 HANDS.root 的位置被套兩次，手臂畫到兩倍遠
     h.scene.updateMatrixWorld(true); const inv = {}; sk.bones.forEach((bn, i) => { inv[bn.name] = M4().copy(sk.boneInverses[i]).invert(); }); sk.bones.forEach((bn) => { HANDS.root.add(bn); bn.matrixAutoUpdate = false; });
     for (const bn of sk.bones) { const f = HANDS.F0[bn.name]; HANDS.bones[bn.name] = { b: bn, k: f ? M4().copy(f).invert().multiply(inv[bn.name]) : inv[bn.name] }; }
     for (const s of ['R', 'L']) HANDS.side[s] = { cur: CURL.relax.slice(), pos: V3n(), q: Qn(), W: M4(), E: V3n() }; HANDS.ready = true;
@@ -50,8 +50,8 @@ function solveArm(s, S) {
   // 手指
   const c = S.cur; for (let i = 0; i < 5; i++) { let D = M4().copy(W_); for (let j = 0; j < 3; j++) { const n = i < 4 ? s + '_f' + i + '_' + j : s + '_t_' + j, F = HANDS.F0[n]; if (j === 0) { D.multiply(F); if (i < 4) D.multiply(_hm2.makeRotationY((1.5 - i) * (S.splay || 0) * -sg * -1)); else D.multiply(_hm2.makeRotationZ(c[15] * -sg)); } else D.multiply(_hm2.makeTranslation(0, 0, (i < 4 ? H_F[i][1] : H_T[1])[j - 1])); D.multiply(_hm2.makeRotationX(c[i * 3 + j])); setBone(n, D); } }
   // 肩 → 肘 → 腕
-  const sh = _ha.set(sg * .205, -.265, -.05).add(HANDS.shoulder || _hb2.set(0, 0, 0)), d = _hb2.copy(S.pos).sub(sh), L_ = d.length(), st = Math.max(1, L_ / (ARM_U + ARM_F - .004)), u = ARM_U * st, f = ARM_F * st; d.divideScalar(L_ || 1);
-  const a = clamp((u * u + L_ * L_ - f * f) / (2 * u * L_), -1, 1), pole = _hp.set(sg * (S.pole != null ? S.pole : .55), -1, -.15); pole.addScaledVector(d, -pole.dot(d)).normalize(); S.E.copy(sh).addScaledVector(d, u * a).addScaledVector(pole, u * Math.sqrt(1 - a * a));
+  const sh = _ha.set(sg * .205, -.265, -.05).add(HANDS.shoulder || _hb2.set(0, 0, 0)); if (S.pv && WALK.on) { const ty = WALK.g.torsoYaw; sh.x -= sg * .205 * (1 - Math.cos(ty)); sh.z -= sg * .205 * Math.sin(ty); } const d = _hb2.copy(S.pos).sub(sh), L_ = d.length(), st = Math.max(1, L_ / (ARM_U + ARM_F - .004)), u = ARM_U * st, f = ARM_F * st; d.divideScalar(L_ || 1);
+  const a = clamp((u * u + L_ * L_ - f * f) / (2 * u * L_), -1, 1), pole = S.pv && WALK.on ? _hp.copy(S.pv) : _hp.set(sg * (S.pole != null ? S.pole : .55), -1, -.15); pole.addScaledVector(d, -pole.dot(d)).normalize(); S.E.copy(sh).addScaledVector(d, u * a).addScaledVector(pole, u * Math.sqrt(1 - a * a));
   _hz.copy(S.pos).sub(S.E).normalize(); _hy.set(0, 1, 0).applyQuaternion(S.q).lerp(_hx.copy(pole).negate(), .35); _hy.addScaledVector(_hz, -_hy.dot(_hz)).normalize(); _hx.crossVectors(_hy, _hz); setBone(s + '_fore', _hm.makeBasis(_hx, _hy, _hz.multiplyScalar(st)).setPosition(S.pos));
   _hz.copy(S.E).sub(sh).normalize(); _hy.copy(pole).negate().lerp(_hx.set(sg, .3, 0), .5); _hy.addScaledVector(_hz, -_hy.dot(_hz)).normalize(); _hx.crossVectors(_hy, _hz); setBone(s + '_upper', _hm.makeBasis(_hx, _hy, _hz.multiplyScalar(st)).setPosition(S.E));
 }
