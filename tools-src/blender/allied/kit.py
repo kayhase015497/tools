@@ -417,6 +417,15 @@ def export(k, name, out, anchors, ao=(9., .38), step=None, seed=None):   # ao＝
             ids = np.nonzero(AT == a)[0]
             if not len(ids): continue
             sub = Kit(k.M); sub.F = [k.F[i] for i in ids]; m2, V2, C2, _ = mesh(sub, f'{name}_{a}'); setcol(m2, C2 * np.concatenate([f[st[i]:st[i + 1]] for i in ids])[:, None]); [m2.materials.append(q) for q in M4]; sc.collection.objects.link(bpy.data.objects.new(f'{name}_{a}', m2))
+    if getattr(k, 'glass', None):   # 穹頂玻璃：單層扁球殼 (x, y0, z, 半徑, 高)；材質名 v3_glass，遊戲端給玻璃著色器
+        gv, gn, gf = [], [], []
+        for cx, y0, cz, R_, H_ in k.glass:
+            nu, nv, b0 = 64, 14, len(gv)
+            for j in range(nv + 1):
+                for i in range(nu): a, e = 2 * np.pi * i / nu, np.pi / 2 * j / nv; q = V3(math.cos(a) * math.cos(e), math.sin(e), math.sin(a) * math.cos(e)); gv.append(V3(cx, y0, cz) + q * V3(R_, H_, R_)); gn.append(unit(q / V3(R_, H_, R_)))
+            for j in range(nv):
+                for i in range(nu): a, b = b0 + j * nu + i, b0 + j * nu + (i + 1) % nu; gf.append((a, a + nu, b + nu, b) if j < nv - 1 else (a, b0 + nv * nu, b))
+        g2 = bpy.data.meshes.new('GLASS'); g2.from_pydata([(p[0], -p[2], p[1]) for p in gv], [], gf); gm = bpy.data.materials.new('v3_glass'); gm.use_nodes = True; gm.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = .08; gm.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = .05; g2.materials.append(gm); g2.normals_split_custom_set_from_vertices([(q[0], -q[2], q[1]) for q in gn]); sc.collection.objects.link(bpy.data.objects.new('V3_Glass', g2))
     for src, keep in getattr(k, 'extra', []):   # 沿用原模型裡的物件（例：無畏艦的穹頂城市）
         old = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=src); new = [o for o in bpy.data.objects if o not in old]; ks = [o for o in new if o.type == 'MESH' and any(o.name.startswith(q) for q in keep)]; [(setattr(o, 'parent', None)) for o in ks]; [bpy.data.objects.remove(o, do_unlink=True) for o in new if o not in ks]
     for an, p in anchors.items(): e = bpy.data.objects.new(an, None); e.location = (p[0], -p[2], p[1]); sc.collection.objects.link(e)

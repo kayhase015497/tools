@@ -10,3 +10,4 @@
 材質只有名稱，貼圖由遊戲端掛上：網頁 `legacy/sw-ax.js`、Godot `scripts/ax_mat.gd`。
 模型預先切成 6 段（名稱結尾 `_0`～`_5`），炸斷時依 `planes.json` 的方案分組。
 - `kit.py`：建模工具（裝甲板、弧面蒙皮、刀翼、掃掠、屋頂、砲塔、天線…）。`mat=3` 是白陶瓷，自動改成大片少縫。
+- `city.py`：仙舟無畏級的穹頂城市。先跑一般版，再跑 `AX_HI=1 python ship_xzd.py … out/xzd_hi.glb`（約 2 分鐘），`install.sh` 會自動把高細節版放進 `ships.vg`。
