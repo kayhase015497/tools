@@ -231,7 +231,7 @@
       if (!ctx || ctx.state !== 'running' || muted || quiet) return; if (!vBuf[url]) { A.pilotLoad(url); return; } if (pBus === null) { pBus = ctx.createGain(); pBus.connect(voiceBus); } const t = ctx.currentTime;
       const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = vBuf[url]; s.playbackRate.value = 0.97 + Math.random() * 0.06; g.gain.value = vol; s.connect(g); g.connect(pBus); s.start(t + (delay || 0)); pLive.add(s); s.onended = () => pLive.delete(s);
     },
-    /* 駕駛的呼吸：同一時間只有一個。cut＝到點時蓋掉前一個（倒抽氣、最後一口氣）；否則接在前一個後面，若前面還要喘很久就略過 */
+    /* 駕駛的聲音：同一時間只有一個。cut＝到點時蓋掉前一個（倒抽氣、用力、嗆咳、最後一口氣）；否則（急喘、漸弱）接在前一個後面，若前面還要喘很久就略過 */
     breath(url, vol, delay, cut) {
       if (!ctx || ctx.state !== 'running' || muted || quiet) return; if (!vBuf[url]) { A.pilotLoad(url); return; } if (pBus === null) { pBus = ctx.createGain(); pBus.connect(voiceBus); } let t = ctx.currentTime + (delay || 0); br = br.filter((b) => b.end > ctx.currentTime);
       if (cut) { for (const b of br) if (b.end > t) { b.g.gain.setTargetAtTime(0, Math.max(t, b.start), .05); try { b.s.stop(Math.max(t, b.start) + .25); } catch (e) {} b.end = t; } } else { const e = br.reduce((m, b) => Math.max(m, b.end), 0); if (e > t + 1.8) return; t = Math.max(t, e + .04); }
