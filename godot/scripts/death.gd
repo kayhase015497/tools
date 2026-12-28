@@ -78,9 +78,9 @@ func _say(cue: String, vol: float) -> void:
 	if L.size() > 1 and n == String(vlast.get(cue, "")):
 		n = L[(L.find(n) + 1) % L.size()]
 	vlast[cue] = n
-	if not cue.begins_with("fx_"):   # 呼吸：同一時間只有一個（使用者 2026-12-28）。倒抽氣與最後一口氣蓋掉前一個，其餘接在後面
+	if not cue.begins_with("fx_"):   # 呼吸：同一時間只有一個（使用者 2026-12-28）。急喘與漸弱接在前一個後面，其餘蓋掉前一個
 		if br != null and br.playing:
-			if cue == "gasp" or cue == "last":
+			if cue != "panic" and cue != "drift":
 				var old := br
 				var tw := c.create_tween()
 				tw.tween_property(old, "volume_db", -50.0, .15)
@@ -676,7 +676,7 @@ func _t_both(q: float, dt: float) -> void:
 func _s_breach() -> void:
 	c.hands.act("dieBreach", 1.15)
 	pv("gasp", 1.1, .05)
-	pv("panic", 1.05, .7)
+	pv("strain", 1.1, .8)
 func _t_breach(q: float, dt: float) -> void:
 	var g := side
 	if hit("a", .35):
@@ -767,8 +767,7 @@ func _t_canopy(q: float, dt: float) -> void:
 		b.hurt_k = .8
 		c.hands.act("dHold")
 		c.hands.act("dFlail", .9)
-		pv("gasp", 1.2)
-		pv("panic", 1.15, .6)
+		pv("strain", 1.15, .1)
 	if q < O:
 		wind(7, Vector3(0, .3, 1.4))
 	var k := clampf((q - T1) / .5, 0, 1)
@@ -793,7 +792,7 @@ func _s_eject() -> void:
 	c.hands.act("dPull")
 	snd("klaxon", .7)
 	pv("gasp", 1.0, .05)
-	pv("panic", 1.1, .55)
+	pv("pull", 1.15, .7)
 func _t_eject(q: float, dt: float) -> void:
 	var y := 0.0
 	var i := 0
@@ -842,7 +841,7 @@ func _s_shrapnel() -> void:
 	c.hands.act("dWound", 1.2)
 	c.hands.act("dReachDash", 1.15)
 	pv("gasp", 1.2, .02)
-	pv("panic", 1.0, 1.1)
+	pv("choke", 1.1, 1.0)
 	pv("last", 1.0, 5.9)
 	vset("crack", .9)
 	for i in range(34):
@@ -910,7 +909,7 @@ func _s_crush() -> void:
 	jolt(1.3, "explosion_med")
 	snd("creak", 1.1)
 	pv("gasp", 1.2, .05)
-	pv("panic", 1.15, .75)
+	pv("strain", 1.15, .8)
 	c.crack_t = .5
 func _t_crush(q: float, dt: float) -> void:
 	var z := S(q / .35) * .15 + S((q - 1.15) / .3) * .13 + S((q - 2.2) / 2.1) * .20

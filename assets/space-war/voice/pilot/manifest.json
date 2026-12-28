@@ -1,4 +1,8 @@
 {
+"choke_f_1": 5.51,
+"choke_f_3": 5.46,
+"choke_m_1": 4.83,
+"choke_m_2": 4.69,
 "drift_f_1": 7.1,
 "drift_f_2": 6.86,
 "drift_m_1": 5.8,
@@ -18,5 +22,12 @@
 "panic_f_2": 4.29,
 "panic_m_1": 4.32,
 "panic_m_2": 3.99,
-"panic_m_3": 4.16
+"panic_m_3": 4.16,
+"pull_f_1": 3.42,
+"pull_f_2": 4.31,
+"pull_m_3": 4.31,
+"strain_f_1": 3.5,
+"strain_f_2": 3.51,
+"strain_m_2": 3.5,
+"strain_m_3": 3.07
 }
