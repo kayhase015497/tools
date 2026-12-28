@@ -154,8 +154,9 @@ func _draw_all() -> void:
 		if battle.radar_on:
 			_draw_radar(Vector2(vp.x - 110, vp.y - 120), 90.0, ship)
 	else:
-		_txt(c + Vector2(0, -10), "PILOT LOST · REDEPLOY IN %.0f" % maxf(P["respawn"], 0.0), 28, Color(1, 0.4, 0.4), HORIZONTAL_ALIGNMENT_CENTER, 0)
-		draw_string(_font(), c + Vector2(-300, -10), "PILOT LOST · REDEPLOY IN %.0f" % maxf(P["respawn"], 0.0), HORIZONTAL_ALIGNMENT_CENTER, 600.0, 28, Color(1, 0.4, 0.4))
+		if float(P["respawn"]) < 60.0:   # 結局時不再部署，不顯示倒數。只畫一次：以前同一行用兩種對齊各畫一遍，疊成一團
+			draw_rect(Rect2(c.x - 260, c.y - 44, 520, 48), Color(0.02, 0.03, 0.05, 0.62))   # 底條：爆炸火球前也讀得清楚
+			_txt(Vector2(0, c.y - 10), UIText.t("PILOT LOST · REDEPLOY IN %.0f", battle.lang) % ceilf(maxf(P["respawn"], 0.0)), 28, Color(1, 0.55, 0.5), HORIZONTAL_ALIGNMENT_CENTER, vp.x)
 	# 上方：任務目標與狀態
 	var hss_alive := false
 	for a in battle.allies:
