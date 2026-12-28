@@ -42,6 +42,7 @@ var bt := 0.0
 # 聲音
 var man := {}
 var vp: Array = []
+var br: AudioStreamPlayer = null   # 正在播的呼吸聲
 var fire_p: AudioStreamPlayer
 var vlast := {}
 var vq: Array = []        # 排程 [時間, cue, 音量]
@@ -77,6 +78,18 @@ func _say(cue: String, vol: float) -> void:
 	if L.size() > 1 and n == String(vlast.get(cue, "")):
 		n = L[(L.find(n) + 1) % L.size()]
 	vlast[cue] = n
+	if not cue.begins_with("fx_"):   # 呼吸：同一時間只有一個（使用者 2026-12-28）。倒抽氣與最後一口氣蓋掉前一個，其餘接在後面
+		if br != null and br.playing:
+			if cue == "gasp" or cue == "last":
+				var old := br
+				var tw := c.create_tween()
+				tw.tween_property(old, "volume_db", -50.0, .15)
+				tw.tween_callback(old.stop)
+			else:
+				var left := br.stream.get_length() - br.get_playback_position()
+				if left < 1.8 and on:
+					vq.append([t + left + .04, cue, vol])
+				return
 	var p: AudioStreamPlayer = vp[0]
 	for q in vp:
 		if not q.playing:
@@ -85,6 +98,8 @@ func _say(cue: String, vol: float) -> void:
 	p.stream = load("res://assets/voice/pilot/%s.mp3" % n)
 	p.volume_db = linear_to_db(clampf(vol, 0.05, 2.0)) + 1.5
 	p.play()
+	if not cue.begins_with("fx_"):
+		br = p
 
 # ───────────── 道具（第一次陣亡前才建立） ─────────────
 func prepare() -> void:
@@ -643,7 +658,6 @@ func _s_face() -> void:
 	c.hands.act("dieFaceL")
 	pv("gasp", 1.1, .05)
 	pv("panic", .95, .7)
-	pv("cry", 1.2, 2.1)
 func _t_face(q: float, dt: float) -> void:
 	lk(.04, dt * 3.0)
 	if hit("c", 1.2):
@@ -653,7 +667,6 @@ func _s_both() -> void:
 	c.hands.act("dieBoth")
 	pv("gasp", 1.1, .05)
 	pv("panic", .95, .7)
-	pv("scream", 1.2, 1.45)
 func _t_both(q: float, dt: float) -> void:
 	lk(-.05, dt * 3.0)
 	if hit("c", 1.2):
@@ -663,9 +676,7 @@ func _t_both(q: float, dt: float) -> void:
 func _s_breach() -> void:
 	c.hands.act("dieBreach", 1.15)
 	pv("gasp", 1.1, .05)
-	pv("cry", 1.2, .4)
-	pv("strain", 1.1, .8)
-	pv("scream", 1.25, 1.55)
+	pv("panic", 1.05, .7)
 func _t_breach(q: float, dt: float) -> void:
 	var g := side
 	if hit("a", .35):
@@ -697,8 +708,7 @@ func _s_fire() -> void:
 	c.hands.act("dBeat", 1.08)
 	snd("explosion_small", .8)
 	pv("gasp", 1.0, .05)
-	pv("panic", .9, .8)
-	pv("burn", 1.15, 2.0)
+	pv("panic", 1.1, .8)
 	fire_p.play()
 func _t_fire(q: float, dt: float) -> void:
 	var k := clampf(q / 2.9, 0, 1)
@@ -757,10 +767,8 @@ func _t_canopy(q: float, dt: float) -> void:
 		b.hurt_k = .8
 		c.hands.act("dHold")
 		c.hands.act("dFlail", .9)
-		pv("cry", 1.2)
-		pv("strain", 1.15, .55)
-	if hit("e", T1 + 1.72):
-		pv("scream", 1.3)
+		pv("gasp", 1.2)
+		pv("panic", 1.15, .6)
 	if q < O:
 		wind(7, Vector3(0, .3, 1.4))
 	var k := clampf((q - T1) / .5, 0, 1)
@@ -785,7 +793,7 @@ func _s_eject() -> void:
 	c.hands.act("dPull")
 	snd("klaxon", .7)
 	pv("gasp", 1.0, .05)
-	pv("pull", 1.2, .55)
+	pv("panic", 1.1, .55)
 func _t_eject(q: float, dt: float) -> void:
 	var y := 0.0
 	var i := 0
@@ -808,7 +816,7 @@ func _t_eject(q: float, dt: float) -> void:
 			c.hands.act("dHoldRing", 1.1)
 			jolt(.6)
 			pv("gasp", 1.1, .15)
-			pv("scream", 1.25, 1.0)
+			pv("panic", 1.2, 1.0)
 			ring_c.scale.y = .10
 			ring_c.position.y = -.108
 		ring.position = Vector3(0, -.175 + sin(q * 40) * .003, .385)
@@ -833,9 +841,8 @@ func _s_shrapnel() -> void:
 	snd("hit_hull")
 	c.hands.act("dWound", 1.2)
 	c.hands.act("dReachDash", 1.15)
-	pv("cry", 1.2, .02)
-	pv("choke", 1.1, 1.1)
-	pv("choke", .8, 4.0)
+	pv("gasp", 1.2, .02)
+	pv("panic", 1.0, 1.1)
 	pv("last", 1.0, 5.9)
 	vset("crack", .9)
 	for i in range(34):
@@ -881,9 +888,8 @@ func _t_nose(q: float, dt: float) -> void:
 		for i in range(12):
 			var a := randf() * TAU
 			c.sparks(Vector3(cos(a) * .6, -.27 + sin(a) * .7, .36), 16, 2.0, Vector3(0, 0, 1.5))
-		pv("cry", 1.2, .05)
-		pv("panic", 1.0, .9)
-		pv("scream", 1.3, 2.7)
+		pv("gasp", 1.2, .05)
+		pv("panic", 1.15, .9)
 	var u := q - T1
 	nose.position = Vector3(side * .10 * u * u, -.05 * u - .055 * u * u, .30 * u + .34 * u * u)
 	nose.rotation = Vector3(.13 * u + .03 * u * u, side * -.055 * u * u, side * .17 * u)
@@ -903,9 +909,8 @@ func _s_crush() -> void:
 	c.hands.act("dBrace", 1.15)
 	jolt(1.3, "explosion_med")
 	snd("creak", 1.1)
-	pv("cry", 1.1, .05)
-	pv("strain", 1.2, .75)
-	pv("scream", 1.25, 2.55)
+	pv("gasp", 1.2, .05)
+	pv("panic", 1.15, .75)
 	c.crack_t = .5
 func _t_crush(q: float, dt: float) -> void:
 	var z := S(q / .35) * .15 + S((q - 1.15) / .3) * .13 + S((q - 2.2) / 2.1) * .20
@@ -940,8 +945,7 @@ func _s_drift() -> void:
 	jolt(1.6, "explosion_big")
 	snd("decomp", 1.2)
 	c.hands.act("dieBreach")
-	pv("cry", 1.25, .03)
-	pv("scream", 1.25, .35)
+	pv("gasp", 1.25, .03)
 func _t_drift(q: float, dt: float) -> void:
 	const O := 1.15
 	var P: Dictionary = b.pl

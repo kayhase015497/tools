@@ -1,4 +1,5 @@
-"""玩家駕駛的非語言聲音（build 56）：倒抽氣、急喘、掙扎、驚叫、嗆咳、臨終呼吸。沒有台詞。
+"""（build 85 起遊戲只用呼吸類：gasp、panic、drift、last；慘叫等已依使用者要求移除，不要再輸出進遊戲）
+玩家駕駛的非語言聲音（build 56）：倒抽氣、急喘、掙扎、驚叫、嗆咳、臨終呼吸。沒有台詞。
   演出：v/bin/python build_pilot.py say --model <Qwen3-TTS VoiceDesign 資料夾> --raw <資料夾> [--takes 8]
   後製：v/bin/python build_pilot.py mix --raw <資料夾> --pick pick.json --out ../../assets/space-war/voice/pilot
 每種先錄多次，再依量測（有沒有唸出字、響度起伏、長度）挑選；挑選結果寫在 pick.json。"""

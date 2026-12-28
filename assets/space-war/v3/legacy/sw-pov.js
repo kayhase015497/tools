@@ -17,6 +17,7 @@ function povReset() { for (let i = 0; i < 3; i++) POV.p[i] = POV.pv[i] = POV.r[i
 /* 駕駛員的呼吸與結構聲：高 G 或重傷時聽得到喘息，G 力突變時艙體吱嘎 */
 const BODY = { br: 2, i: 0, cr: 0, g0: 0 };
 function povSounds(dt) {
+  if (DYING.on) return;   // 被擊毀的演出有自己的呼吸聲，不可疊在一起
   const P = player, low = 1 - clamp(P.hull / P.hullMax / .4, 0, 1), st = clamp((POV.g - 3.5) / 5, 0, 1) + low * .8 + (LAUNCH.on && LAUNCH.st === 'shoot' ? .7 : 0); BODY.br -= dt * (1 + st * .8);
   if (st > .15 && BODY.br < 0) { BODY.br = lerp(2.1, 1.15, clamp(st, 0, 1)); FPVAudio.play('breath', { vol: .35 + .4 * Math.min(1, st), wet: .05, max: 1 }); }
   BODY.cr -= dt; if (Math.abs(POV.g - BODY.g0) > 2.6 && BODY.cr < 0) { BODY.cr = rnd(1.2, 2.4); FPVAudio.play('creak', { vol: clamp(.25 + POV.g * .04, 0, .7), wet: .08, max: 1 }); } BODY.g0 += (POV.g - BODY.g0) * Math.min(1, dt * 1.2);
