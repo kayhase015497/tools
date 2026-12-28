@@ -27,3 +27,10 @@ Toy 編號：推測是 `70440781352960`（取自正式頁面的遊戲網址，�
 - Deploy Token、密碼等憑證不要寫進這份文件（repo 是公開的）。
 
 來源：`toy video bind --help`（使用者 2026-12-26 截圖）、github.com/bilibili/toy 的 `skills/toy/SKILL.md`。
+
+## 更新 Godot 專案時 `git pull` 說會覆蓋本機變更
+原因：Godot 編輯器會自動改寫 `.import`、`project.godot`。先關掉 Godot，再執行（改動會收進 stash，不會刪掉；不要 `git stash pop`，重開 Godot 會自動重新匯入）：
+```
+git stash
+git pull
+```
