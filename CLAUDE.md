@@ -84,6 +84,7 @@ tools/
 - **聯軍六艘大艦（build 82 起）由 `tools-src/blender/allied/ship_*.py` 程序建模**，不再用 TRIPO 模型；改完跑同資料夾的 `install.sh`（見該處 README），會一併更新網頁、Godot 與 `ships.vg`。使用者指定：仙舟無畏級沒有大綠球；不要加橫桿式天線（無畏級完全沒有，空間站只留官方圖上的長桿）；公司戰機不動；空間站白殼要大片陶瓷、極少接縫。無畏級的穹頂城市在 `city.py`，`AX_HI=1` 輸出 `xzd_hi.glb` 給 Godot 虛擬幾何用。
 - Godot 改艦艇模型後要跑 `tools-src/godot/sync_models.sh`，再用 `tools-src/vgeo/build_vgeo.mjs` 重建 `godot/data/vgeo/ships.vg`；雲端測試用 `godot/tools/dev_run.sh`。新增 `class_name` 後要先 `--import` 一次。
 - **上線前後都要跑 `tools-src/test/space-war/load_smoke.js`**（無快取冷啟動；上線後對正式網址再跑一次）。build 68 就是漏了這步，線上整個打不開。importmap 必須在任何 modulepreload／module script 之前。
+- 新增 Godot 腳本要連 `.uid` 一起提交（漏了會讓使用者 git pull 被擋）。改末日或故事模式後跑有畫面的 `godot/tools/doom_flow.gd`（要印 `DOOM OK`）。
 - **Godot 每次上線前要跑有畫面的 `godot/tools/launch_flow.gd`**（出擊、停機坪、降落各階段；最後要印 `LAUNCH OK` 且沒有 SCRIPT ERROR）。build 89／90 就是只測自動開局，漏掉停機坪，開局直接當機。改 `vgeo.gd` 時 `hangar_vg.gd` 要一起改。
 - Godot 的重計算在 C++（`tools-src/godot-native/`，`build.sh` 編出 `godot/native/bin/`；載入失敗自動退回 GDScript，`--no-native` 可強制）。改公式時 `battle.gd` 與 `battle_core.cpp` 要一起改，再跑 `native_parity.gd` 對照。
 - **Bilibili Toy 上傳包**：`tools-src/toy/`（`npm i` 後 `node build_toy.mjs <輸出夾>`，再跑 `test_toy.mjs`）。上限 50 MB。劇情角色配音與音樂都放（使用者 2026-12-26 決定，非營利）；官方若要求移除，用 `--no-story-voice`／`--no-bgm` 重新出包。不得加入收費功能；`node_modules` 不要提交。
