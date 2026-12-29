@@ -22,6 +22,7 @@
   };
 
   /* 超過這個距離（公尺，以 55° 視角計）改畫簡化模型；放大瞄準時門檻等比拉遠 */
+  const KEYS = { whale: 'whale', cruis: 'cruiser', ipc: 'ipc' };   // 有結構破壞的艦種（sw-struct.js）
   const LOD_FAR = { frig: 1000, cruis: 2000, ipc: 2000, whale: 2600 };
 
   const GLOW_VS = 'attribute float size; attribute vec3 aColor; uniform float scale; varying vec3 vC; void main(){ vC = aColor; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = clamp(size * scale / max(1.0, -mv.z), 1.0, 160.0); gl_Position = projectionMatrix * mv; }';
@@ -96,6 +97,9 @@
       const attr = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16).setUsage(THREE.DynamicDrawUsage);
       const dmgAttr = dmgFx ? new THREE.InstancedBufferAttribute(new Float32Array(cap), 1).setUsage(THREE.DynamicDrawUsage) : null;
       if (dmgFx) a.parts.forEach((p) => p.geometry.setAttribute('aDmg', dmgAttr));   // 斷片（sw-breakup.js）靠這個屬性判斷要不要燒焦
+      /* v3 build 89：受損版（挖空＋雙面＋內部骨架）另外一組實例，完好的艦完全不受影響 */
+      const cutOn = dmgFx && opts.struct && opts.struct.json && opts.struct.json[KEYS[kind]] && a.parts.some((p) => p.material.isNodeMaterial), CC = 72; if (cutOn) a.parts.forEach((p) => { const m = p.material; if (!m.__cut) { m.__cut = m.clone(); m.__cut.name = m.name; window.SW2.nodes.damageize(m.__cut, true); } });
+      const cutSet = (list) => { const A = new THREE.InstancedBufferAttribute(new Float32Array(CC * 16), 16).setUsage(THREE.DynamicDrawUsage), B = new THREE.InstancedBufferAttribute(new Float32Array(CC), 1).setUsage(THREE.DynamicDrawUsage); return { attr: A, dmg: B, n: 0, cap: CC, meshes: list.map(([g, m]) => { const q = new THREE.BufferGeometry(); for (const n in g.attributes) if (n !== 'aDmg') q.setAttribute(n, g.attributes[n]); q.setIndex(g.index); q.setAttribute('aDmg', B); const im = new THREE.InstancedMesh(q, m, CC); im.instanceMatrix = A; im.matrixAutoUpdate = false; im.frustumCulled = false; im.count = 0; im.visible = false; scene.add(im); return im; }) }; };
       const meshes = mergeParts(a.parts, (p) => p.material).map((p) => {
         const m = p.material; if (dmgFx) { p.geometry.setAttribute('aDmg', dmgAttr); damageMaterial(m); }
         if (m.emissive) m.emissiveIntensity = 1.7;
@@ -119,7 +123,8 @@
         });
         lod = { attr: la, dmg: ld, meshes: lm, n: 0, far2: LOD_FAR[kind] * LOD_FAR[kind] };
       }
-      fleet.kinds[kind] = { lod, cap, attr, dmg: dmgAttr, meshes, n: 0, anchors: a.anchors, engines, guns, length: a.length, size: a.size };
+      let cut = null; if (cutOn) { const cm = (L) => L.map((im) => [im.geometry, im.material.__cut || im.material]), gm = opts.struct.guts[KEYS[kind]], len = opts.struct.json[KEYS[kind]].len; cut = { hi: cutSet(cm(meshes)), lo: lod && cutSet(cm(lod.meshes)), guts: null, warm: 40 }; if (gm) { const g = gm.geometry.clone(), k = a.size.z / len; g.applyMatrix4(gm.matrixWorld); g.scale(k, k, k); cut.gutGeo = g; cut.guts = cutSet([[g, opts.struct.mat]]); } }
+      fleet.kinds[kind] = { cut, lod, cap, attr, dmg: dmgAttr, meshes, n: 0, anchors: a.anchors, engines, guns, length: a.length, size: a.size };
     });
 
     /* 引擎光暈（全艦隊合併成一個 Points） */
@@ -142,23 +147,26 @@
     const up = (at, n) => { at.clearUpdateRanges(); at.addUpdateRange(0, n * at.itemSize); at.needsUpdate = true; };   // 只上傳實際用到的那一段
     /* 每幀：把模擬層的艦艇寫進實例矩陣 */
     fleet.update = function (listA, listB) {
-      window.SWDamage.flush();
-      const ks = fleet.kinds; let ne = 0, nr = 0;
-      for (const k in ks) { ks[k].n = 0; if (ks[k].lod) ks[k].lod.n = 0; }
+      window.SWDamage.flush(); if (window.SWStruct) SWStruct.flush();
+      const ks = fleet.kinds, cm0 = window.__lodCam; let ne = 0, nr = 0;
+      for (const k in ks) { ks[k].n = 0; if (ks[k].lod) ks[k].lod.n = 0; const c = ks[k].cut; if (c) { c.hi.n = 0; if (c.lo) c.lo.n = 0; if (c.guts) c.guts.n = 0; if (c.warm > 0 && cm0) { c.warm--; for (const q of [c.hi, c.lo, c.guts]) if (q) { const e = cm0.matrixWorld.elements; writeQuat(q.attr.array, 0, e[12] - e[8] * 50, e[13] - e[9] * 50, e[14] - e[10] * 50, 0, 0, 0, 1, 1e-5); q.dmg.array[0] = 0; q.n = 1; } } } }   // 開場先各畫一次（縮到看不見），著色器先編好
       const cm = window.__lodCam, zoom = cm ? Math.pow(1 / (window.__lodK || 1), 2) * Math.pow(Math.tan(cm.fov * Math.PI / 360) / Math.tan(55 * Math.PI / 360), 2) : 1;
       const proc = (ships) => {
         for (let i = 0; i < ships.length; i++) {
           const s = ships[i]; if (s.dead || s.hidden) continue;
           let K = ks[s.kind]; if (!K) continue;
           if (K.lod && cm && !s.q) { const dx = s.x - cm.position.x, dy = s.y - cm.position.y, dz = s.z - cm.position.z; if ((dx * dx + dy * dy + dz * dz) * zoom > K.lod.far2) K = K.lod; }
-          const full = ks[s.kind]; if (K.n >= full.cap) continue;
+          const full = ks[s.kind], C = s.st && full.cut; let gd = 1e30; if (C && C.hi.n < C.hi.cap) { if (cm) gd = ((s.x - cm.position.x) ** 2 + (s.y - cm.position.y) ** 2 + (s.z - cm.position.z) ** 2) * zoom; K = C.lo && gd > full.lod.far2 && C.lo.n < C.lo.cap ? C.lo : C.hi; }
+          if (K.n >= (K.cap || full.cap)) continue;
           const sc = s.scale || 1;
           if (s.q) writeQuat(K.attr.array, K.n * 16, s.x, s.y, s.z, s.q.x, s.q.y, s.q.z, s.q.w, sc); else writeMat(K.attr.array, K.n * 16, s.x, s.y, s.z, s.h, s.p, s.roll || 0, (s.sx || 1) * sc, sc, sc);
           if (K.dmg) K.dmg.array[K.n] = window.SWDamage.pack(s);
-          K.n++;
+          if (C && C.guts && gd < 2.5e7 && C.guts.n < C.guts.cap) { const U = C.guts; U.attr.array.set(K.attr.array.subarray(K.n * 16, K.n * 16 + 16), U.n * 16); U.dmg.array[U.n++] = K.dmg.array[K.n]; }
+          K.n++; if (s.isDebris) continue;
           const en = ENGINE[s.kind];
           if (en && en[0] > 0 && full.engines.length) {
             for (let e = 0; e < full.engines.length && ne < EN; e++) {
+              if (s.st && SWStruct.goneAt(s, full.engines[e])) continue;   // 引擎被炸掉就不再發光
               localToWorld(s, full.engines[e], _o);
               ePos[ne * 3] = _o.x; ePos[ne * 3 + 1] = _o.y; ePos[ne * 3 + 2] = _o.z;
               eSize[ne] = en[0] * sc * (s.thr != null ? 0.35 + 0.9 * s.thr : 1) * (0.85 + 0.3 * Math.sin((s.ph || 0) * 3 + s.x * 0.05));
@@ -169,13 +177,14 @@
           if (s.sel && s.ring && nr < RC) { writeMat(ringAttr.array, nr * 16, s.x, s.y, s.z, 0, 0, 0, s.d.rad * 1.25, 1, s.d.rad * 1.25); nr++; }
         }
       };
-      proc(listA); if (listB) proc(listB);
-      for (const k in ks) for (const K of [ks[k], ks[k].lod]) { if (!K) continue; if (K.n) { up(K.attr, K.n); if (K.dmg) up(K.dmg, K.n); } K.meshes.forEach((m) => { m.count = K.n; m.visible = K.n > 0; }); }
+      proc(listA); if (listB) proc(listB); if (window.SWStruct) proc(SWStruct.debris);
+      for (const k in ks) for (const K of [ks[k], ks[k].lod, ...(ks[k].cut ? [ks[k].cut.hi, ks[k].cut.lo, ks[k].cut.guts] : [])]) { if (!K) continue; if (K.n) { up(K.attr, K.n); if (K.dmg) up(K.dmg, K.n); } K.meshes.forEach((m) => { m.count = K.n; m.visible = K.n > 0; }); }
       eGeo.instanceCount = ne;
       if (ne) { up(ePosA, ne); up(eSizeA, ne); up(eColA, ne); }
       ringMesh.count = nr; ringMesh.visible = nr > 0; if (nr) up(ringAttr, nr);
     };
 
+    fleet.allMeshes = (k) => { const K = fleet.kinds[k]; return K.cut ? [...K.meshes, ...K.cut.hi.meshes] : K.meshes; };
     /* 錨點查詢 */
     fleet.hasAnchor = (kind, name) => !!(fleet.kinds[kind] && fleet.kinds[kind].anchors[name]);
     fleet.anchorWorld = function (s, name, out) {

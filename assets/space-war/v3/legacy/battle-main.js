@@ -41,10 +41,15 @@ function trails(dt, running) {   // 戰機尾焰：鏡頭附近的戰機在引�
 const MODELS = ['frigate', 'cruiser', 'hss', 'xzd', 'ipc', 'moon', 'whale', 'butterfly', 'debris', 'irontomb', 'fighter', 'ipcfighter', 'ipcsid'];
 const BOOT_ = window.BOOT || { set() {}, done() {} };
 const loadTick = setInterval(() => { if (assetsReady) { clearInterval(loadTick); return; } const l = SW2.load, go = $('#b-go'); if (l.total) BOOT_.set(.25 + .7 * Math.min(1, l.done / Math.max(l.total, 24))); if (l.total) go.textContent = L().loading.replace(/[.…]+$/, '') + ' ' + Math.round(l.done / Math.max(l.total, 24) * 100) + '%'; }, 150);
+/* v3 build 89：結構破壞的資料與內部骨架；載不到就照舊（只是沒有挖空效果） */
+function structLoad() {
+  const B = '../assets/space-war/models/pack/guts/', L = new THREE.GLTFLoader(), one = (n) => new Promise((ok, no) => L.load(B + n + '_guts.glb', (g) => { let m = null; g.scene.traverse((o) => { if (o.isMesh) m = o; }); ok(m); }, undefined, no));
+  return Promise.all([fetch(B + 'struct.json').then((r) => r.json()), one('whale'), one('cruiser'), one('ipc')]).then(([json, whale, cruiser, ipc]) => ({ json, guts: { whale, cruiser, ipc }, mat: window.SW2.nodes.gutsMaterial() })).catch((e) => { console.warn('結構資料載入失敗', e); return null; });
+}
 function modelsLoaded(a) { setupRender(a); assetsReady = true; const go = $('#b-go'); go.disabled = false; go.textContent = L().go; go.dataset.i = 'go'; cabinShadows(); menuReady(); BOOT_.set(.97); { let n = 3; const f = () => (--n ? requestAnimationFrame(f) : BOOT_.done()); requestAnimationFrame(f); }   /* 3D 場景畫過兩幀才收起載入畫面 */ setTimeout(() => SWBreakup.warm(), 1200); }
 for (const k of ['cruiser', 'frigate', 'ipc', 'hss', 'xzd', 'ipcsid', 'ipcfighter', 'moon']) { const m = SWAssets.MANIFEST[k]; m.file = m.file.replace('.glb', '_v3.glb'); }   // v3 build 14～15：精雕版艦艇（tools-src/blender/space-war/refine_*.py）；v2 仍用原模型
 for (const [k, len] of [['frigate', 10], ['cruiser', 21], ['ipc', 24], ['whale', 27]]) { SWAssets.MANIFEST[k + '_lod'] = { file: k + '_lod.glb', length: len }; MODELS.push(k + '_lod'); }
-Promise.all([SWAssets.loadAll('../assets/space-war/models/pack/', null, MODELS).then((a) => AX.load().then(() => { AX.fixUV(a); return a; })), CABIN.init(), handsInit(), hangarInit(), aftInit(), walkerInit(), WRECK.load(), TRAFFIC.load()]).then((r) => modelsLoaded(r[0])).catch((e) => { $('#b-go').textContent = 'Model load failed'; console.error(e); });
+Promise.all([SWAssets.loadAll('../assets/space-war/models/pack/', null, MODELS).then((a) => Promise.all([AX.load(), structLoad()]).then(([, st]) => { AX.fixUV(a); if (st) Object.defineProperty(a, '__struct', { value: st }); return a; })), CABIN.init(), handsInit(), hangarInit(), aftInit(), walkerInit(), WRECK.load(), TRAFFIC.load()]).then((r) => modelsLoaded(r[0])).catch((e) => { $('#b-go').textContent = 'Model load failed'; console.error(e); });
 
 $('#b-go').addEventListener('click', () => {
   FPVAudio.init('../assets/irontomb-bgm.mp3');

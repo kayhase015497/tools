@@ -116,10 +116,13 @@
         const part = partFor(a, m);
         let material;
         if (m.isBreak) material = bmat;
-        else material = part ? part.material : new THREE.MeshStandardMaterial({ color: 0x556677 });
+        else material = part ? (grp.st && part.material.__cut) || part.material : new THREE.MeshStandardMaterial({ color: 0x556677 });
         addDmg(m, part);
         const mesh = new THREE.Mesh(m.geo, material); mesh.position.copy(c.center).negate(); mesh.userData.len = data.len; if (!m.isBreak) { mesh.userData.wk = grp.wk; grp.hull.push(mesh); } holder.add(mesh);   // 畫面外不畫（預設的視錐剔除）
       });
+      if (grp.st) {   // 有炸開的缺口：碎塊裡要看得到同一副骨架，用斷口面切成屬於這一塊的部分
+        const F = fleet.kinds[ship.kind], G0 = F && F.cut && F.cut.gutGeo; if (G0) { if (!G0.attributes.aDmg) G0.setAttribute('aDmg', new THREE.BufferAttribute(new Float32Array(G0.attributes.position.count), 1)); let clip = 0; SWDamage.cutsOf(data.key).slice(0, 3).forEach((q, i) => { const w = (c.center.x - q[0] * data.s) * q[3] + (c.center.y - q[1] * data.s) * q[4] + (c.center.z - q[2] * data.s) * q[5]; clip += (w > 0 ? 1 : 2) * 4 ** i; }); const mesh = new THREE.Mesh(G0, F.cut.guts.meshes[0].material); mesh.position.copy(c.center).negate(); mesh.userData.wk = grp.wk; mesh.userData.clip = clip; grp.hull.push(mesh); holder.add(mesh); }
+      }
       grp.root.add(holder);
       const out = off.clone().normalize();
       const vel = new THREE.Vector3(snap.vx, snap.vy, snap.vz).addScaledVector(out, spanW * rnd(0.012, 0.03)).add(new THREE.Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(spanW * 0.004));
