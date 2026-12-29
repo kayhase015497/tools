@@ -36,6 +36,7 @@ func _ready() -> void:
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	veil.color = Color(0, 0, 0, 0)
 	add_child(veil)
+	_build_resp()
 	var cf := ConfigFile.new()   # 語言：上次選的 → 系統語言 → 英文
 	var sys := OS.get_locale_language()
 	if cf.load(battle.SETTINGS_PATH) == OK and cf.has_section_key("ui", "lang"):
@@ -53,6 +54,7 @@ func _ready() -> void:
 func _process(_dt: float) -> void:
 	position = Vector2.ZERO
 	size = get_viewport_rect().size
+	_resp_tick()
 	if menu.visible and not battle.started and absf(size.y - menu_h) > 2.0:   # 視窗大小改變：依新高度重排選單
 		var at := menu.get_index()
 		menu.free()
@@ -627,6 +629,7 @@ func _build_pause() -> void:
 		pause_tabs.add_child(sc)
 		for spec in PAUSE_SPEC[tab]:
 			col.add_child(_pause_row(spec))
+	pause_tabs.add_child(_hud_tab())
 	# GAME 頁：語言／配音／回標題／結束
 	var gsc := ScrollContainer.new()
 	gsc.name = "GAME"
@@ -810,3 +813,137 @@ func _layout_cmd_bar() -> void:
 	var sz := cmd_bar.get_combined_minimum_size()
 	cmd_bar.size = sz
 	cmd_bar.position = Vector2((vp.x - sz.x) * 0.5, vp.y - sz.y - 14.0)
+
+# ───────────── 黑幕倒數：畫面順順淡到全黑，白字倒數，重生後淡入（build 88） ─────────────
+var resp: VBoxContainer
+var resp_n: Label
+var resp_on := false
+var resp_black := false
+var resp_k := -1
+func _build_resp() -> void:
+	resp = VBoxContainer.new()
+	resp.set_anchors_preset(Control.PRESET_FULL_RECT)
+	resp.alignment = BoxContainer.ALIGNMENT_CENTER
+	resp.add_theme_constant_override("separation", 6)
+	resp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	resp.modulate.a = 0.0
+	var a := Label.new()
+	a.text = "R E S P A W N   I N"
+	resp_n = Label.new()
+	for q in [[a, "Regular", 16], [resp_n, "Regular", 76]]:
+		(q[0] as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		(q[0] as Label).add_theme_font_override("font", load("res://assets/fonts/SpaceMono-%s.ttf" % q[1]))
+		(q[0] as Label).add_theme_font_size_override("font_size", q[2])
+		(q[0] as Label).add_theme_color_override("font_color", Color.WHITE)
+		resp.add_child(q[0])
+	a.modulate.a = .72
+	add_child(resp)
+
+func _resp_tick() -> void:
+	var P: Dictionary = battle.pl
+	var wait: bool = battle.started and battle.role == "pilot" and not P.is_empty() and P["dead"] and not battle.fp_done and battle.doom == 0 and battle.result == "" and float(P["respawn"]) < 60.0
+	resp.modulate.a = move_toward(resp.modulate.a, 1.0 if wait and resp_on and float(P["respawn"]) <= 3.0 else 0.0, get_process_delta_time() * 2.6)
+	if not wait:
+		if resp_on:
+			resp_on = false
+			resp_k = -1
+			if not battle.launch.on and battle.doom == 0:
+				set_veil(Color.BLACK, 0.0, .9)
+		resp_black = false
+		return
+	var k := float(P["respawn"])
+	if not resp_on and k <= 3.75:
+		resp_on = true
+		if not resp_black:
+			set_veil(Color.BLACK, 1.0, .75)
+	resp_n.text = str(clampi(ceili(k), 1, 3))
+	resp_n.modulate.a = lerpf(.25, 1.0, clampf(k - floorf(k), 0.0, 1.0)) if k <= 3.0 else 0.0
+
+# ───────────── HUD 分頁：樣式、鎖定框，附即時展示（build 88） ─────────────
+const HUD_NAMES := {"clean": ["Clean", "Reticle, lock and the numbers you need"], "min": ["Minimal", "Almost nothing. Details appear only when they matter"], "full": ["Holographic", "Everything: tapes, attitude ladder, radar sweep"], "jet": ["Phosphor Jet", "Single green, fighter-jet style"]}
+var hud_cards := {}
+func _hud_tab() -> Control:
+	var sc := ScrollContainer.new()
+	sc.name = "HUD"
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 8)
+	sc.add_child(col)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	col.add_child(row)
+	var big := HudPreview.new(str(battle.opt.get("hud_style", "clean")))
+	big.custom_minimum_size = Vector2(470, 264)
+	var side := VBoxContainer.new()
+	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	side.add_theme_constant_override("separation", 6)
+	row.add_child(big)
+	row.add_child(side)
+	var all := func() -> Array: return hud_cards.values() + [big]
+	var sync := func():
+		for k in hud_cards:
+			hud_cards[k].picked = k == battle.opt.get("hud_style", "clean")
+		big.style = str(battle.opt.get("hud_style", "clean"))
+		for c in all.call():
+			c.shape = str(battle.opt.get("hud_lock", "auto"))
+	var ro := _label("Role", 13, CYAN)
+	_reg(ro, "Role")
+	side.add_child(ro)
+	var g1 := ButtonGroup.new()
+	for q in [["Pilot", false], ["Gunner", true]]:
+		var b := Button.new()
+		b.text = q[0]
+		_reg(b, q[0])
+		b.toggle_mode = true
+		b.button_group = g1
+		b.button_pressed = not q[1]
+		b.pressed.connect(func():
+			for c in all.call():
+				c.gunner = q[1])
+		side.add_child(b)
+	var lo := _label("Lock-on shape", 13, CYAN)
+	_reg(lo, "Lock-on shape")
+	side.add_child(lo)
+	var g2 := ButtonGroup.new()
+	for q in [["Match ship", "auto"], ["Triangle", "tri"], ["Square", "square"], ["Diamond", "diamond"]]:
+		var b := Button.new()
+		b.text = q[0]
+		_reg(b, q[0])
+		b.toggle_mode = true
+		b.button_group = g2
+		b.button_pressed = battle.opt.get("hud_lock", "auto") == q[1]
+		b.pressed.connect(func():
+			battle.opt["hud_lock"] = q[1]
+			battle.save_settings()
+			sync.call())
+		side.add_child(b)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 10)
+	col.add_child(grid)
+	for k in CombatHud.STYLE_KEYS:
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 2)
+		var pv := HudPreview.new(k)
+		pv.custom_minimum_size = Vector2(384, 216)
+		pv.mouse_filter = Control.MOUSE_FILTER_STOP
+		pv.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		pv.mouse_entered.connect(func(): big.style = k)
+		pv.mouse_exited.connect(func(): big.style = str(battle.opt.get("hud_style", "clean")))
+		pv.gui_input.connect(func(e: InputEvent):
+			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+				battle.opt["hud_style"] = k
+				battle.save_settings()
+				sync.call())
+		hud_cards[k] = pv
+		v.add_child(pv)
+		var a := _label(HUD_NAMES[k][0], 16, Color(1, .85, .54))
+		_reg(a, HUD_NAMES[k][0])
+		var d := _label(HUD_NAMES[k][1], 12, Color(.7, .8, .88))
+		_reg(d, HUD_NAMES[k][1])
+		v.add_child(a)
+		v.add_child(d)
+		grid.add_child(v)
+	sync.call()
+	return sc

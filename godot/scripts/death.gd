@@ -4,7 +4,7 @@ extends RefCounted
 ## face 遮臉｜both 雙手護住｜breach 側壁炸開｜fire 起火｜canopy 艙罩爆裂｜eject 彈射失效｜shrapnel 破片重傷｜nose 機頭折斷｜crush 擠壓｜drift 太空漂流
 ## 每種＝_s_名稱() 開場、_t_名稱(t, dt) 逐幀。駕駛只有喘息、驚呼、掙扎，沒有台詞。[Space] 可跳過。
 
-const DUR := {"face": 2.6, "both": 2.6, "breach": 3.1, "fire": 4.3, "canopy": 5.2, "eject": 5.4, "shrapnel": 7.0, "nose": 5.6, "crush": 4.5, "drift": 9.4}
+const DUR := {"face": 2.6, "both": 2.6, "breach": 5.3, "fire": 4.3, "canopy": 7.3, "eject": 5.4, "shrapnel": 7.0, "nose": 6.7, "crush": 4.5, "drift": 9.4}
 const DARK := ["shrapnel", "drift"]
 var b                     # battle
 var c: Cabin
@@ -21,6 +21,14 @@ var hush := 0.0           # >0：外部聲音悶掉（1 艙外近真空、2 太�
 var wp := Vector3.ZERO
 var wv := Vector3.ZERO
 var done := {}
+var wreck: FighterWreck = null   # 散架中的戰機（build 88）
+var t0 := 0.0                  # 甩出艙外的時刻
+var dur := 2.6
+var tum := 1.0
+var lookp := Vector3.ZERO
+var coda := false
+var fade := false
+var cam_p := Vector3.ZERO
 var bag: Array = []
 var last := ""
 # 道具
@@ -467,6 +475,13 @@ func _hands() -> void:
 			var j := sin(q * 160 + k) * .004
 			F.call(P, Vector3(k * .19 + j, -.30 + j, maxf(.30, .60 + nose.position.z * 1.02)), Vector3(-k * .10, .74, .60), Vector3(k * .05, .60, -.80), "open", .20)
 			P.pole = 1.2},
+		"dAdrift": {"side": "RL", "dur": 9.0, "w": func(_q): return 1.0, "pose": func(P, q, s):   # 甩出艙外：雙手張開在畫面兩側
+			var k: float = g.call(s)
+			var T: float = q * 9.0
+			var f := exp(-T * .9)
+			var o := 0.0 if s == "R" else 1.7
+			F.call(P, Vector3(k * (.40 + .05 * sin(T * 1.3 + o)) + k * f * .05 * sin(T * 8 + o), -.24 + .05 * sin(T * .9 + o * 2) + f * .12 * sin(T * 7 + o), .40 + .03 * sin(T * 1.1 + o)), Vector3(k * .30, .42, .86), Vector3(-k * .25, .62, -.74), "open", .20)
+			P.pole = 1.0},
 		"dReach": {"side": "RL", "dur": 9.0, "w": func(_q): return 1.0, "pose": func(P, q, s):
 			var k: float = g.call(s)
 			var T: float = q * 9.0
@@ -503,6 +518,10 @@ func start() -> void:
 	boomed = false
 	hush = 0.0
 	done = {}
+	coda = false
+	fade = false
+	dur = DUR[type]
+	clear_wreck()
 	vq.clear()
 	c.hands.acts.clear()
 	c.hands.max_speed = 3.6
@@ -566,8 +585,114 @@ func step(dt: float) -> void:
 			vq.remove_at(i)
 	_bits_step(dt)
 	shard_m.set_shader_parameter("sun", -c.key.basis.z * -1.0)
-	if t >= float(DUR[type]):
+	_out_step(dt)
+	if t >= dur and not free and not coda and type != "shrapnel":   # 在座艙裡被炸的：最後一聲爆炸把人拋出去，看著戰機散架
+		coda = true
+		dur = t + 3.2
+		fl(0.0)
+		vset("heat", 0.0)
+		ring.visible = false
+		fire_p.stop()
+		snd("explosion_big")
+		b.cam_shake = 1.5
+		pilot_out("", Vector3(side * .8, .9, .3), 8.0, 3.0, 1.0, 1.0, Color("ffe2bd"))
+		vset("crack", .5)
+	if not fade and t > dur - .8 and (free or type == "shrapnel"):   # 順順淡到全黑，倒數的白字在黑幕上
+		fade = true
+		b.ui.set_veil(Color.BLACK, 1.0, .78)
+	if t >= dur:
 		finish()
+
+func clear_wreck() -> void:
+	if wreck != null and is_instance_valid(wreck):
+		wreck.queue_free()
+	wreck = null
+
+## 第三人稱等沒有演出的陣亡：直接散架
+func scatter(s, vel: Vector3, w: Vector3) -> void:
+	clear_wreck()
+	wreck = FighterWreck.spawn(b, s, vel, w, "", 1.0 if randf() < .5 else -1.0)
+
+## 每幀（battle._process）：推進散架；陣亡黑幕期間仍繼續，重生後清掉
+func wreck_step(dt: float) -> void:
+	if wreck == null:
+		return
+	if not on and not b.pl["dead"]:
+		clear_wreck()
+		return
+	wreck.eye = b.cam.global_position if free else Vector3.INF
+	wreck.step(dt)
+
+## 甩出艙外：主相機留在太空中翻滾、望著自己的戰機散架，近身相機只畫雙手
+func pilot_out(plan: String, d: Vector3, dist: float, speed: float, tumble := 1.0, fl_a := .5, col := Color.WHITE, keep := false) -> void:
+	if free:
+		return
+	var P: Dictionary = b.pl
+	var s = P["ship"]
+	free = true
+	out = true
+	t0 = t
+	tum = tumble
+	var dir: Vector3 = s.q * d.normalized()
+	wp = b.cam.global_position + dir * dist
+	wv = (P["vel"] as Vector3) + dir * speed
+	lookp = s.pos
+	if keep and wreck != null:
+		for o in wreck.bodies:
+			o.follow = Callable()
+			o.g.visible = true
+			for n in o.list:
+				wreck.src[n]["n"].visible = true
+	else:
+		clear_wreck()
+		wreck = FighterWreck.spawn(b, s, P["vel"], P["w"], plan, side)
+	wreck.on_boom = func(k: float):
+		b.cam_shake = maxf(b.cam_shake, minf(1.0, k * .07))
+		snd("explosion_big" if k > 7.0 else "explosion_med", minf(1.0, .35 + k * .05))
+		c.set_flash(Vector3(0, .1, 1), Color(1, .72, .45), minf(4.5, 1.0 + k * .4))
+	s.hidden = true
+	boomed = true
+	c.hands.acts.clear()
+	c.root.visible = false
+	c.root.remove_child(c.hands_node)
+	c.vp.add_child(c.hands_node)
+	c.hands.act("dAdrift")
+	(bits["glass"]["p"] as Array).clear()
+	hush = 2.0
+	spin *= .55
+	b.ui.flash_veil(col, fl_a, .5)
+
+func _out_step(dt: float) -> void:
+	if not free:
+		return
+	wp += wv * dt
+	lookp = (lookp + (b.pl["vel"] as Vector3) * dt).lerp(wreck.ctr if wreck != null else b.pl["ship"].pos, minf(1.0, dt * 3.0))
+	if t - t0 < 2.0 and randf() < dt * 14.0:
+		c.nfx.emit(Vector3(R(-.4, .4), R(-.3, .3), .9), Vector3(R(-.1, .1), R(-.1, .1), R(.3, .9)), Color(.5, .56, .62), R(.002, .006), 2.4)
+
+## 機頭折斷時，真正的機鼻跟著座艙前半一起飛走
+func _nose_wreck() -> void:
+	var s = b.pl["ship"]
+	clear_wreck()
+	wreck = FighterWreck.spawn(b, s, b.pl["vel"], b.pl["w"], "waist", side)
+	var e: Array = wreck.ev.pop_front()
+	var front: Array = e[1]
+	wreck._split(wreck.bodies[0], [front], 0.0, 0.0)
+	wreck.held = wreck.ev
+	wreck.ev = []
+	var a := c.anchor()
+	var lift := Vector3(0, .75, 1.6) if s.kind == "fgt" else Vector3(0, .1, .25)
+	for o in wreck.bodies:
+		var is_f: bool = o.list.has(front[0])
+		o.g.visible = is_f
+		if is_f and o.list.has("canF"):
+			wreck.src["canF"]["n"].visible = false
+		o.follow = func(q):
+			var nt := nose.transform if is_f else Transform3D.IDENTITY
+			q.q = (Quaternion(s.q) * nt.basis.get_rotation_quaternion()).normalized()
+			q.pos = s.pos + s.q * (nt * (q.com - a + (lift if is_f else Vector3.ZERO)) + a)
+			q.v = (b.pl["vel"] as Vector3) + (s.q * Vector3(0, 0, 2.2) if is_f else Vector3.ZERO)
+			q.w = s.q * (b.pl["w"] as Vector3)
 
 func _plates(v: bool) -> void:
 	for m in plates_:
@@ -577,20 +702,21 @@ func finish() -> void:
 	if not on:
 		return
 	var bm := boomed
-	var dk := DARK.has(type)
+	var fd := fade
+	var keep := wreck
+	wreck = null
 	_clean()
-	if dk:
-		b.ui.set_veil(Color.BLACK, 1.0, 0.0)
-		b.fxc.later(1.7, func():
-			if b.doom == 0 and b.result == "":
-				b.ui.set_veil(Color.BLACK, 0.0, 1.0))
-	else:
-		b.ui.flash_veil(Color("ffe9d0"), 1.0, .9)
+	wreck = keep
+	if not fd:
+		b.ui.set_veil(Color.BLACK, 1.0, .35)
+	b.ui.resp_black = true
 	b._player_die(bm)
-	b.pl["respawn"] = 1.6 if dk else 3.2
+	b.pl["respawn"] = 3.0
 
 func cancel() -> void:
 	if on:
+		if fade:
+			b.ui.set_veil(Color.BLACK, 0.0, .2)
 		_clean()
 
 func _clean() -> void:
@@ -601,6 +727,7 @@ func _clean() -> void:
 	free = false
 	out = false
 	hush = 0.0
+	clear_wreck()
 	breach(0.0)
 	nose.transform = Transform3D.IDENTITY
 	_plates(true)
@@ -638,14 +765,11 @@ func _clean() -> void:
 func camera(cam: Camera3D) -> bool:
 	var s = b.pl["ship"]
 	if free:
-		var u := t - 1.15
+		var u := t - t0
 		var up := Vector3.UP.rotated(Vector3(.3, .2, 1).normalized(), u * .13)
-		var w := maxf(0.0, 1.0 - u / 1.5)
-		cam.global_transform = Transform3D(Basis.looking_at(s.pos - wp, up) * Basis.from_euler(Vector3(sin(u * .6) * .05 + w * w * 2.4, sin(u * .43) * .07 + w * w * .9 * side, w * w * 1.6), EULER_ORDER_XYZ), wp)
-		return true
-	if out:
-		var bs := Basis(s.q)
-		cam.global_transform = Transform3D(Basis.looking_at(s.pos - cam.global_position, bs.y.rotated(bs.z, t * .5)), cam.global_position)
+		var w := maxf(0.0, 1.0 - u / .75) * tum
+		var k: float = minf(1.0, b.cam_shake) * c.pov.shake_k * .02
+		cam.global_transform = Transform3D(Basis.looking_at(lookp - wp, up) * Basis.from_euler(Vector3(sin(u * .6) * .05 + w * w * 1.9 + Pov.noise(t * 23.0, 3) * k, sin(u * .43) * .07 + w * w * .9 * side + Pov.noise(t * 21.0, 5) * k, w * w * 1.6), EULER_ORDER_XYZ), wp)
 		return true
 	return false
 
@@ -698,11 +822,8 @@ func _t_breach(q: float, dt: float) -> void:
 	c.pov.ext = Vector3(g * 1.35 * e, -.12 * sin(e * 3) + .12 * e, .10 * e)
 	c.pov.look = Vector2(g * S((q - .4) / 1.1) * (1.15 + e * .2) - g * S((q - 2.05) / .7) * 2.6, .12 * sin(q * 3))
 	c.pov.roll = g * e * 1.2
-	if q > 2.05:   # 已在艙外：改看自己的戰機外觀
-		out = true
-		c.root.visible = false
-		var w := q - 2.05
-		c.pov.ext = Vector3(g * (6 + w * 13), 1.6 + w * 4, 5 + w * 5)
+	if q > 2.05 and not free:   # 已在艙外：望著自己的戰機從破口那一側散開
+		pilot_out("wing", Vector3(g, .35, .4), 7.0, 3.0)
 
 func _s_fire() -> void:
 	c.hands.act("dBeat", 1.08)
@@ -768,8 +889,11 @@ func _t_canopy(q: float, dt: float) -> void:
 		c.hands.act("dHold")
 		c.hands.act("dFlail", .9)
 		pv("strain", 1.15, .1)
-	if q < O:
-		wind(7, Vector3(0, .3, 1.4))
+	if q > O:
+		if not free:
+			pilot_out("peel", Vector3(side * .6, 1, .1), 7.0, 3.0, 1.0, .5, Color("ffe9d0"))
+		return
+	wind(7, Vector3(0, .3, 1.4))
 	var k := clampf((q - T1) / .5, 0, 1)
 	var sl := clampf((q - T1 - 1.75) / .5, 0, 1)
 	var e := sl * sl
@@ -778,13 +902,6 @@ func _t_canopy(q: float, dt: float) -> void:
 	c.pov.look.x = lerpf(c.pov.look.x, -.42 if q < T1 + 1.7 else 0.0, minf(1.0, dt * 6.0))
 	c.pov.roll = .12 * sin(q * 13) * k + sl * .8
 	b.cam_shake = maxf(b.cam_shake, .7)
-	if q > O:
-		if not out:
-			out = true
-			c.root.visible = false
-			(bits["glass"]["p"] as Array).clear()
-		var w := q - O
-		c.pov.ext = Vector3(side * (3 + w * 4), 3.5 + w * 7, 7 + w * 9)
 
 func _s_eject() -> void:
 	ring.visible = true
@@ -875,6 +992,7 @@ func _t_nose(q: float, dt: float) -> void:
 		return
 	if hit("a", T1):
 		nose_ring.visible = true
+		_nose_wreck()
 		_plates(false)
 		c.hands.acts.clear()
 		c.hands.act("dFlail", 1.6)
@@ -890,6 +1008,14 @@ func _t_nose(q: float, dt: float) -> void:
 		pv("gasp", 1.2, .05)
 		pv("panic", 1.15, .9)
 	var u := q - T1
+	if u > 2.6:
+		if not free:
+			jolt(1.4, "explosion_big")
+			for e in wreck.held:
+				wreck.ev.append([float(e[0]) + wreck.t - .45, e[1], e[2], e[3]])
+			wreck.held = []
+			pilot_out("waist", Vector3(side * .9, .75, -.35), 7.0, 3.0, 1.0, .9, Color("ffe2bd"), true)
+		return
 	nose.position = Vector3(side * .10 * u * u, -.05 * u - .055 * u * u, .30 * u + .34 * u * u)
 	nose.rotation = Vector3(.13 * u + .03 * u * u, side * -.055 * u * u, side * .17 * u)
 	torn_m.set_shader_parameter("heat", exp(-u * .35))
@@ -901,8 +1027,6 @@ func _t_nose(q: float, dt: float) -> void:
 	lk(.06 if u < 1.6 else (.38 if u < 2.7 else .06), dt * 4.0)
 	c.pov.look.x = lerpf(c.pov.look.x, side * .15 if u > 2.3 else 0.0, minf(1.0, dt * 3.0))
 	b.cam_shake = maxf(b.cam_shake, .45)
-	if hit("b", T1 + 3.7):
-		jolt(1.2, "explosion_med")
 
 func _s_crush() -> void:
 	c.hands.act("dBrace", 1.15)
@@ -957,32 +1081,13 @@ func _t_drift(q: float, dt: float) -> void:
 		wind(8, Vector3(side * .8, -.24, .22))
 		return
 	if hit("a", O):
-		free = true
-		out = true
-		var dir: Vector3 = s.q * Vector3(side, .35, -.25).normalized()
-		wp = b.cam.global_position + dir * 9.0
-		wv = P["vel"] * .985 + dir * 11.0
-		c.hands.acts.clear()
-		c.root.visible = false
-		c.root.remove_child(c.hands_node)
-		c.vp.add_child(c.hands_node)
-		c.hands.act("dReach")
-		hush = 2.0
+		pilot_out("drift", Vector3(side, .35, -.25), 8.0, 4.0, 1.2)
 		for p in vp:
 			p.stop()
 		pv("drift", 1.25, .9)
 		vset("crack", .55)
-		b.ui.flash_veil(Color.WHITE, .5, .5)
-		spin *= .55
 	var u := q - O
-	wp += wv * dt
-	wv = wv.lerp(P["vel"], dt * .05)
 	if hit("b", O + 3.5):
-		s.hidden = true
-		boomed = true
-		Explosion.spawn(b, s.pos, 60.0, 0)
-		b.fxc.boom(s.pos, s.vel, 34.0, 2.6, 0)
-		c.set_flash(Vector3(0, .1, 1), Color(1, .75, .5), 4.5)
 		pv("gasp", .9, .15)
 		pv("drift", .95, 1.5)
 		pv("last", 1.1, 3.75)
@@ -992,5 +1097,3 @@ func _t_drift(q: float, dt: float) -> void:
 	vset("frost", S((u - .8) / 6.0))
 	var d := clampf((u - 5.0) / 3.0, 0, 1)
 	dark(d * 1.15, 1.0 - d * .9)
-	if u < 2.0 and randf() < dt * 14.0:
-		c.nfx.emit(Vector3(R(-.4, .4), R(-.3, .3), .9), Vector3(R(-.1, .1), R(-.1, .1), R(.3, .9)), Color(.5, .56, .62), R(.002, .006), 2.4)

@@ -2,6 +2,7 @@ extends Control
 ## 戰場 HUD：準星、目標框、雷達、護盾／船體／能量／飛彈、通訊紀錄、暫停畫面。用 _draw 直接畫，沒有場景節點。
 
 var battle   # battle.gd（untyped：避免循環載入）
+var ch: CombatHud = null   # 飛行員與砲手的主體（build 88）
 const COL_A := Color(0.35, 0.75, 1.0)
 const COL_E := Color(1.0, 0.35, 0.45)
 const COL_T := Color(1.0, 0.85, 0.3)
@@ -34,6 +35,12 @@ func _draw() -> void:
 func _draw_all() -> void:
 	if battle == null or not battle.started:
 		return
+	if ch == null:
+		_fonts()
+		ch = CombatHud.new(self, battle)
+		ch.f1 = _mono
+		ch.f2 = _mono_b
+	ch.use(str(battle.opt.get("hud_style", "clean")), str(battle.opt.get("hud_lock", "auto")))
 	if battle.role == "commander":
 		if battle.hud_on:
 			_draw_commander()
@@ -66,97 +73,8 @@ func _draw_all() -> void:
 		draw_rect(Rect2(0, 0, 40, vp.y), Color(1, 0, 0, a))
 		draw_rect(Rect2(vp.x - 40, 0, 40, vp.y), Color(1, 0, 0, a))
 	if not P["dead"]:
-		# 準星（駕駛艙視角跟著機頭，不跟著頭）
-		var sc_ := c
-		if battle.nose_c != Vector2.ZERO:
-			c = battle.nose_c
-		draw_arc(c, 18.0, 0, TAU, 32, Color(HUD_G, 0.6), 1.5)
-		draw_line(c + Vector2(-30, 0), c + Vector2(-10, 0), Color(HUD_G, 0.7), 1.5)
-		draw_line(c + Vector2(30, 0), c + Vector2(10, 0), Color(HUD_G, 0.7), 1.5)
-		draw_line(c + Vector2(0, -30), c + Vector2(0, -10), Color(HUD_G, 0.7), 1.5)
-		draw_line(c + Vector2(0, 30), c + Vector2(0, 10), Color(HUD_G, 0.7), 1.5)
-		c = sc_
 		battle.launch.draw_land(self)
-		# 附近敵機／敵艦小標記
-		var n := 0
-		for e in battle.enemies:
-			if e.dead:
-				continue
-			var dist: float = ship.pos.distance_to(e.pos)
-			var big: bool = e.d["hp"] > 1000.0
-			if dist > (6000.0 if big else 2200.0):
-				continue
-			var sp = _project(e.pos)
-			if sp == null:
-				continue
-			n += 1
-			if n > 60:
-				break
-			var r := 6.0 if not big else 12.0
-			draw_rect(Rect2(sp - Vector2(r, r), Vector2(r, r) * 2.0), Color(COL_E, 0.6), false, 1.0)
-		# 目標框
-		var tg = P["target"]
-		if tg != null and not tg.dead:
-			var sp2 = _project(tg.pos)
-			var dist2: float = ship.pos.distance_to(tg.pos)
-			if sp2 != null:
-				var r2 := clampf(tg.rad * 700.0 / maxf(dist2, 1.0), 14.0, 120.0)
-				var rc := Rect2(sp2 - Vector2(r2, r2), Vector2(r2, r2) * 2.0)
-				var k := r2 * 0.4
-				for corner in [[rc.position, 1, 1], [rc.position + Vector2(rc.size.x, 0), -1, 1], [rc.position + Vector2(0, rc.size.y), 1, -1], [rc.end, -1, -1]]:
-					var cp: Vector2 = corner[0]
-					draw_line(cp, cp + Vector2(k * corner[1], 0), COL_T, 2.0)
-					draw_line(cp, cp + Vector2(0, k * corner[2]), COL_T, 2.0)
-				var lead: Vector3 = battle.lead_point(ship.pos, tg, 1900.0)
-				var lp = _project(lead)
-				if lp != null:
-					draw_arc(lp, 7.0, 0, TAU, 16, COL_T, 1.5)
-				_txt(sp2 + Vector2(r2 + 8, -r2), "%s  %.0fm" % [tg.d["name"], dist2], 14, COL_T)
-				var hk: float = tg.hp / tg.hp_max
-				draw_rect(Rect2(sp2 + Vector2(r2 + 8, -r2 + 4), Vector2(80, 6)), Color(0, 0, 0, 0.5))
-				draw_rect(Rect2(sp2 + Vector2(r2 + 8, -r2 + 4), Vector2(80 * hk, 6)), COL_E)
-				if tg.sh_max > 0.0:
-					draw_rect(Rect2(sp2 + Vector2(r2 + 8, -r2 + 11), Vector2(80 * tg.sh / tg.sh_max, 4)), COL_A)
-			else:
-				var dir: Vector3 = battle.cam.global_transform.basis.inverse() * (tg.pos - battle.cam.global_position)
-				var a2 := Vector2(dir.x, -dir.y).normalized()
-				var ep := c + a2 * minf(vp.x, vp.y) * 0.42
-				draw_line(ep, ep - a2 * 22.0 + a2.orthogonal() * 8.0, COL_T, 2.0)
-				draw_line(ep, ep - a2 * 22.0 - a2.orthogonal() * 8.0, COL_T, 2.0)
-		# 預警機建議目標
-		var sg = P["suggest"]
-		if sg != null and not sg.dead and sg != tg:
-			var sp3 = _project(sg.pos)
-			if sp3 != null:
-				draw_colored_polygon(PackedVector2Array([sp3 + Vector2(0, -9), sp3 + Vector2(9, 0), sp3 + Vector2(0, 9), sp3 + Vector2(-9, 0)]), Color(COL_T, 0.35))
-		if not (battle.cabin != null and battle.cabin.on):   # 座艙螢幕已經有這些數字
-			# 左下：護盾／船體／能量
-			var bx := 24.0
-			var by := vp.y - 150.0
-			_bar(Vector2(bx, by), Vector2(220, 16), P["shield"] / P["shield_max"], Color(0.3, 0.65, 1.0, 0.85), "SHIELD")
-			_bar(Vector2(bx, by + 22), Vector2(220, 16), P["hull"] / P["hull_max"], Color(0.4, 1.0, 0.5, 0.85) if P["hull"] > P["hull_max"] * 0.35 else Color(1.0, 0.3, 0.3, 0.9), "HULL")
-			_bar(Vector2(bx, by + 44), Vector2(220, 10), P["energy"] / 100.0, Color(1.0, 0.8, 0.3, 0.8), "")
-			_bar(Vector2(bx, by + 58), Vector2(220, 10), P["heat"] / 100.0, Color(1.0, 0.5, 0.3, 0.8), "")
-			var spd: float = (P["vel"] as Vector3).length()
-			_txt(Vector2(bx, by + 92), "SPD %3.0f m/s   THR %3.0f%%%s" % [spd, P["thr"] * 100.0, "  BOOST" if P["boost"] else ""], 15)
-			var mcol := Color(1.0, 0.7, 0.2) if (P["need_supply"] and int(battle.gt * 3.0) % 2 == 0) else HUD_G
-			_txt(Vector2(bx, by + 110), "MSL %d" % P["missiles"], 15, mcol)
-			if P["need_supply"]:
-				var st = P.get("supply_tgt")
-				var extra := ""
-				if st != null:
-					extra = "  → %s %.0fm" % [st.d["name"], ship.pos.distance_to(st.pos)]
-				_txt(Vector2(bx + 80, by + 110), "RESUPPLY%s" % extra, 14, Color(1.0, 0.75, 0.3))
-		elif P["need_supply"]:
-			var st2 = P.get("supply_tgt")
-			_txt(Vector2(0, vp.y * 0.70), "RESUPPLY" + ("" if st2 == null else "  → %s %.0fm" % [st2.d["name"], ship.pos.distance_to(st2.pos)]), 16, Color(1.0, 0.75, 0.3), HORIZONTAL_ALIGNMENT_CENTER, vp.x)
-		# 雷達（右下）
-		if battle.radar_on:
-			_draw_radar(Vector2(vp.x - 110, vp.y - 120), 90.0, ship)
-	else:
-		if float(P["respawn"]) < 60.0:   # 結局時不再部署，不顯示倒數。只畫一次：以前同一行用兩種對齊各畫一遍，疊成一團
-			draw_rect(Rect2(c.x - 260, c.y - 44, 520, 48), Color(0.02, 0.03, 0.05, 0.62))   # 底條：爆炸火球前也讀得清楚
-			_txt(Vector2(0, c.y - 10), UIText.t("PILOT LOST · REDEPLOY IN %.0f", battle.lang) % ceilf(maxf(P["respawn"], 0.0)), 28, Color(1, 0.55, 0.5), HORIZONTAL_ALIGNMENT_CENTER, vp.x)
+		ch.pilot()
 	# 上方：任務目標與狀態
 	var hss_alive := false
 	for a in battle.allies:
@@ -186,44 +104,6 @@ func _draw_all() -> void:
 	_draw_feed(false)
 	# 按鍵提示
 	_txt(Vector2(24, vp.y - 14), "Mouse steer  W/S throttle  Q/E roll  A/D/R/F strafe  Shift boost  X stop  LMB fire  RMB missile  T lock  Y next  U AWACS tgt  C focus  G charge  V cam  Z assist  N radar  Esc pause", 12, Color(0.6, 0.8, 0.8, 0.7))
-
-func _draw_radar(ctr: Vector2, r: float, ship) -> void:
-	draw_circle(ctr, r, Color(0, 0.05, 0.08, 0.55))
-	draw_arc(ctr, r, 0, TAU, 48, Color(HUD_G, 0.5), 1.5)
-	draw_arc(ctr, r * 0.5, 0, TAU, 32, Color(HUD_G, 0.2), 1.0)
-	var inv: Basis = Basis(ship.q).inverse()
-	var range_ := 6000.0
-	var bk := {}   # Build 68：同色同大小的點合成一次畫（原本每艘艦一次）
-	for list in [battle.allies, battle.enemies]:
-		for e in list:
-			if e.dead or e == ship:
-				continue
-			var rel: Vector3 = inv * (e.pos - ship.pos)
-			var d2 := Vector2(-rel.x, -rel.z)   # 前方在上；本地 +X 是左
-			var l := d2.length()
-			if l > range_:
-				d2 = d2 / l * range_
-			var up := rel.y > 0.0
-			var pt := ctr + Vector2(d2.x, d2.y) / range_ * r
-			var big: bool = e.d["hp"] > 1000.0
-			var col := COL_A if e.side == 0 else COL_E
-			var hw := 3.0 if big else 1.5
-			var bkey := (1 if e.side == 0 else 0) + (2 if big else 0) + (4 if up else 0)
-			if not bk.has(bkey):
-				bk[bkey] = [PackedVector2Array(), Color(col, 0.9 if up else 0.55), hw * 2.0]
-			bk[bkey][0].append(pt - Vector2(hw, 0))
-			bk[bkey][0].append(pt + Vector2(hw, 0))
-	for q in bk.values():
-		draw_multiline(q[0], q[1], q[2])
-	var tg = battle.pl["target"]
-	if tg != null and not tg.dead:
-		var rel2: Vector3 = inv * (tg.pos - ship.pos)
-		var dd := Vector2(-rel2.x, -rel2.z)
-		if dd.length() > range_:
-			dd = dd.normalized() * range_
-		draw_arc(ctr + dd / range_ * r, 5.0, 0, TAU, 12, COL_T, 1.5)
-	draw_line(ctr + Vector2(0, -6), ctr + Vector2(0, 6), HUD_G, 1.5)
-	draw_line(ctr + Vector2(-4, 0), ctr + Vector2(4, 0), HUD_G, 1.5)
 
 # ───────────── 指揮官 HUD ─────────────
 func _draw_commander() -> void:
@@ -304,74 +184,13 @@ func _draw_commander() -> void:
 	_txt(Vector2(270, vp.y - 98), UIText.t("LMB select·box·dbl-click type   RMB click: move/focus   RMB drag: rotate   Wheel: zoom   WASD: pan   Q/E: plane height   F: focus   Ctrl+1-9: groups   Tab: pilot", battle.lang), 12, Color(0.6, 0.8, 0.8, 0.8), HORIZONTAL_ALIGNMENT_LEFT, vp.x - 290.0)
 	_draw_feed(true)
 
-# 砲手 HUD：準星、目標括號、艦體／護盾、武器冷卻
+# 砲手 HUD：主體在 combat_hud.gd
 func _draw_gunner() -> void:
-	var vp := size
-	var c := vp * 0.5
-	var cam: Camera3D = battle.cam
-	var sh = battle.gun_ship
-	if sh == null:
+	if battle.gun_ship == null:
 		return
-	var cy := Color(0.45, 0.95, 1.0)
-	var zoom: float = 62.0 / battle.gun_fov
-	draw_arc(c, 26.0, 0, TAU, 36, Color(cy, 0.7), 1.5)
-	for sgn in [-1.0, 1.0]:
-		draw_line(c + Vector2(sgn * 44.0, 0), c + Vector2(sgn * 14.0, 0), Color(cy, 0.8), 1.5)
-		draw_line(c + Vector2(0, sgn * 44.0), c + Vector2(0, sgn * 14.0), Color(cy, 0.8), 1.5)
-	draw_circle(c, 1.8, cy)
-	_txt(c + Vector2(34, 40), "x%.1f" % zoom, 11, Color(cy, 0.7), HORIZONTAL_ALIGNMENT_LEFT, 80.0)
+	var vp := size
+	ch.gunner()
 	_txt(Vector2(vp.x - 520, 22), ("GODOT build %d   FPS %d   " + UIText.t("LEGION %d   KILLS %d", battle.lang)) % [battle.BUILD, Engine.get_frames_per_second(), battle.enemies.size(), battle.kills], 14, Color(0.7, 0.95, 0.9, 0.9), HORIZONTAL_ALIGNMENT_RIGHT, 510.0)
-	# 其他敵艦小標記
-	var n := 0
-	for e in battle.enemies:
-		if e.dead or cam.is_position_behind(e.pos) or e == battle.gun_tgt:
-			continue
-		var sp := cam.unproject_position(e.pos)
-		if not Rect2(Vector2.ZERO, vp).has_point(sp):
-			continue
-		n += 1
-		if n > 90:
-			break
-		var big: bool = e.d["hp"] > 1000.0
-		var r := 9.0 if big else 4.0
-		draw_rect(Rect2(sp - Vector2(r, r), Vector2(r, r) * 2.0), Color(COL_E, 0.55), false, 1.0)
-	# 鎖定目標
-	var t = battle.gun_tgt
-	if t != null and not t.dead and not cam.is_position_behind(t.pos):
-		var tp := cam.unproject_position(t.pos)
-		var dist := cam.global_position.distance_to(t.pos)
-		var rad := clampf(t.rad / maxf(dist, 1.0) * vp.y * 0.5 / tan(deg_to_rad(cam.fov * 0.5)), 18.0, 200.0)
-		var L := rad * 0.35
-		for sx in [-1.0, 1.0]:
-			for sy in [-1.0, 1.0]:
-				var corner := tp + Vector2(sx * rad, sy * rad)
-				draw_line(corner, corner - Vector2(sx * L, 0), Color(1.0, 0.4, 0.45), 2.0)
-				draw_line(corner, corner - Vector2(0, sy * L), Color(1.0, 0.4, 0.45), 2.0)
-		_txt(tp + Vector2(-100, -rad - 22), "%s   %.1f km" % [str(t.d["name"]).to_upper(), dist / 1000.0], 12, Color(1.0, 0.55, 0.6), HORIZONTAL_ALIGNMENT_CENTER, 200.0)
-		draw_rect(Rect2(tp + Vector2(-40, -rad - 8), Vector2(80, 4)), Color(0, 0, 0, 0.5))
-		draw_rect(Rect2(tp + Vector2(-40, -rad - 8), Vector2(80.0 * clampf(t.hp / t.hp_max, 0.0, 1.0), 4)), Color(1.0, 0.35, 0.4))
-	# 本艦狀態與武器（左下）
-	var x := 28.0
-	var y := vp.y - 190.0
-	_txt(Vector2(x, y), "%s   [Q/E] SWITCH SHIP" % str(sh.d["name"]).to_upper(), 15, Color(cy, 0.95), HORIZONTAL_ALIGNMENT_LEFT, 500.0)
-	y += 12.0
-	draw_rect(Rect2(x, y, 320, 9), Color(0, 0, 0, 0.5))
-	draw_rect(Rect2(x, y, 320.0 * clampf(sh.hp / sh.hp_max, 0.0, 1.0), 9), Color(0.4, 1.0, 0.55))
-	if sh.sh_max > 0.0:
-		draw_rect(Rect2(x, y + 12, 320, 6), Color(0, 0, 0, 0.5))
-		draw_rect(Rect2(x, y + 12, 320.0 * clampf(sh.sh / sh.sh_max, 0.0, 1.0), 6), COL_A)
-	y += 36.0
-	var d: Dictionary = sh.d
-	var bcd_max: float = float(d["beam"]["cd"]) * 0.7 if d.has("beam") else 1.0
-	var mcd_max: float = float(d["msl"].get("cd", 5.0)) * 0.8 if d.has("msl") else 4.8
-	var rows := [["BEAM  [LMB]", 1.0 - clampf(battle.gun_bcd / bcd_max, 0.0, 1.0) if d.has("beam") else 0.0, Color(1.0, 0.8, 0.4)],
-		["CANNON [LMB]", 1.0 - clampf(battle.gun_pcd / 0.1, 0.0, 1.0), Color(0.5, 0.9, 1.0)],
-		["MISSILE [RMB]", 1.0 - clampf(battle.gun_mcd / mcd_max, 0.0, 1.0), Color(1.0, 0.55, 0.45)]]
-	for r in rows:
-		_txt(Vector2(x, y), str(r[0]), 12, Color(0.75, 0.9, 0.95, 0.9), HORIZONTAL_ALIGNMENT_LEFT, 150.0)
-		draw_rect(Rect2(x + 130, y - 10, 190, 8), Color(0, 0, 0, 0.5))
-		draw_rect(Rect2(x + 130, y - 10, 190.0 * float(r[1]), 8), r[2])
-		y += 22.0
 	_txt(Vector2(vp.x * 0.5 - 450, vp.y - 24), "Mouse: aim   LMB: beams + cannons   RMB: missiles   Wheel: zoom   Q/E: switch ship   Tab: pilot   Esc: pause", 12, Color(0.6, 0.8, 0.8, 0.8), HORIZONTAL_ALIGNMENT_CENTER, 900.0)
 	_draw_feed(false)
 
