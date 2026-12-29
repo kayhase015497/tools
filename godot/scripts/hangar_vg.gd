@@ -23,4 +23,4 @@ func add_part(kind: String, mf: Callable, count: int) -> void:
 		var buf := RenderingServer.multimesh_get_buffer_rd_rid(mmr)
 		var cmd := RenderingServer.multimesh_get_command_buffer_rd_rid(mmr)
 		var st := rd.uniform_set_create([_u(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 0, buf), _u(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 1, cmd)], _shader, 1)
-		_draws.append({"mm": mmr, "inst": inst, "mesh": mesh, "set": st, "cmd": cmd, "first": int(s["first"]), "count": int(s["count"]), "kind": kind, "cap": c, "two": 0})
+		_draws.append({"mm": mmr, "inst": inst, "mesh": mesh, "set": st, "cmd": cmd, "first": int(s["first"]), "count": int(s["count"]), "kind": kind, "cap": c, "two": 0, "mode": 0})
