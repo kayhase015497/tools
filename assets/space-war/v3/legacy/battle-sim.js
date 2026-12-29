@@ -811,7 +811,7 @@ function hurtPlayer(dmg, x, y, z) {
 }
 function playerDie(silent) {   // silent：演出中戰機已經炸過了（太空漂流）
   const P = player, s = P.ship; if (cam.mode === 'chase' && DIR.pref && G.role === 'pilot' && !DIR.on) DIR.play([{ type: 'orbit', at: { x: s.x, y: s.y, z: s.z }, dur: 3.4, d0: 60, d1: 150, az: Math.random() * 6, sweep: .7, el0: .2, fov: [40, 50], hand: 1.5, dof: .4 }], { bars: false }); P.dead = true; P.respawn = 5; s.dead = true; s.hidden = true; G.deaths++;
-  if (!silent) { fx.explode(s.x, s.y, s.z, 1.6, false, 1.3); FPVAudio.explode(3); } say('Pilot lost. Re-deploying from the HSS hangar…', '飛行員陣亡，正從 HSS 機庫重新部署…', true);
+  if (!silent) { fx.explode(s.x, s.y, s.z, 1.6, false, 1.3); FPVAudio.explode(3); if (cam.mode !== 'cockpit') { WRECK.onBoom = null; WRECK.spawn(s, P.vel, P.w, null, Math.random() < .5 ? 1 : -1); } } say('Pilot lost. Re-deploying from the HSS hangar…', '飛行員陣亡，正從 HSS 機庫重新部署…', true);
   const i = allies.indexOf(s); if (i >= 0) allies.splice(i, 1);
   if (s.isOrig) P.orig = null;
 }

@@ -18,3 +18,7 @@
 ## 步態（v3 build 87 起）
 - `node gait.js [--dump 檔案]`：九種移動方式 × 30／60／144 fps，檢查腳滑、腿長、關節上限、關節跳動、循環與步頻，不需要瀏覽器。
 - `godot --headless --path godot -s tools/gait_parity.gd -- <dump 檔>`：Godot 版逐幀對照。
+
+## 陣亡演出（v3 build 88 起）
+- `node death_flow.js`：十種陣亡 × 兩種機型，檢查散架零件數、黑幕、倒數、重生後清除（共用 `pw.js`，會停用滑鼠鎖定：無頭瀏覽器鎖定滑鼠會無限吃記憶體）。
+- Godot：`KIND=fgt,ifgt godot --headless --path godot --fixed-fps 30 -- --dev=<絕對路徑>/godot/tools/death_flow.gd --demo-cam --auto-start=clash`。

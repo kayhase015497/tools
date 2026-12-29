@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 87   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 88   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -135,6 +135,9 @@ class BShot:
 var allies: Array = []
 var enemies: Array = []
 var shots: Array = []
+var hit_t := -9.0          # HUD 命中標記、擊墜標記、上次發射飛彈的時刻
+var kill_t := -9.0
+var msl_t := -99.0
 var bbeams: Array = []      # 光束砲：{s, tg, spec, age, tick, off, vis}
 var bubbles: Array = []
 var fleets := {}            # 網頁版 kind → {parts, sc, center, cap}
@@ -403,7 +406,7 @@ func opt_defaults(preset: int) -> Dictionary:
 		"shadows": [2, 0, 0][p], "lighting_v1": true, "near_detail": p < 2, "soft_fx": p < 2, "contact_ao": p < 2, "bloom": p < 2, "bloom_strength": 1.0,
 		"explosion_budget": p >= 1, "explosion_max": [14, 8, 5][p], "particle_density": [1.0, 0.8, 0.5][p], "engine_glow": true,
 		"wreck_max": [14, 8, 4][p], "wreck_life": [60.0, 40.0, 20.0][p],
-		"radar": true, "mouse_sens": 1.0, "invert_y": false, "pov_head": 1.0, "pov_shake": 1.0, "pov_fov": 1.0, "cockpit_start": true, "launch": 0, "death_fx": true, "cinematics": true, "vol_fog": true, "vgeo": true, "motion_blur": 0.0, "pilot_voice": 0,
+		"radar": true, "mouse_sens": 1.0, "invert_y": false, "pov_head": 1.0, "pov_shake": 1.0, "pov_fov": 1.0, "cockpit_start": true, "launch": 0, "death_fx": true, "hud_style": "clean", "hud_lock": "auto", "cinematics": true, "vol_fog": true, "vgeo": true, "motion_blur": 0.0, "pilot_voice": 0,
 		"music": 1.0, "sfx": 1.0, "voice": 1.0, "fleet_scale": [2, 2, 1][p], "backdrop": [3, 2, 1][p], "vg_tau": [0.8, 1.2, 2.0][p],
 		"post_grade": 1.0, "post_ca": [0.08, 0.06, 0.0][p], "post_streak": [0.45, 0.3, 0.0][p], "post_vignette": 0.25,
 	}
@@ -3158,6 +3161,7 @@ func damage(s: BShip, dmg: float, pos: Vector3, src: BShip) -> void:
 		dmg /= hss_k()
 	if src != null and (src.is_player or src == gun_ship):
 		sfx_play("hit_tick", null, -10.0, 0.09)
+		hit_t = gt
 	if float(s.d["hp"]) > 1000.0 and src != null and is_fg(src.kind):
 		dmg *= 10.0 if dmg > 100.0 else 6.0   # 戰機武器針對艦艇的反艦倍率
 	if s.sh > 0.0:
@@ -3183,6 +3187,8 @@ func _kill(s: BShip, src: BShip) -> void:
 		core.mark_dead(s.slot)
 	var mine := src != null and s.side == 1 and (src.is_player or src == gun_ship)
 	var length := float(KMODEL[s.kind][1]) * s.k if KMODEL.has(s.kind) else 100.0
+	if mine:
+		kill_t = gt
 	if s.side == 1 and src != null and src.side == 0:
 		kills += 1
 		if src.is_player:
@@ -3258,6 +3264,8 @@ func _player_die(quiet := false) -> void:
 	if not quiet:
 		Explosion.spawn(self, s.pos, 60.0, 0, -1, true, s.vel.normalized())
 		fxc.boom(s.pos, s.vel, 30.0, 2.4, 0)
+		if death != null and (cabin == null or not cabin.on):
+			death.scatter(s, pl["vel"], pl["w"])
 	say("Pilot lost. Re-deploying from the HSS hangar…", "飛行員陣亡，正從 HSS 機庫重新部署…", true)
 	if s.is_orig:
 		pl["orig"] = null
@@ -4323,6 +4331,7 @@ func _player_missile() -> void:
 	P["msl_cd"] = 0.8
 	P["missiles"] -= 1
 	sfx_play("missile_launch", null, -2.0)
+	msl_t = gt
 	if cabin != null:
 		cabin.muzzle(Vector3.ZERO, true)
 	var f := Basis(s.q).z
@@ -4598,6 +4607,7 @@ func _process(delta: float) -> void:
 	_pf("render", t0)
 	_update_doom_visuals(dt)
 	_update_cam(dt)
+	death.wreck_step(dt)
 	hud_tick += delta
 	if hud_tick >= 0.033:   # HUD 以約 30 Hz 重繪（文字排版很耗 CPU），畫面保留上一幀內容
 		hud_tick = 0.0
@@ -5125,3 +5135,7 @@ func _input(e: InputEvent) -> void:
 func _exit_tree() -> void:
 	if flak != null:   # 離開場景前等背景計算結束
 		flak.sync()
+
+## 砲手模式的艦炮射程（HUD 的射擊解用同一個數字）
+func gun_reach(sh: BShip, _t) -> float:
+	return float(sh.d["range"]) * 1.25

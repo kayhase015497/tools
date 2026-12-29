@@ -72,37 +72,7 @@ function gunnerCamera() {
   const sh = G.gunShip; if (!sh) return false; gunAim(sh);
   camera.position.copy(GUN.cam); camera.up.copy(GUN.up); camera.lookAt(GUN.cam.x + GUN.dir.x * 100, GUN.cam.y + GUN.dir.y * 100, GUN.cam.z + GUN.dir.z * 100); return true;
 }
-function gunnerHud(dt) {
-  const sh = G.gunShip; if (!sh) return; const S = L(), cx = W / 2, cy = H / 2, t = GUN.tgt && !GUN.tgt.dead ? GUN.tgt : null;
-  const inR = t && hyp(t.x - sh.x, t.y - sh.y, t.z - sh.z) < gunRange(sh, t), col = t ? (inR ? '#ff5a6e' : '#ffb04a') : '#8fe6ff';
-  hx.save(); hx.shadowColor = '#000'; hx.shadowBlur = 4; hx.strokeStyle = col; hx.lineWidth = 1.5; hx.beginPath(); hx.arc(cx, cy, 26, 0, TAU);
-  for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { hx.moveTo(cx + ax * 32, cy + ay * 32); hx.lineTo(cx + ax * 50, cy + ay * 50); }
-  hx.stroke(); hx.fillStyle = col; hx.fillRect(cx - 1.5, cy - 1.5, 3, 3);
-  hx.font = '11px "Space Mono", monospace'; hx.textAlign = 'center'; hx.textBaseline = 'middle';
-  // 敵方大艦：畫面內加框，畫面外給邊緣箭頭（最近的 4 艘）
-  const caps = enemies.filter((e) => !e.dead && e.d.hp > 1000).map((e) => ({ e, d: hyp(e.x - sh.x, e.y - sh.y, e.z - sh.z) })).sort((a, b) => a.d - b.d);
-  let off = 0; const inv = camera.quaternion.clone().invert(), pxr = pixelsPerRad();
-  for (const c of caps) {
-    const s = toScreen(c.e.x, c.e.y, c.e.z);
-    if (s.ok && s.x > 0 && s.x < W && s.y > 0 && s.y < H) { if (c.e !== t) bracket(s.x, s.y, clamp(c.e.rad / c.d * pxr, 8, 70), 'rgba(255,90,110,.6)', 1); }
-    else if (off < 4) { off++; V.set(c.e.x - camera.position.x, c.e.y - camera.position.y, c.e.z - camera.position.z).applyQuaternion(inv); const a = Math.atan2(-V.y, V.x), r = Math.min(W, H) * 0.36, x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
-      hx.fillStyle = 'rgba(255,90,110,.85)'; hx.beginPath(); hx.moveTo(x + Math.cos(a) * 12, y + Math.sin(a) * 12); hx.lineTo(x + Math.cos(a + 2.5) * 9, y + Math.sin(a + 2.5) * 9); hx.lineTo(x + Math.cos(a - 2.5) * 9, y + Math.sin(a - 2.5) * 9); hx.fill(); }
-  }
-  if (t) { const s = toScreen(t.x, t.y, t.z), dist = hyp(t.x - sh.x, t.y - sh.y, t.z - sh.z); if (s.ok) { bracket(s.x, s.y, clamp(t.rad / dist * pxr, 14, 120), col, 2); }
-    hx.fillStyle = col; hx.fillText((t.isTomb ? 'IRONTOMB' : t.d.name) + ' · ' + fmtD(dist) + (inR ? '' : ' · ' + S.gunRange), cx, cy + 68);
-    if (!t.isTomb && t.hpMax) { hx.fillStyle = 'rgba(0,0,0,.5)'; hx.fillRect(cx - 60, cy + 78, 120, 5); hx.fillStyle = '#ff5a6e'; hx.fillRect(cx - 60, cy + 78, 120 * clamp(t.hp / t.hpMax, 0, 1), 5); } }
-  if (GUN.noteT > 0) { hx.fillStyle = '#ffd98a'; hx.font = '13px "Space Mono"'; hx.fillText(GUN.note, cx, cy - 76); }
-  // 左下：本艦狀態；右下：武器冷卻
-  const by = H - 92; bar(18, by, 190, 8, sh.shMax ? sh.sh / sh.shMax : 0, '#4aa8ff', 'SHIELD'); bar(18, by + 24, 190, 8, sh.hp / sh.hpMax, sh.hp / sh.hpMax < 0.35 ? '#ff4466' : '#7dffb0', 'HULL');
-  hx.textAlign = 'left'; hx.fillStyle = '#cfe9ff'; hx.font = '12px "Space Mono"'; hx.fillText(sh.d.name + ' · ' + (sh.cs || ''), 18, by - 24);
-  const wx = W - 208, ready = (cd, max) => 1 - clamp(cd / (max || 1), 0, 1);
-  if (sh.d.beam) bar(wx, by - 24, 190, 8, ready(GUN.bcd, GUN.bmax), GUN.bcd <= 0 ? '#8fe6ff' : '#4a6a88', S.gunMain);
-  bar(wx, by, 190, 8, ready(GUN.mcd, GUN.mmax), GUN.mcd <= 0 ? '#ffd24a' : '#806a30', S.gunMsl);
-  hx.textAlign = 'right'; hx.fillStyle = '#9fb4cc'; hx.font = '11px "Space Mono"'; hx.fillText('KILLS ' + player.kills + '  HOSTILE ' + enemies.length + (G.mode === 'clash' ? '  WAVE ' + G.wave + '/' + CLASH_WAVES : ''), W - 18, by + 26);
-  hx.textAlign = 'center'; hx.fillText(S.gunHelp, cx, H - 40);
-  hx.restore();
-}
-
+/* 火控顯示在 sw-hud.js 的 gunnerHud（build 88） */
 cv.addEventListener('mousedown', (e) => {
   if (!G.started || G.paused || G.choosing || !G.control || G.role !== 'gunner') return;
   if (document.pointerLockElement !== cv && cv.requestPointerLock) cv.requestPointerLock();

@@ -44,7 +44,7 @@ const loadTick = setInterval(() => { if (assetsReady) { clearInterval(loadTick);
 function modelsLoaded(a) { setupRender(a); assetsReady = true; const go = $('#b-go'); go.disabled = false; go.textContent = L().go; go.dataset.i = 'go'; cabinShadows(); menuReady(); BOOT_.set(.97); { let n = 3; const f = () => (--n ? requestAnimationFrame(f) : BOOT_.done()); requestAnimationFrame(f); }   /* 3D 場景畫過兩幀才收起載入畫面 */ setTimeout(() => SWBreakup.warm(), 1200); }
 for (const k of ['cruiser', 'frigate', 'ipc', 'hss', 'xzd', 'ipcsid', 'ipcfighter', 'moon']) { const m = SWAssets.MANIFEST[k]; m.file = m.file.replace('.glb', '_v3.glb'); }   // v3 build 14～15：精雕版艦艇（tools-src/blender/space-war/refine_*.py）；v2 仍用原模型
 for (const [k, len] of [['frigate', 10], ['cruiser', 21], ['ipc', 24], ['whale', 27]]) { SWAssets.MANIFEST[k + '_lod'] = { file: k + '_lod.glb', length: len }; MODELS.push(k + '_lod'); }
-Promise.all([SWAssets.loadAll('../assets/space-war/models/pack/', null, MODELS).then((a) => AX.load().then(() => { AX.fixUV(a); return a; })), CABIN.init(), handsInit(), hangarInit(), aftInit(), walkerInit(), TRAFFIC.load()]).then((r) => modelsLoaded(r[0])).catch((e) => { $('#b-go').textContent = 'Model load failed'; console.error(e); });
+Promise.all([SWAssets.loadAll('../assets/space-war/models/pack/', null, MODELS).then((a) => AX.load().then(() => { AX.fixUV(a); return a; })), CABIN.init(), handsInit(), hangarInit(), aftInit(), walkerInit(), WRECK.load(), TRAFFIC.load()]).then((r) => modelsLoaded(r[0])).catch((e) => { $('#b-go').textContent = 'Model load failed'; console.error(e); });
 
 $('#b-go').addEventListener('click', () => {
   FPVAudio.init('../assets/irontomb-bgm.mp3');
