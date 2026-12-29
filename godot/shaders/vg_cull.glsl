@@ -20,6 +20,7 @@ void main() {
 	Cluster C = cl[pc.first_c + id % pc.count_c];
 	Inst I = inst[pc.first_i + id / pc.count_c];
 	if (I.p.x <= 0.0) return;
+	if (pc.b != 0u && (I.p.z >= 4095.5) != (pc.b == 2u)) return;   // Build 89：1＝完好版只畫沒挖空的，2＝挖空版只畫有挖空的
 	vec3 c = xf(I, C.cull_s.xyz); float r = C.cull_s.w * I.p.x; bool seen = true;
 	for (int i = 0; i < 6; i++) if (dot(cam.plane[i].xyz, c) - cam.plane[i].w > r) { seen = false; break; }
 	float d = distance(c, cam.eye.xyz), tau = cam.k.y;

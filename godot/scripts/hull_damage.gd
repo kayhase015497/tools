@@ -1,7 +1,7 @@
 extends RefCounted
 ## 艦體損傷紀錄（Build 79；對應網頁 legacy/sw-damage.js，兩邊規則要一起改）
 ## 每艘受損的大艦佔貼圖一列：最多 8 個彈孔，位置吸附到模型表面；炸開後碎塊接手同一列並加上斷口。著色在 damage.gdshaderinc
-const W := 24
+const W := 26              # 24、25 欄＝結構破壞：（遮罩層號＋1, 亂數, 最近被飛彈炸的時刻, 是否脫落塊）（格子原點 xyz, 1／格長）
 const H := 256
 const NW := 8
 var b                         # battle
@@ -63,6 +63,23 @@ func _slot(o) -> int:
 			return k
 	return 0
 
+func row(s) -> int:
+	if s.wslot == 0:
+		s.wslot = _slot(s)
+	return s.wslot
+
+func meta(sl: int, a: Color, K: Dictionary) -> void:
+	var g: Vector3 = K["org"]
+	_put(sl, 12, Vector3(a.r, a.g, a.b), a.a, Color(g.x, g.y, g.z, 1.0 / float(K["cell"])))
+
+func copy_row(s, o) -> int:
+	var k := _slot(o)
+	if k > 0:
+		for j in range(W * 4):
+			data[k * W * 4 + j] = data[s.wslot * W * 4 + j]
+		dirty = true
+	return k
+
 func _put(slot: int, i: int, a: Vector3, r: float, c: Color) -> void:
 	var o := (slot * W + i * 2) * 4
 	data[o] = a.x
@@ -100,6 +117,14 @@ func add(s, pos: Vector3, r: float) -> void:
 			bd = d
 			best = i
 	r /= u
+	if not s.st.is_empty() and s.wounds.size() >= NW:   # 結構破壞的艦：洞留在遮罩裡，傷口紀錄只保留最近的
+		var od: Dictionary = s.wounds[0]
+		for w in s.wounds:
+			if float(w["h"]) < float(od["h"]):
+				od = w
+		od.merge({"p": P[best], "n": N[best], "r": r, "r0": r, "t": b.gt, "h": b.gt}, true)
+		_write(s, od)
+		return
 	for w in s.wounds:
 		if (w["p"] as Vector3).distance_to(P[best]) < (float(w["r"]) + r) * 0.45 or s.wounds.size() >= NW:   # 打在舊傷上：傷口擴大、重新燒紅
 			if s.wounds.size() >= NW and (w["p"] as Vector3).distance_to(P[best]) > (float(w["r"]) + r) * 0.45 and w != s.wounds[-1]:
@@ -123,9 +148,18 @@ func size_of(s) -> float:
 	return clampf(b.hull_ext(s).z * randf_range(0.16, 0.27), 7.0, 110.0)
 
 ## 受到傷害：每累積約 7% 生命就多一個彈孔
-func hit(s, dmg: float, pos: Vector3) -> void:
+func hit(s, dmg: float, pos: Vector3, msl := Vector3.ZERO) -> void:   # msl＝打中的飛彈的方向
 	if s.hp_max <= 1000.0 or s.kind == "moon":
 		return
+	if b.hst != null and b.hst.has(s):
+		if msl != Vector3.ZERO:
+			var r := HullStruct.radius(s, dmg)
+			var w: Variant = b.hst.blast(s, pos, msl, r)
+			if w != null:
+				add(s, w, r * 1.7)
+				return
+		elif b.hst.graze(s, dmg, pos):
+			return
 	s.wacc += dmg / s.hp_max
 	if s.wacc >= 0.07:
 		s.wacc = fmod(s.wacc, 0.07)
@@ -135,10 +169,12 @@ func hit(s, dmg: float, pos: Vector3) -> void:
 func pack(s) -> float:
 	if s.wslot == 0 and not s.doomed:
 		return 0.0
-	return minf(HullFx.dmg_of(s, b.gt), 1.999) + 4.0 * (s.wslot + (256 if s.side == 1 else 0))
+	return minf(HullFx.dmg_of(s, b.gt), 1.999) + 4.0 * (s.wslot + (256 if s.side == 1 else 0)) + (0.0 if s.st.is_empty() else HullStruct.CUT)
 
 ## 炸開：碎塊接手這一列，並記下斷口
 func to_wreck(s, g, frag: String) -> float:
+	if b.hst != null:
+		b.hst.to_wreck(s, g)
 	if s.wslot == 0:
 		s.wslot = _slot(g)
 	owner[s.wslot] = g

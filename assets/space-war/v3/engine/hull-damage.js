@@ -36,9 +36,10 @@ export function damageize(nm, cutaway) {   // cutaway：受損艦專用版（挖
   const slot = floor(pack.div(4)).toVar('hdSlot'), d = pack.sub(slot.mul(4)).toVar('hdD'), foe = step(256.0, slot).toVar('hdFoe'), die = clamp(d.sub(1), 0, 1).toVar('hdDie');
  let cv = null;
   if (cutaway) {   // cv＝（缺口距離, 淺坑, 焦黑, 邊緣餘熱）
-    nm.side = W.DoubleSide; const R = rowInfo(slot, foe), I = R.I.toVar('hcI'), O = R.O.toVar('hcO');
+    nm.side = cutaway === 'front' ? W.FrontSide : W.DoubleSide;   // 航母的翼膜是正反兩面重疊，只畫正面
+    const R = rowInfo(slot, foe), I = R.I.toVar('hcI'), O = R.O.toVar('hcO');
     cv = Fn(() => {
-      const o = vec4(-9.0, 0.0, 0.0, 0.0).toVar();
+      const o = vec4(-9.0, 0.0, 0.0, px.mul(0.0)).toVar();   // px 先在外層算好：只在分支裡算過的變數，外面讀到的會是 0
       If(I.x.greaterThan(0.5), () => {
         const g = p.sub(O.xyz).mul(O.w).toVar(), C = carveAt(g, I.x.sub(1)).toVar(), L = max(log2(px.mul(O.w).mul(90)), 0.0), dis = clamp(d.sub(2), 0, 1).toVar(), e = select(C.x.greaterThan(0.004), tearAt(g, C.x, det, L, float(1)), float(-9)).toVar(); e.assign(select(I.w.greaterThan(0.5).and(dis.greaterThan(0.001)), max(e, dis.mul(1.15).sub(h3(floor(g.mul(vec3(1.9, 2.6, 1.5)).add(40))).mul(0.6).add(h3(floor(g.mul(vec3(5.3, 6.1, 4.3)).add(90))).mul(0.4)))), e));   // 脫落塊最後一片片燒光
         o.assign(vec4(e, C.y, C.z, exp(max(T.sub(I.z), 0.0).div(-9.0))));

@@ -40,12 +40,15 @@ var by_name := {}      # 艦種 → 材質名 → 材質
 var _chunk := {}       # 艦種 → 材質名 → 斷片用材質（同一套外觀、一般頂點）
 
 ## 碎塊的材質：與完整艦同參數，炸開前後看起來一模一樣
-func chunk_mats(kind: String, fallback: Dictionary) -> Dictionary:
+func chunk_mats(kind: String, fallback: Dictionary, cut := false) -> Dictionary:
 	if not by_name.has(kind):
 		return fallback
-	if not _chunk.has(kind):
+	var key := kind + ("~" if cut else "")
+	if not _chunk.has(key):
 		var o := fallback.duplicate()
 		var sh := load("res://shaders/ship_chunk.gdshader") as Shader
+		if cut:
+			sh = cut_shader(sh)
 		for n in by_name[kind]:
 			var a := by_name[kind][n] as ShaderMaterial
 			var m := ShaderMaterial.new()
@@ -55,11 +58,22 @@ func chunk_mats(kind: String, fallback: Dictionary) -> Dictionary:
 				if v != null:
 					m.set_shader_parameter(u["name"], v)
 			m.resource_name = n
+			if cut:
+				m.set_shader_parameter("carve_tex", carve)
 			hdmg.use(m)
 			mats.append(m)
 			o[n] = m
-		_chunk[kind] = o
-	return _chunk[kind]
+		_chunk[key] = o
+	return _chunk[key]
+
+var carve: Texture2DArray   # 結構破壞的遮罩（hull_struct.gd）
+var _cut := {}
+func cut_shader(sh: Shader) -> Shader:   # 同一份程式開啟挖空：雙面、會丟棄像素
+	if not _cut.has(sh):
+		var q := Shader.new()
+		q.code = sh.code.replace("cull_back", "cull_disabled").replace("shader_type spatial;", "shader_type spatial;\n#define CUT")
+		_cut[sh] = q
+	return _cut[sh]
 
 func load_data(path: String) -> bool:
 	rd = RenderingServer.get_rendering_device()
@@ -134,7 +148,7 @@ static func _dummy() -> ArrayMesh:   # 384 個沒有索引的頂點；真正的�
 	return m
 
 ## kind＝艦種鍵、model＝.vg 內的名稱、src＝材質名 → 既有 Godot 材質、cap＝同時艦數上限
-func add_kind(kind: String, model: String, src: Dictionary, cap: int, shadow_mask: int) -> bool:
+func add_kind(kind: String, model: String, src: Dictionary, cap: int, shadow_mask: int, cut := false) -> bool:   # cut＝另外準備一套可挖空的繪製（只給受損艦）
 	if not ok or not (head["models"] as Dictionary).has(model):
 		return false
 	var surfs: Array = head["models"][model]["surfaces"]
@@ -146,6 +160,8 @@ func add_kind(kind: String, model: String, src: Dictionary, cap: int, shadow_mas
 		return false
 	kinds[kind] = {"first": 0, "count": 0}
 	order.append(kind)
+	if cut:
+		kinds[kind + "~"] = {"first": 0, "count": 0}   # 脫落塊
 	for s in surfs:
 		if not (src.get(s["mat"]) is BaseMaterial3D):   # 玻璃等特殊材質由呼叫端用一般方式畫
 			continue
@@ -157,6 +173,19 @@ func add_kind(kind: String, model: String, src: Dictionary, cap: int, shadow_mas
 		if not by_name.has(kind):
 			by_name[kind] = {}
 		by_name[kind][s["mat"]] = mat
+		for ver in range(2 if cut else 1):
+			_add_draw(kind, s, src, _cut_mat(mat) if ver == 1 else mat, cap, shadow_mask, (2 if ver == 1 else 1) if cut else 0)
+	return true
+
+func _cut_mat(a: ShaderMaterial) -> ShaderMaterial:
+	var m := a.duplicate() as ShaderMaterial
+	m.shader = cut_shader(load("res://shaders/vg_ship.gdshader"))
+	m.set_shader_parameter("carve_tex", carve)
+	hdmg.use(m)
+	mats.append(m)
+	return m
+
+func _add_draw(kind: String, s: Dictionary, src: Dictionary, mat: ShaderMaterial, cap: int, shadow_mask: int, mode: int) -> void:
 		var mesh := _dummy()
 		mesh.surface_set_material(0, mat)
 		var c := clampi(int(s["count"]) * 5 + cap * 6 + 6000, 256, 90000)
@@ -172,8 +201,7 @@ func add_kind(kind: String, model: String, src: Dictionary, cap: int, shadow_mas
 		var buf := RenderingServer.multimesh_get_buffer_rd_rid(mmr)
 		var cmd := RenderingServer.multimesh_get_command_buffer_rd_rid(mmr)
 		var st := rd.uniform_set_create([_u(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 0, buf), _u(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 1, cmd)], _shader, 1)
-		_draws.append({"mm": mmr, "inst": inst, "mesh": mesh, "set": st, "cmd": cmd, "first": int(s["first"]), "count": int(s["count"]), "kind": kind, "cap": c, "two": 1 if (src[s["mat"]] as BaseMaterial3D).cull_mode == BaseMaterial3D.CULL_DISABLED else 0})
-	return true
+		_draws.append({"mm": mmr, "inst": inst, "mesh": mesh, "set": st, "cmd": cmd, "first": int(s["first"]), "count": int(s["count"]), "kind": kind, "cap": c, "two": 1 if (src[s["mat"]] as BaseMaterial3D).cull_mode == BaseMaterial3D.CULL_DISABLED or mode == 2 else 0, "mode": mode})
 
 func _ch(c: int) -> Vector4:
 	return [Vector4(1, 0, 0, 0), Vector4(0, 1, 0, 0), Vector4(0, 0, 1, 0), Vector4(0, 0, 0, 1), Vector4(0.333, 0.333, 0.333, 0)][clampi(c, 0, 4)]
@@ -278,7 +306,10 @@ func finish(cam: Camera3D, height: float) -> void:
 	var jobs: Array = []
 	for d in _draws:
 		var kd: Dictionary = kinds[d["kind"]]
-		jobs.append([d["cmd"], d["set"], d["first"], d["count"], kd["first"], kd["count"], d["cap"], d["two"], true])
+		jobs.append([d["cmd"], d["set"], d["first"], d["count"], kd["first"], kd["count"], d["cap"], d["two"], true, d["mode"]])
+		if d["mode"] == 2:
+			var kx: Dictionary = kinds[d["kind"] + "~"]
+			jobs.append([d["cmd"], d["set"], d["first"], d["count"], kx["first"], kx["count"], d["cap"], d["two"], false, 2])
 	var bj: Array = []
 	var at := (n + 63) / 64 * 64
 	for g in bg:
@@ -291,8 +322,8 @@ func finish(cam: Camera3D, height: float) -> void:
 		pb.append_array(PackedFloat32Array([m.x, m.y, m.z, m.w, bg_area.x, bg_area.y, bg_area.z, bg_area.w, float(g["seed"]), float(g["spd"]), float(g["side"]), float(g["groups"])]).to_byte_array())
 		bj.append([pb, int(g["count"])])
 		for d in _draws:
-			if d["kind"] == g["kind"]:
-				jobs.append([d["cmd"], d["set"], d["first"], d["count"], at, int(g["count"]), d["cap"], d["two"], false])
+			if d["kind"] == g["kind"] and d["mode"] != 2:
+				jobs.append([d["cmd"], d["set"], d["first"], d["count"], at, int(g["count"]), d["cap"], d["two"], false, 0])
 		at += int(g["count"])
 	RenderingServer.call_on_render_thread(_dispatch.bind(cb.to_byte_array(), data.slice(0, maxi(n, 1) * 16).to_byte_array(), jobs, bj))
 
@@ -318,7 +349,7 @@ func _dispatch(cb: PackedByteArray, ib: PackedByteArray, jobs: Array, bj: Array)
 		if pairs == 0:
 			continue
 		rd.compute_list_bind_uniform_set(l, j[1], 1)
-		var pc := PackedInt32Array([j[2], j[3], j[4], j[5], j[6], j[7], 0, 0]).to_byte_array()
+		var pc := PackedInt32Array([j[2], j[3], j[4], j[5], j[6], j[7], j[9], 0]).to_byte_array()
 		rd.compute_list_set_push_constant(l, pc, pc.size())
 		rd.compute_list_dispatch(l, int(ceil(pairs / 64.0)), 1, 1)
 	rd.compute_list_end()

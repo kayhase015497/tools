@@ -7,10 +7,11 @@
 (function (global) {
   'use strict';
   const C = global.SW2.HCARVE, M = C.data, NZ = 56, NX = 32, NY = 20, NC = NZ * NX * NY, LS = C.W * C.H * 4, NL = C.L, owner = new Array(NL).fill(null), dirty = new Set(), upT = new Float64Array(NL), KEY = { whale: 'whale', cruis: 'cruiser', ipc: 'ipc' }, D = {}, debris = [], live = new Set();
+  const TOUGH = { cruis: { safe: 7, chunk: .1 } };   // 仙舟巡洋艦（競鋒級）船身纖瘦：承重餘裕加大、一次最多掉一成，免得兩三發就斷頭斷尾（使用者 2026-12-29 指定）
   const SAFE = 3.4, MAX_LOST = .42, MAX_CHUNK = .3, MAX_DEBRIS = 10, rnd = (a, b) => a + Math.random() * (b - a), id = (x, y, z) => (y * NX + x) * NZ + z; let next = 0, last = 0, enabled = true;
   const at = new Uint32Array(NC); for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) for (let z = 0; z < NZ; z++) at[id(x, y, z)] = (((y >> 2) * NX + x) * C.W + (y & 3) * NZ + z) * 4;
   const has = (s) => enabled && !!D[KEY[s.kind]] && !!s.d;
-  function prep(j, k) {   // 一種船的結構資料（k＝模型在遊戲裡的縮放）
+  function prep(j, k, tough) {   // 一種船的結構資料（k＝模型在遊戲裡的縮放）
     const occ = new Float32Array(NC); for (let i = 0; i < NC; i++) occ[i] = parseInt(j.occ[i], 16) / 15;
     const cells = [], ix = new Int32Array(NC).fill(-1); for (let i = 0; i < NC; i++) if (occ[i] > .3) { ix[i] = cells.length; cells.push(i); }
     const n = cells.length, nb = new Int32Array(n * 6).fill(-1), xyz = (i) => [((i / NZ) | 0) % NX, (i / (NZ * NX)) | 0, i % NZ], P = new Int16Array(n * 3);
@@ -23,7 +24,7 @@
     /* 不在結構格裡的薄殼、天線：跟著最近的結構格一起掉 */
     const own = new Int32Array(NC).fill(-1), qq = []; for (let i = 0; i < n; i++) { own[cells[i]] = i; qq.push(cells[i]); } for (let h = 0; h < qq.length; h++) { const [x, y, z] = xyz(qq[h]); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) { const X = x + a, Y = y + b, Z = z + c; if (X < 0 || Y < 0 || Z < 0 || X >= NX || Y >= NY || Z >= NZ) continue; const o = id(X, Y, Z); if (own[o] < 0) { own[o] = own[qq[h]]; qq.push(o); } } }
     const kids = Array.from({ length: n }, () => []); for (let i = 0; i < NC; i++) if (own[i] >= 0) kids[own[i]].push(i);
-    const K = { org: j.org.map((v) => v * k), cell: j.cell * k, n, cells, ix, nb, P, roots, w, mass, kids, occ, loose: comp0.id, main0: big }; K.mid = mid(K, cells.map((c, i) => i)); K.cap = loads(K, () => true, null).load.map((l) => l * SAFE + 5); return K;
+    const K = { org: j.org.map((v) => v * k), cell: j.cell * k, n, cells, ix, nb, P, roots, w, mass, kids, occ, loose: comp0.id, main0: big }; K.mid = mid(K, cells.map((c, i) => i)); K.cap = loads(K, () => true, null).load.map((l) => l * (tough ? tough.safe : SAFE) + 5); K.chunk = tough && tough.chunk; return K;
   }
   function label(n, nb, ok) { const L = new Int32Array(n).fill(-1), size = []; for (let i = 0; i < n; i++) { if (L[i] >= 0 || !ok(i)) continue; const q = [i], c = size.length; L[i] = c; for (let h = 0; h < q.length; h++) for (let d = 0; d < 6; d++) { const o = nb[q[h] * 6 + d]; if (o >= 0 && L[o] < 0 && ok(o)) { L[o] = c; q.push(o); } } size.push(q.length); } return { id: L, size }; }
   /* 載重：由核心往外量距離，再由外往內把重量平均分給更靠近核心的鄰格 */
@@ -34,7 +35,7 @@
   }
   const freeLayer = (o) => { for (let i = 0; i < NL; i++) { const l = (next + i) % NL, w = owner[l]; if (!w || w.dead) { next = l + 1; owner[l] = o; return l; } } return -1; };
   /* 缺損不能跑在生命值前面：掉了三成血的艦，最多缺一成多的結構 */
-  const BULK = { whale: 1.2, ipc: 1.5, cruis: .72 }, budget = (s) => s.doomed ? .46 : Math.min(MAX_LOST, .05 + .42 * (1 - s.hp / s.hpMax));
+  const BULK = { whale: 1.2, ipc: 1.5, cruis: .58 }, budget = (s) => (s.doomed ? .46 : Math.min(MAX_LOST, .05 + .42 * (1 - s.hp / s.hpMax))) * (TOUGH[s.kind] ? .6 : 1);
   const mark = (l) => dirty.add(l), keyOf = (s) => D[KEY[s.kind]];
   function info(row, l, K, deb) { global.SWDamage.meta(row, [l + 1, Math.random(), global.G.t, deb ? 1 : 0], [K.org[0], K.org[1], K.org[2], 1 / K.cell]); }
   function ensure(s) {
@@ -85,7 +86,7 @@
     const st = s.st, K = st.K, ok = (i) => !st.gone[i]; let any = false; const L = label(K.n, K.nb, ok); if (!L.size.length) return false; const cnt = new Map(); for (const r of K.roots) if (ok(r)) cnt.set(L.id[r], (cnt.get(L.id[r]) || 0) + 1);
     let main = -1, best = 0; for (const [c, v] of cnt) if (v > best) { best = v; main = c; } if (main < 0 || L.size[main] < K.n * .2) main = L.size.indexOf(Math.max(...L.size));
     const parts = new Map(); for (let i = 0; i < K.n; i++) { const c = L.id[i]; if (c < 0 || c === main || K.loose[i] !== K.main0) continue; if (!parts.has(c)) parts.set(c, []); parts.get(c).push(i); }
-    for (const p of [...parts.values()].sort((a, b) => b.length - a.length)) { if (p.length > K.n * MAX_CHUNK || st.lost + p.length / K.n > budget(s) + .1) continue; if (p.length >= 4) detach(s, st, p); else { remove(st, p, -1); puff(s, mid(K, p), 1); } any = true; }
+    for (const p of [...parts.values()].sort((a, b) => b.length - a.length)) { if (p.length > K.n * (K.chunk || MAX_CHUNK) || st.lost + p.length / K.n > budget(s) + .1) continue; if (p.length >= 4) detach(s, st, p); else { remove(st, p, -1); puff(s, mid(K, p), 1); } any = true; }
     if (st.lost < budget(s)) { const R = loads(K, (i) => ok(i) && L.id[i] === main), over = []; for (let i = 0; i < K.n; i++) if (R.dist[i] > 0 && R.load[i] > K.cap[i]) over.push(i); if (over.length) { over.sort((a, b) => R.load[b] / K.cap[b] - R.load[a] / K.cap[a]); const cut = over.slice(0, 6); remove(st, cut, -1); puff(s, mid(K, cut), cut.length); any = true; } }
     sync(st); return any;
   }
@@ -116,7 +117,7 @@
   function toWreck(s, g) { if (!s.st) return; owner[s.st.l] = g; g.st = s.st; live.delete(s); }
   const goneAt = (s, a) => { const st = s.st, K = st && st.K; if (!K || !st.gone) return false; const x = Math.floor((a.x - K.org[0]) / K.cell), y = Math.floor((a.y - K.org[1]) / K.cell), z = Math.floor((a.z - K.org[2]) / K.cell); return x >= 0 && y >= 0 && z >= 0 && x < NX && y < NY && z < NZ && M[st.l * LS + at[id(x, y, z)]] > 127; };
   /* 飛彈的爆破半徑（公尺）：依傷害的立方根 */
-  const radius = (s, dmg) => Math.max(7, Math.min(32, 12.5 * Math.cbrt(dmg / 700) * BULK[s.kind]));
-  function setup(fleet, json) { for (const k in KEY) { const F = fleet.kinds[k], j = json && json[KEY[k]]; if (F && j) D[KEY[k]] = prep(j, F.size.z / j.len); } }
+  const radius = (s, dmg) => Math.max(5, Math.min(32, 12.5 * Math.cbrt(dmg / 700) * BULK[s.kind]));
+  function setup(fleet, json) { for (const k in KEY) { const F = fleet.kinds[k], j = json && json[KEY[k]]; if (F && j) D[KEY[k]] = prep(j, F.size.z / j.len, TOUGH[k]); } }
   global.SWStruct = { setup, has, ensure, preview, blast, graze, step, flush, toWreck, goneAt, radius, debris, live, owner, reset, _D: D, _solve: solve, _toCell: toCell, _toWorld: toWorld, set on(v) { enabled = v; }, get on() { return enabled; } };
 })(window);

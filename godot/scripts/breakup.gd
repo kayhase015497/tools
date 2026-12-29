@@ -72,6 +72,7 @@ var killed := -1.0
 var fx_nodes: Array = []
 var fx_on := true
 var dead := false          # 給 hull_damage.gd 判斷這一列能不能回收
+var st: Dictionary = {}    # 結構破壞的遮罩（hull_struct.gd）
 var dmg_v := 0.0           # 損傷 ＋ 4×列號；損傷 2→3＝燈光熄滅
 var hull: Array = []       # 外殼網格
 
@@ -210,6 +211,22 @@ static func spawn(parent: Node, kind: String, xf: Transform3D, ship_vel: Vector3
 						mnode.set_instance_shader_parameter("c_dmg", root.dmg_v)
 						if not root.hull.has(mnode):
 							root.hull.append(mnode)
+		if not root.st.is_empty() and parent.hst.guts.has(ship.kind):   # 缺口裡要看得到同一副骨架：用斷口面切成屬於這一塊的部分
+			var gd: Dictionary = parent.hst.guts[ship.kind]
+			var gm := MeshInstance3D.new()
+			gm.mesh = gd["mesh"]
+			gm.material_override = parent.hst.guts_mat
+			gm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var clip := 0.0
+			var ci := 0
+			for q in parent.hdmg.cuts.get(kind + "_frag_" + plan, []).slice(0, 3):
+				clip += (1.0 if (cen - Vector3(q[0], q[1], q[2])).dot(Vector3(q[3], q[4], q[5])) > 0.0 else 2.0) * pow(4.0, ci)
+				ci += 1
+			holder.add_child(gm)
+			gm.transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * float(gd["k"])), -cen)
+			gm.set_instance_shader_parameter("c_clip", clip)
+			gm.set_instance_shader_parameter("c_dmg", root.dmg_v)
+			root.hull.append(gm)
 		var c := Chunk.new()
 		c.node = holder
 		var out_dir := (cen - ship_center)
