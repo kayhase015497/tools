@@ -1,5 +1,18 @@
 /* Toy 版專用（在遊戲腳本之前執行）：語音音效合併包、滑鼠鎖定備援、手機提示 */
 (function () {
+  /* 0. 簡繁切換：兩套腳本擇一載入，所以換的時候要重新整理。網址參數優先（影片頁的沙盒存不了 localStorage），其次是上次的選擇，預設簡體 */
+  var HK = 'toy-hant', qs = new URLSearchParams(location.search), ls = function (k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {} return null; };
+  var HT = window.TOY_HANT = qs.has('hant') ? qs.get('hant') === '1' : ls(HK) === '1';
+  if (qs.has('hant') && !ls('sw-lang')) try { Object.defineProperty(navigator, 'languages', { configurable: true, get: function () { return ['zh']; } }); } catch (e) {}
+  if (HT) { document.documentElement.lang = 'zh-Hant'; document.title = '翁法羅斯終章 · 會戰'; document.querySelectorAll('style').forEach(function (s) { s.textContent = s.textContent.split('Noto Sans SC').join('Noto Sans TC'); }); }
+  var hantTip = null, setHant = function (v) {
+    ls(HK, v ? '1' : '0'); ls('sw-lang', 'zh'); var u = new URL(location.href); u.searchParams.set('hant', v ? '1' : '0'); var on = false; try { on = !!G.started; } catch (e) {} if (!on) { location.replace(u.href); return; }
+    try { history.replaceState(null, '', u.href); } catch (e) {} if (!hantTip) { hantTip = document.createElement('div'); hantTip.id = 'toy-hanttip'; hantTip.style.cssText = 'position:fixed;left:50%;top:72px;transform:translateX(-50%);padding:10px 16px;background:rgba(5,10,20,.92);border:1px solid rgba(143,230,255,.5);color:#dff4ff;font:14px "Noto Sans TC","Noto Sans SC",sans-serif;z-index:98;pointer-events:none;transition:opacity .3s'; document.body.append(hantTip); }
+    hantTip.textContent = v ? '繁體中文會在回到主選單後套用，目前的戰鬥不受影響' : '简体中文会在回到主菜单后生效，当前战斗不受影响'; hantTip.style.opacity = 1; clearTimeout(hantTip._t); hantTip._t = setTimeout(function () { hantTip.style.opacity = 0; }, 4500);
+  };
+  var hw = setInterval(function () {   // 語言選單多一顆：目前這套的中文鈕旁邊放另一套
+    var z = document.querySelector('.m-top #b-langsel [data-v=zh]'); if (!z) return; clearInterval(hw); var b = document.createElement('button'); b.className = 'b-btn'; b.type = 'button'; b.id = 'toy-hant'; b.lang = HT ? 'zh-Hans' : 'zh-Hant'; b.textContent = HT ? '简体中文' : '繁體中文'; b.onclick = function () { setHant(!HT); }; if (HT) z.before(b); else z.after(b);
+  }, 200);
   /* 1. 合併包：幾百個小 mp3 併成少數 .dat，fetch 時切出來，遊戲程式不用改 */
   var IDX = __INDEX__, BUF = {}, nf = window.fetch.bind(window), base = new URL('./g/', location.href).pathname;
   function pack(n) { return BUF[n] || (BUF[n] = nf('./g/' + n + '.dat').then(function (r) { if (!r.ok) throw new Error('pack ' + n); return r.arrayBuffer(); }).catch(function (e) { delete BUF[n]; throw e; })); }
@@ -21,6 +34,7 @@
    *    游標離開畫面自動回正，點到畫面外就暫停。做法是攔下真的 mousemove，每幀送出等效的移動量，遊戲程式不用改（飛行員、砲手、走動、拍照都適用）
    *    全螢幕時換回原本的滑鼠操作：真的移動量直接交給遊戲；鎖不住的游標碰到螢幕邊緣時，往那一側繼續轉（使用者 2026-12-27 指定）。離開全螢幕回到搖桿式 */
   var TX = { zh: ['小窗模式：光标离中心越远，转向越快 · 按 K 全屏', '全屏 [K]', '全屏模式：移动鼠标转向，碰到屏幕边缘会继续转 · Esc 退出全屏 · P 暂停'], en: ['Window mode: move the cursor away from the center to turn faster · K for fullscreen', 'Fullscreen [K]', 'Fullscreen: move the mouse to steer; holding a screen edge keeps turning · Esc to leave · P to pause'], ja: ['ウィンドウモード：カーソルが中心から離れるほど速く旋回・K で全画面', '全画面 [K]', '全画面モード：マウスの移動で旋回、画面端では回り続けます・Esc で終了・P で一時停止'], ko: ['창 모드: 커서가 중심에서 멀수록 빠르게 회전 · K 전체 화면', '전체 화면 [K]', '전체 화면: 마우스를 움직여 회전, 화면 가장자리에서는 계속 회전 · Esc 종료 · P 일시정지'] };
+  if (HT) TX.zh = ['小視窗模式：游標離中心越遠，轉向越快 · 按 K 全螢幕', '全螢幕 [K]', '全螢幕模式：移動滑鼠轉向，碰到螢幕邊緣會繼續轉 · Esc 離開全螢幕 · P 暫停'];
   var tx = function () { try { return TX[G.lang] || TX.en; } catch (e) { return TX.zh; } };
   var isFs = function () { return !!document.fullscreenElement || (innerWidth >= screen.width - 2 && innerHeight >= screen.height - 2); };
   var fsToggle = function () { fsT = performance.now(); if (document.fullscreenElement) document.exitFullscreen().catch(function () {}); else document.documentElement.requestFullscreen().catch(function () {}); }, fsT = -1e9, fsSoon = function () { return performance.now() - fsT < 900; };
@@ -78,6 +92,7 @@
   window.TOY_READY = new Promise(function (go) {
     if (matchMedia('(any-pointer: fine)').matches) return go();
     var T = { zh: ['请用电脑打开', '这个作品需要键盘和鼠标，手机和平板暂时无法操作。', '仍要进入'], en: ['Open this on a computer', 'It needs a keyboard and mouse. Phones and tablets are not supported yet.', 'Continue anyway'], ja: ['パソコンで開いてください', 'キーボードとマウスが必要です。スマートフォンとタブレットにはまだ対応していません。', 'このまま進む'], ko: ['컴퓨터에서 열어 주세요', '키보드와 마우스가 필요합니다. 휴대폰과 태블릿은 아직 지원하지 않습니다.', '그래도 계속'] };
+    if (HT || /^zh-(TW|HK|MO|Hant)/i.test(navigator.language || '')) T.zh = ['請用電腦開啟', '這個作品需要鍵盤和滑鼠，手機和平板暫時無法操作。', '仍要進入'];
     var t = T[(navigator.language || 'zh').slice(0, 2)] || T.en, d = document.createElement('div'); d.id = 'toy-pc';
     d.innerHTML = '<h1></h1><p></p><button type="button"></button>'; d.children[0].textContent = t[0]; d.children[1].textContent = t[1]; d.children[2].textContent = t[2];
     d.children[2].onclick = function () { d.remove(); go(); }; document.body.appendChild(d);
