@@ -120,8 +120,9 @@ const LAUNCH_STR = {
 for (const l in LAUNCH_STR) LAUNCH_STR[l].lab.forEach((t, i) => { STR[l]['lnch' + i] = t; });
 function drawLaunchHud() {
   const L = LAUNCH, S = LAUNCH_STR[G.lang], cx = W / 2, y = H * 0.24; hx.save(); hx.textAlign = 'center'; hx.textBaseline = 'middle'; hx.shadowColor = '#000'; hx.shadowBlur = 6;
-  const key = L.st === 'ready' && L.charge > 0 ? 'spool' : L.st, ds = DOCK_STR[G.lang], done = L.st === 'parked' && L.t > 3; if (WALK.on) { hx.restore(); drawWalkHud(); return; } hx.fillStyle = L.st === 'ready' && L.charge === 0 ? 'rgba(255,217,138,' + (0.65 + 0.35 * Math.sin(L.t * 6)) + ')' : '#bfeaff'; hx.font = '15px "Space Mono","Noto Sans TC",monospace'; { const c = hx.fillStyle, tw = hx.measureText(done ? ds.ready : S[key]).width + 34; hx.fillStyle = 'rgba(4,8,16,.62)'; hx.fillRect(cx - tw / 2, y - 14, tw, L.charge > 0 || L.st === 'shoot' ? (L.st === 'shoot' ? 64 : 42) : 28); hx.fillStyle = c; } hx.fillText(done ? ds.ready : S[key], cx, y);
-  if (L.charge > 0 || L.st === 'shoot') { const w = 220, p = L.st === 'shoot' ? clamp(1 + L.z / RAIL.len, 0, 1) : L.charge; hx.fillStyle = 'rgba(143,230,255,.18)'; hx.fillRect(cx - w / 2, y + 16, w, 5); hx.fillStyle = L.st === 'shoot' ? '#ffd98a' : '#8fe6ff'; hx.fillRect(cx - w / 2, y + 16, w * p, 5); if (L.st === 'shoot') hx.fillText(Math.round(L.v) + ' m/s', cx, y + 38); }
+  const key = L.st === 'ready' && L.charge > 0 ? 'spool' : L.st, ds = DOCK_STR[G.lang], done = L.st === 'parked' && L.t > 3; if (WALK.on) { hx.restore(); drawWalkHud(); return; }
+  const wait = (L.st === 'ready' && L.charge === 0) || done, txt = done ? ds.ready : S[key]; if (txt !== L.pt) { L.pt = txt; L.pw = performance.now(); }
+  SWHUD.launch(cx, y, txt, (performance.now() - L.pw) / 1000, { wait, up: L.st === 'ready' && L.charge === 0, bar: L.st === 'shoot' ? clamp(1 + L.z / RAIL.len, 0, 1) : L.charge > 0 ? L.charge : null, spd: L.st === 'shoot' ? L.v : null });
   hx.font = '11px "Space Mono","Noto Sans TC",monospace'; hx.fillStyle = 'rgba(200,220,240,.55)'; if (!['arrest', 'turn', 'down', 'parked'].includes(L.st)) hx.fillText(S.skip, cx, H - 26); hx.restore();
 }
 

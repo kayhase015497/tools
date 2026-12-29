@@ -48,6 +48,7 @@ var style := "clean"
 var shape := "auto"
 var gunner := false
 var picked := false
+var lang := "en"
 var m := Mock.new()
 var ch: CombatHud
 var stars := PackedVector2Array()
@@ -93,6 +94,7 @@ func _process(_dt: float) -> void:
 	if t - m.gt < .033:
 		return
 	m.gt = t
+	m.lang = lang
 	var s := sin(t * .9)
 	var c := cos(t * .9)
 	var E := m.enemies
@@ -127,6 +129,9 @@ func _draw() -> void:
 	if ch.f1 == null:
 		ch.f1 = load("res://assets/fonts/SpaceMono-Regular.ttf")
 		ch.f2 = load("res://assets/fonts/SpaceMono-Bold.ttf")
+		for f in [ch.f1, ch.f2]:
+			if f.fallbacks.is_empty():
+				f.fallbacks = [ThemeDB.fallback_font]
 	ch.use(style, shape)
 	if gunner:
 		ch.gunner()
