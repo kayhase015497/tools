@@ -24,6 +24,9 @@ function mkShip(kind, x, y, z, h, o) {
 const SIDE_AZ = 1.0;
 function ringPos(r, az, pitch) { return [TOMB_POS.x + r * Math.cos(pitch) * Math.sin(az), TOMB_POS.y + r * Math.sin(pitch), TOMB_POS.z + r * Math.cos(pitch) * Math.cos(az)]; }
 /* v3 build 19：螺絲星——整個戰場只有一顆的星球級母艦（直徑約 7 公里）。原本三顆小月球合併成一顆，戰力一併併入 */
+/* v3 build 89：軍團航母加裝反艦飛彈（使用者 2026-12-29 指定）。只打聯軍大艦、不打玩家與戰機；傷害從光束撥過來，總火力不變：
+ * 原本 700／3.2 秒＝219／秒；現在 500／3.2 秒＋2×422／13.5 秒＝156＋63＝219／秒 */
+DEF.whale.beam = Object.assign({}, DEF.whale.beam, { dmg: 500 }); DEF.whale.msl = { n: 2, dmg: 422, cd: 13.5, k: 1.25 };
 Object.assign(DEF.moon, { sc: 206, rad: 3500, hp: 780000, shield: 150000, spd: 4, turn: 0.012, range: 9500, cd: 2.0, boom: 40, flakR: 5600,
   flak: { cd: 0.14, dmg: 100, w: 3.0, len: 90, bs: 1100, col: [0.35, 0.75, 1.0] }, beam: { cd: 2.4, n: 6, dmg: 1600, w: 30, col: [0.25, 0.6, 1.0] } });
 const MOON_AT = [14000, -0.95, 0.08];   // 聯軍左後方（半徑、方位、仰角；以戰場中心計）
@@ -208,10 +211,10 @@ function stepDamageFx(dt) {
 /* 大艦瀕死：先是內部接連殉爆、燈光閃滅，最後才斷裂 */
 function doomShip(s, src) {
   const L = clamp(s.rad / 260, .9, 3.2); s.doomed = true; s.hp = 1; s.doomT = G.t; s.doomL = L; const n = Math.round(3 + L * 2.4), e = s.side === 'e', U = clamp(s.scale * .3, 2, 10);
-  for (let i = 0; i < n; i++) fx.later(L * Math.pow(i / n, .75), () => { if (s.dead || !hullSetup(s)) return; const B = _hb, a = rnd(-.6, .6) * B.rx, b = rnd(-.5, .7) * B.ry, c = rnd(-.85, .85) * B.rz, x = s.x + B.ex.x * a + B.ey.x * b + B.ez.x * c, y = s.y + B.ex.y * a + B.ey.y * b + B.ez.y * c, z = s.z + B.ex.z * a + B.ey.z * b + B.ez.z * c; SWDamage.add(s, x, y, z, SWDamage.sizeOf(s) * 1.25); fx.explode(x, y, z, 1.6 + L * .5, e, U * .55, hullOut(s, x, y, z)); boomLight(x, y, z, 1.6, e ? [.7, .4, 1] : [1, .6, .3]); FPVAudio.explode(4, { x, y, z }); });
+  for (let i = 0; i < n; i++) fx.later(L * Math.pow(i / n, .75), () => { if (s.dead || !hullSetup(s)) return; const B = _hb, a = rnd(-.6, .6) * B.rx, b = rnd(-.5, .7) * B.ry, c = rnd(-.85, .85) * B.rz, x = s.x + B.ex.x * a + B.ey.x * b + B.ez.x * c, y = s.y + B.ex.y * a + B.ey.y * b + B.ez.y * c, z = s.z + B.ex.z * a + B.ey.z * b + B.ez.z * c; SWDamage.add(s, x, y, z, SWDamage.sizeOf(s) * 1.25); if (SWStruct.has(s)) SWStruct.blast(s, x, y, z, s.x - x, s.y - y, s.z - z, rnd(14, 26)); fx.explode(x, y, z, 1.6 + L * .5, e, U * .55, hullOut(s, x, y, z)); boomLight(x, y, z, 1.6, e ? [.7, .4, 1] : [1, .6, .3]); FPVAudio.explode(4, { x, y, z }); });
   fx.later(L, () => { if (!s.dead) killShip(s, src); });
 }
-function damage(s, dmg, x, y, z, src) {
+function damage(s, dmg, x, y, z, src, msl) {
   if (s.dead || s.doomed) return;
   if (s.isPlayer) { hurtPlayer(dmg, x, y, z); return; }
   if (s.kind === 'hss') dmg /= HSS_K();
@@ -219,7 +222,7 @@ function damage(s, dmg, x, y, z, src) {
   if (src) { const k = src.kind + '>' + s.kind; DBG.hits[k] = (DBG.hits[k] || 0) + 1; DBG.dmg[k] = (DBG.dmg[k] || 0) + dmg; }
   if (s.d.hp > 1000 && src && isFgtKind(src.kind)) dmg *= dmg > 100 ? 10 : 6;   // 戰機武器針對艦艇的反艦倍率
   if (s.sh > 0) { dmg = shieldAbsorb(s, dmg, x, y, z); if (dmg <= 0) return; }
-  s.hp -= dmg; s.hitT = G.t; SWDamage.hit(s, dmg, x, y, z);
+  s.hp -= dmg; s.hitT = G.t; SWDamage.hit(s, dmg, x, y, z, msl);
   if (s.side === 'a' && s.hp > 0 && s.hp < s.hpMax * 0.5 && !s.hitCalled) { s.hitCalled = true; radioSay(s, 'hit'); }
   if (s.hp <= 0) { if (s.d.boom >= 6 && G.doom === 0) doomShip(s, src); else killShip(s, src); }
 }
@@ -382,9 +385,10 @@ function missileLost(m, dt) {   // 目標已被摧毀（或沒有目標）：延
 function missileHit(m, tg, dist) {   // 飛彈是否已碰到目標（大艦用艦體橢球，其餘用球）；碰到就引爆並結算傷害
   const inH = tg.d && tg.d.hp > 1000 ? inHull(tg, m.x, m.y, m.z, 14) : null;
   if (!(inH === null ? dist < tg.rad + 14 : inH)) return false;
+  let cap = null; if (tg.sh <= 0 && window.SWStruct && SWStruct.has(tg)) cap = SWStruct.preview(tg, m.x, m.y, m.z, m.vx, m.vy, m.vz); if (cap) { m.x = cap[0]; m.y = cap[1]; m.z = cap[2]; }   // v3 build 89：爆在真正還在的結構上（打進舊洞就在洞底爆）
   const out = hullOut(tg, m.x, m.y, m.z); impact(m.x, m.y, m.z, 8, [1, 0.8, 0.4]); fx.explode(m.x, m.y, m.z, 1.4, m.side === 'e', 1, out); if (!fx.sim) smokeCloud(m.x, m.y, m.z, 48, 22); boomLight(m.x, m.y, m.z, 1.4, [1, 0.7, 0.4]);   // v2 原版：火光＋濃煙＋體積雲
   fx.explode3(m.x, m.y, m.z, m.big ? 85 : 55, tg.side === 'e' ? 2 : 0, -1, { noChain: true, flameOnly: true, out });   // ＋v3 的 8 種爆焰火團／火花（隨機；命中軍團艦為先橘後紫）
-  FPVAudio.explode(1.4, m); damage(tg, m.dmg, m.x, m.y, m.z, m.src); return true;
+  FPVAudio.explode(1.4, m); damage(tg, m.dmg, m.x, m.y, m.z, m.src, m); return true;
 }
 /* 艦載飛彈（垂直發射、兩段點火）：
  *  第一段「冷發射」：彈體被燃氣沿艦背「向上」彈出（約 0.6~0.85 秒，減速、白色燃氣團、沒有火焰）；
@@ -617,7 +621,7 @@ function aiCapital(s, dt) {
   if (d.msl && !manned) {
     s.mcd = (s.mcd == null ? rnd(0, 3) : s.mcd) - dt;
     if (s.mcd <= 0) {
-      s.mcd = d.msl.cd * rnd(0.8, 1.2); const range = d.range * 1.4;
+      s.mcd = d.msl.cd * rnd(0.8, 1.2); const range = d.range * (d.msl.k || 1.4);
       let tg = fireTarget && isBig(fireTarget) && !fireTarget.isTomb && hyp(fireTarget.x - s.x, fireTarget.y - s.y, fireTarget.z - s.z) < range ? fireTarget : null;
       if (!tg) tg = (s.awTgt && !s.awTgt.dead && isBig(s.awTgt) && hyp(s.awTgt.x - s.x, s.awTgt.y - s.y, s.awTgt.z - s.z) < range) ? s.awTgt : randomTarget(s, foes, range, isBig);
       if (tg) fireShipMissiles(s, tg, d.msl);
@@ -994,7 +998,7 @@ function stepWorld(dt) {
   awacsLifecycle();
   for (let i = 0; i < allies.length; i++) { const s = allies[i]; if (s.dead || s.isPlayer) continue; if (isFgtKind(s.kind)) aiFighter(s, dt); else if (s.kind === 'awacs') aiAwacs(s, dt); else aiCapital(s, dt); }
   for (let i = 0; i < enemies.length; i++) { const s = enemies[i]; if (s.dead) continue; if (s.kind === 'fly') aiFighter(s, dt); else aiCapital(s, dt); }
-  gunnerTick(dt); separateCaps(); stepPlayer(dt); stepShots(dt); stepBubbles(dt); stepBeams(dt); stepShields(dt); stepDamageFx(dt); flybys();
+  gunnerTick(dt); separateCaps(); stepPlayer(dt); stepShots(dt); stepBubbles(dt); stepBeams(dt); stepShields(dt); stepDamageFx(dt); SWStruct.step(dt); flybys();
   for (let i = allies.length - 1; i >= 0; i--) if (allies[i].dead) allies.splice(i, 1);
   for (let i = enemies.length - 1; i >= 0; i--) if (enemies[i].dead) enemies.splice(i, 1);
   if (player.target && player.target.dead) player.target = null;

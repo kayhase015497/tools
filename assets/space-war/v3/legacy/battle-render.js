@@ -464,7 +464,7 @@ function setupRender(a) {
   window.__lodCam = camera;
   Object.keys(a).forEach((k) => { if (k === 'debris' || k.endsWith('_lod')) return; prepAsset(a[k], k === 'moon' ? 0 : k === 'cockpit' ? 3.2 : 18 / Math.max(a[k].length, 1), k === 'irontomb' || k === 'cockpit' ? '' : k); });
   fx = SWFx.create({ scene, debrisParts: a.debris && a.debris.parts, pro: true });
-  fleet = SWFleet.create({ scene, assets: a, damageFx: true });
+  fleet = SWFleet.create({ scene, assets: a, damageFx: true, struct: a.__struct }); if (a.__struct) SWStruct.setup(fleet, a.__struct.json);
   if (a.irontomb) {
     tombMeshes = new THREE.Group();
     const armParts = { L: [], R: [] };
@@ -475,7 +475,7 @@ function setupRender(a) {
     tombArms = buildTombArms(armParts); if (tombArms) tombMeshes.add(tombArms.pitch);
     tombMeshes.position.copy(TOMB_POS); tombMeshes.scale.setScalar(TOMB_SCALE); scene.add(tombMeshes);
   }
-  Object.keys(fleet.kinds).forEach((k) => fleet.kinds[k].meshes.forEach((me) => { if (me.material.emissive && me.material.emissive.r + me.material.emissive.g + me.material.emissive.b > 0.01) me.material.emissiveIntensity = 1.2; me.material.envMapIntensity = 0.28; if (window.SW2.envTex) me.material.envMap = window.SW2.envTex; }));
+  Object.keys(fleet.kinds).forEach((k) => fleet.allMeshes(k).forEach((me) => { if (me.material.emissive && me.material.emissive.r + me.material.emissive.g + me.material.emissive.b > 0.01) me.material.emissiveIntensity = 1.2; me.material.envMapIntensity = 0.28; if (window.SW2.envTex) me.material.envMap = window.SW2.envTex; }));
   // 高畫質：FXAA（F5 可改用 4× MSAA）+ 泛光 + 電影感；低畫質：只有最終合成（調色／暈邊／顆粒），不開泛光與電影感
   knobs.cinema = false;   // v2 預設：體積光關閉（F7 可開）
   buildDoomVisuals(); applyTier(TIER);
@@ -486,7 +486,7 @@ function setupShadows(on) {
   
   const L = lights.key; L.castShadow = on;
   if (on) { const c = L.shadow.camera; c.left = c.bottom = -3000; c.right = c.top = 3000; c.near = 1; c.far = 12000; L.shadow.mapSize.set(2048, 2048); L.shadow.bias = -0.0004; L.shadow.normalBias = 2; if (!L.target.parent) scene.add(L.target); }
-  if (fleet) Object.keys(fleet.kinds).forEach((k) => fleet.kinds[k].meshes.forEach((me) => { me.castShadow = on && me.material.name !== 'v3_glass'; me.receiveShadow = on; me.material.needsUpdate = true; }));
+  if (fleet) Object.keys(fleet.kinds).forEach((k) => fleet.allMeshes(k).forEach((me) => { me.castShadow = on && me.material.name !== 'v3_glass'; me.receiveShadow = on; me.material.needsUpdate = true; }));
   if (tombMeshes) tombMeshes.traverse((me) => { if (me.isMesh) { me.receiveShadow = on; me.material.needsUpdate = true; } });
 }
 function updateShadows() {

@@ -4,6 +4,16 @@
 uniform sampler2D dmg_tex : filter_nearest, repeat_disable;
 uniform float dmg_now = 0.0;
 
+#ifdef CUT
+// Build 89：結構破壞（對應網頁 hull-damage.js）。每艘一層，56×32×20 格攤成 4×5 片；R＝缺口場（0.5 是邊界，±1.5 格線性）、G＝淺坑、B＝焦黑
+uniform sampler2DArray carve_tex : filter_linear, repeat_disable;
+vec4 carve_tile(vec2 zx, float q, float layer) { float r = floor(q / 4.0 + 0.01); return textureLod(carve_tex, vec3(((q - r * 4.0) * 56.0 + zx.x) / 224.0, (r * 32.0 + zx.y) / 160.0, layer), 0.0); }
+vec4 carve_at(vec3 g, float layer) { float y = clamp(g.y - 0.5, 0.0, 18.999), y0 = floor(y); vec2 zx = vec2(clamp(g.z, 0.5, 55.5), clamp(g.x, 0.5, 31.5)); return mix(carve_tile(zx, y0, layer), carve_tile(zx, y0 + 1.0, layer), y - y0); }
+float h3(vec3 q) { vec3 f = fract(q * vec3(0.1031, 0.1137, 0.0973)); f += dot(f, f.zyx + 31.32); return fract((f.x + f.y) * f.z); }
+// 缺口距離（格；正＝已經炸掉）：鋼板一塊一塊缺，再加撕裂邊
+float tear_at(vec3 g, float f, sampler2D det, float L, float amp) { return (f - 0.5) * 3.0 + ((h3(floor(g * vec3(1.9, 2.6, 1.5) + 40.0)) - 0.5) + (h3(floor(g * vec3(5.3, 6.1, 4.3) + 90.0)) - 0.5) * 0.24 + (textureLod(det, g.xz * 0.31 + g.y * 0.23, L).a - 0.5) * 0.4) * amp; }
+#endif
+
 // 每往內 1 單位深度，視線橫向移動多少（模型座標，無單位）。用螢幕導數求，不需要矩陣
 vec3 hull_ray(vec3 vp, vec3 lp) {
 	vec3 dx = dFdx(vp), dy = dFdy(vp), lx = dFdx(lp), ly = dFdy(lp), n = normalize(cross(dx, dy)), v = normalize(vp); float c = dot(v, n);
@@ -24,9 +34,18 @@ void hull_damage(vec3 p, vec3 ln, vec3 ray, float px, float pack, sampler2D det,
 		if (cut > 0.5) {   // 斷口：沿切面一圈焦黑，邊緣燒紅後冷卻
 			float e = abs(dot(q, B.yzw)) * 2.4 + n * 0.7 + m * 0.5, h = exp(-age / 8.0); sc = max(sc, 1.0 - smoothstep(0.25, 1.25, e)); g += (1.0 - smoothstep(0.0, 0.10, e)) * smoothstep(0.46, 0.62, s1.r * 0.35 + s2.a * 0.65) * 0.7 * h + vein * (1.0 - smoothstep(0.15, 0.6, e)) * 0.45 * h * h;
 		} else {
-			float e = d0 + n * 0.9 + m * 0.6, h = exp(-max(dmg_now - B.z, 0.0) / 11.0), w = (e - 0.355) / 0.032; sc = max(sc, 1.0 - smoothstep(0.42, 1.2, e));
+			float e = d0 + n * 0.9 + m * 0.6, h = exp(-max(dmg_now - B.z, 0.0) / 11.0), w = (e - 0.355) / 0.032;
+#ifdef CUT
+			sc = max(sc, (1.0 - smoothstep(0.42, 1.2, e)) * 0.6); w = 9.0;
+#else
+			sc = max(sc, 1.0 - smoothstep(0.42, 1.2, e));
+#endif
 			g += exp(-w * w) * smoothstep(0.34, 0.56, s1.b * 0.6 + s2.r * 0.4) * 1.1 * h + vein * (1.0 - smoothstep(0.36, 0.75, e)) * 0.32 * h * h;
+#ifdef CUT
+			float o = 0.0;   // 受損版是真的挖空，不再畫假的破口
+#else
 			float o = 1.0 - smoothstep(0.31, 0.34, e);
+#endif
 			if (o > 0.0) {   // 破口：先看到撕裂的外殼厚度，再往裡是甲板骨架
 				float e1 = length(q + ray * 0.16) + n * 0.55 + m * 0.4, deep = 1.0 - smoothstep(0.27, 0.32, e1); vec3 q2 = abs(fract((q + (ray - ln) * 0.5) * 3.1) - 0.5); float bars = smoothstep(0.38, 0.43, max(q2.x, max(q2.y, q2.z)));
 				hl = max(hl, o); inn = mix(0.016, 0.002 + 0.020 * bars, deep); gi = mix(h * h * 0.10 * smoothstep(0.50, 0.62, s1.a), 0.42 * smoothstep(0.48, 0.66, s2.b) * (1.0 - bars) * h + die * step(d, 2.0) * 0.5 * smoothstep(0.55, 0.72, s1.b) * (1.0 - bars) * (0.6 + 0.4 * sin(t * 19.0 + B.y * 40.0)), deep);

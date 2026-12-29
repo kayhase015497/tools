@@ -17,6 +17,7 @@
 
 ## 步態（v3 build 87 起）
 - `node gait.js [--dump 檔案]`：九種移動方式 × 30／60／144 fps，檢查腳滑、腿長、關節上限、關節跳動、循環與步頻，不需要瀏覽器。
+- `node struct.js clash`：結構破壞整場對戰（軍團飛彈對象、各艦缺損、每步耗時）；Godot 對應 `godot/tools/struct_sim.gd`（無畫面可跑）。
 - `godot --headless --path godot -s tools/gait_parity.gd -- <dump 檔>`：Godot 版逐幀對照。
 
 ## 陣亡演出（v3 build 88 起）

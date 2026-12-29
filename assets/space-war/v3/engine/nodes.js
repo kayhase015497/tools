@@ -394,7 +394,7 @@ export function rimize(nm) {   // v3 build 9：艦艇輪廓光（上緣冷藍、
   nm.emissiveNode = (nm.emissiveNode || materialEmissive).add(tint.mul(f).mul(0.55));
   return nm;
 }
-export { damageize, breakMaterial } from './hull-damage.js';   // v3 build 80：彈孔、焦黑、破口、斷面
+export { damageize, breakMaterial, gutsMaterial } from './hull-damage.js';   // v3 build 80：彈孔、焦黑、破口、斷面
 export function tombize(nm, albedoK) {   // 鐵墓：本體壓暗，只留一圈紅色菲涅爾輪廓光
   const rim = pow(oneMinus(clamp(dot(normalize(normalView), normalize(positionView.negate())), 0.0, 1.0)), 3.4);
   nm.colorNode = (nm.colorNode || materialColor).mul(vec4(albedoK, albedoK, albedoK, 1.0));

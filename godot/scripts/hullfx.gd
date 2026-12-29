@@ -70,6 +70,8 @@ func doom(s, src) -> void:
 			var p: Vector3 = s.pos + b.basis_of(s) * Vector3(randf_range(-.6, .6) * e.x, randf_range(-.5, .7) * e.y, randf_range(-.85, .85) * e.z)
 			var r := clampf(s.rad * .16, 14.0, 110.0) * randf_range(.8, 1.3)
 			b.hdmg.add(s, p, b.hdmg.size_of(s) * 1.25)   # 每次殉爆都炸出一個破口
+			if b.hst.has(s):
+				b.hst.blast(s, p, (s.pos - p).normalized(), randf_range(14.0, 26.0))
 			Explosion.spawn(b, p, r, s.side, -1, false, b.hull_out(s, p))
 			b.fxc.boom(p, s.vel + b.hull_out(s, p) * r * 0.8, r * 1.2, 1.4, s.side)
 			for k in range(16):

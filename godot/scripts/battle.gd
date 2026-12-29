@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 88   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 89   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -37,7 +37,8 @@ const DEF := {
 	"awacs": {"side": 0, "name": "IPC SID", "hp": 24000.0, "shield": 4500.0, "spd": 30.0, "turn": 0.14, "rad": 210.0, "boom": 6.0, "cls": "ship", "noGun": true},
 	"fly":   {"side": 1, "name": "Legion Fighter", "hp": 90.0, "spd": 112.0, "rad": 7.0, "turn": 1.5, "boom": 0.8, "cls": "fgt"},
 	"whale": {"side": 1, "name": "Legion Carrier", "hp": 30000.0, "shield": 6000.0, "spd": 20.0, "turn": 0.08, "rad": 170.0, "range": 1700.0, "boom": 9.0, "cls": "cap",
-		"flak": {"cd": 0.6, "dmg": 45.0, "w": 1.8, "len": 50.0, "bs": 800.0, "col": Color(0.62, 0.22, 1.0)}, "beam": {"cd": 3.2, "n": 1, "dmg": 700.0, "w": 14.0, "col": Color(0.65, 0.2, 1.0)}},
+		"flak": {"cd": 0.6, "dmg": 45.0, "w": 1.8, "len": 50.0, "bs": 800.0, "col": Color(0.62, 0.22, 1.0)}, "beam": {"cd": 3.2, "n": 1, "dmg": 500.0, "w": 14.0, "col": Color(0.65, 0.2, 1.0)},
+		"msl": {"cd": 13.5, "n": 2, "dmg": 422.0, "k": 1.25}}   # Build 89：反艦飛彈，只打聯軍大艦；傷害從光束撥過來（原 700／3.2 秒），總火力不變,
 }
 # 網頁版 kind → [Godot 模型, 目標長度(公尺), 斷裂檔前綴（空字串＝沒有斷片）, 實例容量]
 const KMODEL := {
@@ -79,6 +80,7 @@ class BShip:
 	var doom_l := 1.0
 	var wounds: Array = []   # Build 79：彈孔（hull_damage.gd）
 	var wslot := 0
+	var st: Dictionary = {}   # Build 89：結構破壞（hull_struct.gd）
 	var wacc := 0.0
 	var hidden := false   # 玩家在艦內時不畫這艘艦
 	var is_player := false
@@ -316,6 +318,7 @@ func _ready() -> void:
 	add_child(mobius)
 	mobius.build(TOMB_POS, TOMB_SCALE_W)
 	_load_fleets()
+	hst.setup(self)
 	_core_init()
 	_make_shot_render()
 	_make_glow()
@@ -1725,11 +1728,14 @@ func _make_tomb_b() -> void:
 	tomb_light = l
 
 var hdmg: RefCounted   # 艦體損傷紀錄
+var hst: HullStruct    # 結構破壞
 
 func _load_fleets() -> void:
 	hdmg = load("res://scripts/hull_damage.gd").new(self)
+	hst = HullStruct.new(self)
 	vg = VGeo.new()
 	vg.hdmg = hdmg
+	vg.carve = hst.tex_res
 	add_child(vg)
 	var vcf := ConfigFile.new()   # 此時設定還沒載入，直接讀檔
 	vcf.load(SETTINGS_PATH)
@@ -1771,7 +1777,7 @@ func _load_fleets() -> void:
 					var mt_ := (p["mesh"] as Mesh).surface_get_material(si)
 					if mt_ != null:
 						src[mt_.resource_name] = mt_
-			if vg.add_kind(kind, model, src, cap, 0 if kind == "moon" else Lighting.SHADOW_MASK):
+			if vg.add_kind(kind, model, src, cap, 0 if kind == "moon" else Lighting.SHADOW_MASK, HullStruct.KEY.has(kind)):
 				vg_kinds[kind] = true
 				var rest: Array = []   # 虛擬幾何不處理的特殊材質（玻璃穹頂）：抽出來用一般方式畫
 				for p in parts_src:
@@ -3060,8 +3066,7 @@ func _core_step(dt: float) -> void:
 				_msl_ignite(h[1])
 				continue
 			-3:
-				_msl_hit(h[1], h[4], h[5], hull_out(core_ships[int(h[3])], h[1]))
-				damage(core_ships[int(h[3])], h[2], h[1], h[6])
+				_msl_strike(core_ships[int(h[3])], h[1], h[2], h[4], h[5], h[6])
 				continue
 		var s: BShip = core_ships[int(h[0])]
 		if s.dead:
@@ -3073,6 +3078,27 @@ func _msl_ignite(pos: Vector3) -> void:   # 主發動機點火（閃光＋熱浪
 	_flash(pos, 150.0, 0.3, Color(1.0, 0.8, 0.5))
 	fxe.heat_ring(pos, 40.0)
 	sfx_play("afterburner", pos, -12.0, 0.25, 500.0)
+
+## Build 89：飛彈命中。有結構資料的艦：繼續飛到真正還在的結構才炸（打進舊洞就在洞底爆），並把那一塊炸掉
+func _msl_strike(tg: BShip, pos: Vector3, dmg: float, big: bool, side: int, src) -> void:
+	if tg.sh > 0.0 or hst == null or not hst.has(tg):
+		_msl_hit(pos, big, side, hull_out(tg, pos))
+		damage(tg, dmg, pos, src)
+		return
+	var e := hull_ext(tg)
+	var aim := tg.pos + basis_of(tg) * Vector3(randf_range(-.35, .35) * e.x, randf_range(-.3, .3) * e.y, randf_range(-.75, .75) * e.z)
+	var dir := (aim - pos).normalized()
+	var off := hst.preview(tg, pos, dir) - tg.pos
+	var d := (tg.pos + off).distance_to(pos)
+	var dl := clampf(d / 420.0, 0.0, 0.6)
+	if dl > 0.03:
+		fxc.emit(pos, dir * d / dl, Color(3.0, 2.0, 1.0), 14.0 if big else 7.0, dl)
+		fxc.beam(pos, tg.pos + off, Color(2.2, 1.2, .5), 3.0 if big else 1.6, dl, 40.0)
+	fxc.later(dl, func() -> void:
+		var p := tg.pos + off
+		_msl_hit(p, big, side, hull_out(tg, p))
+		if not tg.dead:
+			damage(tg, dmg, p, src, dir))
 
 func _msl_hit(pos: Vector3, big: bool, side: int, out: Vector3) -> void:
 	Explosion.spawn(self, pos, 40.0 if big else 28.0, side, 0, false, out)
@@ -3151,7 +3177,7 @@ func _step_shields(dt: float) -> void:
 			if gt > s.sh_t + 5.0 and gt > s.sh_down:
 				s.sh = minf(s.sh_max, s.sh + s.sh_max * 0.05 * dt)
 
-func damage(s: BShip, dmg: float, pos: Vector3, src: BShip) -> void:
+func damage(s: BShip, dmg: float, pos: Vector3, src: BShip, msl := Vector3.ZERO) -> void:
 	if s.dead or s.doomed:
 		return
 	if s.is_player:
@@ -3169,7 +3195,7 @@ func damage(s: BShip, dmg: float, pos: Vector3, src: BShip) -> void:
 		if dmg <= 0.0:
 			return
 	s.hp -= dmg
-	hdmg.hit(s, dmg, pos)
+	hdmg.hit(s, dmg, pos, msl)
 	if s.side == 0 and s.hp > 0.0 and s.hp < s.hp_max * 0.5 and not s.hit_called:
 		s.hit_called = true
 		radio_say(s, "hit")
@@ -3202,7 +3228,7 @@ func _kill(s: BShip, src: BShip) -> void:
 		var f: Dictionary = fleets[s.kind]
 		var bs := basis_of(s) * float(f["sc"]) * s.k
 		var xf := Transform3D(bs, s.pos - bs * (f["center"] as Vector3))
-		Breakup.spawn(self, frag, xf, s.vel, style, vg.chunk_mats(s.kind, _hull_by_name), "", s)
+		Breakup.spawn(self, frag, xf, s.vel, style, vg.chunk_mats(s.kind, _hull_by_name, not s.st.is_empty()), "", s)
 	Explosion.spawn(self, s.pos, size, style, -1, s.d["boom"] >= 3.0, Vector3.ZERO if s.d["boom"] >= 3.0 else s.vel.normalized())   # 戰機順著慣性往前散；大艦整艘炸開不偏向
 	if size >= 60.0:
 		fxe.heat_ring(s.pos, size)
@@ -3444,10 +3470,7 @@ func _step_vls(m: BShot, dt: float) -> bool:
 		var sl := minf(1.0, 4.2 * dt)   # 速度向量延遲追上彈頭方向（慣性滑移）
 		m.vel += (m.fwd * m.spd - m.vel) * sl
 		if dist < tg.rad + 14.0:
-			Explosion.spawn(self, m.pos, 40.0, m.side, 0, false, hull_out(tg, m.pos))
-			fxe.heat_ring(m.pos, 30.0)
-			boom_sfx(m.pos, 1.4)
-			damage(tg, m.dmg, m.pos, m.src)
+			_msl_strike(tg, m.pos, m.dmg, m.big, m.side, m.src)
 			return false
 	else:
 		m.spd = minf(m.spd + MSL_ACC * dt, MSL_SPD)
@@ -3469,10 +3492,7 @@ func _step_missile(m: BShot, dt: float) -> bool:
 		m.vel = v * sp
 		m.fwd = v
 		if dist < tg.rad + 14.0:
-			Explosion.spawn(self, m.pos, 40.0 if m.big else 28.0, m.side, 0, false, hull_out(tg, m.pos))
-			fxe.heat_ring(m.pos, 30.0)
-			boom_sfx(m.pos, 1.4)
-			damage(tg, m.dmg, m.pos, m.src)
+			_msl_strike(tg, m.pos, m.dmg, m.big, m.side, m.src)
 			return false
 	else:
 		m.spd = minf(m.spd + 330.0 * dt, 340.0)
@@ -3829,7 +3849,7 @@ func ai_capital(s: BShip, dt: float) -> void:
 		if s.mcd <= 0.0:
 			var ms: Dictionary = d["msl"]
 			s.mcd = float(ms["cd"]) * rr(0.8, 1.2)
-			var rg := float(d["range"]) * 1.4
+			var rg := float(d["range"]) * float(ms.get("k", 1.4))
 			var tg4: BShip = null
 			if fire_target != null and fire_target.d["cls"] != "fgt" and not fire_target.is_tomb and s.pos.distance_to(fire_target.pos) < rg:
 				tg4 = fire_target
@@ -4573,6 +4593,7 @@ func _process(delta: float) -> void:
 	if mobius != null:
 		mobius.update(gt)
 	_step_damage_fx(dt)
+	hst.step(dt)
 	_pf("beams+fx", t0)
 	if tick_n % 3 == 0:   # 陣亡的艦各處都會略過，不必每幀清
 		allies = allies.filter(func(s): return not s.dead)
@@ -4801,6 +4822,7 @@ func _render_ships() -> void:
 		if core_n == 0 or not started or cine.photo:   # 沒有跑模擬的幀（標題、拍照）：自己同步一次
 			_core_sync()
 		vg.take(core.pack_ships(EngineFx.ROWS, vg.MAXI), vg_kinds)
+		hst.render(vg)
 		vg.bg_t = gt
 		vg.finish(cam, float(get_viewport().get_visible_rect().size.y) * get_viewport().scaling_3d_scale)
 	elif vg.ok:
@@ -4813,6 +4835,7 @@ func _render_ships() -> void:
 			for s in by_kind.get(kind, []):
 				var bs2: Basis = s.bas * (csc * s.k)
 				vg.push(kind, Transform3D(bs2, s.pos - bs2 * cen), csc * s.k, float(s.id % 97) / 97.0, hdmg.pack(s), clampf(s.thr + (0.5 if (s.is_player and pl["boost"]) else 0.0), 0.0, 1.5))
+		hst.render(vg)
 		vg.bg_t = gt
 		vg.finish(cam, float(get_viewport().get_visible_rect().size.y) * get_viewport().scaling_3d_scale)
 	for kind in fleets.keys():
