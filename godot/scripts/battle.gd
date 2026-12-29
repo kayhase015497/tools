@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 89   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 90   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -164,6 +164,7 @@ var cam_mode := 0           # 0 追尾、1 駕駛艙視點
 var log_lines: Array = []   # [{t, text, warn}]
 var hud_note_text := ""
 var hud_note_t := -9.0
+var hud_note_k := 0
 var hurt_k := 0.0
 var cam_shake := 0.0
 var cam_pos_s := Vector3.ZERO
@@ -782,7 +783,7 @@ func _gun_tick(dt: float) -> void:
 			_fire_ship_missiles(sh, mt, ms)
 			gun_mcd = float(ms.get("cd", 5.0)) * 0.8
 		else:
-			note("NO MISSILE TARGET")
+			note("NO MISSILE TARGET", 2)
 			gun_mcd = 0.5
 
 func issue_order(units: Array, order: Dictionary) -> void:
@@ -2353,7 +2354,8 @@ func say(en: String, zh: String, warn: bool = false) -> void:
 	if log_lines.size() > 6:
 		log_lines.pop_front()
 
-func note(text: String) -> void:
+func note(text: String, k := 0) -> void:   # k：0 一般、1 完成、2 注意（畫法在 combat_hud.gd 的 card）
+	hud_note_k = k
 	hud_note_text = UIText.t(text, lang)
 	hud_note_t = gt
 
@@ -4402,7 +4404,7 @@ func _step_resupply(dt: float) -> void:
 			P["missiles"] = 8
 			P["need_supply"] = false
 			P["res_t"] = 0.0
-			note("MISSILES RESUPPLIED")
+			note("MISSILES RESUPPLIED", 1)
 	else:
 		P["res_t"] = maxf(0.0, P["res_t"] - dt * 2.0)
 
@@ -4441,10 +4443,10 @@ func _call_support(type: String) -> void:
 	var P := pl
 	var tg: BShip = P["target"]
 	if tg == null or tg.dead:
-		note("No target locked (T)")
+		note("No target locked (T)", 2)
 		return
 	if P["sup_cd"] > 0.0:
-		note("Comms cooling down")
+		note("Comms cooling down", 2)
 		return
 	var ppos: Vector3 = (P["ship"] as BShip).pos
 	var R := 20000.0 if _awacs_unit() != null else 6000.0
@@ -4460,7 +4462,7 @@ func _call_support(type: String) -> void:
 		if dd <= reach:
 			list.append([u, dd])
 	if list.is_empty():
-		note("No friendly in range")
+		note("No friendly in range", 2)
 		return
 	list.sort_custom(func(a, b): return a[1] < b[1])
 	var n := mini(cap, list.size())

@@ -55,6 +55,7 @@ func _draw_all() -> void:
 		return
 	if battle.walking():
 		battle.walk.draw_hud(self)
+		ch.note_only(Vector2(size.x * .5, size.y * .5 + 140.0))
 		_draw_feed(false)
 		return
 	if battle.launch.on:
@@ -73,7 +74,6 @@ func _draw_all() -> void:
 		draw_rect(Rect2(0, 0, 40, vp.y), Color(1, 0, 0, a))
 		draw_rect(Rect2(vp.x - 40, 0, 40, vp.y), Color(1, 0, 0, a))
 	if not P["dead"]:
-		battle.launch.draw_land(self)
 		ch.pilot()
 	# 上方：任務目標與狀態
 	var hss_alive := false
@@ -96,11 +96,6 @@ func _draw_all() -> void:
 		draw_rect(Rect2(vp.x - 330, 58, 320.0 * bf, 8), Color(1.0, 0.3, 0.4))
 	var fps := Engine.get_frames_per_second()
 	_txt(Vector2(vp.x - 520, 22), ("GODOT build %d   FPS %d   " + UIText.t("ALLIES %d   LEGION %d   KILLS %d   WAVE %d", battle.lang)) % [battle.BUILD, fps, battle.allies.size(), battle.enemies.size(), battle.kills, battle.wave], 14, Color(0.7, 0.95, 0.9, 0.9), HORIZONTAL_ALIGNMENT_RIGHT, 510.0)
-	if not P.is_empty() and P.get("msg", "") != "":
-		draw_string(_font(), Vector2(0, c.y - 150), P["msg"], HORIZONTAL_ALIGNMENT_CENTER, vp.x, 22, Color(1, 0.4, 0.3))
-	if battle.gt - battle.hud_note_t < 3.0:
-		var al := clampf(3.0 - (battle.gt - battle.hud_note_t), 0.0, 1.0)
-		draw_string(_font(), Vector2(0, c.y + 110), battle.hud_note_text, HORIZONTAL_ALIGNMENT_CENTER, vp.x, 22, Color(0.5, 1.0, 0.7, al))
 	_draw_feed(false)
 	# 按鍵提示
 	_txt(Vector2(24, vp.y - 14), "Mouse steer  W/S throttle  Q/E roll  A/D/R/F strafe  Shift boost  X stop  LMB fire  RMB missile  T lock  Y next  U AWACS tgt  C focus  G charge  V cam  Z assist  N radar  Esc pause", 12, Color(0.6, 0.8, 0.8, 0.7))
@@ -119,6 +114,7 @@ func _draw_commander() -> void:
 		draw_rect(Rect2(vp.x - 330, 58, 320.0 * bf, 8), Color(1.0, 0.3, 0.4))
 	_txt(Vector2(vp.x - 520, 22), ("GODOT build %d   FPS %d   " + UIText.t("SHIPS %d   LEGION %d   KILLS %d   SELECTED %d", battle.lang)) % [battle.BUILD, Engine.get_frames_per_second(), battle.allies.size(), battle.enemies.size(), battle.kills, battle.selected.size()], 14, Color(0.7, 0.95, 0.9, 0.9), HORIZONTAL_ALIGNMENT_RIGHT, 510.0)
 	_draw_cmd_3d(cam, vp)
+	ch.note_only(Vector2(vp.x * .5, vp.y - 120.0))
 	# 選取環
 	for u in battle.selected:
 		if u.dead or cam.is_position_behind(u.pos):
@@ -190,6 +186,7 @@ func _draw_gunner() -> void:
 		return
 	var vp := size
 	ch.gunner()
+	ch.note_only(Vector2(vp.x * .5, vp.y * .5 - 172.0 * ch.u))
 	_txt(Vector2(vp.x - 520, 22), ("GODOT build %d   FPS %d   " + UIText.t("LEGION %d   KILLS %d", battle.lang)) % [battle.BUILD, Engine.get_frames_per_second(), battle.enemies.size(), battle.kills], 14, Color(0.7, 0.95, 0.9, 0.9), HORIZONTAL_ALIGNMENT_RIGHT, 510.0)
 	_txt(Vector2(vp.x * 0.5 - 450, vp.y - 24), "Mouse: aim   LMB: beams + cannons   RMB: missiles   Wheel: zoom   Q/E: switch ship   Tab: pilot   Esc: pause", 12, Color(0.6, 0.8, 0.8, 0.8), HORIZONTAL_ALIGNMENT_CENTER, 900.0)
 	_draw_feed(false)

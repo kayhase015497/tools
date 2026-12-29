@@ -873,6 +873,7 @@ func _hud_tab() -> Control:
 	row.add_theme_constant_override("separation", 14)
 	col.add_child(row)
 	var big := HudPreview.new(str(battle.opt.get("hud_style", "clean")))
+	big.lang = battle.lang
 	big.custom_minimum_size = Vector2(470, 264)
 	var side := VBoxContainer.new()
 	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -926,6 +927,7 @@ func _hud_tab() -> Control:
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 2)
 		var pv := HudPreview.new(k)
+		pv.lang = battle.lang
 		pv.custom_minimum_size = Vector2(384, 216)
 		pv.mouse_filter = Control.MOUSE_FILTER_STOP
 		pv.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND

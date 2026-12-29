@@ -110,8 +110,8 @@ function bracket(x, y, r, col, lw) { hx.strokeStyle = col; hx.lineWidth = lw || 
   hx.moveTo(x + r, y + r - c); hx.lineTo(x + r, y + r); hx.lineTo(x + r - c, y + r); hx.moveTo(x - r + c, y + r); hx.lineTo(x - r, y + r); hx.lineTo(x - r, y + r - c); hx.stroke(); }
 const fmtD = (m) => (m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m');
 function bar(x, y, w, h, v, col, label) { hx.fillStyle = 'rgba(8,16,32,.7)'; hx.fillRect(x, y, w, h); hx.fillStyle = col; hx.fillRect(x + 1, y + 1, (w - 2) * clamp(v, 0, 1), h - 2); hx.strokeStyle = 'rgba(143,230,255,.35)'; hx.strokeRect(x, y, w, h); hx.fillStyle = '#9fb4cc'; hx.font = '10px "Space Mono", monospace'; hx.textAlign = 'left'; hx.fillText(label, x, y - 4); }
-let hudMsg = '', hudMsgT = 0, hudMsgCol = '#8fe6ff';
-function hudNote(txt, col) { hudMsg = txt; hudMsgT = 3.2; hudMsgCol = col || '#8fe6ff'; }
+let hudMsg = '', hudMsgT = 0, hudMsgD = 3.2, hudMsgCol = '#8fe6ff';
+function hudNote(txt, col) { hudMsg = txt; hudMsgT = hudMsgD = 3.2; hudMsgCol = col || '#8fe6ff'; }   // 畫法在 sw-hud.js 的 hcard
 function drawFlare() {
   camera.getWorldDirection(V); const d = V.dot(SUN_DIR); if (d < 0.25) return;
   const sp = toScreen(cam.x + SUN_DIR.x * 20000, cam.y + SUN_DIR.y * 20000, cam.z + SUN_DIR.z * 20000); if (!sp.ok) return;
@@ -121,27 +121,6 @@ function drawFlare() {
   const ghosts = [[-0.35, 0.05, '120,170,255', 0.10], [0.45, 0.09, '255,170,110', 0.08], [0.9, 0.03, '150,255,200', 0.10], [1.35, 0.16, '255,120,170', 0.05], [-0.8, 0.07, '255,230,150', 0.06]];
   for (const q of ghosts) { const x = sp.x + (cx - sp.x) * (1 + q[0]), y = sp.y + (cy - sp.y) * (1 + q[0]), r = R * q[1], gg = hx.createRadialGradient(x, y, 0, x, y, r); gg.addColorStop(0, 'rgba(' + q[2] + ',' + (q[3] * k) + ')'); gg.addColorStop(0.7, 'rgba(' + q[2] + ',' + (q[3] * k * 0.5) + ')'); gg.addColorStop(1, 'rgba(' + q[2] + ',0)'); hx.fillStyle = gg; hx.beginPath(); hx.arc(x, y, r, 0, TAU); hx.fill(); }
   hx.restore();
-}
-/* 飛彈補給導引：琥珀色閃爍標記指向最近的補給艦（HSS／無畏艦），靠近後顯示 2 秒補給進度 */
-function drawSupplyGuide(sc, cx, cy, S) {
-  const P = player, T2 = P.supplyTgt; if (!P.needSupply || !T2 || T2.dead) return;
-  const dd = hyp(T2.x - P.pos.x, T2.y - P.pos.y, T2.z - P.pos.z), on = toScreen(T2.x, T2.y, T2.z), bl = 0.8 + 0.2 * Math.sin(G.t * 8), col = 'rgba(255,200,70,' + bl + ')';
-  if (DRONE.u > .5 && cam.mode === 'cockpit') { if (P.resT > 0.01) { const bw = 170 * Math.max(0.7, sc), k = clamp(P.resT / RESUPPLY_TIME, 0, 1); hx.fillStyle = 'rgba(255,190,60,.25)'; hx.fillRect(cx - bw / 2, cy + 120 * sc, bw, 7); hx.fillStyle = '#ffbe3c'; hx.fillRect(cx - bw / 2, cy + 120 * sc, bw * k, 7); hx.font = '11px "Space Mono"'; hx.fillStyle = '#ffd98a'; hx.textAlign = 'center'; hx.fillText(S.resupplying + ' ' + Math.round(k * 100) + '%', cx, cy + 120 * sc - 8); } return; }   // 無人機就位後收起大標記，不擋畫面
-  const name = T2.kind === 'hss' ? 'HSS' : T2.kind === 'xzd' ? 'XIANZHOU' : 'DREADNOUGHT';
-  hx.textAlign = 'center'; hx.font = '14px "Space Mono"'; const msg = S.resupply + ' ' + name + ' · ' + fmtD(dd), tw = hx.measureText(msg).width + 24; hx.fillStyle = 'rgba(30,18,0,.7)'; hx.fillRect(cx - tw / 2, cy - 150 * sc - 12, tw, 24); hx.fillStyle = col; hx.fillText(msg, cx, cy - 150 * sc);
-  const inside = on.ok && on.x > 0 && on.x < W && on.y > 0 && on.y < H;
-  if (inside) {
-    const r = clamp(T2.rad / Math.max(dd, 1) * pixelsPerRad(), 16, 140); hx.strokeStyle = col; hx.lineWidth = 2; hx.beginPath(); hx.moveTo(on.x, on.y - r); hx.lineTo(on.x + r, on.y); hx.lineTo(on.x, on.y + r); hx.lineTo(on.x - r, on.y); hx.closePath(); hx.stroke();
-    hx.font = '11px "Space Mono"'; hx.fillStyle = col; hx.fillText('RESUPPLY', on.x, on.y - r - 10);
-  } else {
-    V.set(T2.x - P.pos.x, T2.y - P.pos.y, T2.z - P.pos.z); V.applyQuaternion(QT.copy(P.q).invert()); let ax = -V.x, ay = -V.y; const m = hyp(ax, ay) || 1; ax /= m; ay /= m;
-    const px = cx + ax * Math.min(W, H) * 0.4, py = cy + ay * Math.min(W, H) * 0.4; hx.fillStyle = col; hx.beginPath(); hx.moveTo(px + ax * 16, py + ay * 16); hx.lineTo(px - ay * 10 - ax * 8, py + ax * 10 - ay * 8); hx.lineTo(px + ay * 10 - ax * 8, py - ax * 10 - ay * 8); hx.fill();
-  }
-  if (P.resT > 0.01) {
-    const bw = 170 * Math.max(0.7, sc), bx = cx - bw / 2, by = cy + 120 * sc, k = clamp(P.resT / RESUPPLY_TIME, 0, 1);
-    hx.fillStyle = 'rgba(255,190,60,.25)'; hx.fillRect(bx, by, bw, 7); hx.fillStyle = '#ffbe3c'; hx.fillRect(bx, by, bw * k, 7);
-    hx.font = '11px "Space Mono"'; hx.fillStyle = '#ffd98a'; hx.textAlign = 'center'; hx.fillText(S.resupplying + ' ' + Math.round(k * 100) + '%', cx, by - 8);
-  }
 }
 /* v3：下方三螢幕——左＝AWACS 指派目標（含方向箭頭）、中＝目前鎖定目標、右＝「下一個目標」按鍵（Y）會切到的目標 */
 function nextTargetPreview() {
@@ -269,7 +248,7 @@ function drawCommanderHud(dt) {
   for (const a of allies) { if (a.dead) continue; const p = mp(a.x, a.z); hx.fillStyle = sel.has(a) ? '#fff' : a.kind === 'awacs' ? '#7dffb0' : '#6ad4ff'; hx.fillRect(p[0] - 1, p[1] - 1, a.d.hp > 1000 ? 3 : 1.5, a.d.hp > 1000 ? 3 : 1.5); }
   const cp = mp(cc.tx, cc.tz); hx.strokeStyle = '#ffd24a'; hx.strokeRect(cp[0] - 5, cp[1] - 5, 10, 10);
   MINI.x = mx0; MINI.y = my0; MINI.w = mw; MINI.h = mh; MINI.X0 = X0; MINI.X1 = X1; MINI.Z0 = Z0; MINI.Z1 = Z1;
-  if (hudMsgT > 0) { hudMsgT -= dt; hx.textAlign = 'center'; hx.fillStyle = hudMsgCol; hx.font = '13px "Space Mono"'; hx.fillText(hudMsg, W / 2, H - 110); }
+  SWHUD.note(W / 2, H - 110, dt);
 }
 const MINI = { x: 0, y: 0, w: 0, h: 0, X0: 0, X1: 1, Z0: 0, Z1: 1 };
 

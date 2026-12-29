@@ -7,10 +7,10 @@ extends RefCounted
 const T := {"boot": 4.0, "lift": 5.0, "doors": 4.0, "ready": 5.0, "spool": 1.6, "shoot": 3.0}
 const ACC := 2.0 * 300.0 / 9.0   # 300 m／3 s → 66.7 m/s²（6.8 G），離軌 200 m/s
 const STR := {
-	"en": {"boot": "SYSTEMS ONLINE", "lift": "LIFT TO LAUNCH RAIL", "doors": "BLAST DOORS OPENING", "ready": "PUSH THROTTLE TO LAUNCH [W]", "spool": "CATAPULT CHARGING", "shoot": "LAUNCH", "skip": "[Space] skip   [V] camera", "req": "LANDING REQUESTED · FOLLOW THE GATES  [L] AUTO-DOCK", "auto": "AUTO-DOCK ENGAGED  [L] CANCEL", "cancel": "LANDING CANCELLED", "arrest": "ARRESTED", "turn": "TURNTABLE", "down": "LOWERING TO BAY", "parked": "REFITTING", "again": "[W] LAUNCH AGAIN   [F] LEAVE SEAT", "lane": "LANDING LANE", "hint": "[L] LAND AND REFIT"},
-	"zh": {"boot": "系統啟動", "lift": "升往發射軌道", "doors": "氣密門開啟", "ready": "推油門確認發射 [W]", "spool": "彈射器充能", "shoot": "出擊", "skip": "[Space] 跳過　[V] 視角", "req": "已要求降落・沿著光框飛入　[L] 自動降落", "auto": "自動降落中　[L] 取消", "cancel": "已取消降落", "arrest": "攔截成功", "turn": "轉盤掉頭", "down": "降至整備區", "parked": "整補中", "again": "[W] 再次出擊　[F] 離開座位", "lane": "進場航道", "hint": "[L] 降落整補"},
-	"ja": {"boot": "システム起動", "lift": "発進レールへ上昇", "doors": "気密扉オープン", "ready": "スロットルを押して発進 [W]", "spool": "カタパルト充電中", "shoot": "発進", "skip": "[Space] スキップ　[V] 視点", "req": "着艦要請・光の枠に沿って進入　[L] 自動着艦", "auto": "自動着艦中　[L] 解除", "cancel": "着艦を中止", "arrest": "拘束完了", "turn": "ターンテーブル", "down": "整備区画へ降下", "parked": "整備中", "again": "[W] 再出撃　[F] 席を立つ", "lane": "進入レーン", "hint": "[L] 着艦して補給"},
-	"ko": {"boot": "시스템 가동", "lift": "발사 레일로 상승", "doors": "기밀문 개방", "ready": "스로틀을 밀어 발진 [W]", "spool": "사출기 충전 중", "shoot": "발진", "skip": "[Space] 건너뛰기   [V] 시점", "req": "착함 요청 · 빛의 틀을 따라 진입  [L] 자동 착함", "auto": "자동 착함 중  [L] 취소", "cancel": "착함 취소", "arrest": "포획 완료", "turn": "턴테이블", "down": "정비 구역으로 하강", "parked": "정비 중", "again": "[W] 재출격   [F] 자리에서 일어나기", "lane": "진입 항로", "hint": "[L] 착함 및 정비"},
+	"en": {"boot": "SYSTEMS ONLINE", "lift": "LIFT TO LAUNCH RAIL", "doors": "BLAST DOORS OPENING", "ready": "PUSH THROTTLE TO LAUNCH [W]", "spool": "CATAPULT CHARGING", "shoot": "LAUNCH", "skip": "[Space] skip   [V] camera", "req": "CLEARED TO LAND · FOLLOW THE GATES", "auto": "AUTOPILOT HAS CONTROL", "cancel": "APPROACH ABORTED · YOU HAVE CONTROL", "arrest": "ARRESTED", "turn": "TURNTABLE", "down": "LOWERING TO BAY", "parked": "REFITTING", "again": "[W] LAUNCH AGAIN   [F] LEAVE SEAT"},
+	"zh": {"boot": "系統啟動", "lift": "升往發射軌道", "doors": "氣密門開啟", "ready": "推油門確認發射 [W]", "spool": "彈射器充能", "shoot": "出擊", "skip": "[Space] 跳過　[V] 視角", "req": "准許降落・沿光框進場", "auto": "自動導航接手", "cancel": "中止進場・操控權已交還", "arrest": "攔截成功", "turn": "轉盤掉頭", "down": "降至整備區", "parked": "整補中", "again": "[W] 再次出擊　[F] 離開座位"},
+	"ja": {"boot": "システム起動", "lift": "発進レールへ上昇", "doors": "気密扉オープン", "ready": "スロットルを押して発進 [W]", "spool": "カタパルト充電中", "shoot": "発進", "skip": "[Space] スキップ　[V] 視点", "req": "着艦許可・光の枠に沿って進入", "auto": "自動航法に移行", "cancel": "進入中止・操縦を戻します", "arrest": "拘束完了", "turn": "ターンテーブル", "down": "整備区画へ降下", "parked": "整備中", "again": "[W] 再出撃　[F] 席を立つ"},
+	"ko": {"boot": "시스템 가동", "lift": "발사 레일로 상승", "doors": "기밀문 개방", "ready": "스로틀을 밀어 발진 [W]", "spool": "사출기 충전 중", "shoot": "발진", "skip": "[Space] 건너뛰기   [V] 시점", "req": "착함 허가 · 빛의 틀을 따라 진입", "auto": "자동 항법 전환", "cancel": "진입 중지 · 조종권 반환", "arrest": "포획 완료", "turn": "턴테이블", "down": "정비 구역으로 하강", "parked": "정비 중", "again": "[W] 재출격   [F] 자리에서 일어나기"},
 }
 const RADIO := {
 	"lift": ["HSS CONTROL", "Rail 01 is yours. Lifting you up.", "一號軌道歸你，正在送你上去。", "1番レールを使え。上げるぞ。", "1번 레일을 쓰게. 올려 보내지."],
@@ -411,11 +411,11 @@ func toggle_land() -> void:
 		battle.note(S("req"))
 	elif not auto:
 		auto = true
-		battle.note(S("auto"))
+		battle.note(S("auto"), 1)
 	else:
 		req = false
 		auto = false
-		battle.note(S("cancel"))
+		battle.note(S("cancel"), 2)
 	battle.sfx_play("lock_acquired" if req else "lock_tick", null, -4.0)
 
 ## 由 _step_player 呼叫；回傳 true 代表這一步已進入攔截
@@ -723,32 +723,17 @@ func _gates(dt: float) -> void:   # 進場航道：八個發光框＋力場門�
 		g_mat.set_shader_parameter("ok", 1.0 if auto else 0.0)
 		f_mat.set_shader_parameter("k", gk)
 
+var _tip := ""
+var _tip_t := 0
 func draw_hud(hud: Control) -> void:
 	var c := hud.size * 0.5
 	var y_ := hud.size.y * 0.24
 	var key := "spool" if st == "ready" and charge > 0.0 else st
 	var done := st == "parked" and t > 3.0
 	var tx := S("again") if done else S(key)
-	var col := Color(1, 0.85, 0.54, 0.65 + 0.35 * sin(t * 6.0)) if (st == "ready" and charge == 0.0) or done else Color("bfeaff")
-	var bar := charge > 0.0 or st == "shoot"
-	hud.draw_rect(Rect2(c.x - 230, y_ - 20, 460, 66 if st == "shoot" else (44 if bar else 30)), Color(0.016, 0.03, 0.06, 0.62))
-	hud._txt(Vector2(0, y_), tx, 18, col, HORIZONTAL_ALIGNMENT_CENTER, hud.size.x)
-	if bar:
-		var p := clampf(1.0 + z / 300.0, 0.0, 1.0) if st == "shoot" else charge
-		hud.draw_rect(Rect2(c.x - 110, y_ + 12, 220, 5), Color(0.56, 0.9, 1, 0.18))
-		hud.draw_rect(Rect2(c.x - 110, y_ + 12, 220 * p, 5), Color("ffd98a") if st == "shoot" else Color("8fe6ff"))
-		if st == "shoot":
-			hud._txt(Vector2(0, y_ + 38), "%d m/s" % int(v), 18, col, HORIZONTAL_ALIGNMENT_CENTER, hud.size.x)
+	if tx != _tip:
+		_tip = tx
+		_tip_t = Time.get_ticks_msec()
+	hud.ch.launch_card(Vector2(c.x, y_), tx, (Time.get_ticks_msec() - _tip_t) / 1000.0, (st == "ready" and charge == 0.0) or done, st == "ready" and charge == 0.0, clampf(1.0 + z / 300.0, 0.0, 1.0) if st == "shoot" else (charge if charge > 0.0 else -1.0), v if st == "shoot" else -1.0)
 	if not st in ["arrest", "turn", "down", "parked"]:
 		hud._txt(Vector2(0, hud.size.y - 24), S("skip"), 13, Color(0.78, 0.86, 0.94, 0.6), HORIZONTAL_ALIGNMENT_CENTER, hud.size.x)
-
-func draw_land(hud: Control) -> void:   # 飛行中：進場引導
-	if req:
-		hud._txt(Vector2(0, hud.size.y * 0.20), "%s   %s   Δ %d m" % [S("lane"), preload("res://scripts/mfd.gd").fmt_d(rel.length()), int(Vector2(rel.x, rel.y).length())], 17, Color("7dffb0") if auto else Color("8fe6ff"), HORIZONTAL_ALIGNMENT_CENTER, hud.size.x)
-		var p = hud._project(O + Q * Vector3(0, 0, 60))
-		if p != null:
-			hud.draw_arc(p, 16, 0, TAU, 32, Color("7dffb0") if auto else Color("8fe6ff"), 2.0, true)
-	else:
-		var h = land_home()
-		if h != null and battle.pl["ship"].pos.distance_to(h.pos) < 2600.0:
-			hud._txt(Vector2(0, hud.size.y * 0.84), S("hint"), 14, Color(0.56, 0.9, 1, 0.75), HORIZONTAL_ALIGNMENT_CENTER, hud.size.x)

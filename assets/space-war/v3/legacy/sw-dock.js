@@ -72,10 +72,10 @@ function droneUpdate(dt) {
   if (vis && !D.said && P.resT > 0) { D.said = true; launchRadio('drone'); } if (D.u === 0) D.said = false;
 }
 const DOCK_STR = {
-  en: { req: 'LANDING REQUESTED · FOLLOW THE GATES  [L] AUTO-DOCK', auto: 'AUTO-DOCK ENGAGED  [L] CANCEL', cancel: 'LANDING CANCELLED', hint: '[L] LAND AND REFIT', arrest: 'ARRESTED', turn: 'TURNTABLE', down: 'LOWERING TO BAY', parked: 'REFITTING', ready: '[W] LAUNCH AGAIN   [F] LEAVE SEAT', lane: 'LANDING LANE', key: '<b>L</b> land on the station (again: auto-dock)' },
-  zh: { req: '已要求降落・沿著光框飛入　[L] 自動降落', auto: '自動降落中　[L] 取消', cancel: '已取消降落', hint: '[L] 降落整補', arrest: '攔截成功', turn: '轉盤掉頭', down: '降至整備區', parked: '整補中', ready: '[W] 再次出擊　[F] 離開座位', lane: '進場航道', key: '<b>L</b> 降落空間站（再按一次自動降落）' },
-  ja: { req: '着艦要請・光の枠に沿って進入　[L] 自動着艦', auto: '自動着艦中　[L] 解除', cancel: '着艦を中止', hint: '[L] 着艦して補給', arrest: '拘束完了', turn: 'ターンテーブル', down: '整備区画へ降下', parked: '整備中', ready: '[W] 再出撃　[F] 席を立つ', lane: '進入レーン', key: '<b>L</b> ステーションに着艦（もう一度で自動）' },
-  ko: { req: '착함 요청 · 빛의 틀을 따라 진입  [L] 자동 착함', auto: '자동 착함 중  [L] 취소', cancel: '착함 취소', hint: '[L] 착함 및 정비', arrest: '포획 완료', turn: '턴테이블', down: '정비 구역으로 하강', parked: '정비 중', ready: '[W] 재출격   [F] 자리에서 일어나기', lane: '진입 항로', key: '<b>L</b> 정거장 착함(다시 누르면 자동)' }
+  en: { req: 'CLEARED TO LAND · FOLLOW THE GATES', auto: 'AUTOPILOT HAS CONTROL', cancel: 'APPROACH ABORTED · YOU HAVE CONTROL', arrest: 'ARRESTED', turn: 'TURNTABLE', down: 'LOWERING TO BAY', parked: 'REFITTING', ready: '[W] LAUNCH AGAIN   [F] LEAVE SEAT', lane: 'LANDING LANE', key: '<b>L</b> land on the station (again: auto-dock)' },
+  zh: { req: '准許降落・沿光框進場', auto: '自動導航接手', cancel: '中止進場・操控權已交還', arrest: '攔截成功', turn: '轉盤掉頭', down: '降至整備區', parked: '整補中', ready: '[W] 再次出擊　[F] 離開座位', lane: '進場航道', key: '<b>L</b> 降落空間站（再按一次自動降落）' },
+  ja: { req: '着艦許可・光の枠に沿って進入', auto: '自動航法に移行', cancel: '進入中止・操縦を戻します', arrest: '拘束完了', turn: 'ターンテーブル', down: '整備区画へ降下', parked: '整備中', ready: '[W] 再出撃　[F] 席を立つ', lane: '進入レーン', key: '<b>L</b> ステーションに着艦（もう一度で自動）' },
+  ko: { req: '착함 허가 · 빛의 틀을 따라 진입', auto: '자동 항법 전환', cancel: '진입 중지 · 조종권 반환', arrest: '포획 완료', turn: '턴테이블', down: '정비 구역으로 하강', parked: '정비 중', ready: '[W] 재출격   [F] 자리에서 일어나기', lane: '진입 항로', key: '<b>L</b> 정거장 착함(다시 누르면 자동)' }
 };
 for (const l in DOCK_STR) { STR[l].keysPilot.push(DOCK_STR[l].key); for (const k of ['arrest', 'turn', 'down', 'parked']) LAUNCH_STR[l][k] = DOCK_STR[l][k]; }
 Object.assign(LAUNCH_RADIO, {
@@ -83,10 +83,6 @@ Object.assign(LAUNCH_RADIO, {
   parked: ['DECK CREW', 'Refit under way. Missiles and hull, coming up.', '開始整補，飛彈和船體馬上好。', '整備開始。ミサイルと船体、すぐ終わる。', '정비 시작. 미사일과 선체 금방 끝난다.'],
   drone: ['RESUPPLY DRONE', 'Hold steady. Loading missiles.', '請保持穩定，正在裝填飛彈。', '姿勢を保て。ミサイル装填中。', '자세 유지. 미사일 장전 중.']
 });
-function drawLandHud(cx, cy, sc) {
-  const S = DOCK_STR[G.lang], P = player; if (LAND.req) { const l = LAND.pl, d = Math.max(0, l.z), w = 120, x = cx - w / 2, y = cy + 92 * sc + 36; hx.textAlign = 'center'; hx.font = '12px "Space Mono","Noto Sans TC"'; hx.fillStyle = LAND.auto ? '#7dffb0' : '#8fe6ff'; hx.fillText(S.lane + ' · ' + fmtD(Math.hypot(l.x, l.y, l.z)), cx, y - 12); hx.strokeStyle = 'rgba(143,230,255,.5)'; hx.strokeRect(x, y, w, 40); const px = clamp(-l.x / Math.max(30, d * .3), -1, 1), py = clamp(-l.y / Math.max(20, d * .2), -1, 1); hx.fillRect(cx + px * w / 2 * -1 - 2, y + 20 - py * -18 - 2, 5, 5); hx.strokeStyle = 'rgba(143,230,255,.25)'; hx.beginPath(); hx.moveTo(cx, y); hx.lineTo(cx, y + 40); hx.moveTo(x, y + 20); hx.lineTo(x + w, y + 20); hx.stroke(); return; }
-  if (P.hull < P.hullMax * .6 || P.missiles <= 2) { const h = landHome(); if (h && Math.hypot(h.x - P.pos.x, h.y - P.pos.y, h.z - P.pos.z) < 5000) { hx.textAlign = 'center'; hx.font = '12px "Space Mono","Noto Sans TC"'; hx.fillStyle = 'rgba(143,230,255,' + (.6 + .3 * Math.sin(G.t * 4)) + ')'; hx.fillText(S.hint, cx, cy + 122 * sc); } }
-}
 function dockVisual(dt) {   // 每幀：航道框＋無人機
   const h = LAND.req && !LAUNCH.on ? landHome() : null; GATES.k += ((h ? 1 : 0) - GATES.k) * Math.min(1, dt * 3); GATES.m.visible = GATES.k > .01; if (GATES.m.visible) { const s = h || LAUNCH.home(); if (s) { railFrame(s); GATES.m.position.copy(LAUNCH.O); GATES.m.quaternion.copy(LAUNCH.Q); } GATES.u.uK.value = GATES.k; GATES.u.uOk.value = LAND.auto ? 1 : 0; GATES.u.uT.value = G.t; } droneUpdate(dt);
 }
