@@ -7,7 +7,7 @@
 (function (global) {
   'use strict';
   const C = global.SW2.HCARVE, M = C.data, NZ = 56, NX = 32, NY = 20, NC = NZ * NX * NY, LS = C.W * C.H * 4, NL = C.L, owner = new Array(NL).fill(null), dirty = new Set(), upT = new Float64Array(NL), KEY = { whale: 'whale', cruis: 'cruiser', ipc: 'ipc' }, D = {}, debris = [], live = new Set();
-  const TOUGH = { cruis: { safe: 7, chunk: .1 } };   // 仙舟巡洋艦（競鋒級）船身纖瘦：承重餘裕加大、一次最多掉一成，免得兩三發就斷頭斷尾（使用者 2026-12-29 指定）
+  const TOUGH = { cruis: { safe: 7, chunk: .1 }, ipc: { safe: 8, chunk: .08 } };   // 公司巡洋艦（build 94）：比照加硬，不可血還很多就快折斷；黑塔空間站與仙舟無畏級不走格子，見 sw-damage.js 的 skin   // 仙舟巡洋艦（競鋒級）船身纖瘦：承重餘裕加大、一次最多掉一成，免得兩三發就斷頭斷尾（使用者 2026-12-29 指定）
   const SAFE = 3.4, MAX_LOST = .42, MAX_CHUNK = .3, MAX_DEBRIS = 10, rnd = (a, b) => a + Math.random() * (b - a), id = (x, y, z) => (y * NX + x) * NZ + z; let next = 0, last = 0, enabled = true;
   const at = new Uint32Array(NC); for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) for (let z = 0; z < NZ; z++) at[id(x, y, z)] = (((y >> 2) * NX + x) * C.W + (y & 3) * NZ + z) * 4;
   const has = (s) => enabled && !!D[KEY[s.kind]] && !!s.d;
@@ -35,7 +35,7 @@
   }
   const freeLayer = (o) => { for (let i = 0; i < NL; i++) { const l = (next + i) % NL, w = owner[l]; if (!w || w.dead) { next = l + 1; owner[l] = o; return l; } } return -1; };
   /* 缺損不能跑在生命值前面：掉了三成血的艦，最多缺一成多的結構 */
-  const BULK = { whale: 1.2, ipc: 1.5, cruis: .58 }, budget = (s) => (s.doomed ? .46 : Math.min(MAX_LOST, .05 + .42 * (1 - s.hp / s.hpMax))) * (TOUGH[s.kind] ? .6 : 1);
+  const BULK = { whale: 1.2, ipc: 1.05, cruis: .58 }, budget = (s) => (s.doomed ? .46 : Math.min(MAX_LOST, .05 + .42 * (1 - s.hp / s.hpMax))) * (TOUGH[s.kind] ? .6 : 1);
   const mark = (l) => dirty.add(l), keyOf = (s) => D[KEY[s.kind]];
   function info(row, l, K, deb) { global.SWDamage.meta(row, [l + 1, Math.random(), global.G.t, deb ? 1 : 0], [K.org[0], K.org[1], K.org[2], 1 / K.cell]); }
   function ensure(s) {
@@ -95,6 +95,12 @@
   const rim = (q) => { const a = rnd(0, 6.283), c = rnd(-1, .5), s = Math.sqrt(1 - c * c), d = [Math.cos(a) * s, Math.sin(a) * s, c], n = q.n, dn = d[0] * n[0] + d[1] * n[1] + d[2] * n[2], k = dn > .5 ? -1 : 1; return [q.c[0] + d[0] * k * q.r * .95, q.c[1] + d[1] * k * q.r * .95, q.c[2] + d[2] * k * q.r * .95]; };
   function effects(dt) {
     const c = camera.position, near = []; for (const s of live) { if (s.dead || s.hidden) continue; const d = Math.hypot(s.x - c.x, s.y - c.y, s.z - c.z); if (d < 6500 && s.st.sites.length) near.push([d, s]); } near.sort((a, b) => a[0] - b[0]); const lite = global.G.lite; near.length = Math.min(near.length, lite ? 5 : 8);
+    for (const s of global.SWDamage.skins) {   // build 94：兩艘超硬大船的淺坑：剛打開的十幾秒冒火、噴火花、偶爾放電
+      if (s.dead) { global.SWDamage.skins.delete(s); continue; } if (s.hidden || Math.hypot(s.x - c.x, s.y - c.y, s.z - c.z) > 9000) continue; s.skT = (s.skT || 0) - dt; if (s.skT > 0) continue; s.skT = .1;
+      for (const w of s.skinW) { const h = Math.exp((w.h - global.G.t) / 9); if (h < .12 || Math.random() > h * .75) continue; const p = global.SWDamage.world(s, w), z = w.r * (s.scale || 1) * .3, a = rnd(-.6, .6) * z, b = rnd(-.6, .6) * z, x = p[0] + p[4] * a + p[5] * b, y = p[1] - p[3] * a, q = p[2] - p[3] * b;
+        fx.fire(x, y, q, p[3] * z * .3, p[4] * z * .3, p[5] * z * .3, z * .12, z * rnd(.35, .7), rnd(.8, 1.5), [1, .45, .1], 1.2, .8, { purple: 0 }); if (Math.random() < .3) fx.smoke(x, y, q, p[3] * z * .35, p[4] * z * .35, p[5] * z * .35, z * .2, z * rnd(.8, 1.4), rnd(2, 3.6), [.5, .2, .06], .5, .6);
+        for (let i = 0; i < 2; i++) fx.emit(x, y, q, p[3] * rnd(15, 60) + rnd(-16, 16), p[4] * rnd(15, 60) + rnd(-16, 16), p[5] * rnd(15, 60) + rnd(-16, 16), 1.5, .75, .22, rnd(1.2, 2.4), rnd(.6, 1.5), 1); }
+    }
     let rank = -1; for (const [d, s] of near) { rank++;
       const st = s.st, u = unit(s), e = s.side === 'e', S = st.sites, f = d > 3500 ? .45 : 1; st.fireT -= dt; st.arcT -= dt;
       if (st.fireT <= 0) { st.fireT = (rank < 2 ? .12 : .2) / f;   /* 最近的兩艘全量，其餘減半 */ for (let i = 0, n = Math.min(3, S.length); i < n; i++) { const q = S[(Math.random() * S.length) | 0], age = global.G.t - q.t, h = .4 + .6 * Math.exp(-age / 14), p = toWorld(s, rim(q)), o = toWorld(s, [q.c[0] + q.n[0], q.c[1] + q.n[1], q.c[2] + q.n[2]]), a = toWorld(s, q.c), nx = (o[0] - a[0]) / u, ny = (o[1] - a[1]) / u, nz = (o[2] - a[2]) / u, v = rnd(4, 14), z = Math.max(4, q.r * u);

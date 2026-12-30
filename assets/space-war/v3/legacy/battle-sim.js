@@ -683,7 +683,7 @@ function weldSparks(x, y, z, N, w, col, dt) {
 function stepBeams(dt) {
   for (let i = beams.length - 1; i >= 0; i--) {
     const b = beams[i], s = b.s, tg = b.tg, sp = b.spec;
-    if (s.dead || (tg.dead && !tg.isTomb)) { beams.splice(i, 1); continue; }
+    if (s.dead || (tg.dead && !tg.isTomb)) { if (b.burn) SWDamage.burnEnd(tg, b.burn); beams.splice(i, 1); continue; }
     b.age += dt; if (b.age > BEAM_DUR) { beams.splice(i, 1); continue; }
     if (tg.isTomb) { tombTarget(s); }
     const gun = fleet.gunWorld(s, V), gx = gun.x, gy = gun.y, gz = gun.z, col = sp.col, w = sp.w;
@@ -692,6 +692,10 @@ function stepBeams(dt) {
       const B = _hb, ax = tg.x + B.ex.x * b.lx * B.rx + B.ey.x * b.ly * B.ry + B.ez.x * b.lz * B.rz, ay = tg.y + B.ex.y * b.lx * B.rx + B.ey.y * b.ly * B.ry + B.ez.y * b.lz * B.rz, az = tg.z + B.ex.z * b.lx * B.rx + B.ey.z * b.ly * B.ry + B.ez.z * b.lz * B.rz;
       const dx_ = ax - gx, dy_ = ay - gy, dz_ = az - gz, t = hullRay(tg, gx, gy, gz, dx_, dy_, dz_);
       if (t >= 0) { tx = gx + dx_ * t; ty = gy + dy_ * t; tz = gz + dz_ * t; hullN = true; }
+    }
+    if (!tg.isTomb && tg.d && tg.d.hp > 1000) {   // v3 build 94：命中點沿著船殼慢慢拖行，留下熔痕
+      if (b.trk === undefined) b.trk = hyp(tx - camera.position.x, ty - camera.position.y, tz - camera.position.z) > 5500 + tg.rad ? null : /* 五公里外看不到拖行，省下來 */ SWDamage.track(tg, tx, ty, tz, clamp((fleet.kinds[tg.kind] ? fleet.kinds[tg.kind].size.z * (tg.scale || 1) : 200) * .11, 18, 120));
+      if (b.trk) { const u = Math.min(1, b.age / BEAM_DUR), h = SWDamage.trackAt(tg, b.trk, u); tx = h[0]; ty = h[1]; tz = h[2]; _hb.nx = h[3]; _hb.ny = h[4]; _hb.nz = h[5]; hullN = true; if (!b.burn && b.burn !== null && tg.sh <= 0 && u < .9) b.burn = SWDamage.burn(tg, b.trk, u, BEAM_DUR - b.age, Math.max(1.2, w * .22)); }
     }
     const k = b.age < 0.15 ? b.age / 0.15 : b.age > BEAM_DUR - 0.25 ? Math.max(0.05, (BEAM_DUR - b.age) / 0.25) : 1;   // 開火漸強、收束漸弱
     const fl = 1 + Math.sin(G.t * 40 + s.id) * 0.12;
@@ -703,6 +707,7 @@ function stepBeams(dt) {
     if (hullN) V3.set(_hb.nx, _hb.ny, _hb.nz); else V3.set(s.x - tx, s.y - ty, s.z - tz).normalize();   // 表面外法線（艦體橢球法線；無橢球時近似為朝向射手）
     fx.emit(gx, gy, gz, 0, 0, 0, col[0], col[1], col[2], w * 3.2 * k * fl, 0.05, 0, 0);   // 砲口持續輝光
     b.hx = tx; b.hy = ty; b.hz = tz; weldSparks(tx, ty, tz, V3, w, col, dt);
+    if (b.burn && Math.random() < dt * 14 && hyp(tx - camera.position.x, ty - camera.position.y, tz - camera.position.z) < 4500) { const e = tg.side === 'e'; fx.emit(tx, ty, tz, (tg.vx || 0) + V3.x * rnd(4, 16) + rnd(-7, 7), (tg.vy || 0) + V3.y * rnd(4, 16) + rnd(-7, 7), (tg.vz || 0) + V3.z * rnd(4, 16) + rnd(-7, 7), e ? 1.1 : 1.9, e ? .5 : .75, e ? 1.9 : .16, w * rnd(.10, .2), rnd(1.1, 2.4), .5); }   // 甩出來的熔滴：慢、亮、飄得久
     b.tick += dt;
     if (b.tick >= BEAM_TICK) {
       b.tick -= BEAM_TICK; const dmg = sp.dmg * BEAM_TICK / BEAM_DUR;
