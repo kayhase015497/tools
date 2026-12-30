@@ -58,15 +58,22 @@ void fragment() {
 	float cs = floor(v_dmg / 4.0), cd = v_dmg - cs * 4.0, foe = step(256.0, cs), cpx = max(fm.x, max(fm.y, fm.z)); int crow = int(cs - foe * 256.0 + 0.5);
 	vec4 cI = texelFetch(dmg_tex, ivec2(24, crow), 0), cO = texelFetch(dmg_tex, ivec2(25, crow), 0); vec3 cg = (v_mp - cO.xyz) * cO.w; float ce = -9.0; vec4 cC = vec4(0.0);
 	if (cI.x > 0.5) {
-		cC = carve_at(cg, cI.x - 1.0); if (cC.x > 0.004) ce = tear_at(cg, cC.x, detail_tex, max(log2(cpx * cO.w * 90.0), 0.0), 1.0); float dis = clamp(cd - 2.0, 0.0, 1.0);
-		if (cI.w > 0.5) { EMISSION = vec3(0.0); if (dis > 0.001) ce = max(ce, dis * 1.15 - h3(floor(cg * vec3(1.9, 2.6, 1.5) + 40.0)) * 0.6 - h3(floor(cg * vec3(5.3, 6.1, 4.3) + 90.0)) * 0.4); }
-		if (ce >= 0.0) discard;
+		cC = carve_at(cg, cI.x - 1.0); cC.a = 0.0; if (cI.w > 0.5) EMISSION = vec3(0.0);
+		if (cC.r + cC.g + cC.b + cI.w > 0.002) {   // build 92：離破口遠的像素到這裡就結束，不算撕裂邊
+			if (cC.x > 0.004) ce = tear_at(cg, cC.x, detail_tex, max(log2(cpx * cO.w * 90.0), 0.0), 1.0); float dis = clamp(cd - 2.0, 0.0, 1.0);
+			if (cI.w > 0.5 && dis > 0.001) ce = max(ce, dis * 1.15 - h3(floor(cg * vec3(1.9, 2.6, 1.5) + 40.0)) * 0.6 - h3(floor(cg * vec3(5.3, 6.1, 4.3) + 90.0)) * 0.4);
+			if (ce >= 0.0) discard;
+		}
 	}
 	if (!FRONT_FACING && (near_style > 0.5 || cC.b < 0.02)) discard;   // 背面只在缺口附近才畫；航母的翼膜是正反兩面重疊，畫背面會互搶
 #endif
+#ifdef CUT
+	if (cC.b > 0.004 || cd >= 1.0)   // build 92：受損版只有靠近破口（或瀕死、已成殘骸）的像素才跑彈孔迴圈
+#endif
 	if (v_dmg > 0.001) hull_damage(v_mp, normalize(v_ln), hr, max(fm.x, max(fm.y, fm.z)), v_dmg, detail_tex, TIME, ALBEDO, ROUGHNESS, METALLIC, EMISSION, sp);
 #ifdef CUT
-	{
+	if (!FRONT_FACING && cC.g + cC.b < 0.002) { ALBEDO = vec3(0.035); ROUGHNESS = 0.92; METALLIC = 0.0; EMISSION = vec3(0.0); sp = 0.06; }
+	else if (cC.g + cC.b > 0.002) {
 		float L = max(log2(cpx * cO.w * 200.0), 0.0); vec4 n1 = textureLod(detail_tex, cg.xz * 0.55 + cg.y * 0.41, L), n2 = textureLod(detail_tex, cg.zy * 1.3 + cg.x * 0.9, L); float nz = n1.a * 0.65 + n2.b * 0.35, wall = FRONT_FACING ? 0.0 : 1.0;
 		float soot = max(cC.b * smoothstep(0.1, 0.9, cC.b + nz * 0.7 - 0.2) * 0.9, smoothstep(-0.9, -0.15, ce) * 0.96), pit = cC.g * 0.9 + n2.a * 0.75 + n1.b * 0.35 - 1.02, bare = smoothstep(0.0, 0.06, pit), lip = smoothstep(-0.09, 0.0, pit) * (1.0 - smoothstep(0.0, 0.07, pit));
 		float glow = smoothstep(-0.16, -0.02, ce) * smoothstep(0.35, 0.6, n2.a * 0.6 + n1.b * 0.4) * (exp(-max(dmg_now - cI.z, 0.0) / 9.0) * 1.1 + 0.22) * (0.75 + 0.25 * sin(TIME * 7.0 + v_mp.z * 3.0 + nz * 20.0));

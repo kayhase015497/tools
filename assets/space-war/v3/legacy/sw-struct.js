@@ -67,12 +67,10 @@
   function preview(s, x, y, z, dx, dy, dz) { const a = toCell(s, x, y, z), b = toCell(s, x + dx, y + dy, z + dz), l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) || 1, c = probe(s, a, [(b[0] - a[0]) / l, (b[1] - a[1]) / l, (b[2] - a[2]) / l]); return c && toWorld(s, c); }
   /* 雷射、快砲：很淺的坑，鄰近的自動累加在同一格 */
   function graze(s, dmg, x, y, z) { const st = ensure(s); if (!st) return false; const K = st.K, a = toCell(s, x, y, z), cx = K.mid[0] - a[0], cy = K.mid[1] - a[1], l = Math.hypot(cx, cy) || 1, c = probe(s, a, [cx / l, cy / l, 0]); if (c) { /* 往艦體中軸找外殼 */ c[0] += rnd(-.4, .4); c[1] += rnd(-.4, .4); c[2] += rnd(-.4, .4); stamp(st, c, 1.5, 1, Math.min(.5, .10 + 9 * dmg / s.hpMax)); } return true; }
-  /* 挖空處周圍的骨架也要畫出來 */
-  function near3(K, c, o0) { const x = ((c / NZ) | 0) % NX, y = (c / (NZ * NX)) | 0, z = c % NZ; for (let a = Math.max(0, x - 3); a <= Math.min(NX - 1, x + 3); a += 1) for (let b = Math.max(0, y - 3); b <= Math.min(NY - 1, y + 3); b++) for (let e = Math.max(0, z - 3); e <= Math.min(NZ - 1, z + 3); e++) M[o0 + at[id(a, b, e)] + 3] = 255; }
   /* 把一群結構格挖空；keep＝另一層（脫落塊）要保留的內容 */
   function remove(st, list, l2) {
     const K = st.K, o0 = st.l * LS, o2 = l2 * LS; if (l2 >= 0) for (let i = 0; i < NC; i++) { M[o2 + at[i]] = 255; M[o2 + at[i] + 1] = 0; M[o2 + at[i] + 2] = 255; M[o2 + at[i] + 3] = 0; }
-    for (const i of list) { st.gone[i] = 1; for (const c of K.kids[i]) { const o = at[c]; if (l2 >= 0) { M[o2 + o] = M[o0 + o]; M[o2 + o + 1] = M[o0 + o + 1]; M[o2 + o + 2] = Math.max(150, M[o0 + o + 2]); M[o2 + o + 3] = 255; } M[o0 + o] = 255; M[o0 + o + 2] = 255; near3(K, c, o0); } } mark(st.l); if (l2 >= 0) mark(l2);
+    for (const i of list) { st.gone[i] = 1; for (const c of K.kids[i]) { const o = at[c]; if (l2 >= 0) { M[o2 + o] = M[o0 + o]; M[o2 + o + 1] = M[o0 + o + 1]; M[o2 + o + 2] = Math.max(150, M[o0 + o + 2]); M[o2 + o + 3] = 255; } M[o0 + o] = 255; M[o0 + o + 2] = 255; M[o0 + o + 3] = 255; } } mark(st.l); if (l2 >= 0) mark(l2);
   }
   const mid = (K, list) => { const c = [0, 0, 0]; for (const i of list) for (let a = 0; a < 3; a++) c[a] += K.P[i * 3 + a] + .5; return c.map((v) => v / list.length); };
   function puff(s, c, k) { const w = toWorld(s, c), u = unit(s), e = s.side === 'e'; if (camera.position.distanceTo(_p.set(w[0], w[1], w[2])) > 9000) return; fx.debris(w[0], w[1], w[2], Math.min(8, 2 + k), 26 + u * 2, u * .22); fx.boom(w[0], w[1], w[2], s.vx || 0, s.vy || 0, s.vz || 0, u * (1.1 + k * .12), 1, e ? 1 : 0, 0, .9); }
@@ -97,9 +95,9 @@
   const rim = (q) => { const a = rnd(0, 6.283), c = rnd(-1, .5), s = Math.sqrt(1 - c * c), d = [Math.cos(a) * s, Math.sin(a) * s, c], n = q.n, dn = d[0] * n[0] + d[1] * n[1] + d[2] * n[2], k = dn > .5 ? -1 : 1; return [q.c[0] + d[0] * k * q.r * .95, q.c[1] + d[1] * k * q.r * .95, q.c[2] + d[2] * k * q.r * .95]; };
   function effects(dt) {
     const c = camera.position, near = []; for (const s of live) { if (s.dead || s.hidden) continue; const d = Math.hypot(s.x - c.x, s.y - c.y, s.z - c.z); if (d < 6500 && s.st.sites.length) near.push([d, s]); } near.sort((a, b) => a[0] - b[0]); const lite = global.G.lite; near.length = Math.min(near.length, lite ? 5 : 8);
-    for (const [d, s] of near) {
+    let rank = -1; for (const [d, s] of near) { rank++;
       const st = s.st, u = unit(s), e = s.side === 'e', S = st.sites, f = d > 3500 ? .45 : 1; st.fireT -= dt; st.arcT -= dt;
-      if (st.fireT <= 0) { st.fireT = .1 / f; for (let i = 0, n = Math.min(3, S.length); i < n; i++) { const q = S[(Math.random() * S.length) | 0], age = global.G.t - q.t, h = .4 + .6 * Math.exp(-age / 14), p = toWorld(s, rim(q)), o = toWorld(s, [q.c[0] + q.n[0], q.c[1] + q.n[1], q.c[2] + q.n[2]]), a = toWorld(s, q.c), nx = (o[0] - a[0]) / u, ny = (o[1] - a[1]) / u, nz = (o[2] - a[2]) / u, v = rnd(4, 14), z = Math.max(4, q.r * u);
+      if (st.fireT <= 0) { st.fireT = (rank < 2 ? .12 : .2) / f;   /* 最近的兩艘全量，其餘減半 */ for (let i = 0, n = Math.min(3, S.length); i < n; i++) { const q = S[(Math.random() * S.length) | 0], age = global.G.t - q.t, h = .4 + .6 * Math.exp(-age / 14), p = toWorld(s, rim(q)), o = toWorld(s, [q.c[0] + q.n[0], q.c[1] + q.n[1], q.c[2] + q.n[2]]), a = toWorld(s, q.c), nx = (o[0] - a[0]) / u, ny = (o[1] - a[1]) / u, nz = (o[2] - a[2]) / u, v = rnd(4, 14), z = Math.max(4, q.r * u);
         if (Math.random() < h) fx.fire(p[0], p[1], p[2], s.vx + nx * v, s.vy + ny * v, s.vz + nz * v, z * .18, z * rnd(.45, .8), rnd(.7, 1.3), e ? [.72, .3, 1] : [1, .45, .1], 1.2, .85, { purple: e ? 1 : 0 });
         if (Math.random() < .3 * h) fx.smoke(p[0], p[1], p[2], s.vx * .4 + nx * v, s.vy * .4 + ny * v, s.vz * .4 + nz * v, z * .25, z * rnd(1, 1.7), rnd(2.2, 3.8), e ? [.32, .12, .5] : [.5, .2, .06], .5, .7);
         if (Math.random() < .5) fx.emit(p[0], p[1], p[2], s.vx + nx * rnd(10, 45) + rnd(-12, 12), s.vy + ny * rnd(10, 45) + rnd(-12, 12), s.vz + nz * rnd(10, 45) + rnd(-12, 12), e ? .9 : 1.3, e ? .4 : .7, e ? 1.4 : .25, rnd(.9, 1.8), rnd(.5, 1.2), 1.2); } }

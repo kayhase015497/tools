@@ -169,7 +169,7 @@ func hit(s, dmg: float, pos: Vector3, msl := Vector3.ZERO) -> void:   # msl＝�
 func pack(s) -> float:
 	if s.wslot == 0 and not s.doomed:
 		return 0.0
-	return minf(HullFx.dmg_of(s, b.gt), 1.999) + 4.0 * (s.wslot + (256 if s.side == 1 else 0)) + (0.0 if s.st.is_empty() else HullStruct.CUT)
+	return minf(HullFx.dmg_of(s, b.gt), 1.999) + 4.0 * (s.wslot + (256 if s.side == 1 else 0)) + (0.0 if s.st.is_empty() else b.hst.cut_flag(s))
 
 ## 炸開：碎塊接手這一列，並記下斷口
 func to_wreck(s, g, frag: String) -> float:

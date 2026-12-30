@@ -11,7 +11,13 @@ varying vec3 v_p;
 varying vec3 v_c;
 varying flat float v_d;
 uniform float to_model = 1.0;
-void vertex() { v_p = VERTEX * to_model; v_c = COLOR.rgb; v_d = c_dmg > 0.0 ? c_dmg : INSTANCE_CUSTOM.x; }
+void vertex() {
+	v_p = VERTEX * to_model; v_c = COLOR.rgb; v_d = c_dmg > 0.0 ? c_dmg : INSTANCE_CUSTOM.x;
+	// build 92：離破口遠的整片在頂點階段就收成一點，不再逐像素丟棄。CUSTOM0＝這一片的中心，遮罩 A＝破口附近
+	float s0 = floor(v_d / 4.0); int row = int(s0 - step(256.0, s0) * 256.0 + 0.5); vec4 I = texelFetch(dmg_tex, ivec2(24, row), 0), O = texelFetch(dmg_tex, ivec2(25, row), 0);
+	vec3 g = (CUSTOM0.xyz * to_model - O.xyz) * O.w; float l = max(I.x - 1.0, 0.0);   // 自己在破口附近，或前後左右兩格內有缺口
+	if (I.x < 0.5 || carve_at(g, l).a + carve_at(g + vec3(2.0, 0.0, 0.0), l).r + carve_at(g - vec3(2.0, 0.0, 0.0), l).r + carve_at(g + vec3(0.0, 0.0, 2.0), l).r + carve_at(g - vec3(0.0, 0.0, 2.0), l).r < 0.004) VERTEX = vec3(0.0);
+}
 void fragment() {
 	float s0 = floor(v_d / 4.0), d = v_d - s0 * 4.0, foe = step(256.0, s0); int row = int(s0 - foe * 256.0 + 0.5); vec4 I = texelFetch(dmg_tex, ivec2(24, row), 0), O = texelFetch(dmg_tex, ivec2(25, row), 0);
 	vec3 fw = fwidth(v_p), g = (v_p - O.xyz) * O.w; float px = max(fw.x, max(fw.y, fw.z)), L = max(log2(px * O.w * 90.0), 0.0); vec4 C = carve_at(g, max(I.x - 1.0, 0.0));
