@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 93   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 94   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -108,6 +108,7 @@ class BShip:
 	var fl: Array = []        # 防空砲塔（flak.gd）
 	var fl_c: Array = []
 	var fl_t := 0.0
+	var t_ai := -1.0          # Build 94：pos 是哪一刻的位置（遠處小艦幾幀才思考一次，中間由原生核心推算）；−1＝就是現在
 	var fly_prev := 1e9       # 上一次與鏡頭的距離（掠過音效偵測）
 
 class BShot:
@@ -1173,6 +1174,7 @@ func start_game(mode_: String, lang_: String, voice_: String, role_: String = "p
 	if role == "pilot" and game_mode != "script" and ("--launch" in OS.get_cmdline_user_args() or not "--demo-cam" in OS.get_cmdline_user_args()) and launch.allowed():   # 開場從空間站彈射出擊
 		var o_: BShip = pl["orig"]
 		allies.erase(o_)
+		spawn_n += 1
 		launch.begin(int(opt.get("launch", 0)) == 0, o_.kind)
 	if game_mode == "clash" and cine.enabled() and ("--opening" in OS.get_cmdline_user_args() or not "--demo-cam" in OS.get_cmdline_user_args()):
 		var full_ := launch.on and launch.full
@@ -1888,7 +1890,7 @@ func _render_glows() -> void:
 	var cap := glow_mm.instance_count
 	var cp := cam.global_position
 	var hide_pl: bool = pl.get("dead", false) or (cam_mode == 1 and not death.out and not cine.on and not cine.photo)
-	for list in [allies, enemies]:
+	for list in ([glow_l] if core != null else [allies, enemies]):
 		for s in list:
 			if s.dead or s.hidden or (s.is_player and hide_pl):
 				continue
@@ -2205,7 +2207,7 @@ func _hum_ships(dt: float) -> void:
 	hum_t = 0.0
 	var near: Array = []
 	if started and not bpaused and not ended:
-		for list in [allies, enemies]:
+		for list in [bigs()]:
 			for s in list:
 				if s.dead or float(s.d["hp"]) <= 1000.0:
 					continue
@@ -2482,6 +2484,7 @@ func mk_ship(kind: String, pos: Vector3, h: float = 0.0, k: float = 1.0) -> BShi
 	s.sh = float(d.get("shield", 0.0))
 	s.sh_max = s.sh
 	ship_n += 1
+	spawn_n += 1
 	s.id = ship_n
 	s.cs = _callsign(kind, s.id)
 	if s.side == 0:
@@ -2841,18 +2844,12 @@ func _flash(pos: Vector3, size: float, dur: float, col: Color) -> void:
 	n.global_position = pos
 	n.scale = Vector3.ONE * size
 
-func _step_flybys() -> void:   # 戰機高速掠過鏡頭附近：進入 140 公尺時播一次掠過音
-	if cam == null or tick_n % 3 != 0:
+func _flyby(s: BShip, d: float) -> void:
+	if not (is_fg(s.kind) or s.kind == "fly"):
 		return
-	var cp := cam.global_position
-	for list in [allies, enemies]:
-		for s in list:
-			if s.dead or s.is_player or not (is_fg(s.kind) or s.kind == "fly"):
-				continue
-			var d: float = s.pos.distance_to(cp)
-			if d < 140.0 and s.fly_prev >= 140.0 and s.vel.length() > 60.0:
-				sfx_play("flyby", s.pos, -3.0, 0.25, 120.0)
-			s.fly_prev = d
+	if d < 140.0 and s.fly_prev >= 140.0 and s.vel.length() > 60.0:
+		sfx_play("flyby", s.pos, -3.0, 0.25, 120.0)
+	s.fly_prev = d
 
 func _step_flashes(dt: float) -> void:
 	for f in flash_pool:
@@ -2946,15 +2943,19 @@ func _launch_fighters() -> void:
 # ───────────── 原生計算核心（Build 72，C++：tools-src/godot-native）─────────────
 # 直射砲彈的飛行／命中／繪製資料、艦隊姿態打包交給 C++。擴充載不進來時 core 是 null，全部走原本的 GDScript 寫法
 var core: RefCounted = null
+var cb_t := PackedFloat32Array()     # Build 94：這個位置是什麼時候算的（−1＝就是現在）
 var cb_pos := PackedVector3Array()
 var cb_vel := PackedVector3Array()
 var cb_ang := PackedVector3Array()
 var cb_aux := PackedVector3Array()
 var cb_fix := PackedFloat32Array()
 var core_n := 0
-const CORE_VER := 3   # 與 battle_core.cpp 的 version() 一致
+const CORE_VER := 4   # 與 battle_core.cpp 的 version() 一致
 var core_rest_l: Array = []
-var core_dirty := true
+var big_l: Array = []    # Build 94：大艦清單、需要 CPU 算引擎光的艦（和 core_rest_l 一起整理），免得每次都掃過整個艦隊
+var glow_l: Array = []
+func bigs() -> Array:
+	return big_l if core != null else (allies + enemies).filter(_f_big)
 var core_rest := {}   # 還有一般零件（玻璃穹頂）或導引光束的艦種：仍要整理清單
 var core_ki := {}
 var core_ships: Array = []   # 序號 → 艦
@@ -2992,6 +2993,74 @@ func _core_tomb() -> void:   # 鐵墓的命中球（只有劇本／自由模式�
 	core.set_tomb(a)
 
 ## Build 75：以 Vector3 為單位打包（每艘寫 4 次；原本 12 次）。sep＝順便讓 C++ 處理大艦互相排斥
+var sync_spawn := -1
+var spawn_n := 0          # 艦隊名單變過幾次（加入、移出）；陣亡不算
+var list_spawn := -1
+var ai_sched := false
+var due: Array = [[], [], [], []]   # 小艦的思考班表：第 (tick % 4) 格＝這一幀輪到誰
+var slow_l: Array = []    # 每幀都要走訪的（大艦、專用艦，和還要逐艘擺零件的艦種）
+func _core_lists() -> void:
+	list_spawn = spawn_n
+	core_rest_l.clear()
+	big_l.clear()
+	glow_l.clear()
+	slow_l.clear()
+	for list in [allies, enemies]:
+		for s: BShip in list:
+			if s.dead:
+				continue
+			var rest: bool = core_rest.has(s.kind)
+			if float(s.d["hp"]) > 1000.0:
+				big_l.append(s)
+			if rest:
+				core_rest_l.append(s)
+			if efx == null or not efx.kinds.has(s.kind):
+				glow_l.append(s)
+			if s.is_player:
+				continue
+			if rest or s.d["cls"] != "fgt":
+				slow_l.append(s)
+			elif ai_sched and s.t_ai < 0.0:   # 新的小艦：下一幀開始排班
+				s.t_ai = gt
+				(due[(tick_n + 1) % 4] as Array).append(s)
+
+func _ai_mode(on: bool, dt: float) -> void:   # 只有駕駛員模式用班表；指揮官與砲手模式每艘都要精準位置（選取框、標記）
+	if on == ai_sched:
+		return
+	ai_sched = on
+	due = [[], [], [], []]
+	for list in [allies, enemies]:
+		for s: BShip in list:
+			if s.dead or s.is_player or s.d["cls"] != "fgt" or core_rest.has(s.kind):
+				continue
+			if on:
+				s.t_ai = gt - dt
+				(due[(tick_n + s.id) % 4] as Array).append(s)
+			elif s.t_ai >= 0.0:
+				s.pos += s.vel * clampf(gt - dt - s.t_ai, 0.0, 0.3)
+				s.t_ai = -1.0
+				s.acc = 0.0
+
+func _core_dead(s: BShip) -> void:   # 陣亡：做記號就好，下次整隊重寫才讓出序號
+	if core != null and s.slot >= 0 and s.slot < core_ships.size() and core_ships[s.slot] == s:
+		core.mark_dead(s.slot)
+		cb_fix[s.slot * 8 + 2] = 3.0
+		cb_aux[s.slot] = Vector3.ZERO
+
+func _core_put(s: BShip, think: bool) -> void:   # AI 迴圈裡把這艘的新狀態寫進要交給 C++ 的陣列
+	var n := s.slot
+	if n < 0 or n >= core_ships.size() or core_ships[n] != s:
+		return
+	cb_pos[n] = s.pos
+	cb_t[n] = s.t_ai
+	if think:
+		cb_vel[n] = s.vel
+		cb_ang[n] = Vector3(s.h, s.p, s.roll)
+	if s.hp_max > 1000.0:
+		cb_aux[n] = Vector3(hdmg.pack(s), minf(s.thr, 1.5), 0.0 if s.hidden else 1.0)
+	elif think:
+		cb_aux[n] = Vector3(0.0, minf(s.thr, 1.5), 0.0 if s.hidden else 1.0)
+
 func _core_sync(sep: bool = false) -> void:
 	var need := allies.size() + enemies.size() + 1
 	if cb_pos.size() < need:
@@ -3000,10 +3069,16 @@ func _core_sync(sep: bool = false) -> void:
 		cb_vel.resize(m)
 		cb_ang.resize(m)
 		cb_aux.resize(m)
-		cb_fix.resize(m * 7)
+		cb_fix.resize(m * 8)
+		cb_t.resize(m)
 		core_ships.resize(m)
 	var n := 0
-	for list in [allies, enemies]:
+	# Build 94：AI 思考時已經順手寫好位置與姿態；沒有新艦加入就不必再掃一輪（陣亡的只做記號），每 32 幀仍完整重寫一次
+	var quick := sep and spawn_n == sync_spawn and tick_n % 32 != 0 and core_n > 0
+	sync_spawn = spawn_n
+	if quick:
+		n = core_n - (1 if tomb_on else 0)
+	for list in ([] if quick else [allies, enemies]):
 		for s: BShip in list:
 			if s.dead:
 				s.slot = -1
@@ -3012,18 +3087,21 @@ func _core_sync(sep: bool = false) -> void:
 			if core_ships[n] != s:   # 序號換人才重寫不變的欄位
 				_core_fix(n, s)
 			cb_pos[n] = s.pos
+			cb_t[n] = s.t_ai
+			var big := s.hp_max > 1000.0
 			cb_vel[n] = s.vel
 			cb_ang[n] = Vector3(s.h, s.p, s.roll)
-			cb_aux[n] = Vector3(hdmg.pack(s) if s.hp_max > 1000.0 else 0.0, minf(s.thr, 1.5), 0.0 if s.hidden else 1.0)
+			cb_aux[n] = Vector3(hdmg.pack(s) if big else 0.0, minf(s.thr, 1.5), 0.0 if s.hidden else 1.0)
 			n += 1
 	if tomb_on:   # 鐵墓也能當飛彈目標（不參與砲彈命中，另外用命中球）
 		if core_ships[n] != tomb_t:
 			_core_fix(n, tomb_t)
-			cb_fix[n * 7 + 2] = 2.0
-			cb_fix[n * 7 + 3] = -1.0
-		cb_fix[n * 7] = tomb_t.rad
-		cb_fix[n * 7 + 5] = tomb_t.rad
+			cb_fix[n * 8 + 2] = 2.0
+			cb_fix[n * 8 + 3] = -1.0
+		cb_fix[n * 8] = tomb_t.rad
+		cb_fix[n * 8 + 5] = tomb_t.rad
 		cb_pos[n] = tomb_t.pos
+		cb_t[n] = -1.0
 		cb_vel[n] = Vector3.ZERO
 		cb_ang[n] = Vector3.ZERO
 		cb_aux[n] = Vector3.ZERO
@@ -3032,21 +3110,32 @@ func _core_sync(sep: bool = false) -> void:
 	core_n = n
 	var ps: BShip = pl.get("ship") if not pl.is_empty() else null
 	var pslot := ps.slot if ps != null else -1
+	if pslot >= 0 and core_ships[pslot] != ps:   # 玩家的機體不在名單上（出擊中、已降落）
+		pslot = -1
+	if pslot >= 0 and quick:
+		cb_pos[pslot] = ps.pos
+		cb_t[pslot] = -1.0
+		cb_vel[pslot] = ps.vel
 	if pslot >= 0:
 		var vis: bool = not (pl["dead"] or (cam_mode == 1 and doom == 0 and not death.out and not cine.on and not cine.photo)) and not ps.hidden
 		cb_aux[pslot] = Vector3(cb_aux[pslot].x, clampf(ps.thr + (0.5 if pl["boost"] else 0.0), 0.0, 1.5), 1.0 if vis else 0.0)
-	var mv: PackedFloat32Array = core.sync(cb_pos, cb_vel, cb_ang, cb_aux, cb_fix, n, tick_n if sep else -1, moon_ship.slot if moon_ship != null and not moon_ship.dead else -1, pslot)
+	var mv: PackedFloat32Array = core.sync(cb_pos, cb_vel, cb_ang, cb_aux, cb_fix, cb_t, gt, n, tick_n if sep else -1, moon_ship.slot if moon_ship != null and not moon_ship.dead else -1, pslot)
 	for i in range(0, mv.size(), 4):
-		(core_ships[int(mv[i])] as BShip).pos = Vector3(mv[i + 1], mv[i + 2], mv[i + 3])
+		var ms: BShip = core_ships[int(mv[i])]
+		ms.pos = Vector3(mv[i + 1], mv[i + 2], mv[i + 3])
+		if ms.t_ai >= 0.0:   # 推開後的位置是「現在」的：退回它上次思考的時刻，之後推算才不會多走一段
+			ms.pos -= ms.vel * clampf(gt - ms.t_ai, 0.0, 0.3)
+		cb_pos[int(mv[i])] = ms.pos
 	if pslot >= 0:
 		core.set_basis(pslot, Basis(ps.q))
 
 func _core_fix(n: int, s: BShip) -> void:
-	core_dirty = true
 	core_ships[n] = s
 	if s.ki == -2:
 		s.ki = core_ki.get(s.kind, -1)
-	var i := n * 7
+	var i := n * 8
+	var big: bool = float(s.d.get("hp", 0.0)) > 1000.0
+	cb_fix[i + 7] = 0.0 if s.is_tomb else (1 if big else 0) + (2 if is_fg(s.kind) else 0) + (4 if s.kind == "fly" else 0) + (8 if s.kind == "moon" else 0) + (16 if s.is_player else 0) + (32 if s.d.get("cls", "") == "fgt" else 0)
 	cb_fix[i] = s.rad * (0.9 if s.hp_max > 1000.0 else 1.0)
 	cb_fix[i + 1] = s.k
 	cb_fix[i + 2] = s.side
@@ -3211,6 +3300,7 @@ func _kill(s: BShip, src: BShip) -> void:
 	if s.dead:
 		return
 	s.dead = true
+	_core_dead(s)
 	if core != null:
 		core.mark_dead(s.slot)
 	var mine := src != null and s.side == 1 and (src.is_player or src == gun_ship)
@@ -3289,6 +3379,7 @@ func _player_die(quiet := false) -> void:
 	pl["respawn"] = 5.0
 	deaths += 1
 	s.dead = true
+	_core_dead(s)
 	if not quiet:
 		Explosion.spawn(self, s.pos, 60.0, 0, -1, true, s.vel.normalized())
 		fxc.boom(s.pos, s.vel, 30.0, 2.4, 0)
@@ -3504,6 +3595,29 @@ func _step_missile(m: BShot, dt: float) -> bool:
 	return m.life > 0.0
 
 # ───────────── AI ─────────────
+## Build 94：找目標交給原生核心（battle_core.cpp 的 nearest／pick／cluster）；沒有核心時走下面原本的版本
+enum { B_BIG = 1, B_FG = 2, B_FLY = 4, B_MOON = 8, B_PL = 16 }
+static func _f_big(e) -> bool: return e.d["hp"] > 1000.0
+static func _f_fly(e) -> bool: return e.kind == "fly"
+static func _f_fg(e) -> bool: return e.kind == "fgt" or e.kind == "ifgt"
+static func _f_cap(e) -> bool: return e.d["cls"] != "fgt"
+func near_of(from: Vector3, side: int, max_d: float, need := 0) -> BShip:   # side＝要找哪一方；軍團找聯軍時略過螺絲星
+	if core != null and core_n > 0:
+		var i: int = core.nearest(from, side, max_d, need, B_MOON if side == 0 else 0)
+		return core_ships[i] if i >= 0 and not (core_ships[i] as BShip).dead else null
+	var fl := Callable()
+	match need:
+		B_BIG: fl = _f_big
+		B_FLY: fl = _f_fly
+		B_FG: fl = _f_fg
+	return nearest(from, allies if side == 0 else enemies, max_d, fl, 1 - side)
+
+func rand_big(from: Vector3, side: int, range_: float) -> BShip:   # 射程內隨機一艘大艦
+	if core != null and core_n > 0:
+		var i: int = core.pick(from, side, range_, 0, 32 + B_PL + (B_MOON if side == 0 else 0))
+		return core_ships[i] if i >= 0 and not (core_ships[i] as BShip).dead else null
+	return random_target(from, allies if side == 0 else enemies, range_, _f_cap, 1 - side)
+
 func nearest(from: Vector3, list: Array, max_d: float, filt: Callable = Callable(), from_side: int = 0) -> BShip:
 	var best: BShip = null
 	var bd := max_d * max_d
@@ -3605,7 +3719,7 @@ func fighter_fire(s: BShip, tg: BShip, dt: float) -> void:
 func ai_fighter(s: BShip, dt: float) -> void:
 	var foes: Array = enemies if s.side == 0 else allies
 	var d := s.d
-	var o: Dictionary = active_order(s) if s.side == 0 else {}
+	var o: Dictionary = (s.order if s.order.is_empty() else active_order(s))
 	s.mt -= dt
 	var tg := s.tgt
 	var old_tg := s.tgt
@@ -3616,7 +3730,7 @@ func ai_fighter(s: BShip, dt: float) -> void:
 			o["set"] = true
 			s.home = s.pos
 			wp = s.pos
-		var near := nearest(wp, foes, 2500.0)
+		var near := near_of(wp, 1, 2500.0)
 		if near != null:
 			tg = near
 			s.tgt = near
@@ -3637,18 +3751,18 @@ func ai_fighter(s: BShip, dt: float) -> void:
 		s.tgt = tg
 	elif not o.is_empty() and o["type"] == "charge":
 		if tg == null or tg.dead or s.mt <= 0.0:
-			tg = nearest(s.pos, foes, 14000.0, func(e): return e.d["hp"] > 1000.0)
+			tg = near_of(s.pos, 1, 14000.0, B_BIG)
 			if tg == null:
-				tg = nearest(s.pos, foes, 14000.0)
+				tg = near_of(s.pos, 1, 14000.0)
 			s.tgt = tg
 			s.mt = rr(3, 6)
 	elif tg == null or tg.dead or (s.mt <= 0.0 and s.mode == 0 and randf() < 0.02):
 		if s.side == 0:
 			tg = s.aw_tgt if (s.aw_tgt != null and not s.aw_tgt.dead) else null
 			if tg == null:
-				tg = nearest(s.pos, foes, 6000.0, func(e): return e.kind == "fly")
+				tg = near_of(s.pos, 1, 6000.0, B_FLY)
 			if tg == null:
-				tg = nearest(s.pos, foes, 9000.0)
+				tg = near_of(s.pos, 1, 9000.0)
 		else:
 			var pf: BShip = null
 			if role == "pilot" and not pl.is_empty() and not pl["dead"] and randf() < 0.18:
@@ -3657,11 +3771,11 @@ func ai_fighter(s: BShip, dt: float) -> void:
 			if tg == null and randf() < 0.12:
 				tg = _awacs_unit()
 			if tg == null and randf() < 0.45:
-				tg = nearest(s.pos, allies, 4000.0, func(e): return is_fg(e.kind), 1)
+				tg = near_of(s.pos, 0, 4000.0, B_FG)
 			if tg == null:
-				tg = nearest(s.pos, allies, 9000.0, func(e): return e.d["hp"] > 1000.0, 1)
+				tg = near_of(s.pos, 0, 9000.0, B_BIG)
 			if tg == null:
-				tg = nearest(s.pos, allies, 12000.0, Callable(), 1)
+				tg = near_of(s.pos, 0, 12000.0)
 		if s.side == 0 and tg != null and tg != old_tg:
 			radio_say(s, "lock")
 		s.tgt = tg
@@ -3679,7 +3793,7 @@ func ai_fighter(s: BShip, dt: float) -> void:
 		if s.pos.distance_to(s.bpos) < 300.0 or s.mt < -5.0:
 			s.mode = 0
 			s.mt = 0.0
-		if s.side == 0:
+		if tomb_on and s.side == 0:
 			exclude(s, aura() - 300.0)
 		return
 	var err := 0.0
@@ -3696,7 +3810,7 @@ func ai_fighter(s: BShip, dt: float) -> void:
 		var aim := lead_point(s.pos, tg, 760.0 if big else 1300.0)
 		err = turn_toward(s, aim, dt, float(d["turn"]))
 		move_fwd(s, spd * 0.9 if dist < 260.0 else spd, dt)
-	if s.side == 0:
+	if tomb_on and s.side == 0:
 		exclude(s, aura() - 300.0)
 	if err < 0.1 and dist < (1100.0 if big else 900.0):
 		fighter_fire(s, tg, dt)
@@ -3714,14 +3828,13 @@ func ai_fighter(s: BShip, dt: float) -> void:
 func ally_cap_target(s: BShip) -> BShip:
 	if s.aw_tgt != null and not s.aw_tgt.dead and s.pos.distance_to(s.aw_tgt.pos) < 12000.0:
 		return s.aw_tgt
-	var t := nearest(s.pos, enemies, 12000.0, func(e): return e.d["hp"] > 1000.0)
+	var t := near_of(s.pos, 1, 12000.0, B_BIG)
 	if t == null:
-		t = nearest(s.pos, enemies, 12000.0)
+		t = near_of(s.pos, 1, 12000.0)
 	return t
 
 func ai_capital(s: BShip, dt: float) -> void:
 	var d := s.d
-	var foes: Array = enemies if s.side == 0 else allies
 	var o: Dictionary = active_order(s) if s.side == 0 else {}
 	s.mt -= dt
 	var fire_target: BShip = null
@@ -3793,7 +3906,7 @@ func ai_capital(s: BShip, dt: float) -> void:
 			var hl := maxf(hv.length(), 0.001)
 			want = hv / hl
 			sp = minf(sp, hl * 0.3)
-			var tt := nearest(s.pos, enemies, 1e9)
+			var tt := near_of(s.pos, 1, 1e9)
 			face_pos = tt.pos if tt != null else TOMB_POS
 			has_face = true
 		if has_face:
@@ -3805,19 +3918,27 @@ func ai_capital(s: BShip, dt: float) -> void:
 		exclude(s, aura() + s.rad * 0.5)
 	else:   # 反物質軍團：朝最近的聯軍大艦推進，接近後減速
 		if s.mt <= 0.0:
-			s.tgt = nearest(s.pos, allies, 14000.0, func(e): return e.d["hp"] > 1000.0, 1)
+			s.tgt = near_of(s.pos, 0, 14000.0, B_BIG)
 			s.mt = 6.0
 		var tg2 := s.tgt if (s.tgt != null and not s.tgt.dead) else null
 		if tg2 != null:
 			var dist3 := s.pos.distance_to(tg2.pos)
-			turn_toward(s, tg2.pos, dt, float(d["turn"]))
-			move_fwd(s, float(d["spd"]) if dist3 > 1500.0 else float(d["spd"]) * 0.3, dt)
+			var sp3 := float(d["spd"]) if dist3 > 1500.0 else float(d["spd"]) * 0.3
+			if core != null:   # 同戰機：轉向與前進合成一次呼叫（不預判）
+				var sr: Transform3D = core.steer(s.pos, Vector3(s.h, s.p, s.roll), tg2.pos, Vector3.ZERO, Vector4(0.0, float(d["turn"]), sp3, dt))
+				var sa := sr.basis.x
+				s.h = sa.x
+				s.p = sa.y
+				s.roll = sa.z
+				s.vel = sr.basis.y
+				s.pos = sr.origin
+			else:
+				turn_toward(s, tg2.pos, dt, float(d["turn"]))
+				move_fwd(s, sp3, dt)
 		else:
 			move_fwd(s, float(d["spd"]) * 0.5, dt)
 	if d.get("noGun", false) or s == gun_ship:
 		return
-	var is_fgt := func(e): return e.d["cls"] == "fgt"
-	var is_big := func(e): return e.d["cls"] != "fgt"
 	# 光束砲／光束泡
 	s.bcd = (randf() * 2.0 if s.bcd < 0.0 else s.bcd) - dt
 	if d.get("bubble", false) and s.bcd <= 0.0:
@@ -3838,7 +3959,7 @@ func ai_capital(s: BShip, dt: float) -> void:
 				if s.aw_tgt != null and not s.aw_tgt.dead and s.aw_tgt.d["cls"] != "fgt" and randf() < 0.6 and s.pos.distance_to(s.aw_tgt.pos) < range_:
 					tg3 = s.aw_tgt
 				else:
-					tg3 = random_target(s.pos, foes, range_, is_big, s.side)
+					tg3 = rand_big(s.pos, 1 - s.side, range_)
 				if tg3 == null and s.side == 0 and tomb_on:
 					var tt2 := _tomb_target(s.pos)
 					if s.pos.distance_to(tt2.pos) < range_:
@@ -3859,7 +3980,7 @@ func ai_capital(s: BShip, dt: float) -> void:
 				if s.aw_tgt != null and not s.aw_tgt.dead and s.aw_tgt.d["cls"] != "fgt" and s.pos.distance_to(s.aw_tgt.pos) < rg:
 					tg4 = s.aw_tgt
 				else:
-					tg4 = random_target(s.pos, foes, rg, is_big, s.side)
+					tg4 = rand_big(s.pos, 1 - s.side, rg)
 			if tg4 != null:
 				_fire_ship_missiles(s, tg4, ms)
 	if d.has("flak"):
@@ -3892,7 +4013,7 @@ func ai_awacs(s: BShip, dt: float) -> void:
 			base = a.pos
 	var away := (base - TOMB_POS).normalized()
 	var t := base + away * 2600.0 + Vector3(sin(gt * 0.03 + s.id) * 900.0, 300.0, cos(gt * 0.03 + s.id) * 900.0)
-	var near := nearest(s.pos, enemies, 3000.0)
+	var near := near_of(s.pos, 1, 3000.0)
 	if near != null:
 		t = s.pos + (s.pos - near.pos).normalized() * 2000.0
 	turn_toward(s, t, dt, float(s.d["turn"]))
@@ -3957,7 +4078,17 @@ func _fire_beam(s: BShip, tg: BShip, spec: Dictionary) -> void:
 		grad.set_color(1, Color(col.r, col.g, col.b, 0.0))
 		sp.emitting = true
 		(beam_pool[vis]["node"] as Node3D).visible = true
-	bbeams.append({"s": s, "tg": tg, "spec": spec, "age": 0.0, "tick": 0.0, "off": off, "vis": vis})
+	var bb := BBeam.new()
+	bb.s = s
+	bb.tg = tg
+	bb.w = spec["w"]
+	bb.dmg = float(spec["dmg"]) * BEAM_TICK / BEAM_DUR
+	bb.off = off
+	bb.vis = vis
+	if vis >= 0:
+		bb.node = beam_pool[vis]["node"]
+		bb.sparks = beam_pool[vis]["sparks"]
+	bbeams.append(bb)
 	_flash(gun_pos(s), float(spec["w"]) * 7.0, 0.4, spec["col"])
 	sfx_play("cannon", s.pos, -4.0, 0.3, 700.0)
 	if s == gun_ship:   # 能量海嘯只給砲手操作的艦與旗艦級
@@ -3968,50 +4099,60 @@ func _fire_beam(s: BShip, tg: BShip, spec: Dictionary) -> void:
 const BEAM_DUR := 2.0
 const BEAM_TICK := 0.2
 
+class BBeam:   # Build 94：光束（原本是字典，每幀查十幾次欄位名稱）
+	var s: BShip
+	var tg: BShip
+	var w := 1.0
+	var dmg := 0.0
+	var age := 0.0
+	var tick := 0.0
+	var off := Vector3.ZERO
+	var vis := -1
+	var node: Node3D
+	var sparks: GPUParticles3D
+
 func _step_beams(dt: float) -> void:
 	var i := bbeams.size() - 1
 	while i >= 0:
-		var b: Dictionary = bbeams[i]
-		var s: BShip = b["s"]
-		var tg: BShip = b["tg"]
-		var spec: Dictionary = b["spec"]
-		var end := s.dead or (tg.dead and not tg.is_tomb) or float(b["age"]) + dt > BEAM_DUR
+		var b: BBeam = bbeams[i]
+		var s: BShip = b.s
+		var tg: BShip = b.tg
+		var end := s.dead or (tg.dead and not tg.is_tomb) or b.age + dt > BEAM_DUR
 		if end:
 			_release_beam_vis(b)
 			bbeams.remove_at(i)
 			i -= 1
 			continue
-		b["age"] += dt
+		b.age += dt
 		if tg.is_tomb:
 			_tomb_target(s.pos)
-		var tp := tg.pos + (b["off"] as Vector3)
-		var gp := s.pos + basis_of(s).z * s.rad * 0.5
-		var w: float = spec["w"]
-		var age: float = b["age"]
+		var tp := tg.pos + b.off
+		var gp := s.pos + fwd_of(s) * s.rad * 0.5
+		var w: float = b.w
+		var age: float = b.age
 		var k := age / 0.15 if age < 0.15 else (maxf(0.05, (BEAM_DUR - age) / 0.25) if age > BEAM_DUR - 0.25 else 1.0)
-		var vis: int = b["vis"]
+		var vis: int = b.vis
 		if vis >= 0:
-			var node: Node3D = beam_pool[vis]["node"]
+			var node: Node3D = b.node
 			var dv := tp - gp
 			var l := dv.length()
 			var dir := dv / maxf(l, 0.001)
-			node.global_position = gp + dv * 0.5
 			var up := Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT
-			node.global_transform.basis = Basis.looking_at(dir, up) * Basis(Vector3.RIGHT, PI * 0.5)
-			node.scale = Vector3(w * k * (1.0 + sin(gt * 40.0 + s.id) * 0.12), l, 1.0)
-			(beam_pool[vis]["sparks"] as GPUParticles3D).global_position = tp
-		b["tick"] += dt
-		if b["tick"] >= BEAM_TICK:
-			b["tick"] -= BEAM_TICK
-			var dmg := float(spec["dmg"]) * BEAM_TICK / BEAM_DUR
+			var lb := Basis.looking_at(dir, up)   # 再繞 X 轉 90 度：Y＝原本的 Z、Z＝原本的 −Y。一次寫入，不分三次更新節點
+			node.global_transform = Transform3D(Basis(lb.x * (w * k * (1.0 + sin(gt * 40.0 + s.id) * 0.12)), lb.z * l, -lb.y), gp + dv * 0.5)
+			b.sparks.global_position = tp
+		b.tick += dt
+		if b.tick >= BEAM_TICK:
+			b.tick -= BEAM_TICK
+			var dmg := b.dmg
 			if tg.is_tomb:
 				iron_dmg += dmg
 			else:
 				damage(tg, dmg, tp, s)
 		i -= 1
 
-func _release_beam_vis(b: Dictionary) -> void:
-	var vis: int = b["vis"]
+func _release_beam_vis(b: BBeam) -> void:
+	var vis := b.vis
 	if vis < 0:
 		return
 	beam_pool[vis]["used"] = false
@@ -4055,6 +4196,9 @@ func _fire_ship_missiles(s: BShip, tg: BShip, spec: Dictionary) -> void:
 			sfx_play("missile_launch", o, -5.0, 0.18, 700.0))
 
 func _bubble_target(s: BShip, range_: float) -> BShip:
+	if core != null and core_n > 0:
+		var i: int = core.cluster(s.pos, 1, range_)
+		return core_ships[i] if i >= 0 and not (core_ships[i] as BShip).dead else null
 	var best: BShip = null
 	var bs := -1
 	for k in range(14):
@@ -4130,7 +4274,7 @@ func _detonate_bubble(b: Dictionary) -> void:
 ## Build 68：逐艦挑目標很花時間（艦數×敵數），排成佇列、分攤到約 20 幀，不再每兩秒頓一下
 var alloc_q: Array = []
 func _alloc_step() -> void:
-	for i_ in range(mini(alloc_q.size(), 14)):
+	for i_ in range(mini(alloc_q.size(), 5)):
 		var u: BShip = alloc_q.pop_back()
 		if u.dead or u.is_player:
 			continue
@@ -4547,20 +4691,47 @@ func _process(delta: float) -> void:
 	# Build 51：遠處的艦分幀輪流思考（每 2～3 幀一次，時間累積），中間的幀只依速度前進；近處每幀都算
 	tick_n += 1
 	var cp_ := cam.global_position
-	for list in [allies, enemies]:
+	var tf := 0
+	var tc := 0
+	if core != null and list_spawn != spawn_n:
+		_core_lists()
+	_ai_mode(core != null and role == "pilot", dt)
+	if ai_sched:   # Build 94：小艦照班表，這一幀只碰輪到的；沒輪到的由原生核心依速度推算位置
+		var ta := Time.get_ticks_usec()
+		var now_l: Array = due[tick_n % 4]
+		due[tick_n % 4] = []
+		for s: BShip in now_l:
+			if s.dead:
+				continue
+			var ad := minf(gt - s.t_ai, 0.3)
+			ai_fighter(s, ad)
+			s.t_ai = gt
+			var d2 := s.pos.distance_squared_to(cp_)
+			var stride := 1 if d2 < 4.0e6 or s == pl["target"] else (2 if d2 < 1.6e7 else (3 if d2 < 6.4e7 else 4))
+			if d2 < 4.0e4 or s.fly_prev < 140.0:
+				_flyby(s, sqrt(d2))
+			(due[(tick_n + stride) % 4] as Array).append(s)
+			_core_put(s, true)
+		tf = Time.get_ticks_usec() - ta
+	for list in ([slow_l] if ai_sched else [allies, enemies]):
 		for s in list:
 			if s.dead or s.is_player:
 				continue
 			var d2: float = s.pos.distance_squared_to(cp_)
 			var stride := 1 if d2 < 4.0e6 or s == gun_ship else (2 if d2 < 1.6e7 else (3 if d2 < 6.4e7 else 4))   # Build 67：2／4／8 公里
+			if d2 < 4.0e4 or s.fly_prev < 140.0:   # 戰機高速掠過鏡頭附近：進入 140 公尺時播一次掠過音
+				_flyby(s, sqrt(d2))
 			s.acc += dt
 			if stride > 1 and (tick_n + s.id) % stride != 0:
 				s.pos += s.vel * dt
+				if core != null:
+					_core_put(s, false)
 				continue
 			var ad: float = s.acc
 			s.acc = 0.0
 			if ad > dt:
 				s.pos -= s.vel * (ad - dt)   # 先退回補間的位移，再用完整時間算一次
+			var ta := Time.get_ticks_usec() if prof_on else 0
 			if s.d["cls"] == "fgt":
 				ai_fighter(s, ad)
 			elif s.kind == "awacs":
@@ -4573,7 +4744,16 @@ func _process(delta: float) -> void:
 				s.roll = h0.z
 			else:
 				ai_capital(s, ad)
+			if prof_on:
+				tc += Time.get_ticks_usec() - ta
+			if core != null:
+				_core_put(s, true)
+	if prof_on:
+		prof_d["ai.fighters"] = float(prof_d.get("ai.fighters", 0.0)) + tf
+		prof_d["ai.capital"] = float(prof_d.get("ai.capital", 0.0)) + tc
+	var tk := Time.get_ticks_usec()
 	flak.go()
+	_pd("ai.flakgo", tk)
 	_pf("ai", t0)
 	t0 = Time.get_ticks_usec()
 	if core == null:   # 有原生核心時由 _core_sync 一併處理
@@ -4583,19 +4763,25 @@ func _process(delta: float) -> void:
 	t0 = Time.get_ticks_usec()
 	if core != null:
 		_core_sync(true)
+		tk = _pd("shots.sync", t0)
 		_core_step(dt)
+		_pd("shots.step", tk)
 	_step_shots(dt)
 	_pf("shots", t0)
 	t0 = Time.get_ticks_usec()
 	_step_bubbles(dt)
+	tk = _pd("fx.bubbles", t0)
 	_step_beams(dt)
+	tk = _pd("fx.beams", tk)
 	_step_shields(dt)
 	_step_flashes(dt)
-	_step_flybys()
 	if mobius != null:
 		mobius.update(gt)
+	tk = _pd("fx.misc", tk)
 	_step_damage_fx(dt)
+	tk = _pd("fx.damage", tk)
 	hst.step(dt)
+	_pd("fx.struct", tk)
 	_pf("beams+fx", t0)
 	if tick_n % 3 == 0:   # 陣亡的艦各處都會略過，不必每幀清
 		allies = allies.filter(func(s): return not s.dead)
@@ -4615,10 +4801,14 @@ func _process(delta: float) -> void:
 	t0 = Time.get_ticks_usec()
 	fxe.begin_trails()
 	_render_ships()
+	tk = _pd("r.ships", t0)
 	_render_shots()
+	tk = _pd("r.shots", tk)
 	_render_glows()
+	tk = _pd("r.glows", tk)
 	_update_dust()
 	_audio_tick(delta)
+	tk = _pd("r.audio+dust", tk)
 	if muzzle != null and muzzle.light_energy > 0.0:
 		muzzle.light_energy = maxf(0.0, muzzle.light_energy - delta * 40.0)
 	if post_mat != null:   # 受擊色差脈衝（疊在設定的色差上）
@@ -4627,10 +4817,13 @@ func _process(delta: float) -> void:
 	fxc.update(dt)
 	fxe.update(dt)
 	_void_tick(dt)
+	_pd("r.fx", tk)
 	_pf("render", t0)
+	t0 = Time.get_ticks_usec()
 	_update_doom_visuals(dt)
 	_update_cam(dt)
 	death.wreck_step(dt)
+	_pf("cam+cabin", t0)
 	hud_tick += delta
 	if hud_tick >= 0.033:   # HUD 以約 30 Hz 重繪（文字排版很耗 CPU），畫面保留上一幀內容
 		hud_tick = 0.0
@@ -4646,6 +4839,13 @@ func _process(delta: float) -> void:
 			prof = {}
 			prof_t = 0.0
 			prof_n = 0
+
+var prof_d := {}   # build 94：細項（只供分析，不計入上面的總和）
+func _pd(key: String, t0: int) -> int:
+	var t := Time.get_ticks_usec()
+	if prof_on:
+		prof_d[key] = float(prof_d.get(key, 0.0)) + float(t - t0)
+	return t
 
 func _pf(key: String, t0: int) -> void:
 	if prof_on:
@@ -4809,9 +5009,8 @@ func _update_doom_visuals(dt: float) -> void:
 func _render_ships() -> void:
 	hdmg.flush()
 	var by_kind := {}
-	if core != null and core_dirty:   # 艦隊有增減時才重整（原生核心處理不到的艦種：玻璃穹頂、導引光束）
-		core_dirty = false
-		core_rest_l = (allies + enemies).filter(func(x): return core_rest.has(x.kind))
+	if core != null and list_spawn != spawn_n:
+		_core_lists()
 	for list in ([core_rest_l] if core != null else [allies, enemies]):
 		for s in list:
 			if s.dead or s.hidden or (s.is_player and (pl["dead"] or (cam_mode == 1 and not death.out and not cine.on and not cine.photo))):

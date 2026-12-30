@@ -170,6 +170,8 @@ func frame(P: PackedVector2Array, c: Vector2, r: float, rot: float, k: float) ->
 			var o := c + (q * r).rotated(rot)
 			seg(P, o, c + Vector2(q.x * (r - s), q.y * r).rotated(rot))
 			seg(P, o, c + Vector2(q.x * r, q.y * (r - s)).rotated(rot))
+func at(e) -> Vector3:   # Build 94：遠處小艦的位置推算到這一刻，標記才不會一格一格跳
+	return e.pos if mock or e.t_ai < 0.0 else e.pos + e.vel * clampf(b.gt - e.t_ai, 0.0, 0.3)
 func scr(p: Vector3) -> Vector2:   # 在背後回傳 INF
 	if mock:
 		return Vector2.INF if p.z < 1.0 else cv.size * .5 - Vector2(p.x, p.y) / p.z * cv.size.y * .86
@@ -767,10 +769,17 @@ func pilot() -> void:
 	# 敵機標記、威脅
 	var cand: Array = []
 	var thr: Array = []
-	for e in b.enemies:
+	var pool: Array = b.enemies
+	if not mock and b.core != null and b.core_n > 0:   # Build 94：先由原生核心挑出範圍內的
+		pool = []
+		for i in b.core.around(pos, 1, maxf(float(ST["mkd"]) * 1.6, float(ST["thr"]))):
+			pool.append(b.core_ships[i])
+		if P["suggest"] != null and not P["suggest"].dead and not pool.has(P["suggest"]):
+			pool.append(P["suggest"])
+	for e in pool:
 		if e.dead:
 			continue
-		var d := pos.distance_to(e.pos)
+		var d := pos.distance_to(at(e))
 		if d < ST["mkd"] or e == P["suggest"] or (e.d["hp"] > 1000.0 and d < ST["mkd"] * 1.6):
 			cand.append([d, e])
 		if e.tgt == ship and d < ST["thr"] and e.d["cls"] == "fgt":
@@ -786,7 +795,7 @@ func pilot() -> void:
 		var d: float = q[0]
 		if e == T:
 			continue
-		var s := scr(e.pos)
+		var s := scr(at(e))
 		if not inside(s, 40):
 			continue
 		var sg: bool = e == P["suggest"]
@@ -816,8 +825,8 @@ func pilot() -> void:
 	ln(bigs, E, A * .65, 1.2 * u)
 	ln(far, E, A * .75, 1.4 * u)
 	ln(near, LK, A * (.75 + .25 * sin(now * 14)), 2.4 * u)
-	for a in b.allies:   # 友軍旗艦
-		if a.dead or not ST["radar"] or (not ST["orn"] and a.kind != "hss") or not a.kind in ["hss", "moon", "xzd", "awacs"]:
+	for a in (b.allies if mock or not ST["radar"] else b.bigs()):   # 友軍旗艦
+		if a.dead or a.side != 0 or not ST["radar"] or (not ST["orn"] and a.kind != "hss") or not a.kind in ["hss", "moon", "xzd", "awacs"]:
 			continue
 		var s := scr(a.pos)
 		var d := pos.distance_to(a.pos)
@@ -1017,7 +1026,7 @@ func _nose(N: Vector2, dt: float, P: Dictionary, T, td: float, sol: bool, thr: A
 	var six := false
 	for i in range(mini(6, thr.size())):
 		var d: float = thr[i][0]
-		var v: Vector3 = inv * (thr[i][1].pos - P["ship"].pos)
+		var v: Vector3 = inv * (at(thr[i][1]) - P["ship"].pos)
 		six = six or (v.z < 0 and d < minf(900.0, ST["thr"]))
 		var a := atan2(-v.y, -v.x)
 		var w := lerpf(.26, .10, clampf(d / 1800.0, 0, 1))
@@ -1133,7 +1142,14 @@ func _radar(c: Vector2, r: float, ship, T, inv: Quaternion, on: float, m: Color,
 	seg(P, c, c + Vector2.from_angle(-PI / 2 + .55) * r)
 	ln(P, m, on * .22, u)
 	var bk := {}   # 同色同大小的點合成一次畫
-	for list in [b.allies, b.enemies]:
+	var nat: bool = not mock and b.core != null and b.core_n > 0
+	if nat:   # Build 94：雷達點由原生核心計算（算式同下）
+		var R: Array = b.core.radar(ship.pos, Basis(inv), rg, c, r, u, ship.slot)
+		for k in range(4):
+			if (R[k] as PackedVector2Array).size() > 0:
+				var big := k > 1
+				cv.draw_multiline(R[k], (Color(GRN, .45 * on) if ST["mono"] else Color(.471, .863, 1, .9 * on)) if k % 2 == 0 else Color(E if not ST["mono"] else GRN2, on), (4.0 if big else 2.0) * u)
+	for list in ([[T] if T != null else []] if nat else [b.allies, b.enemies]):
 		for e in list:
 			if e.dead or e == ship:
 				continue
@@ -1147,13 +1163,14 @@ func _radar(c: Vector2, r: float, ship, T, inv: Quaternion, on: float, m: Color,
 			var k: int = e.side + (2 if big else 0)
 			if not bk.has(k):
 				bk[k] = [PackedVector2Array(), (Color(GRN, .45 * on) if ST["mono"] else Color(.471, .863, 1, .9 * on)) if e.side == 0 else Color(E if not ST["mono"] else GRN2, on), hw * 2]
-			bk[k][0].append(p - Vector2(hw, 0))
-			bk[k][0].append(p + Vector2(hw, 0))
+			if not nat:
+				bk[k][0].append(p - Vector2(hw, 0))
+				bk[k][0].append(p + Vector2(hw, 0))
 			if e == T:
 				P = PackedVector2Array()
 				arc(P, p, 6 * u, 0, TAU)
 				ln(P, ac, on, 1.3)
-	for q in bk.values():
+	for q in (bk.values() if not nat else []):
 		cv.draw_multiline(q[0], q[1], q[2])
 	poly([c + Vector2(0, -5) * u, c + Vector2(3.5, 4) * u, c + Vector2(-3.5, 4) * u], Color.WHITE, on)
 	tx("6 KM", c.x, c.y + r + 10 * u, 8.5 * u, m, on * .6, 1)

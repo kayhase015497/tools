@@ -63,7 +63,7 @@ tools/
 
 ## 太空戰專案目標（使用者 2026-10-24 指定，務必記住）
 - **以網頁 v2 版（`gadget/space-war-battle-v2.html`）為基礎，大幅提升畫面品質。** 玩法、劇本、UI 以 v2 為基礎。
-- **2026-12-24 起主線是網頁 v3**（`gadget/space-war-battle-v3.html`），`docs/space-war/ROADMAP-AAA.md` 的 30 批已完成（build 49），目前 build 93（75、91 跳過）。**2026-12-25 使用者下令 Godot 版（`godot/`）跟上並推到 3A 上限**：G1～G9 已完成（目前 Godot build 93），見 `docs/space-war/GODOT-AAA-PLAN.md`；兩版都等試玩回饋。
+- **2026-12-24 起主線是網頁 v3**（`gadget/space-war-battle-v3.html`），`docs/space-war/ROADMAP-AAA.md` 的 30 批已完成（build 49），目前 build 93（75、91 跳過）。**2026-12-25 使用者下令 Godot 版（`godot/`）跟上並推到 3A 上限**：G1～G9 已完成（目前 Godot build 94），見 `docs/space-war/GODOT-AAA-PLAN.md`；兩版都等試玩回饋。
 - **鐵墓是靜止的、沒有肢體語言**，只有末日毀滅全場時雙手舉劍、屈肘（80～90 度）握拳往下捅（使用者 2026-12-25／26 指定）；不要替它加其他動作。靜止時手指放鬆微彎（固定姿勢，不可伸直）。姿勢在網頁 `battle-render.js` 的 `poseTombArms` 與 `battle.gd` 的 `_pose_tomb_arms`，兩邊一起改。
 - **材質方向**（使用者 2026-12-26 指定）：黑塔空間站要乾淨俐落、白色部分越近越像潔淨陶瓷；人類聯軍是乾淨的金屬板拼接，貼近才有拉絲紋（海軍艦艇感）；軍團航母的甲殼質感維持不動。**不要加髒污、刮痕、雜亂板塊。** 近距離細節在 `godot/shaders/near.gdshaderinc` 與 `assets/space-war/v3/engine/near-detail.js`，兩邊公式要一起改；改完跑 `wgsl.js`＋`shader-scope.js`。
 - **黑塔空間站內裝**（build 83）：發射軌道要全封閉、不要窗戶（使用者 2026-12-28 指定）。`tools-src/blender/space-war/build_hangar.py`（加 `hi`＝Godot 虛擬幾何用），招牌圖集 `make_signs.py`；改完要更新 `pack/hangar_v3.glb`、`godot/assets/models/hangar.glb` 與 `godot/data/vgeo/hangar.vg`（`build_vgeo.mjs 名稱=檔案#節點`）。材質表在 `cabin-mat.js` 與 `cabin.gd`／`hangar.gd`，網頁的暗色刻意調亮。Godot 的靜態場景優先用虛擬幾何（使用者指定）。
@@ -74,6 +74,7 @@ tools/
 - **軍團航母的飛彈只打聯軍大艦，不可攻擊玩家戰機**（使用者 2026-12-29 指定，難度維持現狀）；傷害是從光束撥過來的，總火力不變。
 - Godot 著色器讀大編號不可用「＋0.5 再取整」：超過 838 萬會進位錯，航母曾因此破面（build 89 修正）。
 - **效能原則**（build 92，使用者 2026-12-30：加功能要同時顧 FPS，優化先量再改、畫面不能變）：網頁艦隊在 `sw-fleet.js` 逐艘視野剔除；受損版著色器離破口遠的像素提早結束、遠處用 `__cutFar`；骨架在頂點階段就收掉看不到的片（遮罩 A＝破口附近）；座艙遮板（`COCKMASK`／`cabin.gd` 的 `_mask_step`）讓座艙後面不重畫。改這些要用 `perf_fleet.js`／`godot/tools/perf_fleet.gd` 量改前改後並比對截圖。單行程式中間不要插 `//` 註解（會吃掉後半行，已中招三次）。
+- **Godot 的 CPU 優化**（build 94）：駕駛員模式的小艦照班表思考（`battle.gd` 的 `due`），沒輪到的 `pos` 停在 `t_ai` 那一刻，由 `battle_core.cpp` 的 `sync` 推算；要畫標記用 `combat_hud.gd` 的 `at(e)`，不要直接拿 `e.pos`。艦隊名單有增減要加 `spawn_n`。找目標用 `near_of`／`rand_big`（C++），掃大艦用 `bigs()`，不要每幀掃整個艦隊。出擊時的戰場遮板在 `cabin.gd` 的 `_hangar_mask`（出口尺寸寫在 `MOUTH`，改機庫模型要一起改）。量測：`tools-src/godot/perf/cpu_frame.gd`（無畫面、約 5 秒）、平衡對照 `balance.gd`，用 `--headless --fixed-fps 30 -- --dev=<絕對路徑> --demo-cam --auto-start=clash` 跑；一定要新舊版交替比，單看一次會被雜訊騙。實機紀錄在 `docs/space-war/BENCH-LOG.md`。
 - **主角飛行員的聲音**（使用者 2026-12-28 指定）：只有呼吸、用力聲、嗆咳，不要慘叫、哀號或台詞；同一時間只能有一個聲音。男聲要像男聲（用音高驗收，中位數約 300 Hz 以下）。網頁 `sw-death.js` 的 `pv`＋`FPVAudio.breath`，Godot `death.gd` 的 `_say`，兩邊一起改。
 - **主角戰機散架**（使用者 2026-12-29 指定）：陣亡要看得到自己那架（星槎／公司戰機）散開，不可只飄一片座艙。零件 `build_fighter_wreck.py`，方案表在 `sw-wreck.js`／`fighter_wreck.gd`，兩邊一起改。結束順順淡到全黑＋白字 RESPAWN IN 倒數，不用紅字。
 - **抬頭顯示器**（使用者 2026-12-29 指定）：四款樣式（預設「簡潔」，原本那套「全息戰術」要保留）＋四種鎖定框，設定頁要有即時展示。`sw-hud.js`／`combat_hud.gd` 的 STYLES 表兩邊一起改；顯示的數字必須是遊戲真的規則；準心、鎖定框、前置點不吃視差。

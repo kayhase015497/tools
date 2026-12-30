@@ -70,7 +70,10 @@ func run() -> void:
 		var last := Time.get_ticks_usec()
 		var bt := 0.0
 		b.prof = {}
+		b.prof_d = {}
 		b.prof_on = true
+		var was := {}     # Build 94：每幀各段耗時，找出最慢的幀是誰造成的
+		var F: Array = []
 		var su := 0.0
 		var rc := 0.0
 		while t < SEC:
@@ -80,6 +83,12 @@ func run() -> void:
 			last = now
 			t += d
 			T.append(d)
+			var fr1 := {}
+			for D in [b.prof, b.prof_d]:
+				for k in D:
+					fr1[k] = float(D[k]) - float(was.get(k, 0.0))
+					was[k] = D[k]
+			F.append([d, fr1, RenderingServer.get_frame_setup_time_cpu() + RenderingServer.viewport_get_measured_render_time_cpu(main)])
 			g += RenderingServer.viewport_get_measured_render_time_gpu(main)
 			if b.cabin.on:
 				gc += RenderingServer.viewport_get_measured_render_time_gpu(near)
@@ -111,6 +120,31 @@ func run() -> void:
 			ws += T[n - 1 - i]
 		var fr := sum / n * 1000.0
 		out += "%-16s %5.1f %5.1f | %5.1f | %5.1f %6.1f %6.1f | %4.1f %4.1f | %d\n" % [sc[0], n / sum, w / ws, fr, c / n, (su + rc) / n, maxf(0.0, fr - (c + su + rc) / n), g / n, gc / n, b.allies.size() + b.enemies.size()]
+		var det := ""
+		var dk: Array = b.prof_d.keys()
+		dk.sort_custom(func(p, q): return b.prof_d[p] > b.prof_d[q])
+		for k in dk.slice(0, 9):
+			det += " %s %.2f" % [k, float(b.prof_d[k]) / 1000.0 / n]
+		F.sort_custom(func(p, q): return p[0] > q[0])
+		var slow := {}
+		var m := mini(maxi(3, w), F.size())
+		var sim := 0.0
+		var rs := 0.0
+		var sd := 0.0
+		for i in range(m):
+			sd += F[i][0] * 1000.0 / m
+			rs += F[i][2] / m
+			for k in F[i][1]:
+				var v: float = F[i][1][k] / 1000.0 / m
+				slow[k] = slow.get(k, 0.0) + v
+				if b.prof.has(k):
+					sim += v
+		var sk: Array = slow.keys()
+		sk.sort_custom(func(p, q): return slow[p] > slow[q])
+		var sl := ""
+		for k in sk.slice(0, 7):
+			sl += " %s %.1f" % [k, slow[k]]
+		out += "    detail:%s\n    slowest %d frames %.1f ms (sim %.1f, render %.1f):%s\n" % [det, m, sd, sim, rs, sl]
 		out += "    sim:%s · draws %d · objs %d\n" % [parts, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)]
 	b.lookdev = null
 	b.gov_on = _keep["gov"]

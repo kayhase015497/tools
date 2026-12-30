@@ -339,7 +339,64 @@ func _mask_build() -> void:
 	mask.custom_aabb = AABB(Vector3.ONE * -60.0, Vector3.ONE * 120.0)
 	battle.add_child(mask)
 
+## Build 94：機庫遮板。發射軌道全封閉，只有出口看得到戰場；出口以外的部分先塗黑，顯示卡就不必畫牆後面的戰場。
+## 做法：把出口框的四個角投影到鏡頭前 2 公尺，圍著它畫一圈黑色；氣密門關著時整面擋住
+const MOUTH := [Vector3(-20.8, -7.0, .7), Vector3(20.8, -7.0, .7), Vector3(20.8, 16.8, .7), Vector3(-20.8, 16.8, .7)]
+var hmask: MeshInstance3D = null
+func _hangar_mask(main_cam: Camera3D) -> void:
+	var L = battle.launch
+	var v: bool = on and mask_on and L.on and L.hg != null and L.hg.visible and not battle.dying()
+	var X := Transform3D.IDENTITY
+	if v:
+		X = cam.global_transform.affine_inverse() * L.hg.global_transform
+		v = (X.affine_inverse() * Vector3.ZERO).z < -8.0   # 出了軌道就不遮
+	if not v:
+		if hmask != null:
+			hmask.visible = false
+		return
+	if hmask == null:
+		hmask = MeshInstance3D.new()
+		hmask.mesh = ImmediateMesh.new()
+		var bm := StandardMaterial3D.new()
+		bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		bm.albedo_color = Color.BLACK
+		bm.disable_fog = true
+		bm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		hmask.material_override = bm
+		hmask.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		hmask.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		hmask.custom_aabb = AABB(Vector3.ONE * -400.0, Vector3.ONE * 800.0)
+		battle.add_child(hmask)
+	var P: Array = []
+	var back := 0
+	for q in MOUTH:
+		var c: Vector3 = X * (q as Vector3)
+		if c.z > -1.0:
+			back += 1
+		else:
+			P.append(Vector3(c.x, c.y, 0.0) * (2.0 / -c.z) + Vector3(0, 0, -2.0))
+	if back > 0 and back < 4:   # 出口剛好跨過鏡頭側邊：保守起見不遮
+		hmask.visible = false
+		return
+	hmask.visible = true
+	hmask.global_transform = main_cam.global_transform
+	var im := hmask.mesh as ImmediateMesh
+	im.clear_surfaces()
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	if back == 4 or (L.door <= 0.001 and (X.affine_inverse() * Vector3.ZERO).z < -288.0):
+		for q in [Vector3(-60, -60, -2), Vector3(60, -60, -2), Vector3(60, 60, -2), Vector3(-60, -60, -2), Vector3(60, 60, -2), Vector3(-60, 60, -2)]:
+			im.surface_add_vertex(q)
+	else:
+		var c0: Vector3 = (P[0] + P[1] + P[2] + P[3]) * .25
+		var O: Array = P.map(func(q): return c0 + ((q as Vector3) - c0).normalized() * 300.0)
+		for i in range(4):
+			var k := (i + 1) % 4
+			for q in [P[i], O[i], O[k], P[i], O[k], P[k]]:
+				im.surface_add_vertex(q)
+	im.surface_end()
+
 func _mask_step(main_cam: Camera3D) -> void:
+	_hangar_mask(main_cam)
 	var v: bool = on and mask_on and over == null and not battle.launch.on and not battle.walking() and not battle.dying()
 	if v and mask == null:
 		_mask_build()
@@ -353,6 +410,8 @@ func show_near(v: bool) -> void:
 	on = v
 	if not v and mask != null:
 		mask.visible = false
+	if not v and hmask != null:
+		hmask.visible = false
 	rect.visible = v
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if v else SubViewport.UPDATE_DISABLED
 

@@ -305,8 +305,15 @@ func finish(cam: Camera3D, height: float) -> void:
 	var e := cam.global_position
 	cb.append_array([e.x, e.y, e.z, 0.0, height * 0.5 / tan(deg_to_rad(cam.fov) * 0.5), tau, shadow_far, 1.0])
 	var jobs: Array = []
+	var bgk := {}
+	for g in bg:
+		bgk[g["kind"]] = true
 	for d in _draws:
 		var kd: Dictionary = kinds[d["kind"]]
+		var idle: bool = int(kd["count"]) == 0 and not bgk.has(d["kind"]) and (d["mode"] != 2 or int(kinds[d["kind"] + "~"]["count"]) == 0)
+		if idle and d.get("idle", false):   # Build 94：場上沒有這種艦，而且上一幀已經清成零：不必再排工作
+			continue
+		d["idle"] = idle
 		jobs.append([d["cmd"], d["set"], d["first"], d["count"], kd["first"], kd["count"], d["cap"], d["two"], true, d["mode"]])
 		if d["mode"] == 2:
 			var kx: Dictionary = kinds[d["kind"] + "~"]
