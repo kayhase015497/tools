@@ -8,6 +8,8 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/godot.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
+#include <godot_cpp/variant/packed_int32_array.hpp>
+#include <godot_cpp/variant/packed_vector2_array.hpp>
 #include <godot_cpp/variant/packed_vector3_array.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 #include <unordered_map>
@@ -30,6 +32,9 @@ class BattleCore : public RefCounted {
 	std::vector<Kind> kinds;
 	std::vector<Vector4> tomb;
 	std::vector<char> dead;
+	std::vector<int> bits;   // 每艘的分類（battle.gd 的 B_*）：1 大艦、2 聯軍戰機、4 蟲群、8 螺絲星、16 玩家、32 小型艦
+	uint32_t rng = 2463534242u;
+	uint32_t rnd() { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return rng; }
 	std::vector<float> ships;
 	int n_ships = 0;
 	Basis over_b; int over_slot = -1;
@@ -46,7 +51,7 @@ protected:
 		ClassDB::bind_method(D_METHOD("trail_buffer", "capacity"), &BattleCore::trail_buffer);
 		ClassDB::bind_method(D_METHOD("trail_count"), &BattleCore::trail_count);
 		ClassDB::bind_method(D_METHOD("near_missiles", "eye", "range"), &BattleCore::near_missiles);
-		ClassDB::bind_method(D_METHOD("sync", "pos", "vel", "ang", "aux", "fixed", "count", "tick", "moon", "player"), &BattleCore::sync);
+		ClassDB::bind_method(D_METHOD("sync", "pos", "vel", "ang", "aux", "fixed", "at", "now", "count", "tick", "moon", "player"), &BattleCore::sync);
 		ClassDB::bind_method(D_METHOD("steer", "pos", "ang", "target", "target_vel", "p"), &BattleCore::steer);
 		ClassDB::bind_method(D_METHOD("set_basis", "slot", "basis"), &BattleCore::set_basis);
 		ClassDB::bind_method(D_METHOD("mark_dead", "slot"), &BattleCore::mark_dead);
@@ -57,11 +62,16 @@ protected:
 		ClassDB::bind_method(D_METHOD("clear"), &BattleCore::clear);
 		ClassDB::bind_method(D_METHOD("shot_buffer", "capacity"), &BattleCore::shot_buffer);
 		ClassDB::bind_method(D_METHOD("pack_ships", "min_rows", "max_rows"), &BattleCore::pack_ships);
+		ClassDB::bind_method(D_METHOD("nearest", "pos", "side", "range", "need", "avoid"), &BattleCore::nearest);
+		ClassDB::bind_method(D_METHOD("pick", "pos", "side", "range", "need", "avoid"), &BattleCore::pick);
+		ClassDB::bind_method(D_METHOD("cluster", "pos", "side", "range"), &BattleCore::cluster);
+		ClassDB::bind_method(D_METHOD("around", "pos", "side", "range"), &BattleCore::around);
+		ClassDB::bind_method(D_METHOD("radar", "pos", "inv", "range", "center", "radius", "half", "skip"), &BattleCore::radar);
 		ClassDB::bind_method(D_METHOD("version"), &BattleCore::version);
 	}
 
 public:
-	int version() const { return 3; }
+	int version() const { return 4; }
 	int count() const { return (int)(shots.size() + msl.size()); }
 	void clear() { shots.clear(); msl.clear(); }
 	void fire(Vector3 pos, Vector3 dir, float spd, float dmg, int side, float w, float len, Color col, float life, Variant src) {
@@ -73,15 +83,17 @@ public:
 		msl.push_back({ pos, vel, fwd, up, dv, f[0], f[1], f[2], f[3], f[4], 0.0f, f[5], f[6], 0.0f, f[7] > 0.5f, 0, (int)f[8], f[9] > 0.5f, f[10] > 0.5f, col, src });
 	}
 	// 每艘在內部是 19 欄：x y z 命中半徑 | h p roll 個體大小 | 陣營 艦種(-1＝不畫) 種子 損傷 | 推力 可見 半徑 | vx vy vz 編號。陣營 2＝只當飛彈目標（鐵墓），不參與砲彈命中
-	// GDScript 以 Vector3 為單位交資料（寫入次數少一大半）：aux＝(損傷, 推力, 可見)、fixed 每艘 7 欄＝不變的欄位 [命中半徑, 個體大小, 陣營, 艦種, 種子, 半徑, 編號]
+	// GDScript 以 Vector3 為單位交資料（寫入次數少一大半）：aux＝(損傷, 推力, 可見)、fixed 每艘 8 欄＝不變的欄位 [命中半徑, 個體大小, 陣營, 艦種, 種子, 半徑, 編號, 分類]
 	// 回傳：被推開的艦 [序號, x, y, z, …]（大艦互相排斥、一律不進螺絲星；每幀處理五分之一，同 battle.gd 的 _separate_caps）
-	PackedFloat32Array sync(const PackedVector3Array &pos, const PackedVector3Array &vel, const PackedVector3Array &ang, const PackedVector3Array &aux, const PackedFloat32Array &fixed, int count, int tick, int moon, int player) {
-		n_ships = std::min<int64_t>({ (int64_t)count, pos.size(), vel.size(), ang.size(), aux.size(), fixed.size() / 7 }); ships.resize(n_ships * F + F);
-		const Vector3 *P = pos.ptr(), *V = vel.ptr(), *A = ang.ptr(), *X = aux.ptr(); const float *f = fixed.ptr();
-		over_slot = -1; dead.assign(n_ships, 0); by_id.clear(); std::vector<char> moved(n_ships, 0);
-		for (int i = 0; i < n_ships; i++, f += 7) {
-			const float r[F] = { P[i].x, P[i].y, P[i].z, f[0], A[i].x, A[i].y, A[i].z, f[1], f[2], f[3], f[4], X[i].x, X[i].y, X[i].z, f[5], V[i].x, V[i].y, V[i].z, f[6] };
-			std::copy(r, r + F, ships.data() + i * F); by_id[(int)f[6]] = i;
+	PackedFloat32Array sync(const PackedVector3Array &pos, const PackedVector3Array &vel, const PackedVector3Array &ang, const PackedVector3Array &aux, const PackedFloat32Array &fixed, const PackedFloat32Array &at_t, float now, int count, int tick, int moon, int player) {
+		n_ships = std::min<int64_t>({ (int64_t)count, pos.size(), vel.size(), ang.size(), aux.size(), fixed.size() / 8, at_t.size() }); ships.resize(n_ships * F + F);
+		const Vector3 *P = pos.ptr(), *V = vel.ptr(), *A = ang.ptr(), *X = aux.ptr(); const float *f = fixed.ptr(), *tt = at_t.ptr();
+		over_slot = -1; dead.assign(n_ships, 0); bits.resize(n_ships); by_id.clear(); std::vector<char> moved(n_ships, 0);
+		for (int i = 0; i < n_ships; i++, f += 8) {
+			const float lag = tt[i] >= 0.0f ? std::min(std::max(now - tt[i], 0.0f), 0.3f) : 0.0f;   // Build 94：遠處小艦幾幀才思考一次，中間由這裡依速度推算位置
+			if (f[2] > 2.5f) dead[i] = 1;   // 陣營 3＝已陣亡，等下次整隊重寫才讓出序號
+			const float r[F] = { P[i].x + V[i].x * lag, P[i].y + V[i].y * lag, P[i].z + V[i].z * lag, f[0], A[i].x, A[i].y, A[i].z, f[1], f[2], f[3], f[4], X[i].x, X[i].y, X[i].z, f[5], V[i].x, V[i].y, V[i].z, f[6] };
+			std::copy(r, r + F, ships.data() + i * F); by_id[(int)f[6]] = i; bits[i] = (int)f[7];
 		}
 		if (tick >= 0) separate(tick, moon, player, moved);
 		for (int s = 0; s < 2; s++) { near_[s].clear(); big_[s].clear(); }
@@ -120,6 +132,35 @@ public:
 		auto cl = [](float v, float lo, float hi) { return std::min(std::max(v, lo), hi); };
 		const float mh = cl(dh, -rate * dt, rate * dt), mp = cl(dp, -rate * 0.8f * dt, rate * 0.8f * dt), h = ang.x + mh, p = cl(ang.y + mp, -1.25f, 1.25f), roll = ang.z + (cl(-mh / std::max(dt, 0.0001f) * 0.45f, -1.1f, 1.1f) - ang.z) * std::min(1.0f, dt * 4.0f);
 		const Vector3 v = Vector3(std::sin(h) * std::cos(p), std::sin(p), std::cos(h) * std::cos(p)) * spd; Transform3D o; o.basis.set_columns(Vector3(h, p, roll), v, Vector3(std::fabs(dh) + std::fabs(dp), 0, 0)); o.origin = pos + v * dt; return o;
+	}
+	// Build 94：找目標（原本每次都在 GDScript 掃過整個艦隊）。side＝要找哪一方；need／avoid＝分類位元。位置是上一幀 sync 的，差不到幾公尺
+	bool ok(int i, int side, int need, int avoid) const { return !dead[i] && (int)(ships[i * F + 8] + 0.5f) == side && (bits[i] & need) == need && !(bits[i] & avoid); }
+	Vector3 at(int i) const { const float *q = ships.data() + i * F; return Vector3(q[0], q[1], q[2]); }
+	int nearest(Vector3 pos, int side, float range, int need, int avoid) const {
+		int best = -1; float bd = range * range; for (int i = 0; i < n_ships; i++) if (ok(i, side, need, avoid)) { const float d = at(i).distance_squared_to(pos); if (d < bd) { bd = d; best = i; } } return best;
+	}
+	int pick(Vector3 pos, int side, float range, int need, int avoid) {   // 射程內隨機一艘（機率均等）
+		int best = -1, n = 0; const float r2 = range * range; for (int i = 0; i < n_ships; i++) if (ok(i, side, need, avoid) && at(i).distance_squared_to(pos) < r2 && rnd() % ++n == 0) best = i; return best;
+	}
+	int cluster(Vector3 pos, int side, float range) {   // 抽 14 艘，挑周圍 900 公尺內敵人最密的（同 battle.gd 的 _bubble_target）
+		std::vector<int> L; for (int i = 0; i < n_ships; i++) if (ok(i, side, 0, 0)) L.push_back(i);
+		int best = -1, bs = -1; for (int k = 0; k < 14 && !L.empty(); k++) {
+			const int e = L[rnd() % L.size()]; const Vector3 p = at(e); if (p.distance_to(pos) > range) continue;
+			int n = 0; for (int q : L) if (at(q).distance_squared_to(p) < 810000.0f) n += bits[q] & 32 ? 1 : 4;
+			if (n > bs) { bs = n; best = e; }
+		} return best;
+	}
+	PackedInt32Array around(Vector3 pos, int side, float range) const {
+		PackedInt32Array o; const float r2 = range * range; for (int i = 0; i < n_ships; i++) if (ok(i, side, 0, 0) && at(i).distance_squared_to(pos) < r2) o.push_back(i); return o;
+	}
+	// 雷達點：回傳 4 組線段端點 [聯軍小艦, 敵軍小艦, 聯軍大艦, 敵軍大艦]，算式同 combat_hud.gd 的 _radar
+	Array radar(Vector3 pos, Basis inv, float rg, Vector2 c, float r, float half, int skip) const {
+		std::vector<Vector2> L[4]; for (int i = 0; i < n_ships; i++) {
+			if (dead[i] || i == skip || ships[i * F + 8] > 1.5f) continue; const Vector3 v = inv.xform(at(i) - pos); const float d = v.length(); if (d > rg) continue;
+			const int big = bits[i] & 1; const float k = std::sqrt(d / rg) / std::max(d, 1.0f) * r, hw = half * (big ? 2.0f : 1.0f); const Vector2 p = c - Vector2(v.x, v.z) * k;
+			auto &q = L[(ships[i * F + 8] > 0.5f ? 1 : 0) + (big ? 2 : 0)]; q.push_back(p - Vector2(hw, 0)); q.push_back(p + Vector2(hw, 0));
+		}
+		Array o; for (auto &q : L) { PackedVector2Array a; a.resize(q.size()); std::copy(q.begin(), q.end(), a.ptrw()); o.push_back(a); } return o;
 	}
 	void set_basis(int slot, Basis b) { over_slot = slot; over_b = b; }   // 玩家的姿態是四元數，直接給矩陣
 	void mark_dead(int slot) { if (slot >= 0 && slot < n_ships) dead[slot] = 1; }

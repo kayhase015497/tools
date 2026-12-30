@@ -13,8 +13,8 @@ func _ready() -> void:
 		kd.append_array([float(b.fleets[kind]["sc"]), ce.x, ce.y, ce.z])
 	c.set_kinds(kd)
 	var ks: Array = b.fleets.keys()
-	for i in range(b.core_n): b.cb_fix[i * 7 + 3] = ks.find(b.core_ships[i].kind)
-	c.sync(b.cb_pos, b.cb_vel, b.cb_ang, b.cb_aux, b.cb_fix, b.core_n, -1, -1, -1)
+	for i in range(b.core_n): b.cb_fix[i * 8 + 3] = ks.find(b.core_ships[i].kind)
+	c.sync(b.cb_pos, b.cb_vel, b.cb_ang, b.cb_aux, b.cb_fix, b.cb_t, b.gt, b.core_n, -1, -1, -1)
 	c.set_basis(b.pl["ship"].slot, Basis(b.pl["ship"].q))
 	# 姿態
 	var r: Array = c.pack_ships(1024, 16384)

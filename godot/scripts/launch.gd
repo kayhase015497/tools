@@ -119,6 +119,7 @@ func begin(full_: bool, kind := "") -> bool:
 		kind = "fgt" if randf() < 0.5 else "ifgt"
 	var s = battle.mk_ship(kind, h.pos)
 	battle.allies.erase(s)
+	battle.spawn_n += 1
 	battle._seize(s)
 	battle.pl["orig"] = null
 	battle.pl["thr"] = 0.0
@@ -309,6 +310,7 @@ func release(skip: bool) -> void:
 		for q in [-29.0, 29.0]:
 			rail_fighter(home_, q, -30.0, "fgt" if randf() < .5 else "ifgt")
 	battle.allies.append(s)
+	battle.spawn_n += 1
 	if P["orig"] == null or P["orig"].dead:
 		P["orig"] = s
 		s.is_orig = true
@@ -475,6 +477,7 @@ func _dock(h, l: Vector3, sp: float) -> void:
 	var P: Dictionary = battle.pl
 	var s = P["ship"]
 	battle.allies.erase(s)
+	battle.spawn_n += 1
 	s.is_orig = false
 	P["orig"] = null
 	P["boost"] = false

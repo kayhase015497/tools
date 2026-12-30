@@ -77,7 +77,7 @@ func _draw_all() -> void:
 		ch.pilot()
 	# 上方：任務目標與狀態
 	var hss_alive := false
-	for a in battle.allies:
+	for a in battle.bigs():
 		if a.kind == "hss" and not a.dead:
 			hss_alive = true
 			if battle.obj_on:

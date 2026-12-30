@@ -101,7 +101,7 @@ func damage_fx(dt: float) -> void:
 	fx_t = .11
 	var n := 0
 	var fx: FxCore = b.fxc
-	for list in [b.allies, b.enemies]:
+	for list in [b.bigs()]:
 		for s in list:
 			if s.dead or s.hidden or s.is_player or float(s.d["hp"]) < 2500.0 or s.kind == "moon":
 				continue

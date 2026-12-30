@@ -158,7 +158,7 @@ func _update_smoke() -> void:
 		return
 	var cam_pos: Vector3 = battle.cam.global_position
 	var cands: Array = []   # [優先度（距離越小越優先）, 位置, 尺寸, 強度]
-	for list in [battle.allies, battle.enemies]:
+	for list in [battle.bigs()]:
 		for s in list:
 			if s.hp > s.hp_max * 0.65 or s.dead or s.is_player or float(s.d["hp"]) < 2500.0:   # 沒受重傷的先略過（占絕大多數）
 				continue
