@@ -63,13 +63,16 @@ tools/
 
 ## 太空戰專案目標（使用者 2026-10-24 指定，務必記住）
 - **以網頁 v2 版（`gadget/space-war-battle-v2.html`）為基礎，大幅提升畫面品質。** 玩法、劇本、UI 以 v2 為基礎。
-- **2026-12-24 起主線是網頁 v3**（`gadget/space-war-battle-v3.html`），`docs/space-war/ROADMAP-AAA.md` 的 30 批已完成（build 49），目前 build 93（75、91 跳過）。**2026-12-25 使用者下令 Godot 版（`godot/`）跟上並推到 3A 上限**：G1～G9 已完成（目前 Godot build 94），見 `docs/space-war/GODOT-AAA-PLAN.md`；兩版都等試玩回饋。
+- **2026-12-24 起主線是網頁 v3**（`gadget/space-war-battle-v3.html`），`docs/space-war/ROADMAP-AAA.md` 的 30 批已完成（build 49），目前 build 95（75、91、94 跳過）。**2026-12-25 使用者下令 Godot 版（`godot/`）跟上並推到 3A 上限**：G1～G9 已完成（目前 Godot build 95），見 `docs/space-war/GODOT-AAA-PLAN.md`；兩版都等試玩回饋。
 - **鐵墓是靜止的、沒有肢體語言**，只有末日毀滅全場時雙手舉劍、屈肘（80～90 度）握拳往下捅（使用者 2026-12-25／26 指定）；不要替它加其他動作。靜止時手指放鬆微彎（固定姿勢，不可伸直）。姿勢在網頁 `battle-render.js` 的 `poseTombArms` 與 `battle.gd` 的 `_pose_tomb_arms`，兩邊一起改。
 - **材質方向**（使用者 2026-12-26 指定）：黑塔空間站要乾淨俐落、白色部分越近越像潔淨陶瓷；人類聯軍是乾淨的金屬板拼接，貼近才有拉絲紋（海軍艦艇感）；軍團航母的甲殼質感維持不動。**不要加髒污、刮痕、雜亂板塊。** 近距離細節在 `godot/shaders/near.gdshaderinc` 與 `assets/space-war/v3/engine/near-detail.js`，兩邊公式要一起改；改完跑 `wgsl.js`＋`shader-scope.js`。
 - **黑塔空間站內裝**（build 83）：發射軌道要全封閉、不要窗戶（使用者 2026-12-28 指定）。`tools-src/blender/space-war/build_hangar.py`（加 `hi`＝Godot 虛擬幾何用），招牌圖集 `make_signs.py`；改完要更新 `pack/hangar_v3.glb`、`godot/assets/models/hangar.glb` 與 `godot/data/vgeo/hangar.vg`（`build_vgeo.mjs 名稱=檔案#節點`）。材質表在 `cabin-mat.js` 與 `cabin.gd`／`hangar.gd`，網頁的暗色刻意調亮。Godot 的靜態場景優先用虛擬幾何（使用者指定）。
 - **接觸陰影與柔邊爆炸**（網頁 `engine/ao.js`、`engine/soft.js`；Godot `contact_ao.gd`／`.glsl`）：兩邊公式要一起改；使用者要求保留退回空間，設定選單的開關不可拿掉。陰影不可壓到發光處與煙火。改完跑 `tools-src/test/space-war/post.js`。
 - **船艦毀損**（使用者 2026-12-27 指定）：不可再整艘發橘，炸開前後的外觀必須連續。彈孔紀錄在網頁 `legacy/sw-damage.js`／Godot `hull_damage.gd`，著色在 `engine/hull-damage.js`／`damage.gdshaderinc`＋`ship_break.gdshader`，兩邊一起改；換斷片模型後重跑 `tools-src/damage/frag_cuts.py`。
 - **艦體結構破壞**（build 89，使用者 2026-12-29 指定；試作：軍團航母、公司巡洋艦、仙舟巡洋艦＝「競鋒級」，黑塔空間站與仙舟無畏級先不動）：飛彈真的炸掉結構、越炸越深；雷射與快砲只磨淺坑、永不打穿；缺口燃燒＋頻繁電弧；最後接上現有斷裂。燒熔亮度以使用者認可的截圖為準（只在缺口與艙內亮，不要調暗）。競鋒級纖瘦，`TOUGH` 參數讓它較堅固。規則在 `sw-struct.js`／`hull_struct.gd`，著色在 `hull-damage.js`（`cutLook`、`gutsMaterial`）／`hull_surface.gdshaderinc`、`hull_guts.gdshader`，兩邊一起改。換這三艘的模型後要重跑 `tools-src/blender/space-war/build_struct.py`，更新 `pack/guts/`、`godot/assets/models/guts/`、`godot/data/hull_struct.json`；改完跑 `struct.js`。
+- **粒子砲（光束）**（build 95，使用者 2026-12-30 回報 Godot 看起來變少）：Godot 原本只能同時畫 24 條，艦隊加倍後（build 31 起）超過的只算傷害、畫面看不到；現在用 MultiMesh 一次畫完（`beam_mm`，上限 192）。大會戰同時最多約 80 條，改艦隊規模或砲數時要確認 `visible_instance_count` 跟得上。
+- **光束熔痕**（build 95）：命中點沿船殼拖行，留下白熱→橘紅→焦黑的熔痕。紀錄在損傷貼圖 26 欄起（每艘 6 道），`sw-damage.js` 的 `track`／`burn`、`hull_damage.gd` 同名函式；著色在 `hull-damage.js`／`damage.gdshaderinc`，兩邊一起改。
+- **黑塔空間站、仙舟無畏級的毀損**（build 95，使用者指定超硬、只能淺淺挖掉一點）：不走格子挖空（一格 70 公尺，試過會挖出懸空碎塊），改在表面開淺坑、坑裡是假艙室（`skin`，44 欄起、最多 12 個）；同一處再打不會更深。公司巡洋艦比照競鋒級加硬（`TOUGH`／`BULK`）；軍團航母不調，保留打下去缺一塊的手感。
 - **假艙室**（build 93，使用者 2026-12-30 提議的 interior mapping）：缺口與斷裂面的甲板、隔牆用著色器算出一間間有視差的艙室，不放模型；結構破壞本身仍是真的立體破壞（挖空、垮塌、斷開），只有表面細節是視覺技巧。公式在 `hull-damage.js` 的 `rooms`／`damage.gdshaderinc` 的 `rooms`，兩邊一起改；斷裂面只零散露出幾間（鋪滿會像磚牆）。真的甲板因此抽疏（`build_struct.py` 的 `Dk`）。這個做法之後也可用在城市、空間站內部與新關卡。
 - **軍團航母的飛彈只打聯軍大艦，不可攻擊玩家戰機**（使用者 2026-12-29 指定，難度維持現狀）；傷害是從光束撥過來的，總火力不變。
 - Godot 著色器讀大編號不可用「＋0.5 再取整」：超過 838 萬會進位錯，航母曾因此破面（build 89 修正）。

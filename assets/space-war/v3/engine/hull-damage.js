@@ -7,9 +7,10 @@ import * as W from 'three/webgpu';
 import { Fn, If, Loop, float, int, ivec2, vec2, vec3, vec4, uniform, attribute, varying, positionGeometry, normalGeometry, positionView, texture, textureLoad, materialColor, materialEmissive, materialRoughness, materialMetalness, abs, min, max, floor, fract, smoothstep, mix, select, clamp, dot, cross, normalize, inverseSqrt, fwidth, dFdx, dFdy, log2, sin, exp, length, step } from 'three/tsl';
 import { detailTexture } from './cabin-mat.js';
 
-export const HW = 26, HH = 256;   // 24、25 欄＝結構破壞：（遮罩層號＋1, 亂數, 最近被飛彈炸的時刻, 0）（格子原點 xyz, 1／格長）
+export const HNB = 6, HNX = 12, HW = 26 + HNB * 3 + HNX * 2, HH = 256;   // 26 欄起＝光束熔痕（build 94），每筆 3 格：起點, 半寬｜終點, 亂數｜開始時刻, 結束時刻, 強度, 0；44 欄起＝超硬大船的淺坑（格式同彈孔），第 24 欄 x＝−1 時才讀
+// 24、25 欄＝結構破壞：（遮罩層號＋1, 亂數, 最近被飛彈炸的時刻, 0）（格子原點 xyz, 1／格長）
 const data = new Float32Array(HW * HH * 4), tex = new W.DataTexture(data, HW, HH, W.RGBAFormat, W.FloatType); tex.minFilter = tex.magFilter = W.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
-export const HDMG = { data, tex, W: HW, H: HH, now: uniform(0) };
+export const HDMG = { data, tex, W: HW, H: HH, NB: HNB, NX: HNX, now: uniform(0) };
 
 /* v3 build 89：結構破壞的遮罩（legacy/sw-struct.js 寫入）。每艘一層，56×32×20 格攤成 4×5 片；R＝缺口場（0.5 是邊界，±1.5 格線性）、G＝淺坑、B＝焦黑 */
 export const CL = 64; const cdata = new Uint8Array(224 * 160 * 4 * CL), ctex = new W.DataArrayTexture(cdata, 224, 160, CL); ctex.format = W.RGBAFormat; ctex.type = W.UnsignedByteType; ctex.minFilter = ctex.magFilter = W.LinearFilter; ctex.generateMipmaps = false; ctex.needsUpdate = true;
@@ -29,6 +30,21 @@ export function hullRay(lp) {
   })();
 }
 const sm = (a, b, x) => smoothstep(float(a), float(b), x), inv = (x) => float(1).sub(x);
+
+/* v3 build 93：假艙室（interior mapping；對應 godot/shaders/damage.gdshaderinc 的 rooms）。
+ * 平面上不放任何模型，只算「視線穿過這一點之後，會先碰到房間的哪一面牆」，就有真的視差深度。g＝格座標、D＝視線（每往內 1 格的位移）、N＝表面法線。
+ * 回傳（明度, 火光, 燈光與螢幕, 是不是隔牆本身） */
+const ROOM = vec3(0.55, 0.40, 0.50);
+const rooms = Fn(([g, D, N, T, live]) => {
+  const q0 = g.sub(vec3(0.6, 0.2, 0.4)).add(D.mul(0.012)).div(ROOM).toVar(), c = floor(q0).toVar(), q = q0.sub(c).toVar(), d0 = D.div(ROOM).toVar(), d = select(abs(d0).lessThan(vec3(1e-3)), vec3(1e-3), d0).toVar(), t3 = step(vec3(0.0), d).sub(q).div(d).toVar(), t = min(t3.x, min(t3.y, t3.z)).toVar(), h = clamp(q.add(d.mul(t)), 0, 1).toVar();
+  const r = h3(c.add(20)).toVar(), r2 = h3(c.mul(1.7).add(51)).toVar(), isY = t3.y.lessThanEqual(t), up = d.y.greaterThan(0.0), uv = select(isY, h.xz, select(t3.x.lessThanEqual(t), h.zy, h.xy)).toVar(), e = min(uv, uv.oneMinus()).toVar(), ao = sm(0.0, 0.22, min(e.x, e.y)).mul(0.6).add(0.4);
+  const grate = sm(0.30, 0.42, abs(fract(uv.x.mul(7)).sub(0.5))).mul(0.6).add(0.4), seam = inv(sm(0.42, 0.47, max(abs(fract(uv.x.mul(2)).sub(0.5)), abs(fract(uv.y.mul(3)).sub(0.5))))).mul(0.45).add(0.55), pipe = sm(0.70, 0.74, uv.y).mul(inv(sm(0.86, 0.90, uv.y))), bk = h3(vec3(floor(uv.mul(vec2(7, 6))), r.mul(91)).add(3)).toVar(), desk = sm(0.22, 0.24, uv.y).mul(inv(sm(0.55, 0.57, uv.y))).mul(step(0.45, r2));
+  const lum = select(isY, select(up, float(0.55), grate.mul(0.5)), seam.mul(pipe.mul(0.5).add(0.75)).mul(inv(desk.mul(bk.mul(0.6))))).mul(ao).mul(inv(clamp(t.mul(0.75), 0, 0.5)));
+  const on = step(0.52, r).mul(live).mul(step(0.22, fract(sin(floor(T.mul(9).add(r.mul(70)))).mul(43758.5)))), strip = select(isY, select(up, inv(sm(0.07, 0.11, abs(uv.x.sub(0.5)))).mul(sm(0.05, 0.1, e.y)), float(0)), desk.mul(step(0.62, bk)).mul(0.55)), lamp = on.mul(strip.add(lum.mul(0.16)));
+  const fire = step(r2, 0.40).mul(h.y.oneMinus().mul(0.75).add(0.25)).mul(ao).mul(sin(T.mul(r.mul(5).add(6)).add(r2.mul(60))).mul(0.22).add(0.78)).mul(lum.mul(0.6).add(0.5));
+  const f3 = min(q, q.oneMinus()).add(abs(N)), solid = max(inv(sm(0.055, 0.075, min(f3.x, min(f3.y, f3.z)))), step(fract(r.mul(7.31).add(r2)), 0.26));
+  return vec4(lum, fire, lamp, solid);
+});
 
 export function damageize(nm, cutaway) {   // cutaway：受損艦專用版（挖空、淺坑、雙面）；沒受損的艦不用付這個代價
   const own = uniform(0).onObjectUpdate(({ object }) => (object && object.userData && object.userData.wk) || 0), pack = varying(attribute('aDmg', 'float'), 'vDmg').add(own), det = detailTexture(), p = varying(positionGeometry, 'vHdP'), ln = varying(normalGeometry, 'vHdN'), T = HDMG.now;
@@ -54,12 +70,13 @@ export function damageize(nm, cutaway) {   // cutaway：受損艦專用版（挖
     nm.maskNode = cv.x.lessThan(0.0);
   }
   const st = Fn(() => {   // 回傳 (焦黑, 破口, 破口內明度, 餘火)
-    const row = int(slot.sub(foe.mul(256)).add(0.5)).toVar(), sc = float(0).toVar(), hl = float(0).toVar(), inn = float(0).toVar(), g = float(0).toVar(), gi = float(0).toVar(), n3 = normalize(ln).toVar();
+    const row = int(slot.sub(foe.mul(256)).add(0.5)).toVar(), sc = px.mul(0.0).toVar() /* px 要在分支外先算好 */, hl = float(0).toVar(), inn = float(0).toVar(), g = float(0).toVar(), gi = float(0).toVar(), n3 = normalize(ln).toVar();
     if (!far) If(cv ? row.greaterThan(int(0)).and(cv.z.greaterThan(0.004).or(d.greaterThanEqual(2.0))) : row.greaterThan(int(0)), () => {   // build 92：受損版只有靠近破口（或已成殘骸、有斷口）的像素才跑這個迴圈
-      Loop({ start: int(0), end: int(12), type: 'int', condition: '<' }, ({ i }) => {
-        const A = textureLoad(HDMG.tex, ivec2(i.mul(int(2)), row), int(0)).toVar();
+      const nW = cv ? int(12) : select(textureLoad(HDMG.tex, ivec2(int(24), row), int(0)).x.lessThan(-0.5), int(12 + HNX), int(12)).toVar();
+      Loop({ start: int(0), end: nW, type: 'int', condition: '<' }, ({ i }) => {
+        const col = select(i.lessThan(int(12)), i.mul(int(2)), i.mul(int(2)).add(int(20))).toVar(), A = textureLoad(HDMG.tex, ivec2(col, row), int(0)).toVar();
         If(A.w.notEqual(0.0), () => {
-          const B = textureLoad(HDMG.tex, ivec2(i.mul(int(2)).add(int(1)), row), int(0)).toVar(), age = max(T.sub(B.x), 0.0).toVar(), cut = A.w.lessThan(0.0), r = select(cut, A.w.negate(), A.w.mul(inv(exp(age.mul(-0.8)).mul(0.5)))).toVar(), q = p.sub(A.xyz).div(r).toVar(), d0 = length(q).toVar();
+          const B = textureLoad(HDMG.tex, ivec2(col.add(int(1)), row), int(0)).toVar(), age = max(T.sub(B.x), 0.0).toVar(), cut = A.w.lessThan(0.0), r = select(cut, A.w.negate(), A.w.mul(inv(exp(age.mul(-0.8)).mul(0.5)))).toVar(), q = p.sub(A.xyz).div(r).toVar(), d0 = length(q).toVar();
           If(d0.lessThan(1.75), () => {
             const L = max(log2(px.div(r).mul(90.0)), 0.0).toVar(), sd = select(cut, float(0.37), B.y).toVar(), s1 = texture(det, q.xz.mul(0.21).add(q.y.mul(0.13)).add(sd)).level(L).toVar(), s2 = texture(det, q.zy.mul(0.37).add(q.x.mul(0.23)).add(sd.mul(1.7))).level(L).toVar();
             const n = s1.w.add(s2.w).sub(1).mul(0.85).toVar(), m = s1.z.add(s2.z).sub(1).mul(0.55).toVar(), vein = sm(0.80, 1.0, inv(abs(s2.w.sub(0.5)).mul(11.0))).mul(sm(0.42, 0.60, s1.z)).toVar();
@@ -71,16 +88,30 @@ export function damageize(nm, cutaway) {   // cutaway：受損艦專用版（挖
               sc.assign(max(sc, inv(sm(0.42, 1.2, e)).mul(cv ? 0.6 : 1))); g.addAssign(exp(w.mul(w).negate()).mul(cv ? 0 : 1).mul(sm(0.34, 0.56, s1.z.mul(0.6).add(s2.x.mul(0.4))).mul(1.1)).mul(h).add(vein.mul(inv(sm(0.36, 0.75, e))).mul(0.32).mul(h).mul(h)));
               const o = cv ? float(0).toVar() : inv(sm(0.31, 0.34, e)).toVar();   // 受損版是真的挖空，不再畫假的破口
               If(o.greaterThan(0.0), () => {   // 破口：先看到撕裂的外殼厚度，再往裡是甲板骨架
-                const e1 = length(q.add(ray.mul(0.16))).add(n.mul(0.55)).add(m.mul(0.4)), deep = inv(sm(0.27, 0.32, e1)).toVar(), q2 = abs(fract(q.add(ray.sub(n3).mul(0.5)).mul(3.1)).sub(0.5)).toVar(), bars = sm(0.38, 0.43, max(q2.x, max(q2.y, q2.z))).toVar();
-                hl.assign(max(hl, o)); inn.assign(mix(float(0.012), float(0.002).add(bars.mul(0.018)), deep));
-                gi.assign(mix(h.mul(h).mul(0.10).mul(sm(0.50, 0.62, s1.w)), sm(0.48, 0.66, s2.z).mul(0.42).mul(inv(bars)).mul(h).add(die.mul(step(d, 2.0)).mul(0.5).mul(sm(0.55, 0.72, s1.z)).mul(inv(bars)).mul(sin(T.mul(19.0).add(B.y.mul(40.0))).mul(0.4).add(0.6))), deep));
+                const e1 = length(q.add(ray.mul(0.16))).add(n.mul(0.55)).add(m.mul(0.4)), deep = inv(sm(0.27, 0.32, e1)).toVar();   // build 94：坑底改用假艙室（原本是平面格線）
+                const rm = rooms(q.mul(3.4).add(B.y.mul(40)), ray.sub(n3), n3, T, h.mul(0.6).add(0.4)).toVar(), fine = inv(sm(0.02, 0.09, px.div(r))).toVar(), lum = mix(float(0.35), rm.x.mul(inv(rm.w.mul(0.45))), fine), fire = mix(float(0.22), rm.y.mul(inv(rm.w)), fine);
+                hl.assign(max(hl, o)); inn.assign(mix(float(0.012), lum.mul(0.11).add(0.004), deep));
+                gi.assign(mix(h.mul(h).mul(0.10).mul(sm(0.50, 0.62, s1.w)), fire.mul(h.mul(1.5).add(0.15)).add(rm.z.mul(fine).mul(inv(rm.w)).mul(0.35)).add(die.mul(step(d, 2.0)).mul(0.5).mul(sm(0.55, 0.72, s1.z)).mul(sin(T.mul(19.0).add(B.y.mul(40.0))).mul(0.4).add(0.6))), deep));
               });
             });
           });
         });
       });
     });
-    return vec4(sc, hl, inn, mix(min(g, 1.4), gi, hl));
+    if (!far) If(cv ? row.greaterThan(int(0)).and(cv.z.greaterThan(0.004)) : row.greaterThan(int(0)), () => {   // build 94：光束熔痕——線段上每一點各有自己被燒到的時刻，從白熱、橘紅冷卻到焦黑
+      Loop({ start: int(0), end: int(HNB), type: 'int', condition: '<' }, ({ i }) => {
+        const c0 = i.mul(int(3)).add(int(26)), A = textureLoad(HDMG.tex, ivec2(c0, row), int(0)).toVar();
+        If(A.w.greaterThan(0.0), () => {
+          const B = textureLoad(HDMG.tex, ivec2(c0.add(int(1)), row), int(0)).toVar(), C = textureLoad(HDMG.tex, ivec2(c0.add(int(2)), row), int(0)).toVar(), ab = B.xyz.sub(A.xyz).toVar(), v = p.sub(A.xyz).toVar(), u0 = clamp(dot(v, ab).div(max(dot(ab, ab), 1e-9)), 0, 1).toVar(), head = clamp(T.sub(C.x).div(max(C.y.sub(C.x), 0.01)), 0, 1), u = min(u0, head).toVar(), q0 = v.sub(ab.mul(u)).toVar(), n4 = normalize(vec3(ln)).toVar(), q = q0.sub(n4.mul(dot(q0, n4).mul(0.7))).toVar(), dd = length(q).div(A.w).toVar();
+          If(dd.lessThan(4.5), () => {
+            const age = max(T.sub(mix(C.x, C.y, u)), 0.0).toVar(), L = max(log2(px.div(A.w).mul(60.0)), 0.0).toVar(), k = p.div(A.w).toVar(), t1 = texture(det, k.xz.mul(0.09).add(k.y.mul(0.07)).add(B.w)).level(L).toVar(), t2 = texture(det, k.zy.mul(0.21).add(k.x.mul(0.17))).level(L).toVar(), e = dd.add(t1.w.sub(0.5).mul(1.5)).add(t2.w.sub(0.5).mul(0.9)).toVar();
+            const rm = e.sub(1.05).div(0.16).toVar(), hot = exp(age.div(-4.5)).toVar(), wh = exp(age.div(-0.55)).toVar(), core = inv(sm(0.45, 0.95, e)).toVar(), crust = sm(0.40, 0.62, t2.z.mul(0.6).add(t1.x.mul(0.4)).add(hot.mul(0.25)));
+            sc.assign(max(sc, inv(sm(0.9, 3.4, e)).mul(exp(age.div(-45.0)).mul(0.45).add(0.5)))); g.addAssign(core.mul(hot.mul(crust.mul(1.1).add(0.25)).add(wh.mul(2.4))).add(inv(sm(0.8, 2.4, e)).mul(wh).mul(0.7)).add(exp(rm.mul(rm).negate()).mul(hot).mul(0.55)));
+          });
+        });
+      });
+    });
+    return vec4(sc, hl, inn, mix(min(g, 2.8), gi, hl));
   })().toVar('hdSt');
   const fl = step(0.45, fract(sin(floor(T.mul(17.0)).add(floor(p.z.mul(0.35)).mul(3.1))).mul(43758.5))), lamp = select(d.greaterThan(1.0), mix(float(1), fl.mul(0.7), min(die.mul(1.6), 1.0)).mul(clamp(float(3).sub(d), 0, 1)), float(1));
   const base = nm.colorNode || materialColor, k = sm(0.25, 1.1, st.w), hot = mix(mix(vec3(0.60, 0.05, 0.006), vec3(2.0, 0.66, 0.12), k), mix(vec3(0.24, 0.04, 0.55), vec3(1.2, 0.5, 2.0), k), foe);
@@ -110,21 +141,6 @@ function cutLook(nm, { far, cv, st, base, hot, lamp, p, det, px, T, foe, O }) {
   nm.emissiveNode = vec3(nm.emissiveNode || materialEmissive).mul(lamp).mul(inv(soot)).mul(inv(bare)).mul(inv(wall)).add(hot.mul(st.w).mul(inv(wall))).add(mix(vec3(1.9, 0.55, 0.10), vec3(1.1, 0.42, 1.9), foe).mul(glow));
   return nm;
 }
-
-/* v3 build 93：假艙室（interior mapping；對應 godot/shaders/damage.gdshaderinc 的 rooms）。
- * 平面上不放任何模型，只算「視線穿過這一點之後，會先碰到房間的哪一面牆」，就有真的視差深度。g＝格座標、D＝視線（每往內 1 格的位移）、N＝表面法線。
- * 回傳（明度, 火光, 燈光與螢幕, 是不是隔牆本身） */
-const ROOM = vec3(0.55, 0.40, 0.50);
-const rooms = Fn(([g, D, N, T, live]) => {
-  const q0 = g.sub(vec3(0.6, 0.2, 0.4)).add(D.mul(0.012)).div(ROOM).toVar(), c = floor(q0).toVar(), q = q0.sub(c).toVar(), d0 = D.div(ROOM).toVar(), d = select(abs(d0).lessThan(vec3(1e-3)), vec3(1e-3), d0).toVar(), t3 = step(vec3(0.0), d).sub(q).div(d).toVar(), t = min(t3.x, min(t3.y, t3.z)).toVar(), h = clamp(q.add(d.mul(t)), 0, 1).toVar();
-  const r = h3(c.add(20)).toVar(), r2 = h3(c.mul(1.7).add(51)).toVar(), isY = t3.y.lessThanEqual(t), up = d.y.greaterThan(0.0), uv = select(isY, h.xz, select(t3.x.lessThanEqual(t), h.zy, h.xy)).toVar(), e = min(uv, uv.oneMinus()).toVar(), ao = sm(0.0, 0.22, min(e.x, e.y)).mul(0.6).add(0.4);
-  const grate = sm(0.30, 0.42, abs(fract(uv.x.mul(7)).sub(0.5))).mul(0.6).add(0.4), seam = inv(sm(0.42, 0.47, max(abs(fract(uv.x.mul(2)).sub(0.5)), abs(fract(uv.y.mul(3)).sub(0.5))))).mul(0.45).add(0.55), pipe = sm(0.70, 0.74, uv.y).mul(inv(sm(0.86, 0.90, uv.y))), bk = h3(vec3(floor(uv.mul(vec2(7, 6))), r.mul(91)).add(3)).toVar(), desk = sm(0.22, 0.24, uv.y).mul(inv(sm(0.55, 0.57, uv.y))).mul(step(0.45, r2));
-  const lum = select(isY, select(up, float(0.55), grate.mul(0.5)), seam.mul(pipe.mul(0.5).add(0.75)).mul(inv(desk.mul(bk.mul(0.6))))).mul(ao).mul(inv(clamp(t.mul(0.75), 0, 0.5)));
-  const on = step(0.52, r).mul(live).mul(step(0.22, fract(sin(floor(T.mul(9).add(r.mul(70)))).mul(43758.5)))), strip = select(isY, select(up, inv(sm(0.07, 0.11, abs(uv.x.sub(0.5)))).mul(sm(0.05, 0.1, e.y)), float(0)), desk.mul(step(0.62, bk)).mul(0.55)), lamp = on.mul(strip.add(lum.mul(0.16)));
-  const fire = step(r2, 0.40).mul(h.y.oneMinus().mul(0.75).add(0.25)).mul(ao).mul(sin(T.mul(r.mul(5).add(6)).add(r2.mul(60))).mul(0.22).add(0.78)).mul(lum.mul(0.6).add(0.5));
-  const f3 = min(q, q.oneMinus()).add(abs(N)), solid = max(inv(sm(0.055, 0.075, min(f3.x, min(f3.y, f3.z)))), step(fract(r.mul(7.31).add(r2)), 0.26));
-  return vec4(lum, fire, lamp, solid);
-});
 
 /* 內部骨架（對應 godot/shaders/hull_guts.gdshader）：甲板、隔艙、樑柱，跟船殼讀同一份遮罩。頂點色 R＝耐炸（樑比板多撐一截，所以缺口裡會伸出樑）、G＝每塊亂數、B＝深度 */
 export function gutsMaterial() {

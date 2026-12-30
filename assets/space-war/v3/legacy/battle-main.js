@@ -44,7 +44,8 @@ const loadTick = setInterval(() => { if (assetsReady) { clearInterval(loadTick);
 /* v3 build 89：結構破壞的資料與內部骨架；載不到就照舊（只是沒有挖空效果） */
 function structLoad() {
   const B = '../assets/space-war/models/pack/guts/', L = new THREE.GLTFLoader(), one = (n) => new Promise((ok, no) => L.load(B + n + '_guts.glb', (g) => { let m = null; g.scene.traverse((o) => { if (o.isMesh) m = o; }); ok(m); }, undefined, no));
-  return Promise.all([fetch(B + 'struct.json').then((r) => r.json()), one('whale'), one('cruiser'), one('ipc')]).then(([json, whale, cruiser, ipc]) => ({ json, guts: { whale, cruiser, ipc }, mat: window.SW2.nodes.gutsMaterial() })).catch((e) => { console.warn('結構資料載入失敗', e); return null; });
+const N = ['whale', 'cruiser', 'ipc'];
+  return Promise.all([fetch(B + 'struct.json').then((r) => r.json()), ...N.map(one)]).then(([json, ...g]) => ({ json, guts: Object.fromEntries(N.map((n, i) => [n, g[i]])), mat: window.SW2.nodes.gutsMaterial() })).catch((e) => { console.warn('結構資料載入失敗', e); return null; });
 }
 function modelsLoaded(a) { setupRender(a); assetsReady = true; const go = $('#b-go'); go.disabled = false; go.textContent = L().go; go.dataset.i = 'go'; cabinShadows(); menuReady(); BOOT_.set(.97); { let n = 3; const f = () => (--n ? requestAnimationFrame(f) : BOOT_.done()); requestAnimationFrame(f); }   /* 3D 場景畫過兩幀才收起載入畫面 */ setTimeout(() => SWBreakup.warm(), 1200); }
 for (const k of ['cruiser', 'frigate', 'ipc', 'hss', 'xzd', 'ipcsid', 'ipcfighter', 'moon']) { const m = SWAssets.MANIFEST[k]; m.file = m.file.replace('.glb', '_v3.glb'); }   // v3 build 14～15：精雕版艦艇（tools-src/blender/space-war/refine_*.py）；v2 仍用原模型

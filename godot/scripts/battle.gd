@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 94   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 95   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -78,6 +78,9 @@ class BShip:
 	var doomed := false
 	var doom_t := 0.0
 	var doom_l := 1.0
+	var skin_w: Array = []   # Build 94：超硬大船的淺坑
+	var skin_t := 0.0
+	var burns: Array = []    # Build 94：光束熔痕
 	var wounds: Array = []   # Build 79：彈孔（hull_damage.gd）
 	var wslot := 0
 	var st: Dictionary = {}   # Build 89：結構破壞（hull_struct.gd）
@@ -198,7 +201,6 @@ const ENGINE_GLOW := {"frig": Color(0.55, 0.85, 1.0), "cruis": Color(0.55, 0.85,
 var shot_inst: MultiMeshInstance3D
 var flash_pool: Array = []
 var flash_i := 0
-var beam_pool: Array = []
 var grid := [{}, {}]        # 每陣營一份空間格（小型艦艇）；大艦走 big_list
 var big_list := [[], []]
 const CELL := 700.0
@@ -1770,7 +1772,7 @@ func _load_fleets() -> void:
 		root.queue_free()
 		var cap: int = int(spec[3])
 		var parts: Array = []
-		if vg.ok and kind in ["frig", "cruis", "ipc", "whale", "hss", "awacs"]:
+		if vg.ok and kind in ["frig", "cruis", "ipc", "whale", "hss", "xzd", "awacs"]:
 			hdmg.add_kind(kind, parts_src)
 		if vg.ok:   # 材質齊全就走虛擬幾何；有特殊材質（玻璃穹頂等）的艦種沿用一般繪製
 			var src := {}
@@ -1962,29 +1964,42 @@ func _make_pools() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 		flash_pool.append({"n": mi, "m": m, "t": 0.0, "dur": 0.1, "size": 1.0, "col": Color.WHITE, "on": false})
+	# Build 94：所有光束一次畫完，沒有條數上限。以前是 24 組節點，大會戰同時有近 60 條，超過的只算傷害、畫面上看不到
+	beam_mm = MultiMesh.new()
+	beam_mm.transform_format = MultiMesh.TRANSFORM_3D
+	beam_mm.use_colors = true
+	beam_mm.mesh = _beam_mesh()
+	beam_mm.instance_count = BEAM_MAX
+	beam_mm.visible_instance_count = 0
+	beam_mm.custom_aabb = AABB(Vector3.ONE * -60000.0, Vector3.ONE * 120000.0)
+	var bi := MultiMeshInstance3D.new()
+	bi.multimesh = beam_mm
 	var bmat := ShaderMaterial.new()
 	bmat.shader = load("res://shaders/beam.gdshader")
-	for i in range(24):
-		var node := Node3D.new()
-		add_child(node)
-		var quads: Array = []
-		for k in range(2):
-			var q := MeshInstance3D.new()
-			var qm := QuadMesh.new()
-			qm.size = Vector2(1.0, 1.0)
-			q.mesh = qm
-			var m := bmat.duplicate() as ShaderMaterial
-			q.material_override = m
-			q.rotation.z = PI * 0.5
-			q.rotation.y = k * PI * 0.5
-			q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			node.add_child(q)
-			quads.append(m)
-		var sp := _make_sparks(Color.WHITE)
-		sp.emitting = false
-		add_child(sp)
-		node.visible = false
-		beam_pool.append({"node": node, "mats": quads, "sparks": sp, "used": false})
+	bi.material_override = bmat
+	bi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(bi)
+
+const BEAM_MAX := 192
+var beam_mm: MultiMesh
+func _beam_mesh() -> ArrayMesh:   # 兩片交叉的長條（沿 Y，長寬各 1）
+	var v := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var ix := PackedInt32Array()
+	for k in range(2):
+		var d := Vector3(0.5, 0, 0) if k == 0 else Vector3(0, 0, 0.5)
+		var o := v.size()
+		v.append_array([-d - Vector3(0, .5, 0), d - Vector3(0, .5, 0), d + Vector3(0, .5, 0), -d + Vector3(0, .5, 0)])
+		uv.append_array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+		ix.append_array([o, o + 1, o + 2, o, o + 2, o + 3])
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = v
+	a[Mesh.ARRAY_TEX_UV] = uv
+	a[Mesh.ARRAY_INDEX] = ix
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return m
 
 func _make_cockpit() -> void:
 	cabin = Cabin.new()
@@ -4063,31 +4078,17 @@ func _fire_beam(s: BShip, tg: BShip, spec: Dictionary) -> void:
 	var away := (s.pos - tg.pos).normalized()
 	var rrad := maxf(tg.rad, 10.0) * 0.75
 	var off := away * rrad + Vector3(rr(-1, 1) * rrad * 0.45, rr(-1, 1) * rrad * 0.4, rr(-1, 1) * rrad * 0.45)
-	var vis := -1
-	for i in range(beam_pool.size()):
-		if not beam_pool[i]["used"]:
-			vis = i
-			break
-	if vis >= 0:
-		beam_pool[vis]["used"] = true
-		var col: Color = spec["col"]
-		for m in beam_pool[vis]["mats"]:
-			(m as ShaderMaterial).set_shader_parameter("beam_color", Vector3(col.r, col.g, col.b))
-		var sp: GPUParticles3D = beam_pool[vis]["sparks"]
-		var grad := ((sp.process_material as ParticleProcessMaterial).color_ramp as GradientTexture1D).gradient
-		grad.set_color(1, Color(col.r, col.g, col.b, 0.0))
-		sp.emitting = true
-		(beam_pool[vis]["node"] as Node3D).visible = true
+	if tg.hp_max > 1000.0 and not tg.is_tomb and tg.kind != "moon":   # Build 95：命中點分散到整個艦身（同網頁），再往射手那一側推出去
+		var e := hull_ext(tg)
+		off = basis_of(tg) * Vector3(rr(-0.5, 0.5) * e.x, rr(-0.4, 0.4) * e.y, rr(-0.95, 0.95) * e.z) + away * minf(e.x, e.y)
+	var col: Color = spec["col"]
 	var bb := BBeam.new()
 	bb.s = s
 	bb.tg = tg
 	bb.w = spec["w"]
+	bb.col = col
 	bb.dmg = float(spec["dmg"]) * BEAM_TICK / BEAM_DUR
 	bb.off = off
-	bb.vis = vis
-	if vis >= 0:
-		bb.node = beam_pool[vis]["node"]
-		bb.sparks = beam_pool[vis]["sparks"]
 	bbeams.append(bb)
 	_flash(gun_pos(s), float(spec["w"]) * 7.0, 0.4, spec["col"])
 	sfx_play("cannon", s.pos, -4.0, 0.3, 700.0)
@@ -4108,10 +4109,15 @@ class BBeam:   # Build 94：光束（原本是字典，每幀查十幾次欄位�
 	var tick := 0.0
 	var off := Vector3.ZERO
 	var vis := -1
-	var node: Node3D
-	var sparks: GPUParticles3D
+	var col := Color.WHITE
+	var trk: Array = []        # Build 94：命中點在船殼上的拖行路徑
+	var trk_on := false
+	var burn := {}
+	var fx_t := 0.0
 
 func _step_beams(dt: float) -> void:
+	var cp := cam.global_position
+	var n := 0
 	var i := bbeams.size() - 1
 	while i >= 0:
 		var b: BBeam = bbeams[i]
@@ -4119,7 +4125,8 @@ func _step_beams(dt: float) -> void:
 		var tg: BShip = b.tg
 		var end := s.dead or (tg.dead and not tg.is_tomb) or b.age + dt > BEAM_DUR
 		if end:
-			_release_beam_vis(b)
+			if not b.burn.is_empty() and not tg.dead:
+				hdmg.burn_end(tg, b.burn)
 			bbeams.remove_at(i)
 			i -= 1
 			continue
@@ -4127,37 +4134,59 @@ func _step_beams(dt: float) -> void:
 		if tg.is_tomb:
 			_tomb_target(s.pos)
 		var tp := tg.pos + b.off
+		var nrm := Vector3.ZERO
+		if not tg.is_tomb and tg.hp_max > 1000.0:   # Build 94：命中點貼著船殼慢慢拖行，留下熔痕
+			if not b.trk_on:
+				b.trk_on = true
+				if tp.distance_squared_to(cp) < 3.0e7 + tg.rad * tg.rad:   # 五公里外看不到拖行，省下來
+					b.trk = hdmg.track(tg, tp, clampf(hull_ext(tg).z / .23 * .11, 18.0, 120.0))
+			if not b.trk.is_empty():
+				var u := minf(1.0, b.age / BEAM_DUR)
+				var h: Array = hdmg.track_at(tg, b.trk, u)
+				tp = h[0]
+				nrm = h[1]
+				if b.burn.is_empty() and tg.sh <= 0.0 and u < 0.9:
+					b.burn = hdmg.burn(tg, b.trk, u, BEAM_DUR - b.age, maxf(1.2, b.w * 0.22))
 		var gp := s.pos + fwd_of(s) * s.rad * 0.5
-		var w: float = b.w
-		var age: float = b.age
+		var age := b.age
 		var k := age / 0.15 if age < 0.15 else (maxf(0.05, (BEAM_DUR - age) / 0.25) if age > BEAM_DUR - 0.25 else 1.0)
-		var vis: int = b.vis
-		if vis >= 0:
-			var node: Node3D = b.node
-			var dv := tp - gp
-			var l := dv.length()
-			var dir := dv / maxf(l, 0.001)
+		var dv := tp - gp
+		var l := dv.length()
+		var dir := dv / maxf(l, 0.001)
+		if n < BEAM_MAX:
 			var up := Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT
-			var lb := Basis.looking_at(dir, up)   # 再繞 X 轉 90 度：Y＝原本的 Z、Z＝原本的 −Y。一次寫入，不分三次更新節點
-			node.global_transform = Transform3D(Basis(lb.x * (w * k * (1.0 + sin(gt * 40.0 + s.id) * 0.12)), lb.z * l, -lb.y), gp + dv * 0.5)
-			b.sparks.global_position = tp
+			var lb := Basis.looking_at(dir, up)
+			var w := b.w * k * (1.0 + sin(gt * 40.0 + s.id) * 0.12)
+			beam_mm.set_instance_transform(n, Transform3D(Basis(lb.x * w, lb.z * l, -lb.y * w), gp + dv * 0.5))
+			beam_mm.set_instance_color(n, b.col)
+			n += 1
+		b.fx_t -= dt
+		if b.fx_t <= 0.0:   # 砲口與命中點的光；近處再甩出慢速熔滴
+			var dc := tp.distance_to(cp)
+			b.fx_t = 0.07 if dc < 3000.0 else (0.12 if dc < 6000.0 else 0.2)
+			fxc.emit(gp, s.vel, Color(b.col.r, b.col.g, b.col.b) * 0.8, b.w * 1.1 * k, b.fx_t + 0.04, 0.0, 1)
+			fxc.emit(tp, tg.vel, Color(b.col.r * 0.6 + 0.5, b.col.g * 0.6 + 0.5, b.col.b * 0.6 + 0.5), maxf(2.5, b.w * 0.45), b.fx_t + 0.04, 0.0, 1)
+			if dc < 6000.0:   # 電焊般的細碎火花（同網頁 weldSparks）：往表面外噴，速度差很大；遠處減量、放大
+				var N := nrm if nrm != Vector3.ZERO else -dir
+				var far := clampf(1600.0 / (dc + 1.0), 0.15, 1.0)
+				for q in range(1 + int(7.0 * far)):
+					var v := (N * rr(0.2, 1.1) + FxCore.rdir()).normalized()
+					if v.dot(N) < 0.0:
+						v = -v
+					var hue := randf()
+					var c := Color(b.col.r * 2.2 + 0.2, b.col.g * 2.2 + 0.2, b.col.b * 2.2 + 0.2) if hue < 0.6 else (Color(2.4, 2.4, 2.4) if hue < 0.8 else Color(3.0, 1.7, 0.6))
+					fxc.emit(tp, tg.vel + v * b.w * (rr(14.0, 30.0) if randf() < 0.2 else rr(3.0, 18.0)), c, maxf(0.8, b.w * rr(0.05, 0.1)) / sqrt(far), rr(0.35, 1.1), 1.6, 3)
+				if not b.burn.is_empty() and dc < 4500.0:   # 甩出來的熔滴：慢、飄得久
+					fxc.emit(tp, tg.vel + N * rr(4.0, 16.0) + FxCore.rdir() * 8.0, Color(1.7, 0.7, 3.0) if tg.side == 1 else Color(3.0, 1.3, 0.3), b.w * rr(0.08, 0.15), rr(1.1, 2.4), 0.5, 3)
 		b.tick += dt
 		if b.tick >= BEAM_TICK:
 			b.tick -= BEAM_TICK
-			var dmg := b.dmg
 			if tg.is_tomb:
-				iron_dmg += dmg
+				iron_dmg += b.dmg
 			else:
-				damage(tg, dmg, tp, s)
+				damage(tg, b.dmg, tp, s)
 		i -= 1
-
-func _release_beam_vis(b: BBeam) -> void:
-	var vis := b.vis
-	if vis < 0:
-		return
-	beam_pool[vis]["used"] = false
-	(beam_pool[vis]["node"] as Node3D).visible = false
-	(beam_pool[vis]["sparks"] as GPUParticles3D).emitting = false
+	beam_mm.visible_instance_count = n
 
 func _fire_ship_missiles(s: BShip, tg: BShip, spec: Dictionary) -> void:
 	# 垂直發射：從艦背沿艦艇「上方」冷發射，再二段點火轉向目標（網頁版 v2 的 fireShipMissiles）
@@ -4781,6 +4810,7 @@ func _process(delta: float) -> void:
 	_step_damage_fx(dt)
 	tk = _pd("fx.damage", tk)
 	hst.step(dt)
+	hdmg.skin_fx(dt)
 	_pd("fx.struct", tk)
 	_pf("beams+fx", t0)
 	if tick_n % 3 == 0:   # 陣亡的艦各處都會略過，不必每幀清

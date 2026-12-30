@@ -35,14 +35,39 @@
     if (full && s.st) { const o = L.reduce((a, b) => b.h < a.h ? b : a); Object.assign(o, { p: b, r, r0: r, t: G.t, h: G.t }); write(s, o); return; }   // 結構破壞的艦：洞留在遮罩裡，傷口紀錄只保留最近的
     if (!s.wslot && !(s.wslot = slot(s))) return; const w = { i: L.length, p: b, r, r0: r, t: G.t, h: G.t, s: Math.random() }; L.push(w); write(s, w);
   }
+  /* v3 build 94（使用者 2026-12-30 指定）：黑塔空間站、仙舟無畏級超硬——飛彈只在表面剝出淺坑（坑裡是假艙室），同一處再打只會重新燒紅，不會更深、不會打穿。最多 12 個，44 欄起 */
+  const SKIN = { hss: 1, xzd: 1 }, skins = new Set();
+  function skin(s, x, y, z) {
+    const P = surf(s.kind); if (!P || !P.length || !row(s)) return; const u = s.scale || 1; _v.set(x - s.x, y - s.y, z - s.z).applyQuaternion(basis(s).conjugate()).multiplyScalar(1 / u); const l = _v.length() || 1; let b = P[0], bd = 1e30;
+    for (const p of P) { const d = ((p[0] - _v.x) ** 2 + (p[1] - _v.y) ** 2 + (p[2] - _v.z) ** 2) * ((p[3] * _v.x + p[4] * _v.y + p[5] * _v.z) / l > .1 ? 1 : 3); if (d < bd) { bd = d; b = p; } }
+    const S = s.skinW || (s.skinW = []), r = rnd(46, 82) / u; let w = S.find((q) => Math.hypot(q.p[0] - b[0], q.p[1] - b[1], q.p[2] - b[2]) < (q.r + r) * .28);
+    if (w) { w.h = G.t; w.r = Math.min(w.r * 1.06, w.r0 * 1.25); } else { w = S.length < H.NX ? { i: S.length } : S.reduce((p, q) => (q.h < p.h ? q : p)); if (w.p === undefined) S.push(w); Object.assign(w, { p: b, r, r0: r, t: G.t, h: G.t, s: Math.random() }); }
+    D.set([w.p[0], w.p[1], w.p[2], w.r, w.t, w.s, w.h, 0], (s.wslot * W + 44 + w.i * 2) * 4); D[(s.wslot * W + 24) * 4] = -1; dirty = true; skins.add(s);
+  }
   function hit(s, dmg, x, y, z, m) {   // m＝打中的飛彈
-    if (!ok(s)) return; const X = global.SWStruct; if (X && X.has(s)) { if (m) { const r = X.radius(s, dmg), w = X.blast(s, x, y, z, m.vx, m.vy, m.vz, r); if (w) { add(s, w[0], w[1], w[2], r * 1.7); return; } } else if (X.graze(s, dmg, x, y, z)) return; } s.wacc = (s.wacc || 0) + dmg / s.hpMax; if (s.wacc >= .07) { s.wacc %= .07; add(s, x, y, z, sizeOf(s)); } }
+    if (!ok(s)) return; if (m && SKIN[s.kind]) { skin(s, x, y, z); return; } const X = global.SWStruct; if (X && X.has(s)) { if (m) { const r = X.radius(s, dmg), w = X.blast(s, x, y, z, m.vx, m.vy, m.vz, r); if (w) { add(s, w[0], w[1], w[2], r * 1.7); return; } } else if (X.graze(s, dmg, x, y, z)) return; } s.wacc = (s.wacc || 0) + dmg / s.hpMax; if (s.wacc >= .07) { s.wacc %= .07; add(s, x, y, z, sizeOf(s)); } }
   function world(s, w) { const q = basis(s), u = s.scale || 1, a = _x.set(w.p[0] * u, w.p[1] * u, w.p[2] * u).applyQuaternion(q), n = _y.set(w.p[3], w.p[4], w.p[5]).applyQuaternion(q); return [s.x + a.x, s.y + a.y, s.z + a.z, n.x, n.y, n.z]; }
   const code = (s) => 4 * (s.wslot + (s.side === 'e' ? 256 : 0));
+  /* v3 build 94：光束的熔痕。track＝在船殼上挑一段拖行路徑（兩個表面點，模型座標）；burn＝寫進貼圖（26 欄起，每筆 3 格）：起點, 半寬｜終點, 亂數｜開始時刻, 結束時刻, 強度, 0 */
+  const NB = H.NB;
+  function track(s, x, y, z, len) {
+    const P = ok(s) && surf(s.kind); if (!P || !P.length) return null; const u = s.scale || 1; _v.set(x - s.x, y - s.y, z - s.z).applyQuaternion(basis(s).conjugate()).multiplyScalar(1 / u); const l = _v.length() || 1; let a = null, bd = 1e30;
+    for (const p of P) { const d = ((p[0] - _v.x) ** 2 + (p[1] - _v.y) ** 2 + (p[2] - _v.z) ** 2) * ((p[3] * _v.x + p[4] * _v.y + p[5] * _v.z) / l > .1 ? 1 : 3); if (d < bd) { bd = d; a = p; } }
+    let b = null, n = 0, alt = null, ad = 0; const L = len / u; for (const p of P) { const dx = p[0] - a[0], dy = p[1] - a[1], dz = p[2] - a[2], d = Math.hypot(dx, dy, dz); if (d < L * .25 || d > L * 4 || p[3] * a[3] + p[4] * a[4] + p[5] * a[5] < .6 || Math.abs(dx * a[3] + dy * a[4] + dz * a[5]) > d * .12) continue; if (d >= L * .55 && d <= L * 1.25) { if (Math.random() * ++n < 1) b = p; } else if (d > ad) { ad = d; const k = Math.min(1, L / d); alt = [a[0] + dx * k, a[1] + dy * k, a[2] + dz * k]; } }   /* 同一面、幾乎共平面的點裡隨機挑一個；平板上取樣點稀，找不到剛好的就用最遠的那個方向 */
+    b = b || alt;
+    return { a, b: b || a };
+  }
+  const at3 = (T, k) => [T.a[0] + (T.b[0] - T.a[0]) * k, T.a[1] + (T.b[1] - T.a[1]) * k, T.a[2] + (T.b[2] - T.a[2]) * k];
+  function burn(s, T, k0, dur, w) {   // 從路徑的 k0 處開始燒到終點
+    if (!s.wslot && !(s.wslot = slot(s))) return null; const B = s.burns || (s.burns = []); let e = B.length < NB ? null : B.reduce((p, q) => (q.t1 < p.t1 ? q : p)); if (!e) { e = { i: B.length }; B.push(e); } else if (e.t1 > G.t) return null;   // 六道都還在燒：這一道只留淺坑
+    const p = at3(T, k0); e.t1 = G.t + dur; e.p = p; e.T = T; e.t0 = G.t; const o = (s.wslot * W + 26 + e.i * 3) * 4; D.set([p[0], p[1], p[2], w / (s.scale || 1), T.b[0], T.b[1], T.b[2], Math.random(), G.t, e.t1, 1, 0], o); dirty = true; return e;
+  }
+  function burnEnd(s, e) { if (!e || e.t1 <= G.t || !s.wslot || owner[s.wslot] !== s) return; const k = (G.t - e.t0) / Math.max(.01, e.t1 - e.t0), o = (s.wslot * W + 26 + e.i * 3) * 4; for (let i = 0; i < 3; i++) D[o + 4 + i] = e.p[i] + (e.T.b[i] - e.p[i]) * k; D[o + 9] = e.t1 = G.t; dirty = true; }   // 光束提早斷掉：熔痕停在目前的位置
+  const trackAt = (s, T, k) => { const p = at3(T, k), q = toWorld(s, p[0], p[1], p[2]), n = _z.set(T.a[3], T.a[4], T.a[5]).applyQuaternion(basis(s)); return [q[0], q[1], q[2], n.x, n.y, n.z]; };
   /* 給著色器的損傷值：損傷 ＋ 4×列號（軍團 +256） */
   function pack(s) { if (s.isDebris) return code(s) + 2 + Math.min(.99, s.dis || 0); if (!ok(s) || !s.hpMax || (!s.wslot && !s.doomed)) return 0; s.wslot = s.wslot || 0; return Math.min(1.999, s.doomed ? 1 + Math.min(1, (G.t - s.doomT) / s.doomL) : Math.min(1, Math.max(0, 1 - s.hp / s.hpMax))) + code(s); }
   /* 炸開：碎塊接手這一列，並記下斷口（k＝斷片檔的縮放） */
   function toWreck(s, g, frag, k) { if (global.SWStruct) SWStruct.toWreck(s, g); if (!s.wslot) s.wslot = slot(g); owner[s.wslot] = g; (cuts[frag] || []).forEach((c, i) => put(s.wslot, NW + i, [c[0] * k, c[1] * k, c[2] * k, -c[6] * k, G.t, c[3], c[4], c[5]])); return code(s) + 2; }
-  function flush() { if (G.t < last - .5) owner.fill(null); last = G.t; H.now.value = G.t; if (dirty) { dirty = false; H.tex.needsUpdate = true; } }
-  global.SWDamage = { row, meta, quat, copyRow, local, toWorld, cutsOf: (f) => cuts[f] || [], hit, add, pack, world, toWreck, flush, sizeOf, owner };
+  function flush() { if (G.t < last - .5) { owner.fill(null); skins.clear(); } last = G.t; H.now.value = G.t; if (dirty) { dirty = false; H.tex.needsUpdate = true; } }
+  global.SWDamage = { skins, track, trackAt, burn, burnEnd, row, meta, quat, copyRow, local, toWorld, cutsOf: (f) => cuts[f] || [], hit, add, pack, world, toWreck, flush, sizeOf, owner };
 })(window);
