@@ -4,12 +4,26 @@
 uniform sampler2D dmg_tex : filter_nearest, repeat_disable;
 uniform float dmg_now = 0.0;
 
+float h3(vec3 q) { vec3 f = fract(q * vec3(0.1031, 0.1137, 0.0973)); f += dot(f, f.zyx + 31.32); return fract((f.x + f.y) * f.z); }
+// Build 93：假艙室（interior mapping；對應網頁 hull-damage.js 的 rooms，兩邊公式要一起改）。平面上不放任何模型，只算「視線穿過這一點之後，會先碰到房間的哪一面牆」。
+// g＝格座標、D＝視線（每往內 1 格的位移）、N＝表面法線。回傳（明度, 火光, 燈光與螢幕, 是不是隔牆本身）
+vec4 rooms(vec3 g, vec3 D, vec3 N, float T, float live) {
+	const vec3 R = vec3(0.55, 0.40, 0.50); vec3 q0 = (g - vec3(0.6, 0.2, 0.4) + D * 0.012) / R, c = floor(q0), q = q0 - c, d = D / R; d = mix(d, vec3(1e-3), lessThan(abs(d), vec3(1e-3)));
+	vec3 t3 = (step(vec3(0.0), d) - q) / d; float t = min(t3.x, min(t3.y, t3.z)); vec3 h = clamp(q + d * t, 0.0, 1.0); float r = h3(c + 20.0), r2 = h3(c * 1.7 + 51.0); bool isy = t3.y <= t, up = d.y > 0.0;
+	vec2 uv = isy ? h.xz : (t3.x <= t ? h.zy : h.xy), e = min(uv, 1.0 - uv); float ao = smoothstep(0.0, 0.22, min(e.x, e.y)) * 0.6 + 0.4;
+	float grate = smoothstep(0.30, 0.42, abs(fract(uv.x * 7.0) - 0.5)) * 0.6 + 0.4, seam = (1.0 - smoothstep(0.42, 0.47, max(abs(fract(uv.x * 2.0) - 0.5), abs(fract(uv.y * 3.0) - 0.5)))) * 0.45 + 0.55, pipe = smoothstep(0.70, 0.74, uv.y) * (1.0 - smoothstep(0.86, 0.90, uv.y));
+	float bk = h3(vec3(floor(uv * vec2(7.0, 6.0)), r * 91.0) + 3.0), desk = smoothstep(0.22, 0.24, uv.y) * (1.0 - smoothstep(0.55, 0.57, uv.y)) * step(0.45, r2);
+	float lum = (isy ? (up ? 0.55 : grate * 0.5) : seam * (pipe * 0.5 + 0.75) * (1.0 - desk * bk * 0.6)) * ao * (1.0 - clamp(t * 0.75, 0.0, 0.5));
+	float on = step(0.52, r) * live * step(0.22, fract(sin(floor(T * 9.0 + r * 70.0)) * 43758.5)), strip = isy ? (up ? (1.0 - smoothstep(0.07, 0.11, abs(uv.x - 0.5))) * smoothstep(0.05, 0.1, e.y) : 0.0) : desk * step(0.62, bk) * 0.55, lamp = on * (strip + lum * 0.16);
+	float fire = step(r2, 0.40) * ((1.0 - h.y) * 0.75 + 0.25) * ao * (sin(T * (r * 5.0 + 6.0) + r2 * 60.0) * 0.22 + 0.78) * (lum * 0.6 + 0.5);
+	vec3 f3 = min(q, 1.0 - q) + abs(N); float solid = max(1.0 - smoothstep(0.055, 0.075, min(f3.x, min(f3.y, f3.z))), step(fract(r * 7.31 + r2), 0.26)); return vec4(lum, fire, lamp, solid);
+}
+
 #ifdef CUT
 // Build 89：結構破壞（對應網頁 hull-damage.js）。每艘一層，56×32×20 格攤成 4×5 片；R＝缺口場（0.5 是邊界，±1.5 格線性）、G＝淺坑、B＝焦黑
 uniform sampler2DArray carve_tex : filter_linear, repeat_disable;
 vec4 carve_tile(vec2 zx, float q, float layer) { float r = floor(q / 4.0 + 0.01); return textureLod(carve_tex, vec3(((q - r * 4.0) * 56.0 + zx.x) / 224.0, (r * 32.0 + zx.y) / 160.0, layer), 0.0); }
 vec4 carve_at(vec3 g, float layer) { float y = clamp(g.y - 0.5, 0.0, 18.999), y0 = floor(y); vec2 zx = vec2(clamp(g.z, 0.5, 55.5), clamp(g.x, 0.5, 31.5)); return mix(carve_tile(zx, y0, layer), carve_tile(zx, y0 + 1.0, layer), y - y0); }
-float h3(vec3 q) { vec3 f = fract(q * vec3(0.1031, 0.1137, 0.0973)); f += dot(f, f.zyx + 31.32); return fract((f.x + f.y) * f.z); }
 // 缺口距離（格；正＝已經炸掉）：鋼板一塊一塊缺，再加撕裂邊
 float tear_at(vec3 g, float f, sampler2D det, float L, float amp) { return (f - 0.5) * 3.0 + ((h3(floor(g * vec3(1.9, 2.6, 1.5) + 40.0)) - 0.5) + (h3(floor(g * vec3(5.3, 6.1, 4.3) + 90.0)) - 0.5) * 0.24 + (textureLod(det, g.xz * 0.31 + g.y * 0.23, L).a - 0.5) * 0.4) * amp; }
 #endif

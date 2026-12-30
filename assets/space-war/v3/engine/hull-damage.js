@@ -111,6 +111,21 @@ function cutLook(nm, { far, cv, st, base, hot, lamp, p, det, px, T, foe, O }) {
   return nm;
 }
 
+/* v3 build 93：假艙室（interior mapping；對應 godot/shaders/damage.gdshaderinc 的 rooms）。
+ * 平面上不放任何模型，只算「視線穿過這一點之後，會先碰到房間的哪一面牆」，就有真的視差深度。g＝格座標、D＝視線（每往內 1 格的位移）、N＝表面法線。
+ * 回傳（明度, 火光, 燈光與螢幕, 是不是隔牆本身） */
+const ROOM = vec3(0.55, 0.40, 0.50);
+const rooms = Fn(([g, D, N, T, live]) => {
+  const q0 = g.sub(vec3(0.6, 0.2, 0.4)).add(D.mul(0.012)).div(ROOM).toVar(), c = floor(q0).toVar(), q = q0.sub(c).toVar(), d0 = D.div(ROOM).toVar(), d = select(abs(d0).lessThan(vec3(1e-3)), vec3(1e-3), d0).toVar(), t3 = step(vec3(0.0), d).sub(q).div(d).toVar(), t = min(t3.x, min(t3.y, t3.z)).toVar(), h = clamp(q.add(d.mul(t)), 0, 1).toVar();
+  const r = h3(c.add(20)).toVar(), r2 = h3(c.mul(1.7).add(51)).toVar(), isY = t3.y.lessThanEqual(t), up = d.y.greaterThan(0.0), uv = select(isY, h.xz, select(t3.x.lessThanEqual(t), h.zy, h.xy)).toVar(), e = min(uv, uv.oneMinus()).toVar(), ao = sm(0.0, 0.22, min(e.x, e.y)).mul(0.6).add(0.4);
+  const grate = sm(0.30, 0.42, abs(fract(uv.x.mul(7)).sub(0.5))).mul(0.6).add(0.4), seam = inv(sm(0.42, 0.47, max(abs(fract(uv.x.mul(2)).sub(0.5)), abs(fract(uv.y.mul(3)).sub(0.5))))).mul(0.45).add(0.55), pipe = sm(0.70, 0.74, uv.y).mul(inv(sm(0.86, 0.90, uv.y))), bk = h3(vec3(floor(uv.mul(vec2(7, 6))), r.mul(91)).add(3)).toVar(), desk = sm(0.22, 0.24, uv.y).mul(inv(sm(0.55, 0.57, uv.y))).mul(step(0.45, r2));
+  const lum = select(isY, select(up, float(0.55), grate.mul(0.5)), seam.mul(pipe.mul(0.5).add(0.75)).mul(inv(desk.mul(bk.mul(0.6))))).mul(ao).mul(inv(clamp(t.mul(0.75), 0, 0.5)));
+  const on = step(0.52, r).mul(live).mul(step(0.22, fract(sin(floor(T.mul(9).add(r.mul(70)))).mul(43758.5)))), strip = select(isY, select(up, inv(sm(0.07, 0.11, abs(uv.x.sub(0.5)))).mul(sm(0.05, 0.1, e.y)), float(0)), desk.mul(step(0.62, bk)).mul(0.55)), lamp = on.mul(strip.add(lum.mul(0.16)));
+  const fire = step(r2, 0.40).mul(h.y.oneMinus().mul(0.75).add(0.25)).mul(ao).mul(sin(T.mul(r.mul(5).add(6)).add(r2.mul(60))).mul(0.22).add(0.78)).mul(lum.mul(0.6).add(0.5));
+  const f3 = min(q, q.oneMinus()).add(abs(N)), solid = max(inv(sm(0.055, 0.075, min(f3.x, min(f3.y, f3.z)))), step(fract(r.mul(7.31).add(r2)), 0.26));
+  return vec4(lum, fire, lamp, solid);
+});
+
 /* 內部骨架（對應 godot/shaders/hull_guts.gdshader）：甲板、隔艙、樑柱，跟船殼讀同一份遮罩。頂點色 R＝耐炸（樑比板多撐一截，所以缺口裡會伸出樑）、G＝每塊亂數、B＝深度 */
 export function gutsMaterial() {
   const m = new W.MeshStandardNodeMaterial({ side: W.DoubleSide }), own = uniform(0).onObjectUpdate(({ object }) => (object && object.userData && object.userData.wk) || 0), clip = uniform(0).onObjectUpdate(({ object }) => (object && object.userData && object.userData.clip) || 0), pack = varying(attribute('aDmg', 'float'), 'vDmg').add(own), det = detailTexture(), p = varying(positionGeometry, 'vHgP'), vc = varying(attribute('color', 'vec4'), 'vHgC'), T = HDMG.now;
@@ -125,11 +140,12 @@ const vg = attribute('aC', 'vec3').sub(VO.xyz).mul(VO.w), vl = max(VI.x.sub(1), 
     return ok;
   })();
   const n1 = texture(det, g.xz.mul(0.7).add(g.y.mul(0.53))).level(L).toVar('hgN'), open = sm(0.02, 0.45, C.x).toVar('hgO2'), soot = max(sm(-1.3, -0.1, e), C.z.mul(0.7)), rib = sm(0.40, 0.46, abs(fract(g.x.add(g.z).mul(3.0)).sub(0.5))).mul(inv(vc.x)).mul(inv(sm(0.1, 0.5, px.mul(O.w).mul(3.0))));
-  m.colorNode = vec4(mix(vec3(0.115, 0.105, 0.098), mix(vec3(0.20, 0.19, 0.18), vec3(0.15, 0.12, 0.17), foe), vc.x).mul(n1.x.mul(0.8).add(0.6)).mul(inv(rib.mul(0.45))).mul(inv(soot.mul(0.82))), 1); m.roughnessNode = float(0.8); m.metalnessNode = float(0.35);
+  const nG = varying(normalGeometry, 'vHgN'), live = select(d.lessThan(2.0), float(1), clamp(float(3).sub(d), 0, 1).mul(0.7).add(0.3)), rk = step(vc.x, 0.5).mul(inv(sm(0.03, 0.12, px.mul(O.w)))).toVar('hgK'), rm = rooms(g, hullRay(p).add(select(W.TSL.frontFacing, nG.negate(), nG)), nG, T, live).toVar('hgRm'), hole = rk.mul(inv(rm.w)).toVar('hgH');   // hole＝看得進艙室的程度：樑、隔牆、太遠都是 0
+  m.colorNode = vec4(mix(mix(vec3(0.115, 0.105, 0.098), mix(vec3(0.20, 0.19, 0.18), vec3(0.15, 0.12, 0.17), foe), vc.x).mul(n1.x.mul(0.8).add(0.6)).mul(inv(rib.mul(0.45))).mul(inv(soot.mul(0.82))), mix(vec3(0.17, 0.165, 0.155), vec3(0.12, 0.10, 0.16), foe).mul(rm.x).mul(inv(soot.mul(0.55))), hole), 1); m.roughnessNode = float(0.8); m.metalnessNode = float(0.35);
   /* 艙內還在燒：火光在各艙室間明滅；偶爾整個艙室被電弧照亮 */
-  const live = select(d.lessThan(2.0), float(1), clamp(float(3).sub(d), 0, 1).mul(0.7).add(0.3)), room = h3(floor(g.mul(vec3(1.1, 1.6, 0.8)).add(20))).toVar('hgR'), burn = sm(0.30, 0.72, texture(det, g.zy.mul(0.085).add(g.x.mul(0.06)).add(vec2(T.mul(0.012), T.mul(-0.02)))).level(max(L.sub(1), 0.0)).z).mul(room.mul(0.75).add(0.25)).mul(n1.x.mul(0.7).add(0.45)).mul(inv(rib.mul(0.5))).mul(inv(soot.mul(0.55))).mul(sin(T.mul(room.mul(5.0).add(5.0)).add(room.mul(40.0))).mul(0.25).add(0.75)), rim = sm(-0.35, -0.02, e).mul(sm(0.4, 0.62, n1.z)), heat = exp(max(T.sub(I.z), 0.0).div(-14.0)).mul(0.75).add(0.25);
+  const room = h3(floor(g.mul(vec3(1.1, 1.6, 0.8)).add(20))).toVar('hgR'), burn = sm(0.30, 0.72, texture(det, g.zy.mul(0.085).add(g.x.mul(0.06)).add(vec2(T.mul(0.012), T.mul(-0.02)))).level(max(L.sub(1), 0.0)).z).mul(room.mul(0.75).add(0.25)).mul(n1.x.mul(0.7).add(0.45)).mul(inv(rib.mul(0.5))).mul(inv(soot.mul(0.55))).mul(sin(T.mul(room.mul(5.0).add(5.0)).add(room.mul(40.0))).mul(0.25).add(0.75)), rim = sm(mix(float(-0.13), float(-0.35), vc.x), -0.02, e).mul(sm(0.4, 0.62, n1.z)), heat = exp(max(T.sub(I.z), 0.0).div(-14.0)).mul(0.75).add(0.25);
   const zap = step(0.93, fract(sin(floor(T.mul(16.0)).mul(12.99).add(floor(room.mul(13.0)).mul(78.2))).mul(43758.5)));
-  m.emissiveNode = mix(vec3(1.7, 0.46, 0.07), vec3(0.95, 0.32, 1.7), foe).mul(burn.mul(0.85).mul(open).add(rim.mul(1.0))).mul(heat).add(mix(vec3(0.35, 0.65, 1.3), vec3(0.6, 0.3, 1.3), foe).mul(zap).mul(open).mul(n1.x.mul(0.5).add(0.25))).mul(live);
+  m.emissiveNode = mix(vec3(1.7, 0.46, 0.07), vec3(0.95, 0.32, 1.7), foe).mul(mix(burn.mul(0.85).mul(open), rm.y.mul(0.95).mul(sm(0.0, 0.25, C.z)).add(burn.mul(open).mul(rm.x).mul(0.45)), hole).add(rim)).mul(heat).add(mix(vec3(0.35, 0.65, 1.3), vec3(0.6, 0.3, 1.3), foe).mul(zap).mul(open).mul(mix(n1.x.mul(0.5).add(0.25), rm.x.mul(0.8), hole))).add(mix(vec3(1.0, 0.86, 0.62), vec3(0.62, 0.42, 1.25), foe).mul(rm.z).mul(hole).mul(0.75)).mul(live);
   return m;
 }
 
@@ -142,10 +158,11 @@ const decks = Fn(([q, aa]) => {
 export function breakMaterial(ember) {
   const uBurn = uniform(1.0), uLen = uniform(200).onObjectUpdate(({ object }) => (object && object.userData && object.userData.len) || 200), m = new W.MeshStandardNodeMaterial({ side: W.DoubleSide }), det = detailTexture(), p = varying(positionGeometry, 'vBkP'), K = float(64).div(uLen).toVar('bkK'), pq = vec2(p.x.add(p.z.mul(0.7)), p.y).mul(K).toVar('bkPq');   // 縱深也算進去：朝側面的斷面才有艙室格線
   const ray = hullRay(p).toVar('bkRay'), fw = fwidth(p).mul(K), px = max(fw.x, max(fw.y, fw.z)).toVar('bkPx'), b = clamp(uBurn, 0, 1), far = sm(0.35, 1.1, px).toVar('bkFar'), s = texture(det, pq.mul(0.045)).toVar('bkS'), s2 = texture(det, pq.mul(0.16).add(p.z.mul(K).mul(0.05))).toVar('bkS2'), q = pq.add(s.wz.sub(0.5).mul(1.1)).toVar('bkQ');
+  const nB = varying(normalGeometry, 'vBkN'), rk = inv(sm(0.08, 0.30, px.mul(0.8))).mul(sm(0.50, 0.57, s.z.mul(0.7).add(s2.w.mul(0.3)))).toVar('bkRk'), rm = rooms(p.mul(float(24).div(uLen)).add(s.wzx.sub(0.5).mul(0.30)), ray.add(select(W.TSL.frontFacing, nB.negate(), nB)), nB, HDMG.now, clamp(b.mul(1.4).sub(0.4), 0, 1)).toVar('bkRm'), hole = rk.mul(inv(rm.w)).toVar('bkH');   // build 93：斷面零散幾處看得進艙室；鋪滿會像磚牆
   const aa = px.mul(0.6), a = decks(q, aa).toVar('bkA'), c = decks(q.add(vec2(ray.x.add(ray.z.mul(0.7)), ray.y).mul(0.9)), aa).toVar('bkC');
   const fire = sm(0.80, 0.86, c.y).mul(clamp(b.mul(2.2).sub(c.y.mul(6.0)).add(4.6), 0, 1)), edge = sm(0.56, 0.80, s2.w.mul(0.6).add(s.z.mul(0.5))).mul(b).mul(b), bar = mix(max(a.x, c.x.mul(0.45)), float(0.35), far);
-  m.colorNode = vec4(vec3(0.075, 0.070, 0.066).mul(bar).mul(s2.x.mul(0.8).add(0.6)).add(0.004), 1); m.roughnessNode = float(0.85); m.metalnessNode = bar.mul(0.35);
-  const g = mix(a.x.mul(edge).mul(1.1).add(inv(a.x).mul(inv(c.x)).mul(fire).mul(sm(0.42, 0.74, s2.w.mul(0.5).add(s2.z.mul(0.5))).mul(0.85).add(0.05))), b.mul(b).mul(0.20), far).mul(sin(HDMG.now.mul(6.0).add(c.y.mul(40.0))).mul(0.15).add(0.85)).toVar('bkG'), ec = vec3(ember[0], ember[1], ember[2]);
-  m.emissiveNode = mix(ec.mul(vec3(1.0, 0.55, 0.5)), mix(ec, vec3(1.0, 0.8, 0.6), 0.18), sm(0.2, 1.0, g)).mul(g);
+  m.colorNode = vec4(mix(vec3(0.075, 0.070, 0.066).mul(bar).mul(s2.x.mul(0.8).add(0.6)).add(0.004), vec3(0.085, 0.080, 0.075).mul(rm.x).mul(s2.x.mul(0.6).add(0.6)), hole), 1); m.roughnessNode = float(0.85); m.metalnessNode = bar.mul(0.35);
+  const g = mix(mix(a.x.mul(edge).mul(1.1).add(inv(a.x).mul(inv(c.x)).mul(fire).mul(sm(0.42, 0.74, s2.w.mul(0.5).add(s2.z.mul(0.5))).mul(0.85).add(0.05))), rm.y.mul(b).mul(0.62).mul(sm(0.40, 0.62, s.w)).add(edge.mul(rm.w).mul(0.5)), hole), b.mul(b).mul(0.20), far).mul(sin(HDMG.now.mul(6.0).add(c.y.mul(40.0))).mul(0.15).add(0.85)).toVar('bkG'), ec = vec3(ember[0], ember[1], ember[2]);
+  m.emissiveNode = mix(ec.mul(vec3(1.0, 0.55, 0.5)), mix(ec, vec3(1.0, 0.8, 0.6), 0.18), sm(0.2, 1.0, g)).mul(g).add(vec3(1.0, 0.86, 0.66).mul(rm.z).mul(hole).mul(0.6));
   m.uniforms = { uBurn }; return m;
 }

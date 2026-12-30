@@ -67,12 +67,14 @@ def build(name, path, out):
         b = len(V); V.extend(p); F.append((b, b + 1, b + 2, b + 3)); C.extend([(*col, min(1., d)) for d in dp])
     P = lambda x, y, z: (org[0] + x * h, org[1] + y * h, org[2] + z * h); core = dep > (2.4 if solid.sum() > 250000 else 1.6); mx = dep.max()   # 只看離外面多遠，不管內部有沒有別的零件
     dd = lambda x, y, z: float(dep[min(x, D[0] - 1), min(y, D[1] - 1), min(z, D[2] - 1)] / mx)
-    Dk, Bh, Wl = (4, 10, 11) if solid.sum() > 250000 else (3, 9, 8)
+    Dk, Bh, Wl = (8, 10, 11) if solid.sum() > 250000 else (4, 9, 8)   # build 93：艙室細節改由著色器的假艙室提供，真的甲板抽掉一半
     def cut(M, step):   # 分段：板子不要整條船一片，炸開時才會一塊一塊缺
         out = []
         for a, b, e, f in rects(M):
             for i in range(a, e, step[0]):
-                for j in range(b, f, step[1]): out.append((i, j, min(e, i + step[0]), min(f, j + step[1])))
+                for j in range(b, f, step[1]):
+                    q = (i, j, min(e, i + step[0]), min(f, j + step[1]))
+                    if (q[2] - q[0]) * (q[3] - q[1]) >= 6 and min(q[2] - q[0], q[3] - q[1]) >= 2: out.append(q)   # 太碎的小片不要
         return out
     for y in range(1, D[1], Dk):   # 甲板
         for x0, z0, x1, z1 in cut(core[:, y, :], (15, 20)): quad([P(x0, y, z0), P(x0, y, z1), P(x1, y, z1), P(x1, y, z0)], (0., R.random()), [dd(x0, y, z0), dd(x0, y, z1), dd(x1, y, z1), dd(x1, y, z0)])
@@ -81,7 +83,7 @@ def build(name, path, out):
             if R.random() < .86: quad([P(x0, y0, z), P(x1, y0, z), P(x1, y1, z), P(x0, y1, z)], (.15, R.random()), [dd(x0, y0, z), dd(x1, y0, z), dd(x1, y1, z), dd(x0, y1, z)])
     for x in range(D[0] // 2 % Wl, D[0], Wl):   # 縱向艙壁
         for y0, z0, y1, z1 in cut(core[x, :, :], (8, 18)):
-            if R.random() < .7: quad([P(x, y0, z0), P(x, y1, z0), P(x, y1, z1), P(x, y0, z1)], (.1, R.random()), [dd(x, y0, z0), dd(x, y1, z0), dd(x, y1, z1), dd(x, y0, z1)])
+            if R.random() < .55: quad([P(x, y0, z0), P(x, y1, z0), P(x, y1, z1), P(x, y0, z1)], (.1, R.random()), [dd(x, y0, z0), dd(x, y1, z0), dd(x, y1, z1), dd(x, y0, z1)])
     def beam(p, q, w):   # 四面細樑
         p, q = np.array(p), np.array(q); d = q - p; d = d / np.linalg.norm(d); a = np.cross(d, [0, 1, 0] if abs(d[1]) < .9 else [1, 0, 0]); a /= np.linalg.norm(a); e = np.cross(d, a); K = [a * w + e * w, -a * w + e * w, -a * w - e * w, a * w - e * w]; r = R.random(); i = np.clip(((p + q) / 2 - org) / h, 0, D - 1).astype(int); g = float(dep[tuple(i)] / mx)
         for j in range(4): quad([tuple(p + K[j]), tuple(q + K[j]), tuple(q + K[(j + 1) % 4]), tuple(p + K[(j + 1) % 4])], (.75 + .25 * r, r), [g] * 4)
