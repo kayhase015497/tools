@@ -296,8 +296,63 @@ func _glass() -> void:   # 前擋風與兩側：參數曲面
 			var q := sin(v * PI) * .10
 			return a.lerp(b, v) + Vector3(s * q, q * .35, 0), 12, 6)
 
+## Build 92：座艙遮板（同網頁 sw-cabin.js 的 COCKMASK）。座艙是另一個畫面疊上去的，它後面的星空、船、煙火原本照畫不誤。
+## 先把座艙本體（同一份網格）在戰場裡畫成黑色，顯示卡就會跳過被擋住的像素。整組以鏡頭為中心放大 12 倍：透視下輪廓完全一樣，只是移到近平面之後
+var mask: MeshInstance3D = null
+var mask_on := true
+var _mask_root: Node3D = null
+func _mask_build() -> void:
+	mask = MeshInstance3D.new()
+	var st := SurfaceTool.new()
+	var n := 0
+	for r in root.find_children("Root", "Node3D", true, false):
+		_mask_root = r
+		var inv := (r as Node3D).global_transform.affine_inverse()
+		for c in r.get_children():
+			var mi := c as MeshInstance3D
+			if mi == null or mi.mesh == null or mi.skin != null:
+				continue
+			for i in range(mi.mesh.get_surface_count()):
+				var m := mi.mesh.surface_get_material(i)
+				if m != null and MAT.has(m.resource_name):
+					st.append_from(mi.mesh, i, inv * mi.global_transform)
+					n += 1
+		break
+	if n == 0:
+		mask_on = false
+		return
+	var a := st.commit_to_arrays()
+	var b := []
+	b.resize(Mesh.ARRAY_MAX)
+	b[Mesh.ARRAY_VERTEX] = a[Mesh.ARRAY_VERTEX]
+	b[Mesh.ARRAY_INDEX] = a[Mesh.ARRAY_INDEX]
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b)
+	mask.mesh = am
+	var bm := StandardMaterial3D.new()
+	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bm.albedo_color = Color.BLACK
+	bm.disable_fog = true
+	mask.material_override = bm
+	mask.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mask.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	mask.custom_aabb = AABB(Vector3.ONE * -60.0, Vector3.ONE * 120.0)
+	battle.add_child(mask)
+
+func _mask_step(main_cam: Camera3D) -> void:
+	var v: bool = on and mask_on and over == null and not battle.launch.on and not battle.walking() and not battle.dying()
+	if v and mask == null:
+		_mask_build()
+	if mask == null:
+		return
+	mask.visible = v and _mask_root != null and _mask_root.is_visible_in_tree()
+	if mask.visible:
+		mask.global_transform = main_cam.global_transform * Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 12.0), Vector3.ZERO) * cam.global_transform.affine_inverse() * _mask_root.global_transform
+
 func show_near(v: bool) -> void:
 	on = v
+	if not v and mask != null:
+		mask.visible = false
 	rect.visible = v
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if v else SubViewport.UPDATE_DISABLED
 
@@ -390,6 +445,7 @@ func update(dt: float, main_cam: Camera3D) -> void:
 	var dying: bool = battle.dying()
 	var drift: bool = dying and battle.death.free
 	cam.transform = Transform3D(Pov.FLIP, Vector3(0, sin(pov.t * 1.9) * .004, 0)) if drift else over if over != null else Transform3D(pov.basis() * Pov.FLIP, pov.pos)
+	_mask_step(main_cam)
 	var iq: Quaternion = s.q.inverse()
 	var iqb := Basis(iq)
 	env.sky_rotation = iqb.get_euler()

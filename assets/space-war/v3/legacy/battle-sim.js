@@ -196,7 +196,7 @@ let dmgFxT = 0;
 function stepDamageFx(dt) {
   dmgFxT -= dt; if (dmgFxT > 0) return; const D = 0.11; dmgFxT = D; let n = 0; const c = camera.position;
   for (const list of [allies, enemies]) for (const s of list) {
-    if (s.dead || s.hidden || s.d.hp < 2500 || s.kind === 'moon') continue; const dm = s.doomed ? 1 : 1 - s.hp / s.hpMax; if (dm < .32) continue; const dc = hyp(s.x - c.x, s.y - c.y, s.z - c.z); if (dc > 8000) continue; if (++n > 7) return;
+    if (s.dead || s.hidden || s.d.hp < 2500 || s.kind === 'moon') continue; const dm = s.doomed ? 1 : 1 - s.hp / s.hpMax; if (dm < .32) continue; const dc = hyp(s.x - c.x, s.y - c.y, s.z - c.z); if (dc > 8000) continue; if (s.st && s.st.sites.length) continue; if (++n > 7) return;   // build 92：有結構缺口的船由 sw-struct.js 噴火冒煙，這裡不再重複噴一份
     if (!s.wounds || !s.wounds.length) { SWDamage.add(s, s.x + rnd(-1, 1) * s.rad, s.y + rnd(-.6, .8) * s.rad, s.z + rnd(-1, 1) * s.rad, SWDamage.sizeOf(s)); if (!s.wounds || !s.wounds.length) continue; }   // 腳本直接扣血、沒有命中點的情況
     if (!hullSetup(s)) continue; const B = _hb, k = clamp((dm - .32) / .6, 0, 1), nw = 1 + Math.floor(k * 2.4), e = s.side === 'e';
     for (let i = 0; i < nw && i < s.wounds.length; i++) { const w = SWDamage.world(s, s.wounds[i]), x = w[0], y = w[1], z = w[2], r = Math.min(60, s.rad * .16) * (.6 + k * .7);

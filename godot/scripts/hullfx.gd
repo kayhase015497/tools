@@ -111,6 +111,8 @@ func damage_fx(dt: float) -> void:
 			var dc: float = s.pos.distance_to(b.cam.global_position)
 			if dc > 9000.0:
 				continue
+			if not s.st.is_empty() and not (s.st["sites"] as Array).is_empty():   # build 92：有結構缺口的船由 hull_struct.gd 噴火冒煙，不重複噴一份
+				continue
 			n += 1
 			if n > 9:
 				return

@@ -71,6 +71,8 @@ func _init(battle) -> void:
 	_blank.resize(TW * TH * 4)
 	_full.resize(TW * TH * 4)
 	_full.fill(255)
+	for i in range(3, _full.size(), 4):
+		_full[i] = 0
 	var img := Image.create_from_data(TW, TH, false, Image.FORMAT_RGBA8, _blank)
 	var L: Array[Image] = []
 	for i in range(NL):
@@ -105,7 +107,7 @@ func setup(parent: Node3D) -> void:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
-		mm.mesh = (ms[0] as MeshInstance3D).mesh
+		mm.mesh = _with_centers((ms[0] as MeshInstance3D).mesh)
 		mm.custom_aabb = AABB(Vector3.ONE * -60000.0, Vector3.ONE * 120000.0)
 		mm.instance_count = 72
 		mm.visible_instance_count = 0
@@ -126,6 +128,37 @@ func setup(parent: Node3D) -> void:
 		AT = at
 		for kind in ks:
 			D[kind] = _prepare(_raw[KEY[kind]], ks[kind], TOUGH.get(kind, {})))
+
+## 骨架每一片的中心（同一片的頂點共用）放進 CUSTOM0，頂點著色器用它決定整片要不要畫
+static func _with_centers(m: Mesh) -> ArrayMesh:
+	var a := m.surface_get_arrays(0)
+	var P: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var I: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var r := PackedInt32Array(range(P.size()))
+	for t in range(0, I.size(), 3):
+		var g := PackedInt32Array([I[t], I[t + 1], I[t + 2]])
+		for k in range(3):
+			while r[g[k]] != g[k]:
+				g[k] = r[g[k]]
+		r[g[1]] = g[0]
+		r[g[2]] = g[0]
+	var sum := PackedVector3Array()
+	var cnt := PackedInt32Array()
+	sum.resize(P.size())
+	cnt.resize(P.size())
+	for i in range(P.size()):
+		while r[i] != r[r[i]]:
+			r[i] = r[r[i]]
+		sum[r[i]] += P[i]
+		cnt[r[i]] += 1
+	var c := PackedFloat32Array()
+	for i in range(P.size()):
+		var q := sum[r[i]] / cnt[r[i]]
+		c.append_array([q.x, q.y, q.z])
+	a[Mesh.ARRAY_CUSTOM0] = c
+	var o := ArrayMesh.new()
+	o.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	return o
 
 func has(s) -> bool:
 	return ready_ and D.has(s.kind)
@@ -394,7 +427,7 @@ static func radius(s, dmg: float) -> float:
 func _stamp(st: Dictionary, c: Vector3, r: float, ch: int, k: float) -> void:
 	var M: PackedByteArray = layers[st["l"]]
 	layers[st["l"]] = null
-	var R := r + (3.0 if ch == 0 else 0.9)
+	var R := r + (6.5 if ch == 0 else 0.9)
 	var K: Dictionary = st["K"]
 	var ix: PackedInt32Array = K["ix"]
 	var gone: PackedByteArray = st["gone"]
@@ -408,6 +441,9 @@ func _stamp(st: Dictionary, c: Vector3, r: float, ch: int, k: float) -> void:
 				var ci := (y * NX + x) * NZ + z
 				var o := AT[ci]
 				if ch == 0:
+					M[o + 3] = 255
+					if d > r + 3.0:
+						continue
 					M[o] = maxi(M[o], int(clampf(0.5 + (r - d) / 3.0, 0.0, 1.0) * 255.0))
 					var c1 := ix[ci]
 					if M[o] > 127 and c1 >= 0 and not gone[c1]:   # 這格沒了
@@ -487,8 +523,10 @@ func _remove(st: Dictionary, list: PackedInt32Array, l2: int) -> void:
 				Q[o] = M[o]
 				Q[o + 1] = M[o + 1]
 				Q[o + 2] = maxi(150, M[o + 2])
+				Q[o + 3] = 255
 			M[o] = 255
 			M[o + 2] = 255
+			M[o + 3] = 255
 	st["gone"] = gone
 	st["lost"] += lost / float(K["mass"])
 	layers[st["l"]] = M
@@ -678,7 +716,9 @@ func _effects(dt: float) -> void:
 			near.append([d, s])
 	near.sort_custom(func(a, c): return a[0] < c[0])
 	var fx: FxCore = b.fxc
+	var rank := -1
 	for z in near.slice(0, 8):
+		rank += 1
 		var s = z[1]
 		var st: Dictionary = s.st
 		var S: Array = st["sites"]
@@ -688,7 +728,7 @@ func _effects(dt: float) -> void:
 		st["fire_t"] -= dt
 		st["arc_t"] -= dt
 		if float(st["fire_t"]) <= 0.0:
-			st["fire_t"] = .1 / f
+			st["fire_t"] = (.12 if rank < 2 else .2) / f   # 最近的兩艘全量，其餘減半
 			for i in range(mini(3, S.size())):
 				var q: Dictionary = S[randi() % S.size()]
 				var h := .4 + .6 * exp(-(b.gt - float(q["t"])) / 14.0)
@@ -760,6 +800,7 @@ func render(vg: VGeo) -> void:
 		if c >= 6:
 			break
 	var cp: Vector3 = b.cam.global_position
+	var fr: Array = b.cam.get_frustum()
 	for kind in guts:
 		var f: Dictionary = b.fleets[kind]
 		var cen: Vector3 = f["center"]
@@ -774,18 +815,29 @@ func render(vg: VGeo) -> void:
 			var bs: Basis = o.bas * (sc * o.k)
 			var xf := Transform3D(bs, o.pos - bs * cen)
 			vg.push(kind + "~", xf, sc * o.k, 0.0, _dval(o) + CUT, 0.0)
-			if n < mm.instance_count and o.cen.distance_to(cp) < 5000.0:
+			if n < mm.instance_count and o.cen.distance_to(cp) < 4000.0 and _seen(fr, o.cen, o.size):
 				mm.set_instance_transform(n, xf.scaled_local(Vector3.ONE * gk))
 				mm.set_instance_custom_data(n, Color(_dval(o), 0, 0, 0))
 				n += 1
 		for s in live:
-			if s.kind != kind or s.dead or s.hidden or n >= mm.instance_count or s.pos.distance_to(cp) > 5000.0:
+			if s.kind != kind or s.dead or s.hidden or n >= mm.instance_count or (s.st["sites"] as Array).is_empty() or s.pos.distance_to(cp) > 4000.0 or not _seen(fr, s.pos, float((f["size"] as Vector3).z) * sc * s.k * .65):   # build 92：沒有破口、太遠、不在畫面裡的都不畫骨架
 				continue
 			var bs: Basis = b.basis_of(s) * (sc * s.k)
 			mm.set_instance_transform(n, Transform3D(bs, s.pos - bs * cen).scaled_local(Vector3.ONE * gk))
 			mm.set_instance_custom_data(n, Color(b.hdmg.pack(s) - CUT, 0, 0, 0))
 			n += 1
 		mm.visible_instance_count = n
+
+## 視野剔除（MultiMesh 整批共用一個外框，引擎不會替個別實例剔除）
+static func _seen(fr: Array, p: Vector3, r: float) -> bool:
+	for q: Plane in fr:
+		if q.distance_to(p) > r:
+			return false
+	return true
+
+## 挖空版著色器只給看得出差別的船：只被磨到表面的，1.6 公里外用一般版
+func cut_flag(s) -> float:
+	return 0.0 if (s.st["sites"] as Array).is_empty() and s.pos.distance_squared_to(b.cam.global_position) > 2.6e6 else CUT
 
 ## 炸開：碎塊接手這一層
 func to_wreck(s, g) -> void:

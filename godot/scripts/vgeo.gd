@@ -68,12 +68,13 @@ func chunk_mats(kind: String, fallback: Dictionary, cut := false) -> Dictionary:
 
 var carve: Texture2DArray   # 結構破壞的遮罩（hull_struct.gd）
 var _cut := {}
-func cut_shader(sh: Shader) -> Shader:   # 同一份程式開啟挖空：雙面、會丟棄像素
-	if not _cut.has(sh):
+func cut_shader(sh: Shader, front := false) -> Shader:   # 同一份程式開啟挖空：雙面、會丟棄像素
+	var key := [sh, front]
+	if not _cut.has(key):
 		var q := Shader.new()
-		q.code = sh.code.replace("cull_back", "cull_disabled").replace("shader_type spatial;", "shader_type spatial;\n#define CUT")
-		_cut[sh] = q
-	return _cut[sh]
+		q.code = sh.code.replace("cull_back", "cull_back" if front else "cull_disabled").replace("shader_type spatial;", "shader_type spatial;\n#define CUT")
+		_cut[key] = q
+	return _cut[key]
 
 func load_data(path: String) -> bool:
 	rd = RenderingServer.get_rendering_device()
@@ -174,12 +175,12 @@ func add_kind(kind: String, model: String, src: Dictionary, cap: int, shadow_mas
 			by_name[kind] = {}
 		by_name[kind][s["mat"]] = mat
 		for ver in range(2 if cut else 1):
-			_add_draw(kind, s, src, _cut_mat(mat) if ver == 1 else mat, cap, shadow_mask, (2 if ver == 1 else 1) if cut else 0)
+			_add_draw(kind, s, src, _cut_mat(mat, kind == "whale") if ver == 1 else mat, cap, shadow_mask, (2 if ver == 1 else 1) if cut else 0)
 	return true
 
-func _cut_mat(a: ShaderMaterial) -> ShaderMaterial:
+func _cut_mat(a: ShaderMaterial, front := false) -> ShaderMaterial:   # front：只畫正面（航母的翼膜是正反兩面重疊）
 	var m := a.duplicate() as ShaderMaterial
-	m.shader = cut_shader(load("res://shaders/vg_ship.gdshader"))
+	m.shader = cut_shader(load("res://shaders/vg_ship.gdshader"), front)
 	m.set_shader_parameter("carve_tex", carve)
 	hdmg.use(m)
 	mats.append(m)
@@ -201,7 +202,7 @@ func _add_draw(kind: String, s: Dictionary, src: Dictionary, mat: ShaderMaterial
 		var buf := RenderingServer.multimesh_get_buffer_rd_rid(mmr)
 		var cmd := RenderingServer.multimesh_get_command_buffer_rd_rid(mmr)
 		var st := rd.uniform_set_create([_u(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 0, buf), _u(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 1, cmd)], _shader, 1)
-		_draws.append({"mm": mmr, "inst": inst, "mesh": mesh, "set": st, "cmd": cmd, "first": int(s["first"]), "count": int(s["count"]), "kind": kind, "cap": c, "two": 1 if (src[s["mat"]] as BaseMaterial3D).cull_mode == BaseMaterial3D.CULL_DISABLED or mode == 2 else 0, "mode": mode})
+		_draws.append({"mm": mmr, "inst": inst, "mesh": mesh, "set": st, "cmd": cmd, "first": int(s["first"]), "count": int(s["count"]), "kind": kind, "cap": c, "two": 1 if (src[s["mat"]] as BaseMaterial3D).cull_mode == BaseMaterial3D.CULL_DISABLED or (mode == 2 and kind != "whale") else 0, "mode": mode})
 
 func _ch(c: int) -> Vector4:
 	return [Vector4(1, 0, 0, 0), Vector4(0, 1, 0, 0), Vector4(0, 0, 1, 0), Vector4(0, 0, 0, 1), Vector4(0.333, 0.333, 0.333, 0)][clampi(c, 0, 4)]

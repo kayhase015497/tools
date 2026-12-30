@@ -396,7 +396,7 @@ function placeCamera(dt) {
 }
 function cockpitVisible() { return !DIR.on && !PHOTO.on && G.role === 'pilot' && cam.mode === 'cockpit' && !player.dead && G.started && G.doom === 0 && !G.fpEnd; }
 function render() {
-  const cockOn = cockpitVisible();
+  const cockOn = cockpitVisible(); cockMaskUpdate(cockOn && !!post);
   if (post) {
     if (post.cinema) {   // 體積光的光源：鐵墓胸口的核心；轉成螢幕座標，位於鏡頭後方時關閉
       const lp = toScreen(TOMB_POS.x, TOMB_POS.y + 2890, TOMB_POS.z), lu = lp.x / W, lv = 1 - lp.y / H, off = Math.max(Math.abs(lu - 0.5), Math.abs(lv - 0.5)), cu = post.cinema.u;

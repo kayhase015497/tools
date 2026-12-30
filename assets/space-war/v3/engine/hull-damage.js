@@ -34,15 +34,20 @@ export function damageize(nm, cutaway) {   // cutaway：受損艦專用版（挖
   const own = uniform(0).onObjectUpdate(({ object }) => (object && object.userData && object.userData.wk) || 0), pack = varying(attribute('aDmg', 'float'), 'vDmg').add(own), det = detailTexture(), p = varying(positionGeometry, 'vHdP'), ln = varying(normalGeometry, 'vHdN'), T = HDMG.now;
   const ray = hullRay(p).toVar('hdRay'), fw = fwidth(p), px = max(fw.x, max(fw.y, fw.z)).toVar('hdPx');
   const slot = floor(pack.div(4)).toVar('hdSlot'), d = pack.sub(slot.mul(4)).toVar('hdD'), foe = step(256.0, slot).toVar('hdFoe'), die = clamp(d.sub(1), 0, 1).toVar('hdDie');
- let cv = null;
+ let cv = null; const far = cutaway && cutaway.far;   // far：遠處簡化版（不抽細節貼圖、不跑彈孔迴圈）
   if (cutaway) {   // cv＝（缺口距離, 淺坑, 焦黑, 邊緣餘熱）
-    nm.side = cutaway === 'front' ? W.FrontSide : W.DoubleSide;   // 航母的翼膜是正反兩面重疊，只畫正面
+    nm.side = cutaway.front ? W.FrontSide : W.DoubleSide;   // 航母的翼膜是正反兩面重疊，只畫正面
     const R = rowInfo(slot, foe), I = R.I.toVar('hcI'), O = R.O.toVar('hcO');
     cv = Fn(() => {
       const o = vec4(-9.0, 0.0, 0.0, px.mul(0.0)).toVar();   // px 先在外層算好：只在分支裡算過的變數，外面讀到的會是 0
       If(I.x.greaterThan(0.5), () => {
-        const g = p.sub(O.xyz).mul(O.w).toVar(), C = carveAt(g, I.x.sub(1)).toVar(), L = max(log2(px.mul(O.w).mul(90)), 0.0), dis = clamp(d.sub(2), 0, 1).toVar(), e = select(C.x.greaterThan(0.004), tearAt(g, C.x, det, L, float(1)), float(-9)).toVar(); e.assign(select(I.w.greaterThan(0.5).and(dis.greaterThan(0.001)), max(e, dis.mul(1.15).sub(h3(floor(g.mul(vec3(1.9, 2.6, 1.5)).add(40))).mul(0.6).add(h3(floor(g.mul(vec3(5.3, 6.1, 4.3)).add(90))).mul(0.4)))), e));   // 脫落塊最後一片片燒光
-        o.assign(vec4(e, C.y, C.z, exp(max(T.sub(I.z), 0.0).div(-9.0))));
+        const g = p.sub(O.xyz).mul(O.w).toVar(), C = carveAt(g, I.x.sub(1)).toVar();
+        If(C.x.add(C.y).add(C.z).add(I.w).greaterThan(0.002), () => {   // build 92：離破口遠的像素到這裡就結束，不算撕裂邊
+          const big = h3(floor(g.mul(vec3(1.9, 2.6, 1.5)).add(40))).toVar(), e = float(-9.0).toVar();
+          If(C.x.greaterThan(0.004), () => { e.assign(far ? C.x.sub(0.5).mul(3).add(big.sub(0.5)) : tearAt(g, C.x, det, max(log2(px.mul(O.w).mul(90)), 0.0), float(1))); });
+          If(I.w.greaterThan(0.5), () => { const dis = clamp(d.sub(2), 0, 1).toVar(); If(dis.greaterThan(0.001), () => { e.assign(max(e, dis.mul(1.15).sub(big.mul(0.6).add(h3(floor(g.mul(vec3(5.3, 6.1, 4.3)).add(90))).mul(0.4))))); }); });   // 脫落塊最後一片片燒光
+          o.assign(vec4(e, C.y, C.z, exp(max(T.sub(I.z), 0.0).div(-9.0))));
+        });
       });
       return o;
     })().toVar('hcV');
@@ -50,7 +55,7 @@ export function damageize(nm, cutaway) {   // cutaway：受損艦專用版（挖
   }
   const st = Fn(() => {   // 回傳 (焦黑, 破口, 破口內明度, 餘火)
     const row = int(slot.sub(foe.mul(256)).add(0.5)).toVar(), sc = float(0).toVar(), hl = float(0).toVar(), inn = float(0).toVar(), g = float(0).toVar(), gi = float(0).toVar(), n3 = normalize(ln).toVar();
-    If(row.greaterThan(int(0)), () => {
+    if (!far) If(cv ? row.greaterThan(int(0)).and(cv.z.greaterThan(0.004).or(d.greaterThanEqual(2.0))) : row.greaterThan(int(0)), () => {   // build 92：受損版只有靠近破口（或已成殘骸、有斷口）的像素才跑這個迴圈
       Loop({ start: int(0), end: int(12), type: 'int', condition: '<' }, ({ i }) => {
         const A = textureLoad(HDMG.tex, ivec2(i.mul(int(2)), row), int(0)).toVar();
         If(A.w.notEqual(0.0), () => {
@@ -79,7 +84,7 @@ export function damageize(nm, cutaway) {   // cutaway：受損艦專用版（挖
   })().toVar('hdSt');
   const fl = step(0.45, fract(sin(floor(T.mul(17.0)).add(floor(p.z.mul(0.35)).mul(3.1))).mul(43758.5))), lamp = select(d.greaterThan(1.0), mix(float(1), fl.mul(0.7), min(die.mul(1.6), 1.0)).mul(clamp(float(3).sub(d), 0, 1)), float(1));
   const base = nm.colorNode || materialColor, k = sm(0.25, 1.1, st.w), hot = mix(mix(vec3(0.60, 0.05, 0.006), vec3(2.0, 0.66, 0.12), k), mix(vec3(0.24, 0.04, 0.55), vec3(1.2, 0.5, 2.0), k), foe);
-  if (cv) return cutLook(nm, { cv, st, base, hot, lamp: lamp.mul(inv(rowInfo(slot, foe).I.w)), p, det, px, T, foe, O: rowInfo(slot, foe).O });
+  if (cv) return cutLook(nm, { far, cv, st, base, hot, lamp: lamp.mul(inv(rowInfo(slot, foe).I.w)), p, det, px, T, foe, O: rowInfo(slot, foe).O });
   nm.colorNode = Fn(() => { const c = vec4(base).toVar(); return vec4(mix(c.xyz.mul(inv(st.x.mul(0.90))).add(st.x.mul(0.006)), vec3(st.z), st.y), c.w); })();
   nm.roughnessNode = mix(nm.roughnessNode || materialRoughness, float(0.92), max(st.x.mul(0.9), st.y)); nm.metalnessNode = float(nm.metalnessNode || materialMetalness).mul(inv(max(st.x.mul(0.75), st.y)));
   nm.emissiveNode = vec3(nm.emissiveNode || materialEmissive).mul(lamp).mul(inv(st.x)).mul(inv(st.y)).add(hot.mul(st.w).mul(sin(T.mul(5.0).add(p.z.mul(0.2))).mul(0.12).add(0.88)));
@@ -87,12 +92,20 @@ export function damageize(nm, cutaway) {   // cutaway：受損艦專用版（挖
 }
 
 /* 受損版外觀：缺口邊緣一圈燒黑、撕開的板邊透紅；淺坑磨掉塗裝露出底材；背面（從缺口看到的船殼內側）是暗色內襯 */
-function cutLook(nm, { cv, st, base, hot, lamp, p, det, px, T, foe, O }) {
-  const g = p.sub(O.xyz).mul(O.w), L = max(log2(px.mul(O.w).mul(200)), 0.0), n1 = texture(det, g.xz.mul(0.55).add(g.y.mul(0.41))).level(L), n2 = texture(det, g.zy.mul(1.3).add(g.x.mul(0.9))).level(L), nz = n1.w.mul(0.65).add(n2.z.mul(0.35)).toVar('hcN');
-  const e = cv.x, soot = max(max(cv.z.mul(sm(0.1, 0.9, cv.z.add(nz.mul(0.7)).sub(0.2))).mul(0.9), sm(-0.9, -0.15, e).mul(0.96)), st.x.mul(0.85)).toVar('hcS');
-  const pit = cv.y.mul(0.9).add(n2.w.mul(0.75).add(n1.z.mul(0.35))).sub(1.02).toVar('hcP'), bare = sm(0.0, 0.06, pit).toVar('hcB'), lip = sm(-0.09, 0.0, pit).mul(inv(sm(0.0, 0.07, pit))), wall = select(W.TSL.frontFacing, float(0), float(1)).toVar('hcW');
-  const edge = sm(-0.16, -0.02, e).mul(sm(0.35, 0.6, n2.w.mul(0.6).add(n1.z.mul(0.4)))), fl = sin(T.mul(7.0).add(p.z.mul(3.0)).add(nz.mul(20.0))).mul(0.25).add(0.75), glow = edge.mul(cv.w.mul(1.1).add(0.22)).mul(fl).toVar('hcG');
-  nm.colorNode = Fn(() => { const c = vec4(base).toVar(), metal = vec3(0.30, 0.285, 0.27).mul(n2.x.mul(0.9).add(0.45)), a = mix(c.xyz.mul(inv(lip.mul(0.55))), metal, bare).toVar(); a.assign(mix(a, vec3(0.035, 0.034, 0.034).mul(n1.x.add(0.5)), wall)); return vec4(a.mul(inv(soot.mul(0.93))).add(soot.mul(0.005)), c.w); })();
+function cutLook(nm, { far, cv, st, base, hot, lamp, p, det, px, T, foe, O }) {
+  const wall = select(W.TSL.frontFacing, float(0), float(1)).toVar('hcW');
+  const K = Fn(() => {   // （焦黑, 露出底材, 板邊透紅, 底材紋理）：沒有損傷的像素直接是 0
+    const o = vec4(0.0, 0.0, 0.0, 0.5).toVar();
+    If(cv.y.add(cv.z).greaterThan(0.002), () => {
+      if (far) { const edge = sm(-0.5, -0.05, cv.x); o.assign(vec4(max(cv.z.mul(0.8), edge.mul(0.9)), sm(0.45, 0.8, cv.y).mul(0.6), edge.mul(cv.w.mul(0.75).add(0.15)), 0.5)); return; }
+      const g = p.sub(O.xyz).mul(O.w).toVar(), L = max(log2(px.mul(O.w).mul(200)), 0.0).toVar(), n1 = texture(det, g.xz.mul(0.55).add(g.y.mul(0.41))).level(L).toVar(), n2 = texture(det, g.zy.mul(1.3).add(g.x.mul(0.9))).level(L).toVar(), nz = n1.w.mul(0.65).add(n2.z.mul(0.35)).toVar(), e = cv.x;
+      const pit = cv.y.mul(0.9).add(n2.w.mul(0.75).add(n1.z.mul(0.35))).sub(1.02).toVar(), lip = sm(-0.09, 0.0, pit).mul(inv(sm(0.0, 0.07, pit))), soot = max(max(max(cv.z.mul(sm(0.1, 0.9, cv.z.add(nz.mul(0.7)).sub(0.2))).mul(0.9), sm(-0.9, -0.15, e).mul(0.96)), st.x.mul(0.85)), lip.mul(0.5));
+      const edge = sm(-0.16, -0.02, e).mul(sm(0.35, 0.6, n2.w.mul(0.6).add(n1.z.mul(0.4)))), fl = sin(T.mul(7.0).add(p.z.mul(3.0)).add(nz.mul(20.0))).mul(0.25).add(0.75);
+      o.assign(vec4(soot, sm(0.0, 0.06, pit), edge.mul(cv.w.mul(1.1).add(0.22)).mul(fl), n2.x));
+    });
+    return o;
+  })().toVar('hcK'), soot = max(K.x, st.x.mul(0.85)), bare = K.y, glow = K.z;
+  nm.colorNode = Fn(() => { const c = vec4(base).toVar(), metal = vec3(0.30, 0.285, 0.27).mul(K.w.mul(0.9).add(0.45)), a = mix(mix(c.xyz, metal, bare), vec3(0.035, 0.034, 0.034), wall); return vec4(a.mul(inv(soot.mul(0.93))).add(soot.mul(0.005)), c.w); })();
   nm.roughnessNode = mix(mix(nm.roughnessNode || materialRoughness, float(0.55), bare), float(0.92), max(soot, wall)); nm.metalnessNode = mix(float(nm.metalnessNode || materialMetalness), float(0.25), bare).mul(inv(max(soot.mul(0.8), wall.mul(0.6))));
   nm.emissiveNode = vec3(nm.emissiveNode || materialEmissive).mul(lamp).mul(inv(soot)).mul(inv(bare)).mul(inv(wall)).add(hot.mul(st.w).mul(inv(wall))).add(mix(vec3(1.9, 0.55, 0.10), vec3(1.1, 0.42, 1.9), foe).mul(glow));
   return nm;
@@ -103,6 +116,9 @@ export function gutsMaterial() {
   const m = new W.MeshStandardNodeMaterial({ side: W.DoubleSide }), own = uniform(0).onObjectUpdate(({ object }) => (object && object.userData && object.userData.wk) || 0), clip = uniform(0).onObjectUpdate(({ object }) => (object && object.userData && object.userData.clip) || 0), pack = varying(attribute('aDmg', 'float'), 'vDmg').add(own), det = detailTexture(), p = varying(positionGeometry, 'vHgP'), vc = varying(attribute('color', 'vec4'), 'vHgC'), T = HDMG.now;
   const slot = floor(pack.div(4)).toVar('hgSlot'), d = pack.sub(slot.mul(4)).toVar('hgD'), foe = step(256.0, slot).toVar('hgFoe'), R = rowInfo(slot, foe), I = R.I.toVar('hgI'), O = R.O.toVar('hgO'), fw = fwidth(p), px = max(fw.x, max(fw.y, fw.z)).toVar('hgPx');
   const g = p.sub(O.xyz).mul(O.w).toVar('hgG'), L = max(log2(px.mul(O.w).mul(90)), 0.0), C = carveAt(g, max(I.x.sub(1), 0.0)).toVar('hgC'), e = tearAt(g.add(vc.y.mul(3.0)), C.x, det, L, float(0.55)).sub(vc.x.mul(0.95).add(0.18)).toVar('hgE');
+  { const vp = attribute('aDmg', 'float').add(own), vs = floor(vp.div(4)), vf = step(256.0, vs), vr = int(vs.sub(vf.mul(256)).add(0.5)), VI = textureLoad(HDMG.tex, ivec2(int(24), vr), int(0)), VO = textureLoad(HDMG.tex, ivec2(int(25), vr), int(0));   // build 92：離破口遠的整片在頂點階段就收成一點，不再送去逐像素丟棄（遮罩 A＝破口附近）
+const vg = attribute('aC', 'vec3').sub(VO.xyz).mul(VO.w), vl = max(VI.x.sub(1), 0.0), near = carveAt(vg, vl).w.add(...[[2, 0], [-2, 0], [0, 2], [0, -2]].map(([a, b]) => carveAt(vg.add(vec3(a, 0, b)), vl).x));   // 自己在破口附近，或前後左右兩格內有缺口
+    m.positionNode = select(VI.x.greaterThan(0.5).and(near.greaterThan(0.004)), W.TSL.positionLocal, vec3(0.0)); }
   m.maskNode = Fn(() => {   // 碎塊只留斷口這一側的骨架（clip：每個斷口兩位元，1＝留正面、2＝留背面）
     const ok = I.x.greaterThan(0.5).and(C.z.greaterThan(0.03)).and(C.x.lessThan(0.004).or(e.lessThan(0.0))).and(I.w.lessThan(0.5).or(clamp(d.sub(2), 0, 1).mul(1.2).lessThan(vc.y.add(0.05)))).toVar();
     If(clip.greaterThan(0.5), () => { let c = floor(clip.add(0.5)); for (let i = 0; i < 3; i++) { const q = floor(c.div(4)), b = c.sub(q.mul(4)); c = q; const A = textureLoad(HDMG.tex, ivec2(int(16 + i * 2), R.row), int(0)), B = textureLoad(HDMG.tex, ivec2(int(17 + i * 2), R.row), int(0)), s = dot(p.sub(A.xyz), B.yzw).mul(O.w); ok.assign(ok.and(b.lessThan(0.5).or(select(b.lessThan(1.5), s.greaterThan(0.0), s.lessThan(0.0))))); } });

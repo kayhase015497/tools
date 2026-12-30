@@ -51,3 +51,18 @@ function cabinLight(q) {
   // 座艙頂與地板會擋光：陽光從機腹方向來時漸暗
   cockKey.intensity = 2.1 * Math.PI * clamp(0.55 + _sl.y * 1.1 + Math.max(0, _sl.z) * 0.35, 0, 1);
 }
+
+/* v3 build 92：座艙遮板。座艙是另外畫好再疊上去的，它後面的星空、船、煙火原本照畫不誤，等於畫了兩次。
+ * 這裡把座艙本體（同一份網格）先在戰場裡畫成黑色，顯示卡就會自動跳過被擋住的像素。整組以鏡頭為中心放大 12 倍：透視下輪廓完全一樣，只是移到近平面之後 */
+const COCKMASK = { g: null, on: true, s: 12 };
+function cockMaskBuild() {
+  let root = null; cockScene.traverse((o) => { if (!root && o.name === 'Root' && o.children.some((c) => /^Root_c_paint/.test(c.name))) root = o; }); if (!root) return; const P = [[], []], v = new THREE.Vector3(), M = new THREE.Matrix4(), inv = root.matrixWorld.clone().invert();
+  for (const m of root.children) { if (!m.isMesh || !/^Root_/.test(m.name) || m.material.transparent) continue; const g = m.geometry, a = g.attributes.position, I = g.index, n = I ? I.count : a.count, O = P[m.material.side === THREE.DoubleSide ? 1 : 0]; M.multiplyMatrices(inv, m.matrixWorld); for (let i = 0; i < n; i++) { v.fromBufferAttribute(a, I ? I.getX(i) : i).applyMatrix4(M); O.push(v.x, v.y, v.z); } }
+  const G_ = COCKMASK.g = new THREE.Group(); G_.name = 'cockmask'; G_.matrixAutoUpdate = false; COCKMASK.root = root; P.forEach((o, i) => { if (!o.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(o), 3)); const mt = new THREE.MeshBasicMaterial({ color: 0, fog: false, side: i ? THREE.DoubleSide : THREE.FrontSide }), me = new THREE.Mesh(g, mt); me.name = 'cockmask'; me.frustumCulled = false; me.renderOrder = -100; me.matrixAutoUpdate = false; G_.add(me); }); scene.add(G_);
+}
+const _cmS = new THREE.Matrix4();
+function cockMaskUpdate(vis) {   // render() 之前呼叫：鏡頭已經定位
+  const on = vis && COCKMASK.on && !LAUNCH.on && !WALK.on && !DYING.on; if (!on) { if (COCKMASK.g) COCKMASK.g.visible = false; return; }
+  if (!COCKMASK.g) { cockScene.updateMatrixWorld(); cockMaskBuild(); if (!COCKMASK.g) { COCKMASK.on = false; return; } }
+  const g = COCKMASK.g; g.visible = COCKMASK.root.visible; camera.updateMatrixWorld(); cockCam.updateMatrixWorld(); COCKMASK.root.updateWorldMatrix(true, false); const k = COCKMASK.s; g.matrix.copy(camera.matrixWorld).multiply(_cmS.makeScale(k, k, k)).multiply(cockCam.matrixWorldInverse).multiply(COCKMASK.root.matrixWorld); g.matrixWorldNeedsUpdate = true;
+}
