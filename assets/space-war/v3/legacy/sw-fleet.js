@@ -84,9 +84,15 @@
       g.setIndex(new THREE.BufferAttribute(I, 1)); return [{ geometry: g, material: m }];
     }).flat();
   }
+  /* 骨架每一片的中心（同一片的頂點共用），頂點著色器用它決定整片要不要畫 */
+  function quadCenters(g) {
+    const P = g.attributes.position, I = g.index, n = P.count, r = new Int32Array(n).map((_, i) => i), f = (i) => { while (r[i] !== i) { r[i] = r[r[i]]; i = r[i]; } return i; }; for (let i = 0; i < I.count; i += 3) { const a = f(I.getX(i)); r[f(I.getX(i + 1))] = a; r[f(I.getX(i + 2))] = a; }
+    const c = new Float32Array(n * 4), o = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const k = f(i) * 4; c[k] += P.getX(i); c[k + 1] += P.getY(i); c[k + 2] += P.getZ(i); c[k + 3]++; } for (let i = 0; i < n; i++) { const k = f(i) * 4; for (let j = 0; j < 3; j++) o[i * 3 + j] = c[k + j] / c[k + 3]; } g.setAttribute('aC', new THREE.BufferAttribute(o, 3));
+  }
+  const _fr = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sp = new THREE.Sphere();
   function create(opts) {
     const scene = opts.scene, assets = opts.assets;
-    const fleet = { kinds: {} }, _o = new THREE.Vector3();
+    const fleet = { kinds: {}, cull: true, culled: 0 }, _o = new THREE.Vector3();
     const dmgFx = !!opts.damageFx;
     /* 艦體損傷（僅統一版）：每個實例一個 aDmg＝損傷＋彈孔紀錄的列號（sw-damage.js），著色在 engine/hull-damage.js */
     function damageMaterial(m) { if (m.isNodeMaterial) window.SW2.nodes.damageize(m); }
@@ -98,7 +104,7 @@
       const dmgAttr = dmgFx ? new THREE.InstancedBufferAttribute(new Float32Array(cap), 1).setUsage(THREE.DynamicDrawUsage) : null;
       if (dmgFx) a.parts.forEach((p) => p.geometry.setAttribute('aDmg', dmgAttr));   // 斷片（sw-breakup.js）靠這個屬性判斷要不要燒焦
       /* v3 build 89：受損版（挖空＋雙面＋內部骨架）另外一組實例，完好的艦完全不受影響 */
-      const cutOn = dmgFx && opts.struct && opts.struct.json && opts.struct.json[KEYS[kind]] && a.parts.some((p) => p.material.isNodeMaterial), CC = 72; if (cutOn) a.parts.forEach((p) => { const m = p.material; if (!m.__cut) { m.__cut = m.clone(); m.__cut.name = m.name; window.SW2.nodes.damageize(m.__cut, kind === 'whale' ? 'front' : true); } });
+      const cutOn = dmgFx && opts.struct && opts.struct.json && opts.struct.json[KEYS[kind]] && a.parts.some((p) => p.material.isNodeMaterial), CC = 72; if (cutOn) a.parts.forEach((p) => { const m = p.material; if (!m.__cut) { m.__cut = m.clone(); m.__cut.name = m.name; window.SW2.nodes.damageize(m.__cut, { front: kind === 'whale' }); m.__cutFar = m.clone(); m.__cutFar.name = m.name; window.SW2.nodes.damageize(m.__cutFar, { front: true, far: true }); } });
       const cutSet = (list) => { const A = new THREE.InstancedBufferAttribute(new Float32Array(CC * 16), 16).setUsage(THREE.DynamicDrawUsage), B = new THREE.InstancedBufferAttribute(new Float32Array(CC), 1).setUsage(THREE.DynamicDrawUsage); return { attr: A, dmg: B, n: 0, cap: CC, meshes: list.map(([g, m]) => { const q = new THREE.BufferGeometry(); for (const n in g.attributes) if (n !== 'aDmg') q.setAttribute(n, g.attributes[n]); q.setIndex(g.index); q.setAttribute('aDmg', B); const im = new THREE.InstancedMesh(q, m, CC); im.instanceMatrix = A; im.matrixAutoUpdate = false; im.frustumCulled = false; im.count = 0; im.visible = false; scene.add(im); return im; }) }; };
       const meshes = mergeParts(a.parts, (p) => p.material).map((p) => {
         const m = p.material; if (dmgFx) { p.geometry.setAttribute('aDmg', dmgAttr); damageMaterial(m); }
@@ -123,7 +129,7 @@
         });
         lod = { attr: la, dmg: ld, meshes: lm, n: 0, far2: LOD_FAR[kind] * LOD_FAR[kind] };
       }
-      let cut = null; if (cutOn) { const cm = (L) => L.map((im) => [im.geometry, im.material.__cut || im.material]), gm = opts.struct.guts[KEYS[kind]], len = opts.struct.json[KEYS[kind]].len; cut = { hi: cutSet(cm(meshes)), lo: lod && cutSet(cm(lod.meshes)), guts: null, warm: 40 }; if (gm) { const g = gm.geometry.clone(), k = a.size.z / len; g.applyMatrix4(gm.matrixWorld); g.scale(k, k, k); cut.gutGeo = g; cut.guts = cutSet([[g, opts.struct.mat]]); } }
+      let cut = null; if (cutOn) { const cm = (L, k) => L.map((im) => [im.geometry, im.material[k] || im.material]), gm = opts.struct.guts[KEYS[kind]], len = opts.struct.json[KEYS[kind]].len; cut = { hi: cutSet(cm(meshes, '__cut')), lo: lod && cutSet(cm(lod.meshes, '__cutFar')), guts: null, warm: 40 }; if (gm) { const g = gm.geometry.clone(), k = a.size.z / len; g.applyMatrix4(gm.matrixWorld); g.scale(k, k, k); quadCenters(g); cut.gutGeo = g; cut.guts = cutSet([[g, opts.struct.mat]]); } }
       fleet.kinds[kind] = { cut, lod, cap, attr, dmg: dmgAttr, meshes, n: 0, anchors: a.anchors, engines, guns, length: a.length, size: a.size };
     });
 
@@ -151,18 +157,21 @@
       const ks = fleet.kinds, cm0 = window.__lodCam; let ne = 0, nr = 0;
       for (const k in ks) { ks[k].n = 0; if (ks[k].lod) ks[k].lod.n = 0; const c = ks[k].cut; if (c) { c.hi.n = 0; if (c.lo) c.lo.n = 0; if (c.guts) c.guts.n = 0; if (c.warm > 0 && cm0) { c.warm--; for (const q of [c.hi, c.lo, c.guts]) if (q) { const e = cm0.matrixWorld.elements; writeQuat(q.attr.array, 0, e[12] - e[8] * 50, e[13] - e[9] * 50, e[14] - e[10] * 50, 0, 0, 0, 1, 1e-5); q.dmg.array[0] = 0; q.n = 1; } } } }   // 開場先各畫一次（縮到看不見），著色器先編好
       const cm = window.__lodCam, zoom = cm ? Math.pow(1 / (window.__lodK || 1), 2) * Math.pow(Math.tan(cm.fov * Math.PI / 360) / Math.tan(55 * Math.PI / 360), 2) : 1;
+      /* build 92：視野剔除。InstancedMesh 一整批共用一個外框，引擎不會替個別的船剔除，背後的船也會整艘送進顯示卡；這裡自己逐艘判斷。開陰影時，會把影子投進畫面的近處船隻保留 */
+      if (cm) { cm.updateMatrixWorld(); _fr.setFromProjectionMatrix(_pm.multiplyMatrices(cm.projectionMatrix, cm.matrixWorldInverse), cm.coordinateSystem, cm.reversedDepth); } const shK = cm && typeof knobs !== 'undefined' && knobs.shadow, cull = fleet.cull; fleet.culled = 0;
       const proc = (ships) => {
         for (let i = 0; i < ships.length; i++) {
           const s = ships[i]; if (s.dead || s.hidden) continue;
-          let K = ks[s.kind]; if (!K) continue;
+          let K = ks[s.kind]; if (!K) continue; let seen = true;
+          if (cm && cull) { _sp.center.set(s.x, s.y, s.z); _sp.radius = K.length * .75 * (s.scale || 1) + 5; seen = _fr.intersectsSphere(_sp) || (shK && Math.abs(s.x - cm.position.x) + Math.abs(s.y - cm.position.y) + Math.abs(s.z - cm.position.z) < 5200); if (!seen) fleet.culled++; }
           if (K.lod && cm && !s.q) { const dx = s.x - cm.position.x, dy = s.y - cm.position.y, dz = s.z - cm.position.z; if ((dx * dx + dy * dy + dz * dz) * zoom > K.lod.far2) K = K.lod; }
-          const full = ks[s.kind], C = s.st && full.cut; let gd = 1e30; if (C && C.hi.n < C.hi.cap) { if (cm) gd = ((s.x - cm.position.x) ** 2 + (s.y - cm.position.y) ** 2 + (s.z - cm.position.z) ** 2) * zoom; K = C.lo && gd > full.lod.far2 && C.lo.n < C.lo.cap ? C.lo : C.hi; }
+          const full = ks[s.kind]; let C = s.st && full.cut, gd = 1e30; if (C && !s.isDebris && s.st.lost === 0 && cm && ((s.x - cm.position.x) ** 2 + (s.y - cm.position.y) ** 2 + (s.z - cm.position.z) ** 2) * zoom > 2.6e6) C = null; /* 只被磨到表面的船，1.6 公里外看不出差別，用一般材質 */ if (C && C.hi.n < C.hi.cap) { if (cm) gd = ((s.x - cm.position.x) ** 2 + (s.y - cm.position.y) ** 2 + (s.z - cm.position.z) ** 2) * zoom; K = C.lo && gd > full.lod.far2 && C.lo.n < C.lo.cap ? C.lo : C.hi; }
           if (K.n >= (K.cap || full.cap)) continue;
           const sc = s.scale || 1;
           if (s.q) writeQuat(K.attr.array, K.n * 16, s.x, s.y, s.z, s.q.x, s.q.y, s.q.z, s.q.w, sc); else writeMat(K.attr.array, K.n * 16, s.x, s.y, s.z, s.h, s.p, s.roll || 0, (s.sx || 1) * sc, sc, sc);
           if (K.dmg) K.dmg.array[K.n] = window.SWDamage.pack(s);
-          if (C && C.guts && gd < 2.5e7 && C.guts.n < C.guts.cap) { const U = C.guts; U.attr.array.set(K.attr.array.subarray(K.n * 16, K.n * 16 + 16), U.n * 16); U.dmg.array[U.n++] = K.dmg.array[K.n]; }
-          K.n++; if (s.isDebris) continue;
+          if (seen && C && C.guts && (s.isDebris || s.st.sites.length) && gd < 1.6e7 && C.guts.n < C.guts.cap) { const U = C.guts; U.attr.array.set(K.attr.array.subarray(K.n * 16, K.n * 16 + 16), U.n * 16); U.dmg.array[U.n++] = K.dmg.array[K.n]; }
+          if (seen) K.n++; if (s.isDebris) continue;
           const en = ENGINE[s.kind];
           if (en && en[0] > 0 && full.engines.length) {
             for (let e = 0; e < full.engines.length && ne < EN; e++) {
