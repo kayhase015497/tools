@@ -55,7 +55,7 @@ for (const f of files) {
   let s = rd(path.join(v3set.has(f) ? path.join(V3, 'legacy') : path.join(SW, 'v2/legacy'), f + '.js')); for (const [a, b] of P) s = s.split(a).join(b);
   if (f === 'sw-ax') s = swap(swap(swap(s, "'../assets/space-war/'", "'./g/'"), "'v3/tex/'", "'tex/'"), "'models/pack/", "'models/");   // 聯軍艦共用貼圖與斷面
   if (f === 'battle-main') s = swap(s, "'../assets/space-war/v3/music/eyes-in-the-void.mp3'", BGM ? "'./g/bgm.mp3'" : 'null');   // 蟲群配樂 3.7 MB：Toy 不放（使用者 2026-12-31 指定，空間留給語音），沿用主題曲
-  if (f === 'sw-swarm') s = swap(s, /  for \(const l in STR\) if \(STR\[l\]\.legal\) STR\[l\]\.legal \+= .*\n/, '');   // 沒放這首，就不列它的版權說明
+  if (f === 'sw-swarm') s = s.replace(/  for \(const l in STR\) if \(STR\[l\]\.legal\) STR\[l\]\.legal \+= .*\n/, '');   // 沒放這首，就不列它的版權說明
   if (f === 'battle-main') s = swap(s, "'../assets/irontomb-bgm.mp3'", BGM ? "'./g/bgm.mp3'" : 'null');   // 官方原聲不放進上傳包
   if (!BGM) s = s.replace(/<b>M<\/b> [^<']*?[　・·]\s*(?=<b>)/g, '')
   if (f === 'sw-settings' && !BGM) s = swap(s, "['music', 'volMusic'], ", '');
