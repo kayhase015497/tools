@@ -1,6 +1,6 @@
 /* 虛擬幾何建置（Godot build 51）：GLB → 叢集 DAG
  *   npm i @gltf-transform/core @gltf-transform/extensions meshoptimizer
- *   node build_vgeo.mjs <輸出.vg> 名稱=檔案.glb …（名稱=檔案.glb#節點：只取那個節點底下的網格，例：機庫的 Bay）
+ *   node build_vgeo.mjs <輸出.vg> [--base=舊檔.vg] 名稱=檔案.glb …（名稱=檔案.glb#節點：只取那個節點底下的網格，例：機庫的 Bay）
  * 每個材質一棵 DAG：把網格切成 ≤128 三角形的叢集 → 相鄰 8 個成一群 → 鎖住群的外緣、簡化一半 → 重新切叢集，反覆到只剩一兩個。
  * 群的外緣鎖住，所以相鄰的群可以各用不同細節而沒有裂縫；每個叢集記錄自己與父層的誤差球，執行時各自判斷要不要畫。
  *
@@ -31,6 +31,10 @@ function dag(I, P, A, AN, base) {   // → 叢集清單
     level = next; if (++depth > 16) { for (const c of level) done.push({ ...c, pb: c.b, pe: 1e9, depth }); break; }
   }
   return done;
+}
+if (args[0]?.startsWith('--base=')) {   // 保留既有檔案裡的其他模型，只重建指定的幾個：--base=舊檔.vg
+  const f = fs.readFileSync(args.shift().slice(7)), hl = f.readUInt32LE(0), h = JSON.parse(f.subarray(4, 4 + hl)), names = new Set(args.map((a) => a.split('=')[0])); let o = 4 + hl; const [v, k, c] = h.z.map((z) => { const b = zlib.zstdDecompressSync(f.subarray(o, o += z)); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); });
+  for (const [n, m] of Object.entries(h.models)) { if (names.has(n)) continue; const mp = new Map(); for (const s of m.surfaces) { const first = CL.length / 20; for (let i = s.first; i < s.first + s.count; i++) { const q = Array.from(c.subarray(i * 20, i * 20 + 20)), st = q[18], t = q[19] * 3; q[18] = nk; for (let j = st; j < st + t; j++) { let w = mp.get(k[j]); if (w === undefined) { w = nv++; mp.set(k[j], w); for (let z = 0; z < 8; z++) V.push(v[k[j] * 8 + z]); } K.push(w); nk++; } for (const z of q) CL.push(z); } s.first = first; } models[n] = m; }
 }
 for (const a of args) {
   const [name, src] = a.split('='), [file, only] = src.split('#'), d = await io.read(file), byMat = new Map(); let T0 = 0;

@@ -96,7 +96,7 @@ func _draw_all() -> void:
 		draw_rect(Rect2(vp.x - 330, 58, 320, 8), Color(0, 0, 0, 0.5))
 		draw_rect(Rect2(vp.x - 330, 58, 320.0 * bf, 8), Color(1.0, 0.3, 0.4))
 	var fps := Engine.get_frames_per_second()
-	_txt(Vector2(vp.x - 520, 22), ("GODOT build %d   FPS %d   " + UIText.t("ALLIES %d   LEGION %d   KILLS %d   WAVE %d", battle.lang)) % [battle.BUILD, fps, battle.allies.size(), battle.enemies.size(), battle.kills, battle.wave], 14, Color(0.7, 0.95, 0.9, 0.9), HORIZONTAL_ALIGNMENT_RIGHT, 510.0)
+	_txt(Vector2(vp.x - 520, 22), ("GODOT build %d   FPS %d   " + UIText.t("ALLIES %d   LEGION %d   KILLS %d   WAVE %d" if battle.swarm == null else "ALLIES %d   SWARM %d   KILLS %d   WAVE %d", battle.lang)) % [battle.BUILD, fps, battle.allies.size(), _foes(), battle.kills, battle.wave], 14, Color(0.7, 0.95, 0.9, 0.9), HORIZONTAL_ALIGNMENT_RIGHT, 510.0)
 	_draw_feed(false)
 	# 按鍵提示
 	_txt(Vector2(24, vp.y - 14), "Mouse steer  W/S throttle  Q/E roll  A/D/R/F strafe  Shift boost  X stop  LMB fire  RMB missile  T lock  Y next  U AWACS tgt  C focus  G charge  V cam  Z assist  N radar  Esc pause", 12, Color(0.6, 0.8, 0.8, 0.7))
@@ -113,7 +113,7 @@ func _draw_commander() -> void:
 		_txt(Vector2(vp.x - 330, 52), "IRONTOMB", 13, Color(1.0, 0.45, 0.55), HORIZONTAL_ALIGNMENT_RIGHT, 320.0)
 		draw_rect(Rect2(vp.x - 330, 58, 320, 8), Color(0, 0, 0, 0.5))
 		draw_rect(Rect2(vp.x - 330, 58, 320.0 * bf, 8), Color(1.0, 0.3, 0.4))
-	_txt(Vector2(vp.x - 520, 22), ("GODOT build %d   FPS %d   " + UIText.t("SHIPS %d   LEGION %d   KILLS %d   SELECTED %d", battle.lang)) % [battle.BUILD, Engine.get_frames_per_second(), battle.allies.size(), battle.enemies.size(), battle.kills, battle.selected.size()], 14, Color(0.7, 0.95, 0.9, 0.9), HORIZONTAL_ALIGNMENT_RIGHT, 510.0)
+	_txt(Vector2(vp.x - 520, 22), ("GODOT build %d   FPS %d   " + UIText.t("SHIPS %d   LEGION %d   KILLS %d   SELECTED %d" if battle.swarm == null else "SHIPS %d   SWARM %d   KILLS %d   SELECTED %d", battle.lang)) % [battle.BUILD, Engine.get_frames_per_second(), battle.allies.size(), _foes(), battle.kills, battle.selected.size()], 14, Color(0.7, 0.95, 0.9, 0.9), HORIZONTAL_ALIGNMENT_RIGHT, 510.0)
 	_draw_cmd_3d(cam, vp)
 	ch.note_only(Vector2(vp.x * .5, vp.y - 120.0))
 	# 選取環
@@ -188,7 +188,7 @@ func _draw_gunner() -> void:
 	var vp := size
 	ch.gunner()
 	ch.note_only(Vector2(vp.x * .5, vp.y * .5 - 172.0 * ch.u))
-	_txt(Vector2(vp.x - 520, 22), ("GODOT build %d   FPS %d   " + UIText.t("LEGION %d   KILLS %d", battle.lang)) % [battle.BUILD, Engine.get_frames_per_second(), battle.enemies.size(), battle.kills], 14, Color(0.7, 0.95, 0.9, 0.9), HORIZONTAL_ALIGNMENT_RIGHT, 510.0)
+	_txt(Vector2(vp.x - 520, 22), ("GODOT build %d   FPS %d   " + UIText.t("LEGION %d   KILLS %d" if battle.swarm == null else "SWARM %d   KILLS %d", battle.lang)) % [battle.BUILD, Engine.get_frames_per_second(), _foes(), battle.kills], 14, Color(0.7, 0.95, 0.9, 0.9), HORIZONTAL_ALIGNMENT_RIGHT, 510.0)
 	_txt(Vector2(vp.x * 0.5 - 450, vp.y - 24), "Mouse: aim   LMB: beams + cannons   RMB: missiles   Wheel: zoom   Q/E: switch ship   Tab: pilot   Esc: pause", 12, Color(0.6, 0.8, 0.8, 0.8), HORIZONTAL_ALIGNMENT_CENTER, 900.0)
 	_draw_feed(false)
 
@@ -297,6 +297,39 @@ const FEED_GOLD := Color("ffd98a")
 const FEED_RED := Color("ff4466")
 const FEED_GREEN := Color("7dffb0")
 const FEED_AMBER := Color("ffb04a")
+func _foes() -> int:
+	return battle.enemies.size() if battle.swarm == null else battle.swarm.count()
+
+## 蟲群任務面板（Build 100）：剩餘數量與上限、下一波倒數、王蟲血條與繁殖倒數
+func _swarm_panel() -> void:
+	if battle.swarm == null:
+		return
+	_fonts()
+	var sw: SwarmFx = battle.swarm
+	var w := clampf(size.x * .2, 230.0, 320.0)
+	var x := size.x - w - 10.0
+	var f := clampf(float(sw.count()) / sw.cap, 0.0, 1.0)
+	var hot := f > .6
+	var c := Color(1.0, 0.32, 0.36) if hot else Color(0.95, 0.5, 0.75)
+	draw_string(_mono_b, Vector2(x, 50), UIText.t("SWARM", battle.lang) + "  %d" % sw.count(), HORIZONTAL_ALIGNMENT_LEFT, w, 13, c)
+	var nx := UIText.t("NEXT WAVE", battle.lang) + "  %02d" % maxi(0, int(battle.next_wave - battle.gt))
+	draw_string(_mono, Vector2(x, 50), nx, HORIZONTAL_ALIGNMENT_RIGHT, w, 12, Color(0.75, 0.85, 0.95, 0.85))
+	draw_rect(Rect2(x, 55, w, 5), Color(0, 0, 0, 0.5))
+	draw_rect(Rect2(x, 55, w * f, 5), c)
+	var k = battle.king
+	if k != null and not k.dead:
+		var bw := minf(size.x * .33, 620.0)
+		var bx := (size.x - bw) * .5
+		var by := 74.0
+		var ck := Color(0.25, 0.7, 1.0)
+		draw_string(_mono_b, Vector2(bx, by), UIText.t("STARCRUSHER SWARM KING · SKARACABAZ", battle.lang), HORIZONTAL_ALIGNMENT_LEFT, bw, 13, ck)
+		draw_string(_mono, Vector2(bx, by), UIText.t("BREEDING", battle.lang) + "  %d" % maxi(0, int(sw.breed_t)), HORIZONTAL_ALIGNMENT_RIGHT, bw, 11, Color(ck, 0.8))
+		draw_rect(Rect2(bx, by + 6, bw, 9), Color(0, 0, 0, 0.55))
+		draw_rect(Rect2(bx, by + 6, bw * clampf(k.hp / k.hp_max, 0, 1), 9), ck)
+		draw_rect(Rect2(bx, by + 16, bw * clampf(k.sh / maxf(k.sh_max, 1.0), 0, 1), 3), Color(0.8, 0.92, 1.0))
+		if sw.act != "":
+			draw_string(_mono_b, Vector2(bx, by + 36), {"beam": UIText.t("⚠ BEAM CHARGING", battle.lang), "spear": UIText.t("⚠ LIGHT SPEARS", battle.lang), "kami": UIText.t("⚠ SUICIDE SWARM", battle.lang), "bomb": UIText.t("⚠ CRYSTAL CORE", battle.lang)}[sw.act], HORIZONTAL_ALIGNMENT_CENTER, bw, 14, Color(1.0, 0.75, 0.3, 0.6 + 0.4 * sin(battle.gt * 12.0)))
+
 var _mono: Font = null
 var _mono_b: Font = null
 
@@ -322,6 +355,7 @@ func _wrap_h(text: String, font: Font, fs: int, w: float) -> float:
 
 func _draw_feed(commander: bool) -> void:
 	_fonts()
+	_swarm_panel()
 	var vp := size
 	var k := clampf(minf(vp.x, vp.y) / 720.0, 0.8, 1.4)
 	var lw: float = minf(vp.x * 0.4, 400.0 * k)

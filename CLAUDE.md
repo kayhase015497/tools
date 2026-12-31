@@ -85,6 +85,7 @@ tools/
 - **下機走路的步態**（build 87）：鏡頭、手臂、雙腿、腳步聲都由 `sw-gait.js`／`gait.gd` 的同一個相位推出，兩邊公式要一起改；改完跑 `gait.js --dump <檔>` 與 `godot/tools/gait_parity.gd`。身體模型 `build_walker.py`（關節高度與步態常數要一致）。
 - **防空快砲的甩動只能來自追瞄**（使用者 2026-12-26 指定）：砲塔慣性＋轉速上限，戰機急轉、掠過、換目標時自然拉出弧線；不要另外加亂甩。改砲塔參數後要重新對齊命中量，不可偷偷改變難度。
 - **會戰模式的聯軍增援**（build 97，使用者 2026-12-31 指定）：直接折躍到黑塔空間站或仙舟無畏級身邊（`_rally_point`／`rallyPoint`），不可再去螺絲星（太遠，趕不到戰場）；自由與故事模式維持原樣。使用者回報巡洋艦掉得比以前快、連輸三場，但指定**先不要調數值**，等試玩新進場方式再說。整場戰況模擬：`tools-src/godot/perf/war.gd`（環境變數 SD＝種子）。
+- **蟲群任務**（build 100，使用者 2026-12-31 指定，規則與現況見 `docs/space-war/SWARM-PLAN.md`）：選單第四個模式 `swarm`，場景沿用會戰（判斷場景用 `clashy()`，不要只寫 `game_mode == "clash"`）。規則在 `swarm.hpp`，網頁是 `legacy/sw-swarm.js`，兩邊一起改；平衡參數是 `swarm.gd` 的 `t_*`，改完跑 `perf/swarm_war.gd`。蟲不在 `enemies` 裡，要當目標時用 `swarm.ref_of(編號)` 拿替身。王蟲藍色、不可改紫。官方參考圖不可提交進公開 repo。
 - **戰鬥體驗以網頁 v2 為標準**（使用者 2026-12-26 指定）：敵軍密度、手感要與 v2 相當。改敵軍數量、防空火力、AI 或平衡後，用 `tools-src/test/space-war/presence.js` 對照 v2／v3；難度問題不要靠減少敵軍來解。
 - 分工：Claude 自行實作、驗證、合併，使用者只負責試玩並回饋（記在 `docs/space-war/FEEDBACK-CHECKLIST.md`）；版號看 F3 面板的 `v3 build N`（Godot 看 HUD 右上）。
 - 網頁 v3 改模型後要重新打包：`tools-src/pack/pack_glb.mjs` → `models/pack/`；改材質後跑 `tools-src/test/space-war/wgsl.js` 驗證 WebGPU。改實例化或資料上傳後跑 `gpu-sync.js`（bad 要全空）。

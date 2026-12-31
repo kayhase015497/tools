@@ -775,6 +775,11 @@ func pilot() -> void:
 		pool = []
 		for i in b.core.around(pos, 1, maxf(float(ST["mkd"]) * 1.6, float(ST["thr"]))):
 			pool.append(b.core_ships[i])
+		if b.swarm != null:   # 蟲群：只標眼前最近的幾隻，其餘看雷達
+			for id in b.core.swarm_near(pos + fwd * 260.0, 1500.0, 9):
+				var bg = b.swarm.ref_of(id)
+				if bg != null:
+					pool.append(bg)
 		if P["suggest"] != null and not P["suggest"].dead and not pool.has(P["suggest"]):
 			pool.append(P["suggest"])
 	for e in pool:

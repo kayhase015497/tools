@@ -185,7 +185,7 @@ func _build_menu() -> void:
 	vb.add_child(ml)
 	var bgm := ButtonGroup.new()
 	var mb := {}
-	for id in ["script", "free", "clash"]:
+	for id in ["script", "free", "clash", "swarm"]:
 		var b := Button.new()
 		b.toggle_mode = true
 		b.button_group = bgm
@@ -359,13 +359,13 @@ func _refresh_text() -> void:
 	var tp := str(S("title")).replace("・", "·").split("·")
 	lbl["title"].text = tp[0].strip_edges()
 	var bf := _bold()
-	for c in [lbl["title"], lbl["go"], groups["mode"]["script"][1], groups["mode"]["free"][1], groups["mode"]["clash"][1]]:
+	for c in [lbl["title"], lbl["go"], groups["mode"]["script"][1], groups["mode"]["free"][1], groups["mode"]["clash"][1], groups["mode"]["swarm"][1]]:
 		(c as Control).add_theme_font_override("font", bf)
 	(groups["mode"][sel_mode][0] as Button).button_pressed = true
 	(lang_btns[sel_lang] as Button).button_pressed = true
 	lbl["title2"].text = tp[1].strip_edges() if tp.size() > 1 else ""
 	lbl["sub"].text = S("sub")
-	for m in [["script", "hintScript"], ["free", "hintFree"], ["clash", "hintClash"]]:
+	for m in [["script", "hintScript"], ["free", "hintFree"], ["clash", "hintClash"], ["swarm", "hintSwarm"]]:
 		var a: Array = groups["mode"][m[0]]
 		(a[1] as Label).text = str(S(m[0]))
 		(a[2] as Label).text = str(S(m[1]))

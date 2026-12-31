@@ -310,6 +310,11 @@ func _convert_materials(mesh: Mesh, kind: String = "") -> void:
 				mesh.surface_set_material(si, ax)
 				_hull_by_name[ax.resource_name] = ax
 				continue
+			if bm.resource_name.begins_with("king_"):   # Build 100：碎星王蟲
+				var kmt := SwarmFx.king_mat(bm.resource_name)
+				mesh.surface_set_material(si, kmt)
+				_hull_by_name[kmt.resource_name] = kmt
+				continue
 			if bm.resource_name == "v3_glass":   # Build 37：城市穹頂玻璃
 				var gm := ShaderMaterial.new()
 				gm.shader = load("res://shaders/dome_glass.gdshader")

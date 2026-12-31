@@ -26,6 +26,8 @@ vec4 carve_tile(vec2 zx, float q, float layer) { float r = floor(q / 4.0 + 0.01)
 vec4 carve_at(vec3 g, float layer) { float y = clamp(g.y - 0.5, 0.0, 18.999), y0 = floor(y); vec2 zx = vec2(clamp(g.z, 0.5, 55.5), clamp(g.x, 0.5, 31.5)); return mix(carve_tile(zx, y0, layer), carve_tile(zx, y0 + 1.0, layer), y - y0); }
 // 缺口距離（格；正＝已經炸掉）：鋼板一塊一塊缺，再加撕裂邊
 float tear_at(vec3 g, float f, sampler2D det, float L, float amp) { return (f - 0.5) * 3.0 + ((h3(floor(g * vec3(1.9, 2.6, 1.5) + 40.0)) - 0.5) + (h3(floor(g * vec3(5.3, 6.1, 4.3) + 90.0)) - 0.5) * 0.24 + (textureLod(det, g.xz * 0.31 + g.y * 0.23, L).a - 0.5) * 0.4) * amp; }
+// 王蟲的甲殼：不是鋼板，撕裂邊是平滑彎曲的鋸齒弧，沒有方塊
+float tear_bio(vec3 g, float f, sampler2D det, float L) { float w = sin(g.x * 2.3 + sin(g.z * 1.9 + g.y * 1.1) * 1.4) * sin(g.y * 2.7 + sin(g.x * 1.3) * 1.6); float sp = abs(fract(g.x * 0.9 + g.y * 0.7 + w * 0.5) - 0.5) * 2.0; return (f - 0.5) * 3.0 + w * 0.32 + (sp - 0.5) * 0.30 + (textureLod(det, g.xy * 0.31 + g.z * 0.23, L).a - 0.5) * 0.22; }
 #endif
 
 // 每往內 1 單位深度，視線橫向移動多少（模型座標，無單位）。用螢幕導數求，不需要矩陣

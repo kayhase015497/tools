@@ -6,7 +6,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 98   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 100   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -36,6 +36,9 @@ const DEF := {
 	"moon":  {"side": 0, "name": "Screwllum Star", "hp": 780000.0, "shield": 150000.0, "spd": 4.0, "turn": 0.012, "rad": 3500.0, "range": 9500.0, "cd": 2.0, "boom": 40.0, "cls": "cap", "bubble": true, "flak_r": 5600.0,
 		"flak": {"cd": 0.14, "dmg": 100.0, "w": 3.0, "len": 90.0, "bs": 1100.0, "col": Color(0.35, 0.75, 1.0)}, "beam": {"cd": 2.4, "n": 6, "dmg": 1600.0, "w": 30.0, "col": Color(0.25, 0.6, 1.0)}},
 	"awacs": {"side": 0, "name": "IPC SID", "hp": 24000.0, "shield": 4500.0, "spd": 30.0, "turn": 0.14, "rad": 210.0, "boom": 6.0, "cls": "ship", "noGun": true},
+	"bug":   {"side": 1, "name": "Swarm", "hp": 100.0, "spd": 110.0, "rad": 9.0, "turn": 1.5, "boom": 0.5, "cls": "fgt"},
+	"king":  {"side": 1, "name": "Starcrusher Swarm King: Skaracabaz", "hp": 300000.0, "shield": 60000.0, "spd": 34.0, "turn": 0.075, "rad": 215.0, "range": 3400.0, "boom": 14.0, "cls": "cap"},
+	"orb":   {"side": 1, "name": "Crystal Core", "hp": 4500.0, "spd": 230.0, "rad": 46.0, "turn": 0.4, "range": 0.0, "boom": 3.5, "cls": "cap", "noGun": true},
 	"fly":   {"side": 1, "name": "Legion Fighter", "hp": 90.0, "spd": 112.0, "rad": 7.0, "turn": 1.5, "boom": 0.8, "cls": "fgt"},
 	"whale": {"side": 1, "name": "Legion Carrier", "hp": 30000.0, "shield": 6000.0, "spd": 20.0, "turn": 0.08, "rad": 170.0, "range": 1700.0, "boom": 9.0, "cls": "cap",
 		"flak": {"cd": 0.6, "dmg": 45.0, "w": 1.8, "len": 50.0, "bs": 800.0, "col": Color(0.62, 0.22, 1.0)}, "beam": {"cd": 3.2, "n": 1, "dmg": 500.0, "w": 14.0, "col": Color(0.65, 0.2, 1.0)},
@@ -45,7 +48,7 @@ const DEF := {
 const KMODEL := {
 	"frig": ["frigate", 85.5, "frigate", 320], "cruis": ["cruiser", 231.0, "cruiser", 160], "cap": ["ipc_sid", 1040.0, "ipc_sid", 24],
 	"hss": ["hss", 2040.0, "hss", 3], "xzd": ["xzd", 2720.0, "", 3], "ipc": ["ipc", 264.0, "ipc", 160], "moon": ["moon", 7000.0, "", 1],
-	"whale": ["whale", 378.0, "whale", 90], "fgt": ["fighter", 14.0, "", 480], "ifgt": ["ipc_fighter", 14.0, "", 480], "fly": ["butterfly", 12.0, "", 700], "awacs": ["ipc_sid", 264.0, "ipc_sid", 8],
+	"king": ["king", 340.0, "king", 2], "whale": ["whale", 378.0, "whale", 90], "fgt": ["fighter", 14.0, "", 480], "ifgt": ["ipc_fighter", 14.0, "", 480], "fly": ["butterfly", 12.0, "", 700], "awacs": ["ipc_sid", 264.0, "ipc_sid", 8],
 }
 const SHIP_KINDS := ["frig", "cruis", "ipc", "cap", "xzd", "hss", "moon", "awacs"]
 
@@ -90,6 +93,7 @@ class BShip:
 	var is_player := false
 	var is_orig := false
 	var is_tomb := false
+	var bug := false          # Build 100：蟲群裡某一隻的替身（swarm.gd 的 ref_of）
 	var spd := 0.0
 	var thr := 0.6
 	var bcd := -1.0
@@ -713,6 +717,16 @@ func gun_cycle(step: int) -> void:
 	i = (i + step + c.size()) % c.size() if i >= 0 else 0
 	_gun_man(c[i])
 
+func _gun_foes() -> Array:   # 砲手能瞄的目標：蟲群模式加上準星方向最近的 80 隻蟲
+	if swarm == null:
+		return enemies
+	var L: Array = enemies.duplicate()
+	for id in core.swarm_near(gun_cam_p + gun_dir * 900.0, 2400.0, 80):
+		var bg = swarm.ref_of(id)
+		if bg != null:
+			L.append(bg)
+	return L
+
 func _gun_tick(dt: float) -> void:
 	if gun_ship == null or gun_ship.dead:
 		var c := gun_candidates()
@@ -734,7 +748,7 @@ func _gun_tick(dt: float) -> void:
 	# 準星下的敵艦（角度容差隨目標大小）
 	var best: BShip = null
 	var bs := 1e9
-	for e in enemies:
+	for e in _gun_foes():
 		if e.dead:
 			continue
 		var v: Vector3 = e.pos - gun_cam_p
@@ -773,8 +787,8 @@ func _gun_tick(dt: float) -> void:
 		var mt: BShip = gun_tgt
 		if mt == null:   # 沒瞄到：自動鎖準星附近最大的艦
 			var bsc := 0.0
-			for e in enemies:
-				if e.dead or e.d["cls"] == "fgt":
+			for e in _gun_foes():
+				if e.dead or e.d["cls"] == "fgt" and not e.bug:
 					continue
 				var v2: Vector3 = e.pos - gun_cam_p
 				var dist2 := maxf(v2.length(), 1.0)
@@ -1145,6 +1159,9 @@ func _set_stage(tomb: bool, scen: bool) -> void:   # 鐵墓／會戰場景（行
 	if sky_mat != null:
 		sky_mat.set_shader_parameter("planet", 1.0 if scen else 0.0)
 
+func clashy() -> bool:   # 會戰場景（行星、沒有鐵墓、空間站是保護目標）：會戰與蟲群共用
+	return game_mode == "clash" or game_mode == "swarm"
+
 func start_game(mode_: String, lang_: String, voice_: String, role_: String = "pilot") -> void:
 	game_mode = mode_
 	lang = lang_
@@ -1154,7 +1171,7 @@ func start_game(mode_: String, lang_: String, voice_: String, role_: String = "p
 	enemy_hp = 0.8 if game_mode == "script" else (2.22 if game_mode == "clash" else 1.0)   # 會戰平衡與網頁 v3 CLASH_BAL 相同
 	enemy_dmg = 0.75 if game_mode == "script" else (2.63 if game_mode == "clash" else 1.0)
 	_menu_clear()
-	_set_stage(game_mode != "clash", game_mode == "clash")
+	_set_stage(not clashy(), clashy())
 	result = ""
 	_init_world()
 	if game_mode == "script":
@@ -1179,7 +1196,7 @@ func start_game(mode_: String, lang_: String, voice_: String, role_: String = "p
 		allies.erase(o_)
 		spawn_n += 1
 		launch.begin(int(opt.get("launch", 0)) == 0, o_.kind)
-	if game_mode == "clash" and cine.enabled() and ("--opening" in OS.get_cmdline_user_args() or not "--demo-cam" in OS.get_cmdline_user_args()):
+	if clashy() and cine.enabled() and ("--opening" in OS.get_cmdline_user_args() or not "--demo-cam" in OS.get_cmdline_user_args()):
 		var full_ := launch.on and launch.full
 		cine.clash_opening(func():
 			if launch.on:
@@ -1200,6 +1217,7 @@ const MENU_SC := {
 	"script": [Vector3(-1500, 1500, 11800), Vector3(-150, 2700, 0), 0.27, 42.0, Vector2(420, 160)],
 	"free": [Vector3(-900, 330, 9900), Vector3(900, 60, 8000), 0.36, 44.0, Vector2(260, 90)],
 	"clash": [Vector3(-1500, 700, 10000), Vector3(900, 0, 6900), 0.34, 48.0, Vector2(300, 110)],
+	"swarm": [Vector3(-520, -120, 8900), Vector3(0, 40, 7900), 0.30, 44.0, Vector2(120, 60)],
 }
 var menu_sc := ""
 var menu_fire := 0.0
@@ -1209,7 +1227,12 @@ func _menu_ship(kind: String, p: Vector3, h: float, v: float = 0.0, k: float = 1
 	s.spd = v
 	s.vel = fwd_of(s) * v
 
+var menu_sw: SwarmFx = null
 func _menu_clear() -> void:
+	if menu_sw != null:
+		menu_sw.queue_free()
+		menu_sw = null
+		core.swarm_off()
 	if menu_sc != "":
 		allies.clear()
 		enemies.clear()
@@ -1222,7 +1245,7 @@ func menu_scene(k: String) -> void:
 	menu_sc = k
 	menu_t = 0.0
 	menu_fire = 0.6
-	_set_stage(k == "script", k == "clash")
+	_set_stage(k == "script", k == "clash" or k == "swarm")
 	match k:
 		"script":
 			_menu_ship("cruis", Vector3(-960, 1190, 9850), PI - 0.5, 10.0)
@@ -1235,6 +1258,8 @@ func menu_scene(k: String) -> void:
 			_menu_ship("cruis", Vector3(3300, 700, 5600), 1.2, 8.0)
 			_menu_ship("ipc", Vector3(500, -900, 5600), 1.1, 8.0)
 			_menu_ship("cruis", Vector3(1500, 1100, 4300), 1.2, 8.0)
+		"swarm":
+			_menu_swarm()
 		"clash":
 			_menu_ship("xzd", Vector3(60, 60, 7300), 1.75)
 			for i in range(5):
@@ -1243,6 +1268,19 @@ func menu_scene(k: String) -> void:
 				_menu_ship("frig", Vector3(200 + (i % 4) * 330, 640 - (i * 331) % 1300, 7900 - i * 330), 1.75)
 			for i in range(9):
 				_menu_ship("whale", Vector3(3700 + (i % 3) * 620, 900 - (i * 467) % 1900, 5400 - (i % 4) * 900), -1.35, 0.0, 1.1 + (i % 3) * 0.3)
+
+func _menu_swarm() -> void:   # 王蟲與盤旋的蟲群
+	_menu_ship("king", Vector3(0, 0, 7900), -0.42)
+	if core == null:
+		return
+	menu_sw = SwarmFx.new()
+	add_child(menu_sw)
+	menu_sw.setup(self)
+	menu_sw.king_begin(enemies[0])
+	menu_sw.born_t = gt - 10.0
+	core.swarm_home(enemies[0].pos)
+	for i in range(5):
+		menu_sw.cloud(enemies[0].pos + FxCore.rdir() * 700.0, Vector3.ZERO, 420, 1, 600.0)
 
 func menu_cam(dt: float) -> void:
 	if started:
@@ -1269,6 +1307,9 @@ func menu_cam(dt: float) -> void:
 			var hit := B.pos + Vector3(rr(-0.4, 0.4), rr(-0.4, 0.4), rr(-0.4, 0.4)) * B.rad
 			fxc.beam(A.pos + fwd_of(A) * A.rad * 0.6, hit, Color(0.6, 1.3, 2.2) if ab else Color(1.9, 0.5, 2.1), 9.0, 0.55)
 	_render_ships()
+	if menu_sw != null:
+		core.swarm_step(minf(dt, 0.05), cam.global_position)
+		menu_sw.draw()
 
 func _find_sky() -> void:
 	for c in get_children():
@@ -1773,7 +1814,7 @@ func _load_fleets() -> void:
 		root.queue_free()
 		var cap: int = int(spec[3])
 		var parts: Array = []
-		if vg.ok and kind in ["frig", "cruis", "ipc", "whale", "hss", "xzd", "awacs"]:
+		if vg.ok and kind in ["frig", "cruis", "ipc", "whale", "king", "hss", "xzd", "awacs"]:
 			hdmg.add_kind(kind, parts_src)
 		if vg.ok:   # 材質齊全就走虛擬幾何；有特殊材質（玻璃穹頂等）的艦種沿用一般繪製
 			var src := {}
@@ -2079,14 +2120,14 @@ func _make_cam_hud() -> void:
 
 # ───────────── 音效（取樣檔與網頁版相同，由 tools-src/audio/build_sfx.py 合成） ─────────────
 func _make_audio() -> void:
-	for nm in ["blaster", "enemy_blaster", "cannon", "explosion_small", "explosion_med", "explosion_big", "hit_hull", "shield_hit", "flyby", "missile_launch", "breath", "creak", "near_miss", "steam", "step", "switch", "ui"]:
+	for nm in ["blaster", "enemy_blaster", "cannon", "explosion_small", "explosion_med", "explosion_big", "hit_hull", "shield_hit", "flyby", "missile_launch", "breath", "creak", "near_miss", "steam", "step", "switch", "ui", "swarm_die"]:
 		var arr: Array = []
 		for i in range(1, 11):   # 爆炸各 10 種；其他音效較少，不存在的編號自動略過
 			var path := "res://assets/sfx/%s_%d.mp3" % [nm, i]
 			if ResourceLoader.exists(path):
 				arr.append(load(path))
 		sfx[nm] = arr
-	for nm in ["lance", "lock_acquired", "lock_tick", "respawn", "alarm", "afterburner", "beam_fire", "hit_tick", "blastdoor", "boot", "canopy", "catapult", "charge", "clamp", "decomp", "dock", "drone", "eng_ab", "eng_idle", "eng_thrust", "glass_crack", "hangar_amb", "harness", "klaxon", "lift", "railout", "tool"]:
+	for nm in ["lance", "lock_acquired", "lock_tick", "respawn", "alarm", "afterburner", "beam_fire", "hit_tick", "blastdoor", "boot", "canopy", "catapult", "charge", "clamp", "decomp", "dock", "drone", "eng_ab", "eng_idle", "eng_thrust", "glass_crack", "hangar_amb", "harness", "klaxon", "lift", "railout", "tool", "swarm_loop", "swarm_hatch", "king_roar", "king_hurt", "king_charge"]:
 		var path2 := "res://assets/sfx/%s.mp3" % nm
 		if ResourceLoader.exists(path2):
 			sfx[nm] = [load(path2)]
@@ -2544,7 +2585,7 @@ func fsc() -> int:
 
 ## Build 69：會戰 3x 以上，敵軍照倍率全額出動（與網頁 v2 相同），改由空間站的耐久跟著倍率提高
 func hss_k() -> float:
-	return 1.0 + maxf(0.0, fsc() - 2.0) * 0.8 if game_mode == "clash" else 1.0
+	return 1.0 + maxf(0.0, fsc() - 2.0) * 0.8 if clashy() else 1.0
 
 func _init_world() -> void:
 	_apply_vg()
@@ -2580,6 +2621,9 @@ func _init_world() -> void:
 	for a in allies:
 		if a.kind == "hss":
 			hss_at = a.pos
+	if game_mode == "swarm":
+		_swarm_begin()
+		return
 	for i in range(2):
 		_spawn_wave()
 	next_wave = gt + 28.0
@@ -2675,7 +2719,7 @@ func setup_backdrop(level: int) -> void:   # 0 關、1 約 700 艘、2 約 2600�
 		return
 	vg.bg.clear()
 	bg_n = 0
-	if level <= 0 or game_mode != "clash":
+	if level <= 0 or not clashy():
 		return
 	vg.bg_area = Vector4(1500.0, 1200.0, -30000.0, 13000.0)
 	var m: Array = [[], [90, 36, 24, 60, 220, 270], [260, 110, 80, 190, 900, 1060], [620, 260, 200, 460, 2500, 2960]][clampi(level, 0, 3)]
@@ -2807,7 +2851,7 @@ func _clash_tick(dt: float) -> void:
 func _end_clash(r: String) -> void:
 	result = r
 	ended = true
-	var key := "winClash" if r == "win" else "loseClash"
+	var key := ("winSwarm" if swarm != null else "winClash") if r == "win" else "loseClash"
 	var tx: String = str(tr_(key))
 	say(tx, tx, r == "lose")
 	if cine.enabled() and not ("--demo-cam" in OS.get_cmdline_user_args() and not "--opening" in OS.get_cmdline_user_args()):
@@ -2830,8 +2874,11 @@ func _end_clash(r: String) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func obj_text() -> String:
+	if swarm != null:
+		return swarm_obj()
 	if game_mode == "clash":
 		return str(tr_("objClash"))
+
 	return str(tr_("objText"))
 
 func _spot(r: float, spread: float, az: float) -> Array:
@@ -2896,7 +2943,7 @@ func _warp_in(kind: String, pos: Vector3, big: bool, home: Vector3) -> void:
 
 func _rally_point(kind: String) -> Array:
 	var anchors: Array = []
-	if game_mode == "clash":   # Build 97（使用者 2026-12-31 指定）：會戰的增援直接折躍到黑塔空間站或仙舟無畏級身邊，抵達就能參戰
+	if clashy():   # Build 97（使用者 2026-12-31 指定）：會戰的增援直接折躍到黑塔空間站或仙舟無畏級身邊，抵達就能參戰
 		for a in allies:
 			if not a.dead and (a.kind == "hss" or a.kind == "xzd"):
 				anchors.append(a)
@@ -2931,7 +2978,7 @@ func _reinforce() -> void:
 			for kk in ["cruis", "ipc"]:
 				var rp := _rally_point(kk)
 				_warp_in(kk, rp[1], true, rp[0])
-		say("Cruiser squadron warping in" + (" beside the flagships" if game_mode == "clash" else ""), "巡洋艦中隊折躍" + ("至旗艦身旁" if game_mode == "clash" else "進場"))
+		say("Cruiser squadron warping in" + (" beside the flagships" if clashy() else ""), "巡洋艦中隊折躍" + ("至旗艦身旁" if clashy() else "進場"))
 	if cnt("frig") < 46 * S:
 		for i in range(3 * S):
 			var rp3 := _rally_point("frig")
@@ -2978,7 +3025,7 @@ var cb_ang := PackedVector3Array()
 var cb_aux := PackedVector3Array()
 var cb_fix := PackedFloat32Array()
 var core_n := 0
-const CORE_VER := 4   # 與 battle_core.cpp 的 version() 一致
+const CORE_VER := 5   # 與 battle_core.cpp 的 version() 一致
 var core_rest_l: Array = []
 var big_l: Array = []    # Build 94：大艦清單、需要 CPU 算引擎光的艦（和 core_rest_l 一起整理），免得每次都掃過整個艦隊
 var glow_l: Array = []
@@ -3163,7 +3210,7 @@ func _core_fix(n: int, s: BShip) -> void:
 		s.ki = core_ki.get(s.kind, -1)
 	var i := n * 8
 	var big: bool = float(s.d.get("hp", 0.0)) > 1000.0
-	cb_fix[i + 7] = 0.0 if s.is_tomb else (1 if big else 0) + (2 if is_fg(s.kind) else 0) + (4 if s.kind == "fly" else 0) + (8 if s.kind == "moon" else 0) + (16 if s.is_player else 0) + (32 if s.d.get("cls", "") == "fgt" else 0)
+	cb_fix[i + 7] = 0.0 if s.is_tomb else (1 if big else 0) + (2 if is_fg(s.kind) else 0) + (4 if s.kind == "fly" else 0) + (8 if s.kind == "moon" else 0) + (16 if s.is_player else 0) + (32 if s.d.get("cls", "") == "fgt" else 0) + 256 * maxi(0, SwarmFx.KINDS.find(s.kind))
 	cb_fix[i] = s.rad * (0.9 if s.hp_max > 1000.0 else 1.0)
 	cb_fix[i + 1] = s.k
 	cb_fix[i + 2] = s.side
@@ -3183,6 +3230,15 @@ func _core_step(dt: float) -> void:
 				continue
 			-2:
 				_msl_ignite(h[1])
+				continue
+			-4:   # Build 100：飛彈追蟲，近炸——一次炸掉周圍幾隻
+				var big_: bool = h[3]
+				_msl_hit(h[1], big_, 0, Vector3.ZERO)
+				if swarm != null:
+					var mine_: bool = h[5] != null and ((h[5] as BShip).is_player or h[5] == gun_ship)
+					var got := swarm.blast(h[1], swarm.t_blast if big_ else 75.0, mine_)
+					if mine_ and got > 2:
+						note("SPLASH ×%d" % got, 1)
 				continue
 			-3:
 				_msl_strike(core_ships[int(h[3])], h[1], h[2], h[4], h[5], h[6])
@@ -3237,6 +3293,8 @@ func fire_shot(src: BShip, o: Vector3, dir: Vector3, spd: float, dmg: float, w: 
 	if shot_count() > 2900:
 		return
 	if core != null:
+		if swarm != null and (src.is_player or src == gun_ship):
+			core.mark_mine()
 		core.fire(o, dir, spd, dmg * (enemy_dmg if src.side == 1 else 1.0), src.side, w, len, col, life, src)
 		_muzzle_fx(src, o, dir, w, col)
 		return
@@ -3298,6 +3356,9 @@ func _step_shields(dt: float) -> void:
 
 func damage(s: BShip, dmg: float, pos: Vector3, src: BShip, msl := Vector3.ZERO) -> void:
 	if s.dead or s.doomed:
+		return
+	if s.bug:
+		core.swarm_hit(s.id, 5 if dmg > 100.0 else 1, src != null and (src.is_player or src == gun_ship))
 		return
 	if s.is_player:
 		_hurt_player(dmg)
@@ -3632,7 +3693,12 @@ static func _f_cap(e) -> bool: return e.d["cls"] != "fgt"
 func near_of(from: Vector3, side: int, max_d: float, need := 0) -> BShip:   # side＝要找哪一方；軍團找聯軍時略過螺絲星
 	if core != null and core_n > 0:
 		var i: int = core.nearest(from, side, max_d, need, B_MOON if side == 0 else 0)
-		return core_ships[i] if i >= 0 and not (core_ships[i] as BShip).dead else null
+		var hit: BShip = core_ships[i] if i >= 0 and not (core_ships[i] as BShip).dead else null
+		if swarm != null and side == 1 and need != B_BIG:   # 蟲群：小艦打蟲，比王蟲優先
+			var bg = swarm.near(from, max_d)
+			if bg != null:
+				return bg
+		return hit
 	var fl := Callable()
 	match need:
 		B_BIG: fl = _f_big
@@ -3641,6 +3707,10 @@ func near_of(from: Vector3, side: int, max_d: float, need := 0) -> BShip:   # si
 	return nearest(from, allies if side == 0 else enemies, max_d, fl, 1 - side)
 
 func rand_big(from: Vector3, side: int, range_: float) -> BShip:   # 射程內隨機一艘大艦
+	if swarm != null and side == 1 and (king == null or king.dead or randf() < swarm.t_bug):
+		var bg = swarm.ref_of(core.swarm_pick(from, range_))
+		if bg != null:
+			return bg
 	if core != null and core_n > 0:
 		var i: int = core.pick(from, side, range_, 0, 32 + B_PL + (B_MOON if side == 0 else 0))
 		return core_ships[i] if i >= 0 and not (core_ships[i] as BShip).dead else null
@@ -3861,6 +3931,8 @@ func ally_cap_target(s: BShip) -> BShip:
 	return t
 
 func ai_capital(s: BShip, dt: float) -> void:
+	if s.kind == "orb":   # 王蟲的水晶球由 swarm.gd 操縱
+		return
 	var d := s.d
 	var o: Dictionary = active_order(s) if s.side == 0 else {}
 	s.mt -= dt
@@ -4010,7 +4082,7 @@ func ai_capital(s: BShip, dt: float) -> void:
 					tg4 = rand_big(s.pos, 1 - s.side, rg)
 			if tg4 != null:
 				_fire_ship_missiles(s, tg4, ms)
-	if d.has("flak"):
+	if d.has("flak") and (swarm == null or s.side == 1):
 		flak.step(s, dt)
 
 ## 爆炸往哪邊噴：大艦＝命中點的外殼法線（橢球），小艇＝飛行方向
@@ -4101,6 +4173,10 @@ func _fire_beam(s: BShip, tg: BShip, spec: Dictionary) -> void:
 	bb.col = col
 	bb.dmg = float(spec["dmg"]) * BEAM_TICK / BEAM_DUR
 	bb.off = off
+	if tg.bug:   # Build 100：打蟲的光束固定方向、慢慢掃；巡洋艦級打穿兩三隻，旗艦級（主砲）打穿路徑上一整排
+		bb.sw = swarm.t_beam if s.d["cls"] == "cap" else 3
+		bb.off = tg.pos
+		bb.drift = FxCore.rdir() * 26.0
 	bbeams.append(bb)
 	_flash(gun_pos(s), float(spec["w"]) * 7.0, 0.4, spec["col"])
 	sfx_play("cannon", s.pos, -4.0, 0.3, 700.0)
@@ -4125,6 +4201,8 @@ class BBeam:   # Build 94：光束（原本是字典，每幀查十幾次欄位�
 	var trk: Array = []        # Build 94：命中點在船殼上的拖行路徑
 	var trk_on := false
 	var burn := {}
+	var sw := 0                # Build 100：還能打穿幾隻蟲（0＝不是打蟲的光束）
+	var drift := Vector3.ZERO
 	var fx_t := 0.0
 
 func _step_beams(dt: float) -> void:
@@ -4135,7 +4213,7 @@ func _step_beams(dt: float) -> void:
 		var b: BBeam = bbeams[i]
 		var s: BShip = b.s
 		var tg: BShip = b.tg
-		var end := s.dead or (tg.dead and not tg.is_tomb) or b.age + dt > BEAM_DUR
+		var end := s.dead or (tg.dead and not tg.is_tomb and b.sw == 0 and not tg.bug) or b.age + dt > BEAM_DUR
 		if end:
 			if not b.burn.is_empty() and not tg.dead:
 				hdmg.burn_end(tg, b.burn)
@@ -4147,6 +4225,10 @@ func _step_beams(dt: float) -> void:
 			_tomb_target(s.pos)
 		var tp := tg.pos + b.off
 		var nrm := Vector3.ZERO
+		if tg.bug:
+			b.off += b.drift * dt
+			var g0 := s.pos + fwd_of(s) * s.rad * 0.5
+			tp = g0 + (b.off - g0).normalized() * float(s.d["range"]) * 1.25
 		if not tg.is_tomb and tg.hp_max > 1000.0:   # Build 94：命中點貼著船殼慢慢拖行，留下熔痕
 			if not b.trk_on:
 				b.trk_on = true
@@ -4193,7 +4275,10 @@ func _step_beams(dt: float) -> void:
 		b.tick += dt
 		if b.tick >= BEAM_TICK:
 			b.tick -= BEAM_TICK
-			if tg.is_tomb:
+			if tg.bug:
+				if b.sw > 0:
+					b.sw -= int(core.swarm_ray(gp, dir, l, b.w * 0.6 + 2.0, b.sw, s == gun_ship))
+			elif tg.is_tomb:
 				iron_dmg += b.dmg
 			else:
 				damage(tg, b.dmg, tp, s)
@@ -4593,6 +4678,101 @@ func _step_resupply(dt: float) -> void:
 	else:
 		P["res_t"] = maxf(0.0, P["res_t"] - dt * 2.0)
 
+var swarm: SwarmFx = null   # Build 100：蟲群任務
+var king: BShip = null
+var king_end := -1.0
+const SWARM_KING_WAVE := 5
+func _swarm_begin() -> void:
+	if core == null:   # 沒有原生核心就跑不動幾千隻
+		say("Native core missing — Swarm mission unavailable, switching to fleet clash.", "缺少原生核心，無法執行蟲群任務，改為會戰。", true)
+		game_mode = "clash"
+		_spawn_wave()
+		return
+	swarm = SwarmFx.new()
+	add_child(swarm)
+	swarm.setup(self)
+	_swarm_wave()
+	next_wave = gt + 36.0
+	say("Long-range sensors are saturated. It is the Swarm — thousands of them. Hold the station.", "遠程感測器全數飽和。是蟲群——成千上萬。守住空間站。", true)
+
+func _swarm_wave() -> void:
+	wave += 1
+	var n := roundi(swarm.t_n * (1500.0 + 300.0 * mini(wave, 6)) * [0.6, 1.0, 1.35, 1.7][fsc() - 1])
+	var face := hss_at if hss_at != Vector3.ZERO else TOMB_POS + Vector3(0, 0, 8200)
+	var parts := 3 + mini(wave, 4)
+	for i in range(parts):   # 分幾團蟲雲，從正面與兩側壓過來
+		var q := face + (ring_pos(1.0, rr(-1.5, 1.5), rr(-0.7, 0.7)) - TOMB_POS) * -rr(4200.0, 6400.0)
+		q = face + Vector3(q.x - face.x, q.y - face.y, -absf(q.z - face.z))
+		var v := (face - q).normalized() * 120.0
+		_void_in(q, i % 2 == 0, func(): if swarm != null: swarm.cloud(q, v, n / parts, (wave - 1) / 2 if i == 0 else 0, rr(260.0, 620.0)))
+	if wave > 1:
+		say("Swarm wave %d inbound" % wave, "蟲群第 %d 波接近" % wave, true)
+
+func swarm_obj() -> String:
+	return str(tr_("objSwarmKing" if king != null and not king.dead else "objSwarm"))
+
+func _swarm_tick(dt: float) -> void:
+	if result != "" or swarm == null:
+		return
+	clash_t += dt
+	if gt >= next_wave:
+		next_wave = gt + (42.0 if king == null else 60.0)
+		if swarm.count() < swarm.cap * 0.8:
+			_swarm_wave()
+		if wave == SWARM_KING_WAVE and king == null:
+			_king_arrive()
+	var h: BShip = null
+	for a in bigs():
+		if a.kind == "hss" and not a.dead:
+			h = a
+			hss_at = a.pos
+	if h == null and clash_t > 3.0 and king_end < 0.0:
+		_end_clash("lose")
+	elif king != null and king.dead:   # 王蟲死亡：先看牠炸開、蟲群潰散，再進勝利畫面
+		if king_end < 0.0:
+			king_end = gt + 6.0
+			next_wave = gt + 999.0
+			void_q.clear()
+			core.swarm_scatter()
+			say("The Swarm King is down! The Swarm is losing cohesion!", "碎星王蟲倒下！蟲群失去指揮、開始潰散！", false)
+			var kp := king.pos
+			for i in range(9):
+				fxc.later(0.15 + i * 0.36, func():
+					var q := kp + FxCore.rdir() * rr(40, 260)
+					Explosion.spawn(self, q, rr(90, 200), 1 if i % 2 else 0, -1, true)
+					_flash(q, 600.0, 0.5, Color(0.15, 0.6, 1.0))
+					if i % 2 == 0:
+						boom_sfx(q, 9.0))
+			if cine.enabled() and not dying() and not ("--demo-cam" in OS.get_cmdline_user_args()):
+				cine.play([{"type": "orbit", "at": {"xf": Transform3D(basis_of(king), kp)}, "dur": 5.4, "d0": 1150.0, "d1": 1500.0, "az": .45, "sweep": .5, "el0": .02, "el1": .16, "fov": [42.0, 50.0], "hand": 1.8, "name": "SKARACABAZ", "dof": 0.0}], {})
+		elif gt > king_end:
+			_end_clash("win")
+
+func _king_arrive() -> void:   # 登場：巨大虛空裂口、逆光剪影、先睜眼再亮起全身，背後跟著蟲海
+	var h: BShip = null
+	for a in bigs():
+		if a.kind == "hss":
+			h = a
+	var at := h.pos if h != null else hss_at
+	var q := at + Vector3(rr(-900, 900), 500, -5600)
+	say("Massive signature breaching — it's the Swarm King!", "偵測到巨大反應突破虛空——是碎星王蟲！", true)
+	sfx_play("lance", q, 2.0, 0.0, 9000.0)
+	void_fx.big(q, 3200.0, 2.6)
+	_flash(q, 1500.0, 2.6, Color(0.15, 0.25, 0.9))
+	void_q.append({"t": gt + 2.6, "pos": q, "big": true, "make": func():
+		if swarm == null or result != "":
+			return
+		king = mk_ship("king", q, 0.0)
+		king.hp_max *= enemy_hp * swarm.t_king
+		king.hp = king.hp_max
+		swarm.king_begin(king)
+		for i in range(4):
+			swarm.cloud(q + Vector3(rr(-1500, 1500), rr(-700, 700), -rr(300, 1200)), Vector3(0, 0, 110), 260, 1, 700.0)
+		cam_shake = maxf(cam_shake, 0.8)
+		sfx_play("king_roar", null, 2.0)
+		if cine.enabled() and not dying() and not ("--demo-cam" in OS.get_cmdline_user_args()):
+			cine.play([{"type": "dolly", "at": king, "dur": 3.4, "from": Vector3(-160, -90, 1050), "to": Vector3(40, -40, 620), "look": Vector3(0, 40, 0), "fov": [40.0, 34.0], "hand": 2.0, "name": "SKARACABAZ", "dof": .2}, {"type": "orbit", "at": king, "dur": 2.6, "d0": 900.0, "d1": 1250.0, "az": .5, "sweep": .35, "el0": -.08, "el1": .12, "fov": [44.0, 50.0], "hand": 1.4, "dof": 0.0}], {})})
+
 func _cycle_target(mode: String) -> void:
 	var P := pl
 	var s: BShip = P["ship"]
@@ -4605,6 +4785,12 @@ func _cycle_target(mode: String) -> void:
 	for e in enemies:
 		if not e.dead and s.pos.distance_to(e.pos) < 6000.0:
 			list.append(e)
+	if swarm != null:   # 蟲太多：準星模式看眼前最近的 90 隻，下一個模式看最近 12 隻
+		var fz := Basis(s.q).z
+		for id in core.swarm_near(s.pos + fz * (700.0 if mode == "reticle" else 0.0), 2600.0, 90 if mode == "reticle" else 12):
+			var bg = swarm.ref_of(id)
+			if bg != null:
+				list.append(bg)
 	if list.is_empty():
 		P["target"] = null
 		return
@@ -4698,12 +4884,14 @@ func _process(delta: float) -> void:
 		_doom_step(dt)
 	elif game_mode == "clash":
 		_clash_tick(dt)
+	elif game_mode == "swarm":
+		_swarm_tick(dt)
 	elif gt >= next_wave:
 		next_wave = gt + maxf(13.0, 32.0 - wave * 1.8)
 		_spawn_wave()
 	if gt >= next_reinf:
-		next_reinf = gt + (45.0 if game_mode == "clash" else 11.0)
-		if game_mode != "clash" or wave < CLASH_WAVES:
+		next_reinf = gt + (45.0 if clashy() else 11.0)
+		if game_mode == "swarm" or game_mode != "clash" or wave < CLASH_WAVES:
 			_reinforce()
 	if gt >= next_launch:
 		next_launch = gt + 7.0
@@ -4806,7 +4994,10 @@ func _process(delta: float) -> void:
 		_core_sync(true)
 		tk = _pd("shots.sync", t0)
 		_core_step(dt)
-		_pd("shots.step", tk)
+		tk = _pd("shots.step", tk)
+		if swarm != null:
+			swarm.step(dt)
+			_pd("swarm", tk)
 	_step_shots(dt)
 	_pf("shots", t0)
 	t0 = Time.get_ticks_usec()
@@ -4845,6 +5036,8 @@ func _process(delta: float) -> void:
 	_render_ships()
 	tk = _pd("r.ships", t0)
 	_render_shots()
+	if swarm != null:
+		swarm.draw()
 	tk = _pd("r.shots", tk)
 	_render_glows()
 	tk = _pd("r.glows", tk)

@@ -24,6 +24,7 @@ varying vec3 v_mp;   // 模型座標（損傷用）
 uniform sampler2D detail_tex : filter_linear_mipmap, repeat_enable;
 uniform float near_k = 1.0;      // 近距離細節強度（0＝關）
 uniform float near_style = 0.0;  // 0 裝甲、1 軍團甲殼
+uniform float bio = 0.0;   // 1＝王蟲甲殼：破口是彎曲撕裂邊、青色熱邊、邊緣透藍
 varying vec3 v_ln;
 #include "res://shaders/near.gdshaderinc"
 #include "res://shaders/damage.gdshaderinc"
@@ -60,7 +61,7 @@ void fragment() {
 	if (cI.x > 0.5) {
 		cC = carve_at(cg, cI.x - 1.0); cC.a = 0.0; if (cI.w > 0.5) EMISSION = vec3(0.0);
 		if (cC.r + cC.g + cC.b + cI.w > 0.002) {   // build 92：離破口遠的像素到這裡就結束，不算撕裂邊
-			if (cC.x > 0.004) ce = tear_at(cg, cC.x, detail_tex, max(log2(cpx * cO.w * 90.0), 0.0), 1.0); float dis = clamp(cd - 2.0, 0.0, 1.0);
+			if (cC.x > 0.004) ce = bio > 0.5 ? tear_bio(cg, cC.x, detail_tex, max(log2(cpx * cO.w * 90.0), 0.0)) : tear_at(cg, cC.x, detail_tex, max(log2(cpx * cO.w * 90.0), 0.0), 1.0); float dis = clamp(cd - 2.0, 0.0, 1.0);
 			if (cI.w > 0.5 && dis > 0.001) ce = max(ce, dis * 1.15 - h3(floor(cg * vec3(1.9, 2.6, 1.5) + 40.0)) * 0.6 - h3(floor(cg * vec3(5.3, 6.1, 4.3) + 90.0)) * 0.4);
 			if (ce >= 0.0) discard;
 		}
@@ -79,9 +80,10 @@ void fragment() {
 		float glow = smoothstep(-0.16, -0.02, ce) * smoothstep(0.35, 0.6, n2.a * 0.6 + n1.b * 0.4) * (exp(-max(dmg_now - cI.z, 0.0) / 9.0) * 1.1 + 0.22) * (0.75 + 0.25 * sin(TIME * 7.0 + v_mp.z * 3.0 + nz * 20.0));
 		ALBEDO = mix(mix(ALBEDO * (1.0 - lip * 0.55), vec3(0.23, 0.225, 0.22) * (n2.r * 0.9 + 0.45), bare), vec3(0.035) * (n1.r + 0.5), wall) * (1.0 - soot * 0.93) + soot * 0.005;
 		ROUGHNESS = mix(mix(ROUGHNESS, 0.55, bare), 0.92, max(soot, wall)); METALLIC = mix(METALLIC, 0.25, bare) * (1.0 - max(soot * 0.8, wall * 0.6)); sp = mix(sp, 0.06, max(soot * 0.8, wall)); cer *= 1.0 - max(soot, wall);
-		EMISSION = EMISSION * (1.0 - soot) * (1.0 - bare) * (1.0 - wall) + (foe > 0.5 ? vec3(1.1, 0.42, 1.9) : vec3(1.9, 0.55, 0.10)) * glow * 1.6;
+		EMISSION = EMISSION * (1.0 - soot) * (1.0 - bare) * (1.0 - wall) + (bio > 0.5 ? vec3(0.10, 0.85, 2.0) : foe > 0.5 ? vec3(1.1, 0.42, 1.9) : vec3(1.9, 0.55, 0.10)) * glow * 1.6;
 	}
 #endif
+	if (bio > 0.5) EMISSION += ALBEDO * (0.12 + pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0) * vec3(0.7, 1.1, 1.6));
 	SPECULAR = sp;   // Build 79：彈孔、焦黑、破口、餘燼
 	CLEARCOAT = max(clearcoat, cer * 0.7); CLEARCOAT_ROUGHNESS = mix(0.2, 0.06, cer);
 	if (lod_view > 0.5) { vec3 h = fract(sin(vec3(v_id, v_id + 7.0, v_id + 13.0) * 0.137) * 43758.5); ALBEDO = h * 0.7 + 0.1; EMISSION = ALBEDO * 0.25; METALLIC = 0.0; }

@@ -838,7 +838,12 @@
     "High",
     "Balanced",
     "Low"
-   ]
+   ],
+   "swarm": "The Swarm · Defense",
+   "hintSwarm": "Thousands of Stings pour out of the void. Hold the Herta Space Station until the Swarm King shows itself — then kill it.",
+   "objSwarm": "Hold off the Swarm · protect the HSS",
+   "objSwarmKing": "Kill the Starcrusher Swarm King · protect the HSS",
+   "winSwarm": "The Swarm King is dead. The Swarm is breaking apart."
   },
   "zh": {
    "objLabel": "任務目標",
@@ -932,7 +937,12 @@
     "高",
     "平衡",
     "低"
-   ]
+   ],
+   "swarm": "蟲群・防衛戰",
+   "hintSwarm": "成千上萬的蟄蟲自虛空湧出。守住黑塔空間站，撐到碎星王蟲現身，擊殺牠。",
+   "objSwarm": "抵擋蟲群・保護黑塔空間站",
+   "objSwarmKing": "擊殺碎星王蟲・保護黑塔空間站",
+   "winSwarm": "碎星王蟲已死，蟲群開始潰散。"
   },
   "ja": {
    "objLabel": "目標",
@@ -1026,7 +1036,12 @@
     "高",
     "標準",
     "低"
-   ]
+   ],
+   "swarm": "スウォーム・防衛戦",
+   "hintSwarm": "無数の蟄虫が虚空から押し寄せる。砕星王虫が姿を現すまで宇宙ステーションを守り抜き、撃破せよ。",
+   "objSwarm": "スウォームを食い止め、ステーションを守れ",
+   "objSwarmKing": "砕星王虫を撃破し、ステーションを守れ",
+   "winSwarm": "砕星王虫を撃破。スウォームが崩壊していく。"
   },
   "ko": {
    "objLabel": "목표",
@@ -1120,7 +1135,12 @@
     "높음",
     "보통",
     "낮음"
-   ]
+   ],
+   "swarm": "곤충 떼 · 방어전",
+   "hintSwarm": "수천 마리의 칩충이 허공에서 쏟아진다. 별을 부수는 왕벌레가 나타날 때까지 우주 정거장을 지키고 처치하라.",
+   "objSwarm": "곤충 떼를 막고 정거장을 지켜라",
+   "objSwarmKing": "왕벌레를 처치하고 정거장을 지켜라",
+   "winSwarm": "왕벌레가 죽었다. 곤충 떼가 무너지고 있다."
   }
  },
  "VOICE_NAMES": [
