@@ -1,5 +1,6 @@
 class_name HullStruct
 extends RefCounted
+@warning_ignore_start("integer_division")   # 刻意的寫法，不必提醒（真正的錯誤才看得到）
 ## 艦體結構破壞（Build 89；對應網頁 legacy/sw-struct.js，兩邊規則要一起改）
 ## 軍團航母、公司巡洋艦、仙舟巡洋艦各有一份 56×32×20 的結構格（tools-src/blender/space-war/build_struct.py）。
 ##   飛彈：沿來襲方向找到還在的結構，炸掉一個球形範圍；打在舊洞上就從洞底繼續往裡炸。

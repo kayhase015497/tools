@@ -1,5 +1,6 @@
 class_name CombatHud
 extends RefCounted
+@warning_ignore_start("shadowed_variable", "confusable_local_declaration")   # 刻意的寫法，不必提醒（真正的錯誤才看得到）
 ## 飛行員與砲手的抬頭顯示器（build 88，與網頁 v3/legacy/sw-hud.js 同造型同數值，要一起改）
 ## 兩套造型：星槎／仙舟＝玉色＋金、圓弧花瓣；公司＝琥珀＋米白、方角工業；黑塔空間站＝冰藍。敵方一律紅。
 ## 光暈＝同一批線粗淡＋細亮畫兩次；同色的線合成一批送出，減少繪製次數。
@@ -930,7 +931,7 @@ func _panel(P: Dictionary, ship, hp: float, sh: float, low: float, on: float, m:
 	if low > 0:
 		tx("HULL CRITICAL", x, o.y + 32 * u, 10.5 * u, LK, on * (.55 + .45 * sin(now * 12)), 0, true)
 
-func _nose(N: Vector2, dt: float, P: Dictionary, T, td: float, sol: bool, thr: Array, inv: Quaternion, fwd: Vector3, vel: Vector3, bt: float, A: float, pxr: float, m: Color, ac: Color, rd: bool) -> void:
+func _nose(N: Vector2, _dt: float, P: Dictionary, T, td: float, sol: bool, thr: Array, inv: Quaternion, fwd: Vector3, vel: Vector3, bt: float, A: float, pxr: float, m: Color, ac: Color, rd: bool) -> void:
 	var o := e3(bt)
 	var rc := LK if sol else m
 	var D := PackedVector2Array()

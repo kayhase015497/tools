@@ -1,5 +1,6 @@
 class_name HullFx
 extends Node3D
+@warning_ignore_start("shadowed_variable_base_class", "confusable_local_declaration")   # 刻意的寫法，不必提醒（真正的錯誤才看得到）
 ## 艦體受損、大艦瀕死、空間站周邊交通（Build 56，移植自網頁 build 44、45）。
 ## 受損外觀在 vg_ship.gdshader（INSTANCE_CUSTOM.w：0～1 焦痕→熔融裂縫，1～2 瀕死燈光閃滅）。火光用一小池即時光源照亮附近艦體。
 

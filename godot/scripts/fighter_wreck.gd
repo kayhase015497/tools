@@ -1,5 +1,6 @@
 class_name FighterWreck
 extends Node3D
+@warning_ignore_start("shadowed_variable_base_class")   # 刻意的寫法，不必提醒（真正的錯誤才看得到）
 ## 玩家戰機散架（build 88，與網頁 v3/legacy/sw-wreck.js 同方案，要一起改）。零件由 tools-src/blender/space-war/build_fighter_wreck.py 切出。
 ## 一開始所有零件是同一個剛體；依時間把零件一組一組拆下來，沿用原本的速度與轉動，再加爆炸的推力。
 

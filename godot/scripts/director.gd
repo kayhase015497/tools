@@ -1,5 +1,6 @@
 class_name Director
 extends Node
+@warning_ignore_start("confusable_local_declaration", "incompatible_ternary", "int_as_enum_without_cast")   # 刻意的寫法，不必提醒（真正的錯誤才看得到）
 ## 電影鏡頭、重點演出、拍照模式（Build 57，移植自網頁 sw-director.js）。
 ## play([鏡頭…], 選項)：orbit 環繞、flyby 掠過、dolly 推軌、crane 升降。不穿進艦體、手持微晃、黑邊、真景深；[Space] 跳過。
 

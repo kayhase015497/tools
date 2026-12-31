@@ -1,5 +1,6 @@
 class_name Death
 extends RefCounted
+@warning_ignore_start("integer_division", "shadowed_variable")   # 刻意的寫法，不必提醒（真正的錯誤才看得到）
 ## 玩家戰機被擊毀的十種第一人稱演出（Build 54，移植自網頁 sw-death.js、sw-cockfx.js）：洗牌輪播，不連續重複。
 ## face 遮臉｜both 雙手護住｜breach 側壁炸開｜fire 起火｜canopy 艙罩爆裂｜eject 彈射失效｜shrapnel 破片重傷｜nose 機頭折斷｜crush 擠壓｜drift 太空漂流
 ## 每種＝_s_名稱() 開場、_t_名稱(t, dt) 逐幀。駕駛只有喘息、驚呼、掙扎，沒有台詞。[Space] 可跳過。
@@ -763,7 +764,6 @@ func _clean() -> void:
 
 ## 主相機：離開機體之後的兩種視角。回傳 false＝沿用座艙視角
 func camera(cam: Camera3D) -> bool:
-	var s = b.pl["ship"]
 	if free:
 		var u := t - t0
 		var up := Vector3.UP.rotated(Vector3(.3, .2, 1).normalized(), u * .13)
@@ -782,7 +782,7 @@ func _s_face() -> void:
 	c.hands.act("dieFaceL")
 	pv("gasp", 1.1, .05)
 	pv("panic", .95, .7)
-func _t_face(q: float, dt: float) -> void:
+func _t_face(_q: float, dt: float) -> void:
 	lk(.04, dt * 3.0)
 	if hit("c", 1.2):
 		c.crack_t = .8
@@ -791,7 +791,7 @@ func _s_both() -> void:
 	c.hands.act("dieBoth")
 	pv("gasp", 1.1, .05)
 	pv("panic", .95, .7)
-func _t_both(q: float, dt: float) -> void:
+func _t_both(_q: float, dt: float) -> void:
 	lk(-.05, dt * 3.0)
 	if hit("c", 1.2):
 		c.crack_t = .8
@@ -801,7 +801,7 @@ func _s_breach() -> void:
 	c.hands.act("dieBreach", 1.15)
 	pv("gasp", 1.1, .05)
 	pv("strain", 1.1, .8)
-func _t_breach(q: float, dt: float) -> void:
+func _t_breach(q: float, _dt: float) -> void:
 	var g := side
 	if hit("a", .35):
 		breach(g)
@@ -1069,10 +1069,8 @@ func _s_drift() -> void:
 	snd("decomp", 1.2)
 	c.hands.act("dieBreach")
 	pv("gasp", 1.25, .03)
-func _t_drift(q: float, dt: float) -> void:
+func _t_drift(q: float, _dt: float) -> void:
 	const O := 1.15
-	var P: Dictionary = b.pl
-	var s = P["ship"]
 	if q < O:
 		var k := clampf((q - .25) / .9, 0, 1)
 		c.pov.ext = Vector3(side * 1.5 * k * k, .1 * k, .1 * k)

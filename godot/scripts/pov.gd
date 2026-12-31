@@ -1,5 +1,6 @@
 class_name Pov
 extends RefCounted
+@warning_ignore_start("shadowed_variable_base_class")   # 刻意的寫法，不必提醒（真正的錯誤才看得到）
 ## 駕駛員的「頭」（Build 52，移植自網頁 sw-pov.js）：頭是掛在彈簧上的質量。加速被壓向椅背、急停往前傾、轉彎略落後於機身。
 ## pos＝公尺（機身座標：+X 左、+Y 上、+Z 前），rot＝俯仰／偏航／滾轉。主相機與座艙相機共用。
 

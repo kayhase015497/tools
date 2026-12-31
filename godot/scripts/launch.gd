@@ -168,8 +168,6 @@ func _enter() -> void:
 	cab.env.volumetric_fog_length = 110.0
 	cab.env.volumetric_fog_anisotropy = 0.35
 	cab.env.volumetric_fog_ambient_inject = 0.0
-	cab.env.ssr_enabled = cab.preset == 0
-	cab.env.ssr_max_steps = 48
 	for c in hg.cones:
 		c.visible = cab.preset >= 2
 	cab.dust_on = false
@@ -188,7 +186,6 @@ func _leave() -> void:
 	cab.env.background_energy_multiplier = 1.0
 	cab.env.ambient_light_energy = 0.20
 	cab.env.volumetric_fog_enabled = false
-	cab.env.ssr_enabled = false
 	cab.sun_k = 1.0
 	cab.power = 1.0
 	cab.dust_on = true

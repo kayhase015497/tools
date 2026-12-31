@@ -1,4 +1,5 @@
 extends Control
+@warning_ignore_start("shadowed_variable_base_class", "int_as_enum_without_cast")   # 刻意的寫法，不必提醒（真正的錯誤才看得到）
 ## 戰場介面層（標題選單、字幕、遮幕、結尾字卡）。HUD 的準星／雷達／血條在 battle_hud.gd。
 ## 選單：模式（劇本 5 分鐘／自由無限）、角色（飛行員；指揮官尚未移植）、介面語言（英／中／日／韓）、配音（跟隨／英／中／日／韓／關）。
 ## 字幕：兩個框——center（畫面中央，來古士的大段台詞）、sub（下方，其他角色）；逐字浮現，時間依語音長度。

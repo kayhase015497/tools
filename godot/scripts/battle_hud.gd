@@ -1,4 +1,5 @@
 extends Control
+@warning_ignore_start("shadowed_variable_base_class")   # 刻意的寫法，不必提醒（真正的錯誤才看得到）
 ## 戰場 HUD：準星、目標框、雷達、護盾／船體／能量／飛彈、通訊紀錄、暫停畫面。用 _draw 直接畫，沒有場景節點。
 
 var battle   # battle.gd（untyped：避免循環載入）
@@ -30,7 +31,8 @@ func _project(p: Vector3) -> Variant:
 func _draw() -> void:
 	var _t0 := Time.get_ticks_usec()
 	_draw_all()
-	battle._pf("hud", _t0) if battle != null else null
+	if battle != null:
+		battle._pf("hud", _t0)
 
 func _draw_all() -> void:
 	if battle == null or not battle.started:
@@ -65,7 +67,6 @@ func _draw_all() -> void:
 	var vp := size
 	var c := vp * 0.5
 	var P: Dictionary = battle.pl
-	var ship = P["ship"]
 	# 受傷紅暈
 	if battle.hurt_k > 0.01:
 		var a: float = battle.hurt_k * 0.35

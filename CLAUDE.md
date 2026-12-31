@@ -63,7 +63,7 @@ tools/
 
 ## 太空戰專案目標（使用者 2026-10-24 指定，務必記住）
 - **以網頁 v2 版（`gadget/space-war-battle-v2.html`）為基礎，大幅提升畫面品質。** 玩法、劇本、UI 以 v2 為基礎。
-- **2026-12-24 起主線是網頁 v3**（`gadget/space-war-battle-v3.html`），`docs/space-war/ROADMAP-AAA.md` 的 30 批已完成（build 49），目前 build 97（75、91、94、96 跳過）。**2026-12-25 使用者下令 Godot 版（`godot/`）跟上並推到 3A 上限**：G1～G9 已完成（目前 Godot build 97），見 `docs/space-war/GODOT-AAA-PLAN.md`；兩版都等試玩回饋。
+- **2026-12-24 起主線是網頁 v3**（`gadget/space-war-battle-v3.html`），`docs/space-war/ROADMAP-AAA.md` 的 30 批已完成（build 49），目前 build 97（75、91、94、96 跳過）。**2026-12-25 使用者下令 Godot 版（`godot/`）跟上並推到 3A 上限**：G1～G9 已完成（目前 Godot build 98），見 `docs/space-war/GODOT-AAA-PLAN.md`；兩版都等試玩回饋。
 - **鐵墓是靜止的、沒有肢體語言**，只有末日毀滅全場時雙手舉劍、屈肘（80～90 度）握拳往下捅（使用者 2026-12-25／26 指定）；不要替它加其他動作。靜止時手指放鬆微彎（固定姿勢，不可伸直）。姿勢在網頁 `battle-render.js` 的 `poseTombArms` 與 `battle.gd` 的 `_pose_tomb_arms`，兩邊一起改。
 - **材質方向**（使用者 2026-12-26 指定）：黑塔空間站要乾淨俐落、白色部分越近越像潔淨陶瓷；人類聯軍是乾淨的金屬板拼接，貼近才有拉絲紋（海軍艦艇感）；軍團航母的甲殼質感維持不動。**不要加髒污、刮痕、雜亂板塊。** 近距離細節在 `godot/shaders/near.gdshaderinc` 與 `assets/space-war/v3/engine/near-detail.js`，兩邊公式要一起改；改完跑 `wgsl.js`＋`shader-scope.js`。
 - **黑塔空間站內裝**（build 83）：發射軌道要全封閉、不要窗戶（使用者 2026-12-28 指定）。`tools-src/blender/space-war/build_hangar.py`（加 `hi`＝Godot 虛擬幾何用），招牌圖集 `make_signs.py`；改完要更新 `pack/hangar_v3.glb`、`godot/assets/models/hangar.glb` 與 `godot/data/vgeo/hangar.vg`（`build_vgeo.mjs 名稱=檔案#節點`）。材質表在 `cabin-mat.js` 與 `cabin.gd`／`hangar.gd`，網頁的暗色刻意調亮。Godot 的靜態場景優先用虛擬幾何（使用者指定）。
@@ -92,6 +92,7 @@ tools/
 - Godot 改艦艇模型後要跑 `tools-src/godot/sync_models.sh`，再用 `tools-src/vgeo/build_vgeo.mjs` 重建 `godot/data/vgeo/ships.vg`；雲端測試用 `godot/tools/dev_run.sh`。新增 `class_name` 後要先 `--import` 一次。
 - **上線前後都要跑 `tools-src/test/space-war/load_smoke.js`**（無快取冷啟動；上線後對正式網址再跑一次）。build 68 就是漏了這步，線上整個打不開。importmap 必須在任何 modulepreload／module script 之前。
 - **Godot 用到 `WorkerThreadPool` 的地方，都要在 `battle.gd` 的 `_exit_tree` 等它結束**（build 96：船艦破壞的背景計算沒等，關遊戲或回主選單約四成機率當機）。改完跑 `tools-src/godot/perf/quit_stress.sh`（異常要是 0）。
+- **Godot 要維持 0 條腳本警告**（build 98 清掉 80 條，免得真正的錯誤被淹沒）：`yes c | godot -d --headless --path godot -- --dev=<載入全部腳本的 .gd>` 會列出來。刻意的寫法用檔頭的 `@warning_ignore_start`；不要改 `project.godot`（編輯器會改寫它，使用者 git pull 會被擋）。
 - 新增 Godot 腳本要連 `.uid` 一起提交（漏了會讓使用者 git pull 被擋）。改末日或故事模式後跑有畫面的 `godot/tools/doom_flow.gd`（要印 `DOOM OK`）。
 - **Godot 每次上線前要跑有畫面的 `godot/tools/launch_flow.gd`**（出擊、停機坪、降落各階段；最後要印 `LAUNCH OK` 且沒有 SCRIPT ERROR）。build 89／90 就是只測自動開局，漏掉停機坪，開局直接當機。改 `vgeo.gd` 時 `hangar_vg.gd` 要一起改。
 - Godot 的重計算在 C++（`tools-src/godot-native/`，`build.sh` 編出 `godot/native/bin/`；載入失敗自動退回 GDScript，`--no-native` 可強制）。改公式時 `battle.gd` 與 `battle_core.cpp` 要一起改，再跑 `native_parity.gd` 對照。
