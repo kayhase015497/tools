@@ -14,11 +14,12 @@
 #include <godot_cpp/variant/typed_array.hpp>
 #include <unordered_map>
 #include <vector>
+#include "swarm.hpp"
 using namespace godot;
 
 class BattleCore : public RefCounted {
 	GDCLASS(BattleCore, RefCounted)
-	struct Shot { Vector3 pos, vel, dir; float life, dmg, w, len; int side; Color col; Variant src; };
+	struct Shot { Vector3 pos, vel, dir; float life, dmg, w, len; int side; Color col; Variant src; bool mine; };
 	struct Missile { Vector3 pos, vel, fwd, up, dv; float life, dmg, w, len, spd, age, t1, cold, wrate; int side, stage, tgt; bool vls, big; Color col; Variant src; };
 	struct Ship { Vector3 pos; float rad; int side, slot; bool dead; };
 	struct Kind { float sc; Vector3 cen; };
@@ -38,6 +39,7 @@ class BattleCore : public RefCounted {
 	std::vector<float> ships;
 	int n_ships = 0;
 	Basis over_b; int over_slot = -1;
+	Swarm sw; bool sw_on = false, mine_next = false; int sw_player = -1;
 
 	static bool seg(const Vector3 &a, const Vector3 &d, float l2, const Vector3 &c, float r, float &t) {
 		t = std::min(std::max((c - a).dot(d) / l2, 0.0f), 1.0f);
@@ -68,14 +70,28 @@ protected:
 		ClassDB::bind_method(D_METHOD("around", "pos", "side", "range"), &BattleCore::around);
 		ClassDB::bind_method(D_METHOD("radar", "pos", "inv", "range", "center", "radius", "half", "skip"), &BattleCore::radar);
 		ClassDB::bind_method(D_METHOD("version"), &BattleCore::version);
+		ClassDB::bind_method(D_METHOD("mark_mine"), &BattleCore::mark_mine);
+		ClassDB::bind_method(D_METHOD("swarm_setup", "ext", "guns", "cap", "dmg", "seed"), &BattleCore::swarm_setup);
+		ClassDB::bind_method(D_METHOD("swarm_set", "key", "value"), &BattleCore::swarm_set);
+		ClassDB::bind_method(D_METHOD("swarm_spawn", "kind", "pos", "spread", "vel", "count"), &BattleCore::swarm_spawn);
+		ClassDB::bind_method(D_METHOD("swarm_step", "dt", "cam"), &BattleCore::swarm_step);
+		ClassDB::bind_method(D_METHOD("swarm_draw", "cam", "planes", "lod", "caps"), &BattleCore::swarm_draw);
+		ClassDB::bind_method(D_METHOD("swarm_stats"), &BattleCore::swarm_stats);
+		ClassDB::bind_method(D_METHOD("swarm_near", "pos", "range", "count"), &BattleCore::swarm_near);
+		ClassDB::bind_method(D_METHOD("swarm_pick", "pos", "range"), &BattleCore::swarm_pick);
+		ClassDB::bind_method(D_METHOD("swarm_sync", "ids"), &BattleCore::swarm_sync);
+		ClassDB::bind_method(D_METHOD("swarm_hit", "id", "dmg", "mine"), &BattleCore::swarm_hit);
+		ClassDB::bind_method(D_METHOD("swarm_blast", "pos", "radius", "mine"), &BattleCore::swarm_blast);
+		ClassDB::bind_method(D_METHOD("swarm_ray", "from", "dir", "length", "width", "limit", "mine"), &BattleCore::swarm_ray);
+		ClassDB::bind_method(D_METHOD("swarm_scatter"), &BattleCore::swarm_scatter);
 	}
 
 public:
-	int version() const { return 4; }
+	int version() const { return 5; }
 	int count() const { return (int)(shots.size() + msl.size()); }
 	void clear() { shots.clear(); msl.clear(); }
 	void fire(Vector3 pos, Vector3 dir, float spd, float dmg, int side, float w, float len, Color col, float life, Variant src) {
-		shots.push_back({ pos, dir * spd, dir.normalized(), life, dmg, w, len, side, col, src });
+		shots.push_back({ pos, dir * spd, dir.normalized(), life, dmg, w, len, side, col, src, mine_next }); mine_next = false;
 	}
 	// f：[壽命, 傷害, 粗細, 長度, 速度, 點火時間, 冷發射速度, 陣營, 目標編號, 垂直發射?, 大型?]
 	void missile(Vector3 pos, Vector3 vel, Vector3 fwd, const PackedFloat32Array &f, Color col, Vector3 up, Vector3 dv, Variant src) {
@@ -160,6 +176,7 @@ public:
 			const int big = bits[i] & 1; const float k = std::sqrt(d / rg) / std::max(d, 1.0f) * r, hw = half * (big ? 2.0f : 1.0f); const Vector2 p = c - Vector2(v.x, v.z) * k;
 			auto &q = L[(ships[i * F + 8] > 0.5f ? 1 : 0) + (big ? 2 : 0)]; q.push_back(p - Vector2(hw, 0)); q.push_back(p + Vector2(hw, 0));
 		}
+		if (sw_on) { const size_t st = std::max<size_t>(1, sw.B.size() / 500); for (size_t i = 0; i < sw.B.size(); i += st) { const Vector3 v = inv.xform(sw.B[i].p - pos); const float d = v.length(); if (d > rg) continue; const Vector2 p = c - Vector2(v.x, v.z) * (std::sqrt(d / rg) / std::max(d, 1.0f) * r); L[1].push_back(p - Vector2(half, 0)); L[1].push_back(p + Vector2(half, 0)); } }
 		Array o; for (auto &q : L) { PackedVector2Array a; a.resize(q.size()); std::copy(q.begin(), q.end(), a.ptrw()); o.push_back(a); } return o;
 	}
 	void set_basis(int slot, Basis b) { over_slot = slot; over_b = b; }   // 玩家的姿態是四元數，直接給矩陣
@@ -178,8 +195,15 @@ public:
 		}
 		return tp + v * (float)std::min(std::max(tt, 0.0), 6.0);
 	}
+	int fly_bug(Missile &m, float dt, int &slot) {   // 追蟲：目標死了就換附近的一隻；沒有就直飛。命中回 4
+		slot = -1; auto it = sw.ix.find(m.tgt); if (it == sw.ix.end()) { const int j = sw.B.empty() ? -1 : sw.nearest(m.pos, 700.0f); if (j >= 0) { m.tgt = sw.B[j].id; it = sw.ix.find(m.tgt); } }
+		m.age += dt; m.life -= dt; if (m.vls && m.stage == 0) { const float k = std::min(std::max(m.age / m.t1, 0.0f), 1.0f), sp = m.cold * (1.0f - 0.5f * k); m.vel = m.up * sp + m.dv; m.pos += m.vel * dt; m.fwd = m.up; if (m.age >= m.t1) { m.stage = 1; m.spd = std::max(sp, 60.0f); m.col = Color(1.0f, 0.65f, 0.3f); return 3; } return m.life > 0 ? 0 : 1; }
+		m.spd = std::min(m.spd + ACC * dt, SPD); if (it != sw.ix.end()) { const Swarm::Bug &b = sw.B[it->second]; const Vector3 to = lead(m.pos, b.p, b.v, std::max(m.spd, 100.0f)) - m.pos; const float d = to.length(); m.fwd = m.fwd.lerp(to / std::max(d, 0.001f), std::min(1.0f, 5.0f * dt)).normalized(); if (b.p.distance_to(m.pos) < 24.0f + m.spd * dt) return 4; }
+		m.vel = m.fwd * m.spd; m.pos += m.vel * dt; return m.life > 0.0f ? 0 : 1;
+	}
 	// 一枚飛彈前進一步：0＝還在飛、1＝消失、2＝命中、3＝點火（同 battle.gd 的 _step_missile／_step_vls）
 	int fly(Missile &m, float dt, int &slot) {
+		if (m.tgt >= Swarm::ID0) return fly_bug(m, dt, slot);
 		auto it = by_id.find(m.tgt); slot = it == by_id.end() || dead[it->second] ? -1 : it->second; Vector3 tp, tv; float rad = 0;
 		if (slot >= 0) { const float *q = ships.data() + slot * F; tp = Vector3(q[0], q[1], q[2]); tv = Vector3(q[15], q[16], q[17]); rad = q[14]; }
 		if (!m.vls) {
@@ -210,8 +234,9 @@ public:
 		Array out;
 		for (size_t i = 0; i < msl.size();) {
 			int slot; Missile &m = msl[i]; const int e = fly(m, dt, slot);
-			if (e >= 2) { Array h; h.push_back(e == 3 ? -2 : -3); h.push_back(m.pos); h.push_back(m.dmg); if (e == 2) { h.push_back(slot); h.push_back(m.big); h.push_back(m.side); h.push_back(m.src); } out.push_back(h); }
-			if (e == 1 || e == 2 || m.life <= 0.0f) { if (i + 1 < msl.size()) msl[i] = std::move(msl.back()); msl.pop_back(); } else i++;
+			if (e == 4) { Array h; h.push_back(-4); h.push_back(m.pos); h.push_back(m.dmg); h.push_back(m.big); h.push_back(m.side); h.push_back(m.src); out.push_back(h); }
+			if (e == 2 || e == 3) { Array h; h.push_back(e == 3 ? -2 : -3); h.push_back(m.pos); h.push_back(m.dmg); if (e == 2) { h.push_back(slot); h.push_back(m.big); h.push_back(m.side); h.push_back(m.src); } out.push_back(h); }
+			if (e == 1 || e == 2 || e == 4 || m.life <= 0.0f) { if (i + 1 < msl.size()) msl[i] = std::move(msl.back()); msl.pop_back(); } else i++;
 		}
 		for (size_t i = 0; i < shots.size();) {
 			Shot &b = shots[i]; Vector3 a = b.pos; b.pos += b.vel * dt; b.life -= dt;
@@ -221,12 +246,50 @@ public:
 			for (; it != N.end() && it->pos.x <= hi; ++it) if (!dead[it->slot] && seg(a, d, l2, it->pos, it->rad, t) && t < bt) { bt = t; hit = it->slot; }
 			for (auto &s : big_[foe]) if (!dead[s.slot] && seg(a, d, l2, s.pos, s.rad, t) && t < bt) { bt = t; hit = s.slot; }
 			Vector3 at = a + d * bt;
+			if (sw_on && b.side == 0 && !sw.B.empty()) { float st = bt; const int j = sw.seg(a, d, l2, st); if (j >= 0) { sw.hit(j, 1, b.mine); if (i + 1 < shots.size()) shots[i] = std::move(shots.back()); shots.pop_back(); continue; } }
 			if (hit == -2 && b.side == 0) for (auto &q : tomb) if (seg(a, d, l2, Vector3(q.x, q.y, q.z), q.w, t)) { hit = -1; at = b.pos; break; }
 			if (hit != -2) { Array h; h.push_back(hit); h.push_back(at); h.push_back(b.dmg); h.push_back(b.w); h.push_back(b.col); h.push_back(b.src); out.push_back(h); }
 			if (hit != -2 || b.life <= 0.0f) { if (i + 1 < shots.size()) shots[i] = std::move(shots.back()); shots.pop_back(); } else i++;
 		}
 		return out;
 	}
+
+	void mark_mine() { mine_next = true; }
+	void swarm_setup(const PackedVector3Array &ext, const PackedFloat32Array &guns, int cap, float dmg, int seed) {
+		sw = Swarm(); sw_on = true; sw.cap = cap; sw.dmg_k = dmg; if (seed) sw.r_ = (uint32_t)seed * 2654435761u | 1u; for (int i = 0; i < ext.size(); i++) sw.kext.push_back(ext[i]);
+		for (int i = 0; i + 3 < guns.size(); i += 4) { Swarm::Gun g; g.n = guns[i]; g.range = guns[i + 1]; g.bs = guns[i + 2]; g.w = guns[i + 3]; sw.kgun.push_back(g); } sw.grid();
+	}
+	void swarm_set(String k, float v) { if (k == "breed") sw.breed = v; else if (k == "grow") sw.grow = v; else if (k == "cap") sw.cap = (int)v; else if (k == "dmg") sw.dmg_k = v; else if (k == "guns") sw.gun_k = v; else if (k == "breeding") sw.breeding = v > 0.5f; }
+	int swarm_spawn(int kind, Vector3 pos, float spread, Vector3 vel, int count) { int n = 0; for (int i = 0; i < count; i++) if (sw.add(kind, pos + sw.rd() * (spread * std::cbrt(sw.rf())), vel + sw.rd() * 25.0f) >= 0) n++; sw.grid(); return n; }
+	// 前進一步；每筆 9 個數：類型, a, b, p, q（見 swarm.hpp 的 Ev）
+	PackedFloat32Array swarm_step(float dt, Vector3 cam) {
+		sw.begin_ships(); const float *q = ships.data(); for (int i = 0; i < n_ships; i++, q += F) {
+			if (q[8] > 1.5f || dead[i] || q[13] < 0.5f && !(bits[i] & 16)) continue; Swarm::Ship s; s.p = Vector3(q[0], q[1], q[2]); s.v = Vector3(q[15], q[16], q[17]); s.rad = q[14]; s.side = q[8] > 0.5f; s.kind = std::max(0, (int)q[9]); s.id = (int)q[18]; s.slot = i; s.big = bits[i] & 1; s.dead = false; s.pl = bits[i] & 16; s.b = i == over_slot ? over_b : ang(q[4], q[5], q[6]);
+			s.ext = (s.kind < (int)sw.kext.size() ? sw.kext[s.kind] : Vector3(1, 1, 1) * s.rad) * q[7]; s.guns = 0; sw.add_ship(s);
+		}
+		sw.step(dt, cam); PackedFloat32Array o; o.resize(sw.ev.size() * 9); float *w = o.ptrw(); for (auto &e : sw.ev) { const float r[9] = { (float)e.t, e.a, e.b, e.p.x, e.p.y, e.p.z, e.q.x, e.q.y, e.q.z }; std::copy(r, r + 9, w); w += 9; } sw.ev.clear(); return o;
+	}
+	static Basis ang(float h, float p, float roll) { const float cy = std::cos(h), sn = std::sin(h), cp = std::cos(p), sp = std::sin(p); Vector3 X(cy, 0, -sn), Y(-sn * sp, cp, -cy * sp), Z(sn * cp, sp, cy * cp); if (roll != 0.0f) { const float cr = std::cos(roll), sr = std::sin(roll); const Vector3 x2 = X * cr + Y * sr, y2 = Y * cr - X * sr; X = x2; Y = y2; } Basis b; b.set_columns(X, Y, Z); return b; }
+	// 繪製資料：分三級細節。lod＝[近距離, 中距離]（以 16 公尺的真蟄蟲為準，依體長縮放）；caps＝各組容量。
+	// 組別 0～3＝近（幼/次、蝕、真）…：索引＝級別×3＋模型（0 幼次、1 蝕、2 真），最後一組 6＝遠（共用剪影）。每隻 16 個數：3×4 矩陣＋(振翅相位, 品種, 閃光, 狀態)
+	Array swarm_draw(Vector3 cam, const PackedFloat32Array &pl, Vector2 lod, const PackedInt32Array &caps) {
+		PackedFloat32Array B[7]; float *w[7]; int n[7] = { 0 }; for (int g = 0; g < 7; g++) { B[g].resize(caps[g] * 16); w[g] = B[g].ptrw(); } const int np = pl.size() / 4; static const int MD[5] = { 0, 0, 1, 2, 2 };
+		for (auto &b : sw.B) {
+			const Swarm::Spec &q = Swarm::spec(b.k); bool out = false; for (int k = 0; k < np && !out; k++) out = pl[k * 4] * b.p.x + pl[k * 4 + 1] * b.p.y + pl[k * 4 + 2] * b.p.z - pl[k * 4 + 3] > q.len; if (out) continue;
+			const float d = b.p.distance_to(cam) * 16.0f / q.len; int g = d < lod.x ? MD[b.k] : d < lod.y ? 3 + MD[b.k] : 6; if (g < 3 && n[g] >= caps[g]) g += 3; if (g < 6 && n[g] >= caps[g]) g = 6; if (n[g] >= caps[g]) continue;
+			const float sp = std::max(b.v.length(), 1.0f); Vector3 Z = b.v / sp, X = Vector3(0, 1, 0).cross(Z); const float xl = X.length(); X = xl > 0.05f ? X / xl : Vector3(1, 0, 0); Vector3 Y = Z.cross(X); const float bank = std::sin(sw.time * 1.3f + b.ph * 30.0f) * 0.35f, cb = std::cos(bank), sb = std::sin(bank); const Vector3 X2 = X * cb + Y * sb; Y = Y * cb - X * sb; X = X2;
+			const float gr = b.k == 0 || b.k == 2 ? 0.82f + 0.36f * std::min(1.0f, b.age / sw.grow) : 1.0f, s = q.len * gr; float *o = w[g] + n[g]++ * 16; const float m[16] = { X.x * s, Y.x * s, Z.x * s, b.p.x, X.y * s, Y.y * s, Z.y * s, b.p.y, X.z * s, Y.z * s, Z.z * s, b.p.z, b.ph, (float)b.k, b.fl, (float)b.s }; std::copy(m, m + 16, o);
+		}
+		Array r; PackedInt32Array c; for (int g = 0; g < 7; g++) { std::fill(w[g] + n[g] * 16, w[g] + caps[g] * 16, 0.0f); c.push_back(n[g]); r.push_back(B[g]); } r.push_back(c); return r;
+	}
+	PackedInt32Array swarm_stats() const { PackedInt32Array o; o.push_back((int)sw.B.size()); for (int i = 0; i < 5; i++) o.push_back(sw.n_kind[i]); o.push_back(sw.kills); return o; }
+	PackedInt32Array swarm_near(Vector3 p, float range, int count) { std::vector<std::pair<float, int>> v; const float r2 = range * range; for (auto &b : sw.B) { const float d = b.p.distance_squared_to(p); if (d < r2) v.push_back({ d, b.id }); } const int n = std::min<int>(count, v.size()); std::partial_sort(v.begin(), v.begin() + n, v.end()); PackedInt32Array o; for (int i = 0; i < n; i++) o.push_back(v[i].second); return o; }
+	int swarm_pick(Vector3 p, float range) { const int i = sw.dense(p, range); return i < 0 ? -1 : sw.B[i].id; }
+	PackedFloat32Array swarm_sync(const PackedInt32Array &ids) { PackedFloat32Array o; o.resize(ids.size() * 8); float *w = o.ptrw(); for (int i = 0; i < ids.size(); i++, w += 8) { auto it = sw.ix.find(ids[i]); if (it == sw.ix.end()) { std::fill(w, w + 8, -1.0f); continue; } const Swarm::Bug &b = sw.B[it->second]; const float r[8] = { (float)b.k, b.p.x, b.p.y, b.p.z, b.v.x, b.v.y, b.v.z, (float)b.hp / Swarm::spec(b.k).hp }; std::copy(r, r + 8, w); } return o; }
+	void swarm_hit(int id, int dmg, bool mine) { auto it = sw.ix.find(id); if (it != sw.ix.end()) { sw.hit(it->second, dmg, mine); sw.sweep(); } }
+	int swarm_blast(Vector3 p, float r, bool mine) { return sw_on ? sw.blast(p, r, mine) : 0; }
+	int swarm_ray(Vector3 a, Vector3 d, float len, float w, int lim, bool mine) { return sw_on ? sw.ray(a, d, len, w, lim, mine) : 0; }
+	void swarm_scatter() { sw.scatter(); }
 
 	static void body(float *o, const Vector3 &pos, const Vector3 &dir, float w, float len, const Color &c) {   // 長方體：沿 dir 拉長，前端在 pos
 		const Vector3 z = -dir, up = std::fabs(dir.y) < 0.99f ? Vector3(0, 1, 0) : Vector3(1, 0, 0), x = up.cross(z).normalized(), y = z.cross(x), p = pos - dir * (len * 0.5f);
