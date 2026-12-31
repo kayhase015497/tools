@@ -1,0 +1,395 @@
+class_name RiftDuel
+extends Node3D
+## 格鬥演出：第三人稱鏡頭、薩姆與真蟄蟲一對一。每一拍＝對峙 → 亂數 QTE → 命中或挨打，最後處決
+## 動作參考官方動畫與使用者提供的二創：火焰直拳、勾拳、肘擊、迴旋踢、上勾、抓摔、重砸
+var g: RiftGame
+var on := false
+var sam: RiftSam
+var bug: MultiMeshInstance3D
+var id := -1
+var kind := 3
+var P := Vector3.ZERO          # 薩姆站位
+var F := Vector3.FORWARD       # 薩姆面向
+var rad := 1.7
+var len_ := 4.6
+var beat := 0
+var beats: Array = []
+var ph := 0                    # 0 進場 1 等 QTE 2 命中 3 挨打 4 結束
+var t := 0.0
+var off := 0.0                 # 蟲被打退的距離
+var off_v := 0.0
+var spin := 0.0
+var spin_v := 0.0
+var lift := 0.0
+var lift_v := 0.0
+var adv := 0.0                 # 薩姆往前踏
+var ok := 0
+var flash := 0.0
+var shot := 0                  # 鏡位
+var st := 0.0
+var side := 1.0
+var cam: Camera3D
+var shake := 0.0
+var struck := 0                # 本招已打出幾下
+var used: Array = []           # 上一場用過的招式
+var mirror := 1.0
+var trail := {}
+var rib := ImmediateMesh.new()
+var key_l: OmniLight3D
+var rim_l: OmniLight3D
+
+func setup(game) -> void:
+	g = game
+	sam = RiftSam.make(g.world, 0)
+	add_child(sam)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = g.world.bugs["true"][0]
+	mm.instance_count = 1
+	bug = MultiMeshInstance3D.new()
+	bug.multimesh = mm
+	bug.material_override = g.world.bug_mat
+	add_child(bug)
+	cam = Camera3D.new()
+	cam.near = .05
+	cam.far = 3000
+	add_child(cam)
+	var rm := MeshInstance3D.new()
+	rm.mesh = rib
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/rift_ribbon.gdshader")
+	rm.material_override = sm
+	rm.extra_cull_margin = 100
+	add_child(rm)
+	key_l = OmniLight3D.new()   # 演出打光：正面一盞偏冷、背後一盞火紅輪廓光
+	key_l.light_color = Color(.86, .90, 1.0)
+	key_l.light_energy = 2.6
+	key_l.omni_range = 11.0
+	add_child(key_l)
+	rim_l = OmniLight3D.new()
+	rim_l.light_color = Color(1.0, .30, .20)
+	rim_l.light_energy = 7.0
+	rim_l.omni_range = 13.0
+	add_child(rim_l)
+	visible = false
+
+func start(bug_id: int) -> void:
+	var i: PackedFloat32Array = g.core.info(bug_id)
+	if i.is_empty():
+		return
+	on = true
+	visible = true
+	id = bug_id
+	kind = int(i[3])
+	rad = i[6]
+	len_ = 4.6 if kind == 3 else 7.0
+	g.core.set_state(id, 5)
+	var bp := Vector3(i[0], 0, i[2])
+	var d: Vector3 = bp - g.pl.pos
+	d.y = 0
+	F = d.normalized() if d.length() > .3 else g.pl.fwd()
+	P = bp - F * (rad + 1.25)
+	P = g.core.solid(P, .6)
+	P.y = g.core.ground(P.x, P.z)
+	var n := 4 if kind == 3 else 7      # 每場隨機抽招，最後一招一定是處決
+	beats = RiftMoves.pick(n - 1, used)
+	used = beats.duplicate()
+	beats.append(RiftMoves.finisher())
+	beat = 0
+	ok = 0
+	ph = 0
+	t = 0.0
+	st = 0.0
+	off = .7
+	off_v = 0.0
+	spin = 0.0
+	spin_v = 0.0
+	lift = 0.0
+	lift_v = 0.0
+	adv = -1.6
+	side = 1.0 if randf() < .5 else -1.0
+	shot = 0
+	flash = 0.0
+	if kind >= 3:
+		sam.set_burnt(.05)
+	sam.pose("guard", 0.0)
+	trail.clear()
+	cam.make_current()
+	g.sfx("rift_duel")
+
+func step(dt: float) -> void:   # dt＝真實時間
+	if not on:
+		return
+	t += dt
+	st += dt
+	flash = maxf(0.0, flash - dt * 5.0)
+	shake = maxf(0.0, shake - dt * 2.6)
+	var q: RiftQte = g.qte
+	var last := beat >= beats.size() - 1
+	var hard := clampf(g.diff, 0, 1)
+	match ph:
+		0:   # 出招預備：推進器點火、蓄勢，同時跳出亂數按鍵
+			if t > (.42 if beat == 0 else .02):
+				ph = 1
+				t = 0.0
+				struck = 0
+				sam.play(RiftMoves.M[beats[beat]])
+				g.sfx("rift_spool", -5.0)
+				if last:
+					q.start("mash", 2.4, 1, "finish")
+				elif kind == 4 and beat % 3 == 2:
+					q.start("chain", lerpf(.95, .68, hard), 3)
+				elif randf() < .18:
+					q.start("chain", lerpf(1.0, .72, hard), 2)
+				else:
+					q.start("tap", lerpf(1.1, .72, hard), 1, "parry" if beats[beat] == "parry_cross" else "")
+		1:
+			off_v += (.25 - off) * 5.0 * dt
+			if q.state == 2:
+				ph = 2
+				ok += 1 if q.grade == 1 else 2
+				sam.release()
+				g.sfx("rift_dash", -2.0)
+			elif q.state == 3 or not q.on:
+				ph = 3
+				t = 0.0
+		2:
+			var m: Dictionary = sam.mv
+			if sam.playing():
+				var H: Array = m["hit"]
+				while struck < H.size() and sam.mt >= float(H[struck][0]):
+					_impact(H[struck], struck == H.size() - 1, last)
+					struck += 1
+			# 招式快收尾就接下一招：連綿不斷
+			if not sam.playing() or (struck >= (m["hit"] as Array).size() and sam.mt > float(m["end"]) - (.02 if last else .16)):
+				_next()
+		3:
+			if struck >= 0 and t > .08:
+				struck = -1
+				sam.pose("hurt", .10)
+				shake = .9
+				off_v = -7.0
+				adv = -.2
+				flash = .6
+				g.sfx("rift_hurt")
+				g.sfx("rift_claw")
+				g.pl.hp = maxf(6.0, g.pl.hp - (8.0 if kind == 3 else 11.0))
+				for i in range(24):
+					g.fx.emit(P + Vector3(0, 1.3, 0) + F * .3, FxCore.rdir() * 6.0 - F * 4.0, g.C_TEAL * 1.6, .06, .4, 2.0, 3)
+			adv = lerpf(adv, -1.5, minf(1.0, dt * 6.0))
+			if t > .5:
+				_next()
+	# 蟲的位置：彈簧
+	off += off_v * dt
+	off_v *= exp(-dt * 5.0)
+	off = clampf(off, -.35, 7.0)
+	spin += spin_v * dt
+	spin_v *= exp(-dt * 4.0)
+	spin = lerpf(spin, 0.0, minf(1.0, dt * 2.6))
+	lift += lift_v * dt
+	lift_v -= 16.0 * dt
+	if lift < 0:
+		lift = 0
+		lift_v = 0
+	if ph == 4:
+		return
+	sam.step(dt)
+	_place(dt)
+	_jets(dt)
+	_camera(dt)
+
+func _next() -> void:
+	beat += 1
+	t = 0.0
+	if beat >= beats.size():
+		_finish()
+		return
+	ph = 0
+	shot = (shot + 1 + randi() % 5) % 7
+	st = 0.0
+	if randf() < .4:
+		side = -side
+
+func _impact(h: Array, end_hit: bool, last: bool) -> void:
+	var pw: float = h[2]
+	var fly: int = h[3]
+	var tp := sam.tip(h[1])
+	var big := pw >= 2.0
+	off_v = (2.0 + pw * 5.0) if fly != 2 else -5.0
+	spin_v = randf_range(-2.5, 2.5) * pw
+	if fly == 1:
+		lift_v = 4.5 + pw * 2.4
+	elif fly == -1:
+		lift_v = -14.0
+	elif fly == 3:
+		lift_v = 3.0
+	shake = clampf(.35 + pw * .32, 0, 1)
+	flash = 1.0
+	g.stop_t = (.16 if big else .085) if end_hit else .035
+	g.sfx("rift_punch_big" if pw >= 1.2 else "rift_punch", clampf((pw - 1.0) * 4.0, -4, 4))
+	var c := g.C_FLAME
+	var o := P + F * (1.2 + rad * .4 + maxf(0.0, off)) + Vector3(0, 1.25 + lift, 0)
+	tp = tp.lerp(o, .45)
+	g.fb(tp, F * 5.0, 1.7 + pw * 1.6, .4 + pw * .14, 0, 0.0, 1.5)
+	g.fx.emit(tp, Vector3.ZERO, Color(4, 3, 2), .8 + pw * .7, .08, 0.0, 1)
+	g.fx.emit(tp, F * 2.0, c * 1.4, .5, .3 + pw * .1, 0.0, 2, 3.0 + pw * 4.0)
+	for i in range(int(16 + pw * 28)):
+		var v := FxCore.cone(F, 55.0) * randf_range(5, 14 + pw * 10)
+		g.fx.emit(tp, v, c * randf_range(1.2, 2.4), randf_range(.04, .11), randf_range(.3, .8), 2.0, 3)
+		if i % 3 == 0:
+			g.fx.emit(tp, v * .5, Color(.55, .03, .06) * 1.2, randf_range(.1, .28), .6, 1.0)
+	if beats[beat] in ["point_blank", "palm_blast"] or (last and end_hit):   # 貼身砲、雙掌、處決：整團炸開
+		g.boom(tp + F * 1.5, 5.0 if not last else 8.0, 0.0)
+		for i in range(5):
+			g.fx.beam(tp, tp + FxCore.cone(F, 14.0) * 16.0, (g.C_TEAL if beats[beat] == "point_blank" else c) * 3.0, .22, .28)
+
+# 推進器：噴口噴焰（方向＝肢體速度的反向），拳腳拖出火弧
+func _jets(dt: float) -> void:
+	var c := g.C_FLAME if not sam.fin else g.C_OVER
+	var on_ := {}
+	if not sam.mv.is_empty():
+		for q in sam.mv["jet"]:
+			var idle_: bool = sam.hold >= 0.0 and sam.hold_t > 0.0 and float(q[1]) <= sam.hold + .06
+			if (sam.mt >= float(q[1]) and sam.mt <= float(q[2])) or idle_:
+				on_[q[0]] = .35 if idle_ else 1.0
+	for n in on_:
+		var k: float = on_[n]
+		var p := sam.nozzle(n)
+		var v: Vector3 = sam.tv.get(n, F * 12.0) if n.ends_with("farm") or n.ends_with("shin") else F * 14.0 + Vector3(0, 4, 0)
+		var d := -v.normalized() if v.length() > 1.5 else -F
+		var l := (.45 + minf(1.5, v.length() * .05)) * k * randf_range(.8, 1.2)
+		g.fx.beam(p, p + d * l, Color(1.9, 1.2, .6) if not sam.fin else Color(1.6, 3.4, 2.6), .045 * (.5 + k), .034)
+		g.fx.beam(p, p + d * l * 1.5, c * 1.3, .10 * (.5 + k), .034)
+		for i in range(2 if k > .5 else 1):
+			g.fx.emit(p + d * .1, d * randf_range(5, 13) * k + FxCore.rdir() * .9, c * 1.5, randf_range(.09, .26), randf_range(.14, .32), 2.0, 4)
+	for n in ["l_farm", "r_farm", "l_shin", "r_shin"]:   # 出招的拳腳拖出連續的火弧
+		var q := sam.tip(n)
+		var a: Array = trail.get_or_add(n, [])
+		var hot := ph == 2 and (on_.has(n) or (sam.tv.get(n, Vector3.ZERO) as Vector3).length() > 13.0)
+		if not a.is_empty() and q.distance_to(a[0][0]) > 3.0:
+			a.clear()
+		a.push_front([q, 1.0 if hot else 0.0, g.rt])
+		while a.size() > 26 or (a.size() > 0 and g.rt - float(a[-1][2]) > .24):
+			a.pop_back()
+		if hot and dt > 0.0:
+			g.fx.emit(q, FxCore.rdir() * .8, c * 1.1, randf_range(.12, .26), .24, 2.0, 4)
+	_ribbon(c)
+
+func _ribbon(c: Color) -> void:
+	rib.clear_surfaces()
+	var e := cam.global_position
+	for n in trail:
+		var a: Array = trail[n]
+		if a.size() < 3 or not a.any(func(x: Array) -> bool: return x[1] > 0.0):
+			continue
+		rib.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		for i in range(a.size()):
+			var p: Vector3 = a[i][0]
+			var d: Vector3 = (a[mini(i + 1, a.size() - 1)][0] as Vector3) - (a[maxi(i - 1, 0)][0] as Vector3)
+			var s := d.cross(e - p).normalized() * lerpf(.17, .02, i / float(a.size()))
+			var k := (1.0 - i / float(a.size() - 1)) * float(a[i][1])
+			for u in [-1.0, 1.0]:
+				rib.surface_set_color(Color(c.r, c.g, c.b, k))
+				rib.surface_set_uv(Vector2(u, i / float(a.size())))
+				rib.surface_add_vertex(p + s * u)
+		rib.surface_end()
+
+func _finish() -> void:
+	ph = 4
+	var win := ok >= beats.size() - 1
+	var c := P + F * (2.0 + rad + off) + Vector3(0, 1.0, 0)
+	if win:
+		g.core.place(id, c, -F)
+		g.core.set_state(id, 9)
+		g.pl.burn = minf(1.0, g.pl.burn + (.35 if kind == 3 else .7))
+		g.pl.hp = minf(100.0, g.pl.hp + 25.0)
+		g.big_boom(c, 9.0 if kind == 3 else 13.0)
+	else:   # 失手太多：蟲掙脫，血量剩一截
+		g.core.place(id, c + Vector3(0, 1, 0), -F)
+		g.core.set_state(id, 3)
+		g.core.hit(id, 3.0, F * 6.0, 6.0)
+	g.pl.pos = P
+	g.pl.vel = -F * 3.0
+	g.pl.yaw = atan2(-F.x, -F.z)
+	g.pl.pitch = 0.0
+	on = false
+	visible = false
+	g.pl.cam.make_current()
+	g.duel_end(win, kind)
+
+func _place(_dt: float) -> void:
+	var rr := sam.root_at() if not sam.mv.is_empty() else Vector3(adv, 0, 0)
+	if not sam.mv.is_empty():
+		adv = rr.x
+	else:
+		adv = lerpf(adv, -.3, minf(1.0, _dt * 6.0)) if ph != 3 else adv
+		rr = Vector3(adv, 0, 0)
+	var gap := maxf(0.0, off) * .8 * clampf(rr.x + .3, 0, 1)   # 蟲被打退時跟上去
+	var sp := P + F * (rr.x + gap) + F.cross(Vector3.UP) * rr.y * side
+	sp.y = maxf(g.core.ground(sp.x, sp.z), P.y - .4) + rr.z
+	sam.global_transform = Transform3D(Basis(Vector3.UP, atan2(F.x, F.z)), sp)
+	var o := P + F * (1.35 + rad * .8 + off)
+	var h: float = g.core.ground(o.x, o.z) + (1.55 if kind == 3 else 2.35) + lift + sin(g.rt * 3.1) * .06
+	var rear := .95 if ph != 3 else .55   # 立起上身對峙；撲咬時壓低
+	var z := (-F * cos(rear) + Vector3.UP * sin(rear)).normalized()
+	z = z.rotated(Vector3.UP, spin)
+	var x := Vector3.UP.cross(z).normalized()
+	var b := Basis(x, z.cross(x), z)
+	bug.multimesh.set_instance_transform(0, Transform3D(b.scaled(Vector3.ONE * len_), Vector3(o.x, h, o.z)))
+	bug.multimesh.set_instance_custom_data(0, Color(.37, float(kind), flash * .10, 1.0 if ph == 3 else 0.0))
+
+func _camera(dt: float) -> void:
+	var m := P + F * (1.0 + maxf(0.0, off) * .35) + Vector3(0, 1.35, 0)
+	var s := F.cross(Vector3.UP) * side
+	var o: Vector3
+	var look := m
+	var fov := 46.0
+	var k := smoothstep(0.0, 1.6, st)
+	match shot:
+		0:
+			o = m + s * lerpf(5.4, 4.4, k) - F * .6 + Vector3(0, .1, 0)
+		1:
+			o = P - F * lerpf(2.3, 1.9, k) + s * .95 + Vector3(0, 1.95, 0)
+			look = m + F * 1.4 + Vector3(0, .25, 0)
+			fov = 58.0
+		2:
+			o = m + s * 3.0 + F * 1.2 - Vector3(0, 1.0 - k * .15, 0)
+			look = sam.global_position + Vector3(0, 1.45, 0)
+			fov = 50.0
+		3:
+			o = P + F * lerpf(3.6, 3.0, k) + s * 1.9 + Vector3(0, .9, 0)
+			look = sam.global_position + Vector3(0, 1.42, 0)
+			fov = 42.0
+		4:
+			o = m + s * 2.6 - F * 2.6 + Vector3(0, 2.2 - k * .5, 0)
+			fov = 52.0
+		6:   # 高空俯視：看得到跳起與下墜
+			o = m + s * 4.6 - F * 1.2 + Vector3(0, 3.0, 0)
+			fov = 50.0
+		5:
+			o = m + s * lerpf(3.4, 2.7, k) - Vector3(0, .85, 0)
+			look = m + F * .6 + Vector3(0, .35, 0)
+			fov = 55.0
+	# 兩邊都要在畫面裡：看向雙方中點，距離拉開時鏡頭跟著退
+	var sp := sam.global_position + Vector3(0, 1.2, 0)
+	var bp := P + F * (1.35 + rad * .8 + off) + Vector3(0, 1.6 + lift * .6, 0)
+	var far := sp.distance_to(bp)
+	if shot in [0, 4, 5, 6]:
+		var c := sp.lerp(bp, .42)
+		var dv := o - look
+		look = c
+		o = c + dv * maxf(1.0, far / 3.1)
+	elif shot in [1]:
+		o = sp + (o - (P + Vector3(0, 1.2, 0)))
+	var h := sam.root_at().z   # 角色離地時鏡頭往後拉、往上看
+	o += (o - look) * (.35 if kind == 4 else .0) + (o - look) * clampf(h * .16, 0, .7)
+	look.y += h * .45
+	var gy: float = g.core.ground(o.x, o.z) + .3
+	o.y = maxf(o.y, gy)
+	var j := Vector3(sin(g.rt * 67), sin(g.rt * 59 + 1), sin(g.rt * 71 + 2)) * shake * shake * .16
+	cam.position = o + j + Vector3(sin(g.rt * 1.3), cos(g.rt * 1.1), 0) * .02
+	key_l.position = look + (cam.position - look) * .8 + Vector3(0, 1.8, 0)
+	rim_l.position = look - (cam.position - look).normalized() * 3.6 + Vector3(0, 2.4, 0)
+	cam.look_at(look + j * .5, Vector3.UP.rotated(F, sin(st * .8) * .03 * side))
+	cam.fov = lerpf(cam.fov, fov - (9.0 if ph == 2 and t < .2 else 0.0), minf(1.0, dt * 14.0)) if st > dt * 1.5 else fov

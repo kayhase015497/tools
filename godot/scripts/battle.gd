@@ -6,7 +6,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 102   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 103   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -1218,6 +1218,7 @@ const MENU_SC := {
 	"free": [Vector3(-900, 330, 9900), Vector3(900, 60, 8000), 0.36, 44.0, Vector2(260, 90)],
 	"clash": [Vector3(-1500, 700, 10000), Vector3(900, 0, 6900), 0.34, 48.0, Vector2(300, 110)],
 	"swarm": [Vector3(-520, -120, 8900), Vector3(0, 40, 7900), 0.30, 44.0, Vector2(120, 60)],
+	"rift": [Vector3(-760, -330, 8650), Vector3(0, 60, 7900), 0.34, 40.0, Vector2(70, 40)],
 }
 var menu_sc := ""
 var menu_fire := 0.0
@@ -1245,7 +1246,7 @@ func menu_scene(k: String) -> void:
 	menu_sc = k
 	menu_t = 0.0
 	menu_fire = 0.6
-	_set_stage(k == "script", k == "clash" or k == "swarm")
+	_set_stage(k == "script", k in ["clash", "swarm", "rift"])
 	match k:
 		"script":
 			_menu_ship("cruis", Vector3(-960, 1190, 9850), PI - 0.5, 10.0)
@@ -1258,7 +1259,7 @@ func menu_scene(k: String) -> void:
 			_menu_ship("cruis", Vector3(3300, 700, 5600), 1.2, 8.0)
 			_menu_ship("ipc", Vector3(500, -900, 5600), 1.1, 8.0)
 			_menu_ship("cruis", Vector3(1500, 1100, 4300), 1.2, 8.0)
-		"swarm":
+		"swarm", "rift":
 			_menu_swarm()
 		"clash":
 			_menu_ship("xzd", Vector3(60, 60, 7300), 1.75)

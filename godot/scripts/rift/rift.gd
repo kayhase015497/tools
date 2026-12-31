@@ -1,0 +1,661 @@
+class_name RiftGame
+extends Node3D
+## 裂谷陸戰〈格拉默的餘燼〉：獨立場景。從標題選單進入，結束後回到 battle.tscn
+const C_TEAL := Color(.12, 1.0, .82)
+const C_FLAME := Color(1.0, .34, .07)
+const C_OVER := Color(.16, 1.0, .62)
+const DUEL_R := 40.0
+var world: RiftWorld
+var core                       # RiftCore（C++）
+var fx: FxCore
+var pl: RiftPlayer
+var army: RiftArmy
+var hud: RiftHud
+var duel: RiftDuel
+var qte: RiftQte
+var mission: RiftMission
+var opt := {}
+var lang := "zh"
+var time := 0.0                # 遊戲時間（受慢動作影響）
+var rt := 0.0                  # 真實時間
+var stop_t := 0.0              # 打擊停頓
+var slow := 1.0
+var paused := false
+var diff := 0.0                # 0～1，隨任務推進
+var god := false
+var score := 0
+var mine := 0.0                # 玩家自己的戰果（隊友擊殺只算兩成）
+var lost: Array = []
+var stag: Array = []
+var goal := Vector3(0, 0, 100)
+var goal_k := -1.0
+var boss_id := -1
+var zmin := -430.0
+var bmm: Array = []
+var venom: Array = []          # [位置, 速度, 剩餘時間]
+var pool2: Array = []
+var pool3: Array = []
+var pi2 := 0
+var pi3 := 0
+var bank := {}
+var gap := {}
+var parry_cd := 6.0
+var parry_id := -1
+var menu: Control
+var core_ms := 0.0
+var auto_play := false         # 測試：自動操作
+const CAPS := [26, 22, 18, 70, 60, 44, 1200]
+
+func _ready() -> void:
+	randomize()
+	_settings()
+	if not ClassDB.class_exists("RiftCore"):
+		push_error("RiftCore 不存在：請重新開啟專案讓 GDExtension 載入")
+		_quit()
+		return
+	core = ClassDB.instantiate("RiftCore")
+	RiftSam.core = core
+	world = RiftWorld.new()
+	add_child(world)
+	world.build(clampi(int(opt["preset"]), 0, 2))
+	var bl := PackedVector3Array()
+	for b in world.block:
+		bl.append(Vector3(b[0], b[2], b[1]))
+	core.setup(world.hf, bl)
+	world.add_flock([3800, 2600, 1300][clampi(int(opt["preset"]), 0, 2)])
+	world.add_king()
+	fx = FxCore.new()
+	add_child(fx)
+	fx.sun = Vector3(.45, .62, -1.0).normalized()
+	(fx._mat["boom"] as ShaderMaterial).set_shader_parameter("smoke_tint", Vector3(.72, .34, .31))
+	for g in range(7):
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = world.bugs["far"][0] if g == 6 else world.bugs[["juvenile", "gnaw", "true"][g % 3]][int(g / 3.0)]
+		mm.instance_count = CAPS[g]
+		mm.visible_instance_count = 0
+		mm.custom_aabb = AABB(Vector3(-500, -100, -800), Vector3(1000, 900, 1800))
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = world.bug_mat
+		if g > 2:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		bmm.append(mm)
+	army = RiftArmy.new()
+	add_child(army)
+	army.setup(world, core)
+	_audio()
+	qte = RiftQte.new()
+	qte.sfx = func(n: String) -> void: sfx(n)
+	pl = RiftPlayer.new()
+	add_child(pl)
+	pl.setup(self)
+	duel = RiftDuel.new()
+	add_child(duel)
+	duel.setup(self)
+	var cl := CanvasLayer.new()
+	cl.layer = 5
+	add_child(cl)
+	hud = RiftHud.new()
+	cl.add_child(hud)
+	hud.setup(self)
+	hud.qte = qte
+	mission = RiftMission.new()
+	mission.setup(self)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var a := OS.get_cmdline_user_args()
+	auto_play = "--rift-auto" in a
+	for s in a:
+		if s.begins_with("--rift-phase="):
+			mission.jump(int(s.get_slice("=", 1)))
+
+func _settings() -> void:
+	opt = {"preset": 1, "mouse_sens": 1.0, "invert_y": false, "pov_shake": 1.0, "pov_head": 1.0, "pov_fov": 1.0, "sfx": 1.0, "music": 1.0, "voice": 1.0, "aa": 1, "res_scale": 1.0, "vsync": false, "bloom": true}
+	var cf := ConfigFile.new()
+	if cf.load("user://settings.cfg") == OK:
+		for k in opt.keys():
+			if cf.has_section_key("g", k):
+				opt[k] = cf.get_value("g", k)
+		lang = str(cf.get_value("ui", "lang", "zh"))
+	for s in OS.get_cmdline_user_args():
+		if s.begins_with("--lang="):
+			lang = s.substr(7)
+		if s.begins_with("--rift-q="):
+			opt["preset"] = int(s.get_slice("=", 1))
+	opt["preset"] = 1 if int(opt["preset"]) > 2 else int(opt["preset"])
+	var vp := get_viewport()   # 陸戰場景細碎的東西多，預設用 TAA；使用者選了 MSAA 就照用
+	var aa := int(opt["aa"])
+	vp.use_taa = aa in [1, 2] and int(opt["preset"]) < 2
+	vp.msaa_3d = Viewport.MSAA_2X if aa == 3 else (Viewport.MSAA_4X if aa == 4 else Viewport.MSAA_DISABLED)
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if aa >= 3 or (aa == 1 and int(opt["preset"]) == 2) else Viewport.SCREEN_SPACE_AA_DISABLED
+	vp.scaling_3d_scale = clampf(float(opt["res_scale"]), .5, 1.0)
+
+# ───────────── 聲音 ─────────────
+func _audio() -> void:
+	for nm in ["Music", "SFX", "Voice"]:
+		if AudioServer.get_bus_index(nm) < 0:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.bus_count - 1, nm)
+			AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
+		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(nm), linear_to_db(maxf(.0001, float(opt[{"Music": "music", "SFX": "sfx", "Voice": "voice"}[nm]]))))
+	for i in range(20):
+		var p := AudioStreamPlayer.new()
+		p.bus = "SFX"
+		add_child(p)
+		pool2.append(p)
+	for i in range(28):
+		var p := AudioStreamPlayer3D.new()
+		p.bus = "SFX"
+		p.unit_size = 14.0
+		p.max_distance = 700.0
+		p.attenuation_filter_cutoff_hz = 9000
+		add_child(p)
+		pool3.append(p)
+
+func _stream(n: String) -> AudioStream:
+	if not bank.has(n):
+		var L: Array = []
+		if ResourceLoader.exists("res://assets/sfx/%s.mp3" % n):
+			L.append(load("res://assets/sfx/%s.mp3" % n))
+		for i in range(1, 11):
+			if ResourceLoader.exists("res://assets/sfx/%s_%d.mp3" % [n, i]):
+				L.append(load("res://assets/sfx/%s_%d.mp3" % [n, i]))
+		bank[n] = L
+	var a: Array = bank[n]
+	return null if a.is_empty() else a[randi() % a.size()]
+
+func sfx(n: String, db := 0.0, pitch := 1.0) -> void:
+	var s := _stream(n)
+	if s == null:
+		return
+	var p: AudioStreamPlayer = pool2[pi2]
+	pi2 = (pi2 + 1) % pool2.size()
+	p.stream = s
+	p.volume_db = db
+	p.pitch_scale = pitch * randf_range(.95, 1.05)
+	p.play()
+
+func sfx3(n: String, at: Vector3, db := 0.0, every := .05, unit := 14.0) -> void:
+	if rt < float(gap.get(n, 0.0)):
+		return
+	gap[n] = rt + every
+	var s := _stream(n)
+	if s == null:
+		return
+	var p: AudioStreamPlayer3D = pool3[pi3]
+	pi3 = (pi3 + 1) % pool3.size()
+	p.global_position = at
+	p.stream = s
+	p.volume_db = db
+	p.unit_size = unit
+	p.pitch_scale = randf_range(.92, 1.08)
+	p.play()
+
+# ───────────── 主迴圈 ─────────────
+func can_act() -> bool:
+	return not paused and not duel.on and not hud.dead and not mission.cine and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+func phase_safe() -> bool:
+	return duel.on or mission.cine or hud.dead
+
+func _process(delta: float) -> void:
+	if core == null or paused:
+		return
+	tick(minf(delta, .05))
+
+func tick(rdt: float) -> void:
+	rt += rdt
+	stop_t = maxf(0.0, stop_t - rdt)
+	var want := 1.0
+	if duel.on:
+		want = .12
+	elif parry_id >= 0:
+		want = .22
+	slow = lerpf(slow, want, minf(1.0, rdt * 14.0))
+	var dt := rdt * slow * (.04 if stop_t > 0 else 1.0)
+	time += dt
+	if auto_play:
+		_auto(rdt)
+	qte.step(rdt)
+	duel.step(rdt * (.10 if stop_t > 0 else 1.0))
+	_parry()
+	if not duel.on and not mission.cine and not hud.dead:
+		pl.step(dt)
+	var t0 := Time.get_ticks_usec()
+	var ev: PackedFloat32Array = core.step(dt, pl.pos, pl.vel, not hud.dead and not mission.cine, core.army_pos())
+	core.army_step(dt, mission.front, mission.skill, pl.pos)
+	core_ms = lerpf(core_ms, (Time.get_ticks_usec() - t0) / 1000.0, .05)
+	_events(ev)
+	_venom(dt)
+	mission.step(dt, rdt)
+	world.king_step(dt, time)
+	fx.update(rdt if duel.on or mission.cine else dt)
+	_draw_all()
+	var i := 0
+	while i < stag.size():
+		var q: PackedFloat32Array = core.info(stag[i])
+		if q.is_empty() or q[4] != 4:
+			stag.remove_at(i)
+		else:
+			i += 1
+
+func _draw_all() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var f := cam.get_frustum()
+	var P := PackedFloat32Array()
+	for q in f:
+		P.append_array([q.normal.x, q.normal.y, q.normal.z, q.d])
+	var r: Array = core.draw(cam.global_position, P, PackedInt32Array(CAPS), Vector2(34, 120))
+	var c: PackedInt32Array = r[7]
+	for g in range(7):
+		(bmm[g] as MultiMesh).visible_instance_count = c[g]
+		if c[g] > 0:
+			(bmm[g] as MultiMesh).buffer = r[g]
+	army.draw(core, cam.global_position, P)
+
+func _events(e: PackedFloat32Array) -> void:
+	for i in range(0, e.size(), 9):
+		var p := Vector3(e[i + 3], e[i + 4], e[i + 5])
+		var q := Vector3(e[i + 6], e[i + 7], e[i + 8])
+		var a := int(e[i + 1])
+		match int(e[i]):
+			1:
+				_gore(p, q, a, int(e[i + 2]))
+			2:   # 次蟄蟲自爆
+				boom(p, 4.5)
+				if p.distance_to(pl.eye()) < 5.0:
+					pl.hurt(24.0 * (1.0 - p.distance_to(pl.eye()) / 7.0), p)
+				core.army_blast(p, 4.0, 42.0)
+			3:
+				if a >= 0 and parry_id < 0:
+					pl.hurt(e[i + 1] * lerpf(.8, 1.15, diff), p)
+					sfx("rift_claw", -4.0)
+			4:
+				var d := (q - p).normalized()
+				venom.append([p, d * 38.0, 2.4])
+				sfx3("rift_spit", p, -2.0)
+			5:
+				core.army_hurt(a, e[i + 2] * 3.2)
+			6:
+				if not stag.has(a):
+					stag.append(a)
+				fx.emit(p, Vector3.ZERO, Color(1.6, 1.0, .3), 1.2, .45, 0.0, 2, 7.0)
+				sfx3("rift_stagger", p, 2.0)
+			7:
+				if a >= 3:
+					sfx3("rift_screech", p, -2.0, .3)
+					if q.distance_to(pl.eye()) < 2.5 and parry_cd <= 0.0 and p.distance_to(pl.pos) < 17.0 and not qte.on and pl.over <= 0 and pl.lunge < 0 and not duel.on and not mission.cine:
+						var inf: PackedFloat32Array = core.info(int(e[i + 2]))
+						if inf.size() > 0 and pl.aim().dot((p - pl.eye()).normalized()) > .55:
+							parry_id = int(e[i + 2])
+							qte.start("tap", lerpf(1.1, .8, diff), 1, "parry")
+			8:
+				fx.emit(p, Vector3.UP * 2.0, Color(.11, .05, .04), 2.2, 1.1, 1.5, 0, 3.0)
+				if a == 4:
+					sfx3("rift_land", p, 2.0)
+			10:   # 鐵騎開火：橘黃曳光（官方動畫的彈道）
+				var d2 := q - p
+				fx.beam(p, q, Color(2.4, .95, .28), .045, clampf(d2.length() / 260.0, .04, .3), 7.0, 0.0, 2.0)
+				if p.distance_squared_to(pl.pos) < 3600.0:
+					fx.emit(p, Vector3.ZERO, Color(3, 1.3, .5), .45, .06, 0.0, 1)
+				sfx3("rift_ally", p, -9.0, .045)
+			11:
+				lost.append([a, time])
+				if lost.size() > 9:
+					lost.pop_front()
+				boom(p + Vector3(0, 1, 0), 2.6)
+			12:
+				fb(p, q * 4.0, 2.0, .5, 0, 0.0, 1.2)
+				for k in range(8):
+					fx.emit(p, q * 8.0 + FxCore.rdir() * 7.0, C_FLAME * 1.8, .07, .4, 2.0, 3)
+				sfx3("rift_punch", p, -5.0, .08)
+			13:
+				fx.emit(p, Vector3.UP * 3.0, Color(.14, .06, .05), 3.0, 1.4, 1.5, 0, 4.0)
+				sfx3("rift_land", p, 0.0, .1)
+
+func _gore(p: Vector3, v: Vector3, k: int, how: int) -> void:
+	score += 1
+	mine += .12
+	var s: float = [1.0, .8, 1.2, 2.2, 3.4][k]
+	var near := p.distance_squared_to(pl.pos) < 8100.0
+	var n := int((14 if near else 4) * s)
+	for i in range(n):
+		var d := FxCore.rdir() * randf_range(2, 9) * sqrt(s) + v * .5 + Vector3(0, 3, 0)
+		fx.emit(p, d, Color(.42, .015, .05) if i % 2 else Color(.05, .02, .035), randf_range(.10, .34) * s, randf_range(.4, .9), 1.2)
+	fx.emit(p, v * .2, Color(.30, .02, .03), 1.3 * s, .5, 1.0, 0, 2.0)
+	sfx3("swarm_die", p, -4.0 if k < 3 else 2.0, .07)
+	if how != 3 and p.distance_to(pl.pos) < 60.0:
+		pl.burn = minf(1.0, pl.burn + .012 * s)
+
+func fb(p: Vector3, v: Vector3, r: float, life: float, style := 0, delay := 0.0, amp := 1.0) -> void:   # 火球：離鏡頭太近就縮小變短，免得糊滿畫面
+	var c := get_viewport().get_camera_3d()
+	if c != null and not mission.cine:
+		var d := c.global_position.distance_to(p)
+		var m := maxf(.25, d * (.30 if not duel.on else .5))
+		if r > m:
+			life *= .65
+			amp *= .8
+			r = m
+	fx.boom(p, v, r, life, style, delay, amp)
+
+func boom(p: Vector3, r: float, db := 0.0) -> void:   # 官方動畫那種黃白火球＋黑煙＋碎石
+	fb(p, Vector3.UP * 2.0, r, .55 + r * .06, 0, 0.0, 1.35)
+	var cd := get_viewport().get_camera_3d().global_position.distance_to(p)
+	fx.emit(p, Vector3.ZERO, Color(3, 2.1, 1.0), minf(r * 1.1, cd * .35), .09, 0.0, 1)
+	for i in range(int(10 + r * 3)):
+		fx.emit(p, FxCore.half(Vector3.UP) * randf_range(4, 9 + r * 2.4), C_FLAME * randf_range(1.2, 2.6), randf_range(.05, .13), randf_range(.4, 1.0), 1.0, 3)
+	for i in range(int(4 + r * .8)):
+		fx.emit(p + FxCore.rdir() * r * .4, Vector3(randf_range(-3, 3), randf_range(2, 7), randf_range(-3, 3)), Color(.075, .035, .032), r * randf_range(.4, .8), randf_range(1.2, 2.4), 1.0, 0, 2.0)
+	sfx3("explosion_small" if r < 4 else ("explosion_med" if r < 10 else "explosion_big"), p, db, .06, 30.0 if r > 6 else 16.0)
+	var d := p.distance_to(pl.pos)
+	pl.shake = maxf(pl.shake, clampf(r / 9.0 * (1.0 - d / (r * 8.0)), 0, 1))
+func big_boom(p: Vector3, r: float) -> void:
+	boom(p, r, 3.0)
+	fx.emit(p, Vector3.ZERO, C_FLAME * 1.2, 1.0, .5, 0.0, 2, r * 1.6)
+	mine += core.blast(p, r, 20.0, 22.0, 20.0)
+
+func quake(p: Vector3, r: float, dmg: float, by_me: bool) -> void:   # 墜擊／飛踢落地
+	var over := pl.over > 0
+	var c := C_OVER if over else C_FLAME
+	p.y = core.ground(p.x, p.z) + .4
+	mine += core.blast(p, r, dmg, 26.0, 40.0)
+	boom(p, r * .55, 4.0)
+	stop_t = .07
+	for k in range(3):
+		fx.emit(p + Vector3(0, .3 + k * .4, 0), Vector3.ZERO, c * 1.4, .6, .45 + k * .1, 0.0, 2, r * (1.4 + k * .5))
+	for i in range(16):
+		var a := TAU * i / 16.0
+		var q := p + Vector3(cos(a), 0, sin(a)) * r * .75
+		q.y = core.ground(q.x, q.z) + .5
+		fb(q, Vector3.UP * 7.0, r * .16, .45, 0, .05 + randf() * .08, 1.1)
+		for j in range(3):
+			fx.emit(q, Vector3(cos(a) * 5, randf_range(8, 20), sin(a) * 5), c * 1.7, .3, .6, 1.5, 0, 0.0, .05)
+	sfx("rift_slam", 2.0)
+	if by_me:
+		hud.hitmark(1)
+
+func slash(o: Vector3, d: Vector3, k: int, heavy: bool) -> void:   # 最終形態：砍、劈都會引發爆炸
+	var rt_ := d.cross(Vector3.UP).normalized()
+	var up := rt_.cross(d)
+	var n := 22
+	var pr := Vector3.ZERO
+	for i in range(n + 1):   # 弧形劍光
+		var a := lerpf(-1.25, 1.25, i / float(n))
+		var ax := up if k == 2 else (rt_ * (1.0 if k == 0 else -1.0) + up * .28).normalized()
+		var q := o + (d * cos(a) + ax * sin(-a)) * (5.2 if heavy else 4.2)
+		if i > 0:
+			fx.beam(pr, q, C_OVER * (3.2 * (1.0 - absf(a) / 1.6)), .16 if heavy else .10, .20, 0.0, i * .003)
+		pr = q
+	var hits := punch(o + d * 2.0, d, 6.5 if heavy else 5.2, 14.0 if heavy else 7.0)
+	var m := 5 if heavy else 2
+	for i in range(m):
+		var q := o + d * (4.0 + i * (6.0 if heavy else 4.5))
+		var g := core.ground(q.x, q.z) as float
+		q.y = maxf(q.y, g + .8)
+		var dl := .03 + i * .05
+		fx.later(dl, func() -> void:
+			fb(q, d * 6.0, 3.6 if heavy else 2.4, .55, 0, 0.0, 1.4)
+			fx.emit(q, Vector3.ZERO, C_OVER * 2.0, 2.6, .12, 0.0, 1)
+			for j in range(12):
+				fx.emit(q, FxCore.rdir() * randf_range(5, 18), C_OVER * 1.8, .09, .5, 1.5, 3)
+			mine += core.blast(q, 5.5 if heavy else 3.8, 16.0 if heavy else 7.0, 16.0, 14.0)
+			sfx3("explosion_med" if heavy else "explosion_small", q, -2.0, .04))
+	if hits > 0:
+		stop_t = .05 if not heavy else .08
+		hud.hitmark(1)
+
+func shot_hit(id: int, p: Vector3, d: Vector3, lv: int) -> void:
+	var r: int = core.hit(id, [1.0, 9.0, 26.0][lv], d * [2.5, 14.0, 20.0][lv], [.8, 9.0, 22.0][lv])
+	mine += (1.0 if r == 2 else 0.0)
+	hud.hitmark(1 if r == 2 else (2 if r == 3 else 0))
+	for i in range([5, 14, 26][lv]):
+		fx.emit(p, FxCore.half(-d) * randf_range(3, 12), C_TEAL * 1.7 if i % 2 else Color(.5, .02, .05), [.05, .08, .1][lv], .35, 2.0, 3 if i % 2 else 0)
+	sfx3("rift_hit", p, -6.0, .04)
+	if lv == 2:
+		_burst(p)
+func shot_wall(p: Vector3, d: Vector3, lv: int) -> void:
+	for i in range([4, 12, 20][lv]):
+		fx.emit(p - d * .1, FxCore.half(-d) * randf_range(2, 9), Color(.13, .06, .05) if i % 2 else C_TEAL * 1.3, [.12, .3, .5][lv], .5, 2.0)
+	if lv == 2:
+		_burst(p)
+func _burst(p: Vector3) -> void:
+	fb(p, Vector3.UP, 4.2, .6, 0, 0.0, 1.3)
+	fx.emit(p, Vector3.ZERO, C_TEAL * 2.0, .8, .4, 0.0, 2, 9.0)
+	mine += core.blast(p, 5.5, 8.0, 15.0, 9.0)
+	sfx3("explosion_small", p, 1.0, .05)
+	pl.shake = maxf(pl.shake, .3)
+
+func punch(o: Vector3, d: Vector3, r: float, dmg := 6.0) -> int:
+	var n := 0
+	for id in core.near_ids(o, r + 2.6, 24):
+		var i: PackedFloat32Array = core.info(id)
+		var to := Vector3(i[0], i[1], i[2]) - pl.eye()
+		if i[4] == 5 or to.length() > r + 2.2 + i[6] or to.normalized().dot(d) < .25:
+			continue
+		var k: int = core.hit(id, dmg, (d + Vector3(0, .45, 0)) * 21.0, 8.0)
+		if k == 2:
+			mine += 1.0
+			pl.dash_n = minf(3.0, pl.dash_n + .5)   # 擊殺回充：可以一路連打
+			pl.fuel = minf(1.0, pl.fuel + .12)
+			pl.hp = minf(100.0, pl.hp + 1.5)
+		hud.hitmark(1 if k == 2 else (2 if k == 3 else 0))
+		n += 1
+	return n
+
+func near_any(p: Vector3, r: float) -> bool:
+	return core.near_ids(p, r, 1).size() > 0
+func lunge_target(r: float) -> int:   # 準心附近、距離越近越優先
+	var best := -1
+	var bs := 1e9
+	var e := pl.eye()
+	var d := pl.aim()
+	for id in core.near_ids(e, r, 60):
+		var i: PackedFloat32Array = core.info(id)
+		var to := Vector3(i[0], i[1], i[2]) - e
+		var l := to.length()
+		var c := to.dot(d) / maxf(l, .01)
+		if c < (.55 if l < 9 else .86) or i[4] == 5:
+			continue
+		var s := l * .5 + (1.0 - c) * 170.0
+		if s < bs and core.march(e, to / maxf(l, .01), l) > l - 2.5:
+			bs = s
+			best = id
+	return best
+func near_front(r: float) -> Vector3:
+	var id := lunge_target(r)
+	if id < 0:
+		return Vector3.ZERO
+	var i: PackedFloat32Array = core.info(id)
+	return Vector3(i[0], i[1], i[2])
+func duel_target() -> int:
+	if pl.over > 0 or duel.on:
+		return -1
+	var best := -1
+	var bs := DUEL_R
+	for id in stag:
+		var i: PackedFloat32Array = core.info(id)
+		if i.is_empty():
+			continue
+		var to := Vector3(i[0], i[1], i[2]) - pl.eye()
+		if to.length() < bs and to.normalized().dot(pl.aim()) > .4:
+			bs = to.length()
+			best = id
+	return best
+func duel_begin(id: int) -> void:
+	pl.charge = 0.0
+	parry_id = -1
+	qte.on = false
+	hud.clean = true
+	hud.bars = 1.0
+	duel.start(id)
+	if not duel.on:
+		hud.clean = false
+		hud.bars = 0.0
+func duel_end(win: bool, kind: int) -> void:
+	hud.clean = false
+	hud.bars = 0.0
+	hud.white = .35
+	parry_cd = 4.0
+	core.blast(pl.pos, 9.0, 3.0, 24.0, 4.0)
+	pl.shake = .8
+	mission.on_duel(win, kind)
+
+func _parry() -> void:   # 真蟄蟲撲上來的瞬間：按對就反擊
+	parry_cd -= get_process_delta_time()
+	hud.white = maxf(0.0, hud.white - get_process_delta_time() * 1.6) if not mission.cine else hud.white
+	if parry_id < 0:
+		return
+	if qte.state == 1:
+		return
+	var i: PackedFloat32Array = core.info(parry_id)
+	if qte.state == 2 and i.size() > 0:
+		var p := Vector3(i[0], i[1], i[2])
+		var d := (p - pl.eye()).normalized()
+		core.hit(parry_id, 6.0, d * 16.0, 99.0)
+		pl.yaw = atan2(-d.x, -d.z)
+		pl.melee_t = 0.0
+		pl.melee_hit = true
+		pl.shake = .7
+		stop_t = .1
+		fb(pl.eye() + d * 2.4, d * 5.0, 3.0, .5, 0, 0.0, 1.5)
+		for k in range(40):
+			fx.emit(pl.eye() + d * 1.6, FxCore.cone(d, 45.0) * randf_range(6, 22), C_FLAME * 1.8, .09, .5, 1.5, 3)
+		sfx("rift_punch_big")
+	parry_id = -1
+	parry_cd = lerpf(9.0, 5.5, diff)
+
+func _venom(dt: float) -> void:
+	var i := 0
+	while i < venom.size():
+		var v: Array = venom[i]
+		v[1] = (v[1] as Vector3) + Vector3(0, -3.0, 0) * dt
+		v[0] = (v[0] as Vector3) + (v[1] as Vector3) * dt
+		v[2] = float(v[2]) - dt
+		var p: Vector3 = v[0]
+		fx.emit(p, FxCore.rdir() * .6, Color(1.5, .10, .22), .42, .22, 1.0)
+		fx.emit(p, Vector3.ZERO, Color(3, .8, .6), .2, .05)
+		var hit := p.distance_to(pl.eye() - Vector3(0, .5, 0)) < 1.25
+		if hit:
+			pl.hurt(11.0, p)
+		if hit or p.y < core.ground(p.x, p.z) or float(v[2]) <= 0:
+			for k in range(12):
+				fx.emit(p, FxCore.rdir() * 6.0, Color(1.2, .06, .15), .16, .4, 2.0)
+			core.army_blast(p, 2.5, 22.0)
+			venom.remove_at(i)
+		else:
+			i += 1
+
+func player_down() -> void:
+	if hud.dead:
+		return
+	hud.dead = true
+	qte.on = false
+	parry_id = -1
+	sfx("rift_down")
+	mission.on_down()
+func note(k: String, d := 6.0) -> void:
+	hud.note_s = RiftText.t("h_" + k, lang)
+	hud.note_t = time + d - 6.0
+
+# ───────────── 輸入 ─────────────
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventMouseMotion and can_act():
+		pl.look((e as InputEventMouseMotion).relative)
+	elif e is InputEventMouseButton and e.pressed and not paused and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif e is InputEventKey:
+		var k := e as InputEventKey
+		var c := k.physical_keycode if k.physical_keycode != 0 else k.keycode
+		if c == KEY_ESCAPE and k.pressed and not k.echo:
+			pause(not paused)
+			return
+		if paused or k.echo:
+			return
+		var nm := OS.get_keycode_string(c)
+		if not k.pressed:
+			qte.release(nm)
+			return
+		if qte.press(nm):
+			return
+		if mission.cine or mission.done:
+			mission.key(nm)
+			return
+		if can_act():
+			match c:
+				KEY_Q:
+					pl.press("dash")
+				KEY_F:
+					pl.press("melee")
+				KEY_E:
+					pl.press("slam")
+
+func pause(on: bool) -> void:
+	paused = on
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
+	for p in pool2 + pool3:
+		p.stream_paused = on
+	mission.audio_pause(on)
+	if menu != null:
+		menu.queue_free()
+		menu = null
+	if not on:
+		return
+	var cl := CanvasLayer.new()
+	cl.layer = 9
+	add_child(cl)
+	var bg := ColorRect.new()
+	bg.color = Color(0, 0, 0, .62)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cl.add_child(bg)
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_CENTER)
+	v.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	v.grow_vertical = Control.GROW_DIRECTION_BOTH
+	v.add_theme_constant_override("separation", 16)
+	bg.add_child(v)
+	var l := Label.new()
+	l.text = RiftText.t("p_title", lang)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_override("font", hud.fn)
+	l.add_theme_font_size_override("font_size", 40)
+	v.add_child(l)
+	for q in [["p_resume", func() -> void: pause(false)], ["p_retry", func() -> void: pause(false); mission.on_down()], ["p_quit", _quit]]:
+		var b := Button.new()
+		b.text = RiftText.t(q[0], lang)
+		b.custom_minimum_size = Vector2(340, 54)
+		b.add_theme_font_override("font", hud.fn)
+		b.add_theme_font_size_override("font_size", 22)
+		b.pressed.connect(q[1])
+		v.add_child(b)
+	menu = bg
+	menu.tree_exited.connect(cl.queue_free)
+
+func _quit() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	get_tree().change_scene_to_file("res://battle.tscn")
+
+# ───────────── 自動試玩（測試用）：往目標跑、射擊、格鬥、QTE 自動按 ─────────────
+var _at := 0.0
+func _auto(dt: float) -> void:
+	_at += dt
+	god = not "--rift-mortal" in OS.get_cmdline_user_args()
+	qte.auto = .22
+	if mission.cine or duel.on:
+		pl.cast = {"fire": false, "charge": false, "run": false, "jump": false, "move": Vector2.ZERO}
+		return
+	var id := lunge_target(60.0)
+	var to := goal - pl.pos
+	if id >= 0:
+		var i: PackedFloat32Array = core.info(id)
+		to = Vector3(i[0], i[1], i[2]) - pl.eye()
+	pl.yaw = lerp_angle(pl.yaw, atan2(-to.x, -to.z), minf(1.0, dt * 8.0))
+	pl.pitch = lerpf(pl.pitch, clampf(atan2(to.y, Vector2(to.x, to.z).length()), -.6, .8) if id >= 0 else 0.0, minf(1.0, dt * 8.0))
+	pl.cast = {"fire": fmod(_at, 6.0) < 3.0, "charge": fmod(_at, 6.0) > 4.2, "run": id < 0, "jump": fmod(_at, 9.0) > 8.2, "move": Vector2(sin(_at * .8) * .5, 1.0 if id < 0 or to.length() > 12 else -.3)}
+	if fmod(_at, .55) < dt:
+		pl.press("melee")
+	if fmod(_at, 3.1) < dt:
+		pl.press("dash")
+	pl.press("slam")

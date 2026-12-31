@@ -1,0 +1,381 @@
+class_name RiftWorld
+extends Node3D
+## 裂谷場景：地形、岩石、工事、屍骸、天空、光與煙塵（資料由 tools-src/rift/ 產生）
+const X0 := -384.0
+const Z0 := -672.0
+const W := 768
+const L := 1536
+var hf := PackedFloat32Array()      # 高度（公尺），[z * W + x]
+var block: Array = []               # 障礙物 [x, z, 半徑]
+var models := {}
+var pals: Array = []
+var scales := {}
+var terrain: ShaderMaterial
+var sky: ShaderMaterial
+var env: Environment
+var sun: DirectionalLight3D
+var detail: Texture2D
+var bug_mat: ShaderMaterial
+var bugs := {}
+var quality := 1
+var mask: Image
+var fogs: Array = []
+
+static func _img(p: String) -> Image:
+	var im := Image.new()
+	im.load_png_from_buffer(FileAccess.get_file_as_bytes(p))
+	return im
+
+func build(q: int) -> void:
+	quality = q
+	detail = Cabin.mip("res://assets/tex/detail.png")
+	models = SwarmFx.load_models("res://data/rift/rift.bin")
+	pals = SwarmFx.PALS.duplicate(true)
+	scales = JSON.parse_string(FileAccess.get_file_as_string("res://data/rift/rift_scale.json"))
+	bugs = SwarmFx.load_models()
+	bug_mat = SwarmFx.material()
+	var hi := _img("res://data/rift/height.dat").get_data()
+	hf.resize(W * L)
+	for i in range(W * L):
+		hf[i] = (hi[i * 3] * 256 + hi[i * 3 + 1]) / 65535.0 * 260.0 - 48.0
+	_terrain()
+	far_ground()
+	_props()
+	_light()
+
+func height(x: float, z: float) -> float:
+	var u := clampf(x - X0 - .5, 0.0, W - 1.001)
+	var v := clampf(z - Z0 - .5, 0.0, L - 1.001)
+	var i := int(u)
+	var j := int(v)
+	var f := u - i
+	var g := v - j
+	var k := j * W + i
+	return lerpf(lerpf(hf[k], hf[k + 1], f), lerpf(hf[k + W], hf[k + W + 1], f), g)
+
+func lava(x: float, z: float) -> bool:   # 裂縫底
+	return mask.get_pixel(clampi(int(x - X0), 0, W - 1), clampi(int(z - Z0), 0, L - 1)).g > .72
+
+func normal(x: float, z: float, e := 1.0) -> Vector3:
+	return Vector3(height(x - e, z) - height(x + e, z), 2.0 * e, height(x, z - e) - height(x, z + e)).normalized()
+
+func _grid(size: float, step: float, skirt: float) -> ArrayMesh:   # 平面格＋往下垂的裙邊（遮住不同細節之間的縫）
+	var n := int(size / step)
+	var P := PackedVector3Array()
+	var I := PackedInt32Array()
+	for j in range(-1, n + 2):
+		for i in range(-1, n + 2):
+			var e := i < 0 or j < 0 or i > n or j > n
+			P.append(Vector3(clampi(i, 0, n) * step, -skirt if e else 0.0, clampi(j, 0, n) * step))
+	var w := n + 3
+	for j in range(n + 2):
+		for i in range(n + 2):
+			var a := j * w + i
+			I.append_array([a, a + 1, a + w, a + 1, a + w + 1, a + w])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = P
+	arr[Mesh.ARRAY_INDEX] = I
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m
+
+func _terrain() -> void:
+	terrain = ShaderMaterial.new()
+	terrain.shader = load("res://shaders/rift_terrain.gdshader")
+	var im := Image.create_from_data(W, L, false, Image.FORMAT_RF, hf.to_byte_array())
+	terrain.set_shader_parameter("height_tex", ImageTexture.create_from_image(im))
+	var mk := _img("res://data/rift/mask.dat")
+	mask = mk.duplicate()
+	mk.generate_mipmaps()
+	terrain.set_shader_parameter("mask_tex", ImageTexture.create_from_image(mk))
+	terrain.set_shader_parameter("detail_tex", detail)
+	var S := 64.0
+	var g := [_grid(S, 1.0, 2.0), _grid(S, 2.0, 4.0), _grid(S, 4.0, 8.0)]
+	var rg := [[0.0, 110.0], [110.0, 260.0], [260.0, 0.0]]
+	for j in range(int(L / S)):
+		for i in range(int(W / S)):
+			var o := Vector3(X0 + i * S, 0, Z0 + j * S)
+			var lo := 1e9
+			var hi := -1e9
+			for b in range(0, 65, 8):
+				for a in range(0, 65, 8):
+					var h := height(o.x + a, o.z + b)
+					lo = minf(lo, h)
+					hi = maxf(hi, h)
+			for k in range(3):
+				var mi := MeshInstance3D.new()
+				mi.mesh = g[k]
+				mi.material_override = terrain
+				mi.position = o
+				mi.custom_aabb = AABB(Vector3(0, lo - 26, 0), Vector3(S, hi - lo + 40, S))
+				mi.visibility_range_begin = rg[k][0]
+				mi.visibility_range_end = rg[k][1]
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if k < 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				add_child(mi)
+
+func far_ground() -> void:   # 地圖外的大地：空降時從高空看才不會看到邊界
+	var mi := MeshInstance3D.new()
+	var p := PlaneMesh.new()
+	p.size = Vector2(16000, 16000)
+	mi.mesh = p
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(.085, .058, .050)
+	m.roughness = 1.0
+	var nt := NoiseTexture2D.new()
+	nt.seamless = true
+	nt.noise = FastNoiseLite.new()
+	(nt.noise as FastNoiseLite).frequency = .012
+	m.albedo_texture = nt
+	m.uv1_scale = Vector3(14, 14, 1)
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position.y = -30.0
+	add_child(mi)
+
+func prop_mat(custom := 1.0) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/rift_prop.gdshader")
+	var p := PackedVector3Array()
+	for k in pals:
+		for c in k:
+			p.append(Vector3(c[0], c[1], c[2]))
+	m.set_shader_parameter("pal", p)
+	m.set_shader_parameter("detail_tex", detail)
+	m.set_shader_parameter("use_custom", custom)
+	return m
+
+func _multi(mesh: Mesh, mat: Material, xf: Array, cu: Array, far := 0.0) -> void:
+	if xf.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = mesh
+	mm.instance_count = xf.size()
+	for i in range(xf.size()):
+		mm.set_instance_transform(i, xf[i])
+		mm.set_instance_custom_data(i, cu[i])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = mat
+	mi.visibility_range_end = far
+	add_child(mi)
+
+func _props() -> void:
+	var J: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/rift/place.json"))
+	block = J["block"]
+	var mat := prop_mat()
+	# 依模型與 128 公尺區塊分組，視野外整組不畫
+	var G := {}
+	for q in J["place"]:
+		var k := "%s|%d|%d" % [q[0], floori(float(q[1]) / 128.0), floori(float(q[2]) / 128.0)]
+		var s: float = float(q[7]) * float(scales[q[0]])
+		var b := Basis.from_euler(Vector3(q[5], q[4], q[6])).scaled(Vector3.ONE * s)
+		var o := Vector3(q[1], height(q[1], q[2]) - float(q[3]), q[2])
+		var e: Array = G.get_or_add(k, [[], []])
+		e[0].append(Transform3D(b, o))
+		e[1].append(Color(.55 if q[0] in ["wall", "barrier", "pylon", "girder", "ruin"] else 0.0, randf(), 0, 0))
+	for k in G:
+		_multi(models[(k as String).get_slice("|", 0)][0], mat, G[k][0], G[k][1])
+	# 屍骸：蟲殼翻倒半埋、鐵騎零件散落
+	var B := [[], [], []]
+	var C := [[], [], []]
+	var P := {}
+	for q in J["dead"]:
+		var o := Vector3(q[2], height(q[2], q[3]), q[3])
+		if q[0] == "bug":
+			var kd: int = q[1]
+			var g: int = [0, 0, 1, 2][kd]
+			var s: float = [2.0, 1.9, 2.3, 4.4][kd] * float(q[5])
+			B[g].append(Transform3D(Basis.from_euler(Vector3(PI - .3, q[4], .35 if int(q[1]) % 2 else -.5)).scaled(Vector3.ONE * s), o + Vector3(0, s * .16, 0)))
+			C[g].append(Color(randf(), float(kd), 0, 9.0))   # 狀態 9＝屍體：不發光、不動
+		else:
+			seed(int(q[1]))
+			for n in ["s_torso", "s_wing", "s_farm", "s_thigh", "s_shin", "s_head", "s_wing", "s_hip", "s_uarm"]:
+				if randf() < .3:
+					continue
+				var a := randf() * TAU
+				var r := randf_range(.1, 1.3)
+				var x := o.x + cos(a) * r
+				var z := o.z + sin(a) * r
+				var e: Array = P.get_or_add(n, [[], []])
+				e[0].append(Transform3D(Basis.from_euler(Vector3(randf_range(-1.8, -.9), randf() * TAU, randf_range(-.6, .6))), Vector3(x, height(x, z) + .05, z)))
+				e[1].append(Color(randf_range(.75, 1.0), randf(), 0, 0))
+	for g in range(3):
+		_multi(bugs[["juvenile", "gnaw", "true"][g]][1], bug_mat, B[g], C[g], 170.0)
+	for n in P:
+		_multi(models[n][2], mat, P[n][0], P[n][1], 120.0)
+	randomize()
+
+func _light() -> void:
+	env = Environment.new()
+	sky = ShaderMaterial.new()
+	sky.shader = load("res://shaders/rift_sky.gdshader")
+	var s := Sky.new()
+	s.sky_material = sky
+	s.radiance_size = Sky.RADIANCE_SIZE_128
+	s.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	env.background_mode = Environment.BG_SKY
+	env.sky = s
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(.52, .42, .44)
+	env.ambient_light_energy = .85
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.1
+	env.glow_enabled = true
+	env.glow_intensity = .55
+	env.glow_bloom = .04
+	env.glow_hdr_threshold = 1.1
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.fog_light_color = Color(.150, .062, .058)
+	env.fog_light_energy = 1.0
+	env.fog_density = .0062
+	env.fog_sun_scatter = .06
+	env.fog_height = 2.0
+	env.fog_height_density = .012
+	env.fog_sky_affect = .0
+	if quality < 2:
+		env.volumetric_fog_enabled = true
+		env.volumetric_fog_density = .010
+		env.volumetric_fog_albedo = Color(.62, .50, .48)
+		env.volumetric_fog_emission = Color(.010, .0028, .0022)
+		env.volumetric_fog_length = 150.0 if quality == 0 else 96.0
+		env.volumetric_fog_anisotropy = .45
+		env.volumetric_fog_ambient_inject = .25
+		env.volumetric_fog_sky_affect = .0
+		env.ssao_enabled = true
+		env.ssao_radius = 1.4
+		env.ssao_intensity = 2.2
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	sun = DirectionalLight3D.new()   # 王蟲背後的火光：逆光，岩壁邊緣與豎紋透紅
+	sun.light_color = Color(1.0, .52, .40)
+	sun.light_energy = 1.15
+	sun.shadow_enabled = quality < 2
+	sun.directional_shadow_max_distance = 150.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality == 0 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.light_volumetric_fog_energy = .35
+	add_child(sun)
+	sun.look_at_from_position(Vector3(.45, .62, -1.0) * 100, Vector3.ZERO)
+	var fill := DirectionalLight3D.new()   # 冷一點的天光，讓背光面讀得出形狀
+	fill.light_color = Color(.50, .42, .55)
+	fill.light_energy = .42
+	fill.light_specular = .2
+	add_child(fill)
+	fill.look_at_from_position(Vector3(-.4, 1.0, .8) * 100, Vector3.ZERO)
+	# 裂縫裡的火光：沿裂縫放幾盞
+	for q in [[-50, 100, 17.0], [74, 46, 18.0], [-36, -56, 20.0], [64, -140, 18.0], [-4, -216, 22.0], [30, -284, 19.0], [-44, -350, 24.0], [-130, 682, 0], [150, 586, 0], [-170, 455, 0], [70, 420, 0], [200, 315, 0], [-180, 310, 0]]:
+		var o := OmniLight3D.new()
+		o.light_color = Color(1, .26, .08)
+		o.light_energy = 5.0
+		o.omni_range = 46.0
+		o.omni_attenuation = 1.3
+		o.light_volumetric_fog_energy = .7
+		add_child(o)
+		o.position = Vector3(q[0], height(q[0], q[1]) + 5.0, q[1])
+
+# ───────────── 天上的蟲海 ─────────────
+var flock: ShaderMaterial
+func add_flock(n: int) -> void:
+	flock = ShaderMaterial.new()
+	flock.shader = load("res://shaders/rift_flock.gdshader")
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = bugs["far"][0]
+	mm.instance_count = n
+	mm.custom_aabb = AABB(Vector3(-1100, -100, -1300), Vector3(2200, 900, 2500))
+	for i in range(n):
+		var z := randf_range(-760, 840)
+		mm.set_instance_transform(i, Transform3D(Basis(), Vector3(randf_range(-330, 330) * (1.0 if z < 200 else 1.5), (88.0 if z < 200 else 46.0) + pow(randf(), 1.6) * 260.0, z)))
+		mm.set_instance_custom_data(i, Color(randf(), randf(), randf_range(.3, 1.3), randf_range(3.0, 7.5) if randf() < .93 else randf_range(12.0, 24.0)))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = flock
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+# ───────────── 母蟲（碎星王蟲）：比山還高，壓在裂谷盡頭 ─────────────
+var king: Node3D
+var king_parts: Array = []     # [節點, 名稱, 支點, 左右]
+var king_rig: ShaderMaterial
+var king_glow: Array = []
+var king_y := -330.0           # 登場時從懸崖後升起，最後停在 0
+var king_jaw := 0.0
+var king_charge := 0.0
+var king_sway := 0.0
+const KING_SC := 520.0
+const KING_AT := Vector3(10, 236, -830)
+
+func add_king() -> void:
+	king = Node3D.new()
+	add_child(king)
+	var body: Node3D = (load("res://assets/models/king.glb") as PackedScene).instantiate()
+	king.add_child(body)
+	var seen := {}
+	for q in body.find_children("*", "MeshInstance3D", true, false):
+		var mi := q as MeshInstance3D
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.extra_cull_margin = 400.0
+		for i in range(mi.mesh.get_surface_count()):
+			var nm := str(mi.mesh.surface_get_material(i).resource_name)
+			if not seen.has(nm):
+				var m: StandardMaterial3D = SwarmFx.king_mat(nm).duplicate()
+				m.disable_fog = true
+				if nm == "king_shell" or not nm in ["king_glow", "king_cheek"]:
+					m.albedo_color = Color(.30, .22, .26)
+				seen[nm] = m
+				if nm in ["king_glow", "king_cheek"]:
+					king_glow.append([m, 1.0 if nm == "king_glow" else .35])
+			mi.set_surface_override_material(i, seen[nm])
+	king_rig = SwarmFx.material()
+	var sh := Shader.new()
+	sh.code = (king_rig.shader as Shader).code.replace("render_mode cull_disabled,", "render_mode fog_disabled, cull_disabled,")
+	king_rig.shader = sh
+	for i in range(1):
+		var p := PackedVector3Array()
+		for k in SwarmFx.PALS:
+			for c in k:
+				p.append(Vector3(c[0], c[1], c[2]))
+		king_rig.set_shader_parameter("pal", p)
+	king_rig.set_shader_parameter("view_kind", 5.0)
+	king_rig.set_shader_parameter("rate", .07)
+	king_rig.set_shader_parameter("shell_k", .22)
+	for q in SwarmFx.RIG:
+		for sx in ([1, -1] if (q[0] as String).begins_with("king_man") else [1]):
+			var mi := MeshInstance3D.new()
+			mi.mesh = bugs[q[0]][0]
+			mi.material_override = king_rig
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.extra_cull_margin = 400.0
+			king.add_child(mi)
+			king_parts.append([mi, q[0], q[1], float(sx)])
+	king.visible = false
+
+func king_pt(l: Vector3) -> Vector3:
+	return king.global_transform * l
+
+func king_step(dt: float, t: float) -> void:
+	if king == null or not king.visible:
+		return
+	king_sway += dt
+	king.transform = Transform3D(Basis(Vector3.UP, sin(t * .11) * .06) * Basis(Vector3.RIGHT, .16 + sin(t * .17) * .025) * Basis.from_scale(Vector3.ONE * KING_SC), KING_AT + Vector3(sin(t * .13) * 10.0, king_y + sin(t * .31) * 6.0, 0))
+	for q in king_parts:
+		var n: MeshInstance3D = q[0]
+		var sx: float = q[3]
+		var r := Basis.IDENTITY
+		match q[1]:
+			"king_jaw":
+				r = Basis(Vector3.RIGHT, .06 + king_jaw * .55 + sin(t * .7) * .03)
+			"king_man0":
+				r = Basis(Vector3.BACK, sx * (.05 + king_jaw * .34 + sin(t * .9) * .05)) * Basis(Vector3.RIGHT, -king_jaw * .2)
+			"king_man1":
+				r = Basis(Vector3.BACK, sx * (.03 + king_jaw * .24 + sin(t * .8 + 1.0) * .06)) * Basis(Vector3.RIGHT, -king_jaw * .12)
+		n.transform = Transform3D(r * Basis.from_scale(Vector3(sx, 1, 1)), (q[2] as Vector3) * Vector3(sx, 1, 1))
+	king_rig.set_shader_parameter("charge", king_charge)
+	for g in king_glow:
+		(g[0] as StandardMaterial3D).emission_energy_multiplier = float(g[1]) * (1.1 + king_charge * 6.0)
