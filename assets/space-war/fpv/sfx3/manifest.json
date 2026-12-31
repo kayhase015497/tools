@@ -94,5 +94,13 @@
  "tool": 2.1,
  "ui_1": 0.28,
  "ui_2": 0.3,
- "ui_3": 0.29
+ "ui_3": 0.29,
+ "swarm_loop": 6.0,
+ "swarm_die_1": 0.42,
+ "swarm_die_2": 0.42,
+ "swarm_die_3": 0.42,
+ "swarm_hatch": 1.9,
+ "king_roar": 6.6,
+ "king_hurt": 4.3,
+ "king_charge": 3.3
 }

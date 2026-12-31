@@ -19,6 +19,8 @@ const carveAt = (g, layer) => { const y = clamp(g.y.sub(0.5), 0.0, 18.999), y0 =
 const h3 = Fn(([q]) => { const f = fract(q.mul(vec3(0.1031, 0.1137, 0.0973))).toVar(); f.addAssign(dot(f, f.zyx.add(31.32))); return fract(f.x.add(f.y).mul(f.z)); });
 /* 缺口距離（格；正＝已經炸掉）。鋼板一塊一塊缺：大片＋小片兩層方塊亂數，再加細碎的撕裂邊 */
 const tearAt = (g, f, det, L, amp) => f.sub(0.5).mul(3).add(h3(floor(g.mul(vec3(1.9, 2.6, 1.5)).add(40))).sub(0.5).mul(1.0).add(h3(floor(g.mul(vec3(5.3, 6.1, 4.3)).add(90))).sub(0.5).mul(0.24)).add(texture(det, g.xz.mul(0.31).add(g.y.mul(0.23))).level(L).w.sub(0.5).mul(0.4)).mul(amp));
+/* 王蟲的甲殼（build 100；對應 damage.gdshaderinc 的 tear_bio）：撕裂邊是彎曲的鋸齒弧，沒有方塊 */
+const tearBio = (g, f, det, L) => { const w = sin(g.x.mul(2.3).add(sin(g.z.mul(1.9).add(g.y.mul(1.1))).mul(1.4))).mul(sin(g.y.mul(2.7).add(sin(g.x.mul(1.3)).mul(1.6)))), sp = abs(fract(g.x.mul(0.9).add(g.y.mul(0.7)).add(w.mul(0.5))).sub(0.5)).mul(2); return f.sub(0.5).mul(3).add(w.mul(0.32)).add(sp.sub(0.5).mul(0.30)).add(texture(det, g.xy.mul(0.31).add(g.z.mul(0.23))).level(L).w.sub(0.5).mul(0.22)); };
 function rowInfo(slot, foe) { const row = int(slot.sub(foe.mul(256)).add(0.5)); return { row, I: textureLoad(HDMG.tex, ivec2(int(24), row), int(0)), O: textureLoad(HDMG.tex, ivec2(int(25), row), int(0)) }; }
 
 /* 每往內 1 單位深度，視線橫向移動多少（模型座標，無單位）。用螢幕導數求，不需要矩陣 */
@@ -60,7 +62,7 @@ export function damageize(nm, cutaway) {   // cutaway：受損艦專用版（挖
         const g = p.sub(O.xyz).mul(O.w).toVar(), C = carveAt(g, I.x.sub(1)).toVar();
         If(C.x.add(C.y).add(C.z).add(I.w).greaterThan(0.002), () => {   // build 92：離破口遠的像素到這裡就結束，不算撕裂邊
           const big = h3(floor(g.mul(vec3(1.9, 2.6, 1.5)).add(40))).toVar(), e = float(-9.0).toVar();
-          If(C.x.greaterThan(0.004), () => { e.assign(far ? C.x.sub(0.5).mul(3).add(big.sub(0.5)) : tearAt(g, C.x, det, max(log2(px.mul(O.w).mul(90)), 0.0), float(1))); });
+          If(C.x.greaterThan(0.004), () => { e.assign(far ? C.x.sub(0.5).mul(3).add(cutaway.bio ? 0 : big.sub(0.5)) : cutaway.bio ? tearBio(g, C.x, det, max(log2(px.mul(O.w).mul(90)), 0.0)) : tearAt(g, C.x, det, max(log2(px.mul(O.w).mul(90)), 0.0), float(1))); });
           If(I.w.greaterThan(0.5), () => { const dis = clamp(d.sub(2), 0, 1).toVar(); If(dis.greaterThan(0.001), () => { e.assign(max(e, dis.mul(1.15).sub(big.mul(0.6).add(h3(floor(g.mul(vec3(5.3, 6.1, 4.3)).add(90))).mul(0.4))))); }); });   // 脫落塊最後一片片燒光
           o.assign(vec4(e, C.y, C.z, exp(max(T.sub(I.z), 0.0).div(-9.0))));
         });
@@ -115,7 +117,7 @@ export function damageize(nm, cutaway) {   // cutaway：受損艦專用版（挖
   })().toVar('hdSt');
   const fl = step(0.45, fract(sin(floor(T.mul(17.0)).add(floor(p.z.mul(0.35)).mul(3.1))).mul(43758.5))), lamp = select(d.greaterThan(1.0), mix(float(1), fl.mul(0.7), min(die.mul(1.6), 1.0)).mul(clamp(float(3).sub(d), 0, 1)), float(1));
   const base = nm.colorNode || materialColor, k = sm(0.25, 1.1, st.w), hot = mix(mix(vec3(0.60, 0.05, 0.006), vec3(2.0, 0.66, 0.12), k), mix(vec3(0.24, 0.04, 0.55), vec3(1.2, 0.5, 2.0), k), foe);
-  if (cv) return cutLook(nm, { far, cv, st, base, hot, lamp: lamp.mul(inv(rowInfo(slot, foe).I.w)), p, det, px, T, foe, O: rowInfo(slot, foe).O });
+  if (cv) return cutLook(nm, { bio: cutaway.bio, far, cv, st, base, hot, lamp: lamp.mul(inv(rowInfo(slot, foe).I.w)), p, det, px, T, foe, O: rowInfo(slot, foe).O });
   nm.colorNode = Fn(() => { const c = vec4(base).toVar(); return vec4(mix(c.xyz.mul(inv(st.x.mul(0.90))).add(st.x.mul(0.006)), vec3(st.z), st.y), c.w); })();
   nm.roughnessNode = mix(nm.roughnessNode || materialRoughness, float(0.92), max(st.x.mul(0.9), st.y)); nm.metalnessNode = float(nm.metalnessNode || materialMetalness).mul(inv(max(st.x.mul(0.75), st.y)));
   nm.emissiveNode = vec3(nm.emissiveNode || materialEmissive).mul(lamp).mul(inv(st.x)).mul(inv(st.y)).add(hot.mul(st.w).mul(sin(T.mul(5.0).add(p.z.mul(0.2))).mul(0.12).add(0.88)));
@@ -123,7 +125,7 @@ export function damageize(nm, cutaway) {   // cutaway：受損艦專用版（挖
 }
 
 /* 受損版外觀：缺口邊緣一圈燒黑、撕開的板邊透紅；淺坑磨掉塗裝露出底材；背面（從缺口看到的船殼內側）是暗色內襯 */
-function cutLook(nm, { far, cv, st, base, hot, lamp, p, det, px, T, foe, O }) {
+function cutLook(nm, { bio, far, cv, st, base, hot, lamp, p, det, px, T, foe, O }) {
   const wall = select(W.TSL.frontFacing, float(0), float(1)).toVar('hcW');
   const K = Fn(() => {   // （焦黑, 露出底材, 板邊透紅, 底材紋理）：沒有損傷的像素直接是 0
     const o = vec4(0.0, 0.0, 0.0, 0.5).toVar();
@@ -135,10 +137,10 @@ function cutLook(nm, { far, cv, st, base, hot, lamp, p, det, px, T, foe, O }) {
       o.assign(vec4(soot, sm(0.0, 0.06, pit), edge.mul(cv.w.mul(1.1).add(0.22)).mul(fl), n2.x));
     });
     return o;
-  })().toVar('hcK'), soot = max(K.x, st.x.mul(0.85)), bare = K.y, glow = K.z;
+  })().toVar('hcK'), soot = max(K.x, st.x.mul(0.85)).mul(bio ? 0.45 : 1) /* 王蟲：保住藍色 */, bare = K.y, glow = K.z;
   nm.colorNode = Fn(() => { const c = vec4(base).toVar(), metal = vec3(0.30, 0.285, 0.27).mul(K.w.mul(0.9).add(0.45)), a = mix(mix(c.xyz, metal, bare), vec3(0.035, 0.034, 0.034), wall); return vec4(a.mul(inv(soot.mul(0.93))).add(soot.mul(0.005)), c.w); })();
   nm.roughnessNode = mix(mix(nm.roughnessNode || materialRoughness, float(0.55), bare), float(0.92), max(soot, wall)); nm.metalnessNode = mix(float(nm.metalnessNode || materialMetalness), float(0.25), bare).mul(inv(max(soot.mul(0.8), wall.mul(0.6))));
-  nm.emissiveNode = vec3(nm.emissiveNode || materialEmissive).mul(lamp).mul(inv(soot)).mul(inv(bare)).mul(inv(wall)).add(hot.mul(st.w).mul(inv(wall))).add(mix(vec3(1.9, 0.55, 0.10), vec3(1.1, 0.42, 1.9), foe).mul(glow));
+  nm.emissiveNode = vec3(nm.emissiveNode || materialEmissive).mul(lamp).mul(inv(soot)).mul(inv(bare)).mul(inv(wall)).add(hot.mul(st.w).mul(inv(wall))).add((bio ? vec3(0.10, 0.85, 2.0) : mix(vec3(1.9, 0.55, 0.10), vec3(1.1, 0.42, 1.9), foe)).mul(glow));
   return nm;
 }
 

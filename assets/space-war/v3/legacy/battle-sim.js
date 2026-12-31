@@ -79,6 +79,7 @@ function voidIn(make, x, y, z, big) {
   });
 }
 function spawnWave() {
+  if (SWARM.on) return;
   G.wave++;
   const w = G.wave, S = FSC(), nW = Math.round((Math.min(2 + Math.floor(w / 2), 8) + (G.mode === 'free' ? Math.min(4, Math.floor(w / 3)) : 0)) * (1 + (S - 1) * 0.8)), nF = Math.round((Math.min(14 + w * 4, 70) + (G.mode === 'free' ? Math.min(30, w * 2) : 0)) * S);
   const cm = G.mode === 'clash' ? CLASH_BAL.count : 1;
@@ -220,6 +221,7 @@ function doomShip(s, src) {
 }
 function damage(s, dmg, x, y, z, src, msl) {
   if (s.dead || s.doomed) return;
+  if (s.bug) { SWARM.hit(s, dmg > 100 ? 5 : 1, !!src && (src === G.gunShip || src === player.ship)); return; }
   if (s.isPlayer) { hurtPlayer(dmg, x, y, z); return; }
   if (s.kind === 'hss') dmg /= HSS_K();
   if (src && (src === G.gunShip || (src === player.ship && !player.dead))) markHit(false);
@@ -369,6 +371,7 @@ function stepShots(dt) {
     b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.life -= dt;
     let dead = b.life <= 0;
     const h = hitTest(px, py, pz, b.x, b.y, b.z, b.side);
+    if (SWARM.on && b.side === 'a') { const q = SWARM.seg(px, py, pz, b.x, b.y, b.z); if (q.b && (!h || q.t < h.t)) { SWARM.hit(q.b, 1, b.src === player.ship || b.src === G.gunShip); shots.splice(i, 1); continue; } }
     if (h) {
       const hx_ = px + (b.x - px) * h.t, hy_ = py + (b.y - py) * h.t, hz_ = pz + (b.z - pz) * h.t;
       b.x = hx_; b.y = hy_; b.z = hz_; impact(hx_, hy_, hz_, clamp(b.w * 1.4, 1, 14), b.col);
@@ -392,6 +395,7 @@ function missileHit(m, tg, dist) {   // 飛彈是否已碰到目標（大艦用�
   let cap = null; if (tg.sh <= 0 && window.SWStruct && SWStruct.has(tg)) cap = SWStruct.preview(tg, m.x, m.y, m.z, m.vx, m.vy, m.vz); if (cap) { m.x = cap[0]; m.y = cap[1]; m.z = cap[2]; }   // v3 build 89：爆在真正還在的結構上（打進舊洞就在洞底爆）
   const out = hullOut(tg, m.x, m.y, m.z); impact(m.x, m.y, m.z, 8, [1, 0.8, 0.4]); fx.explode(m.x, m.y, m.z, 1.4, m.side === 'e', 1, out); if (!fx.sim) smokeCloud(m.x, m.y, m.z, 48, 22); boomLight(m.x, m.y, m.z, 1.4, [1, 0.7, 0.4]);   // v2 原版：火光＋濃煙＋體積雲
   fx.explode3(m.x, m.y, m.z, m.big ? 85 : 55, tg.side === 'e' ? 2 : 0, -1, { noChain: true, flameOnly: true, out });   // ＋v3 的 8 種爆焰火團／火花（隨機；命中軍團艦為先橘後紫）
+  if (tg.bug) { const me = m.src === player.ship || m.src === G.gunShip, n = SWARM.blast(m.x, m.y, m.z, m.big && !me ? SWT.blast : 75, me); if (me && n > 2) hudNote('SPLASH ×' + n, '#ffd98a'); FPVAudio.explode(1.4, m); return true; }
   FPVAudio.explode(1.4, m); damage(tg, m.dmg, m.x, m.y, m.z, m.src, m); return true;
 }
 /* 艦載飛彈（垂直發射、兩段點火）：
@@ -435,13 +439,13 @@ function stepVLS(m, dt) {
   m.x += m.vx * dt; m.y += m.vy * dt; m.z += m.vz * dt;
   // 噴焰：彈尾一束短而尖的錐形火焰（橘紅外焰＋白熱內核，隨機閃爍長度），加一顆噴口亮點；細長淺灰的煙跡（像星際公民的飛彈）
   const fl = m.age - m.t1 < 0.35 ? 1.5 : 1, fk = rnd(0.8, 1.25), bx = m.x - m.fx * 9, by = m.y - m.fy * 9, bz = m.z - m.fz * 9, Lf = 36 * fl * fk;
-  fx.beam(bx, by, bz, bx - m.fx * Lf, by - m.fy * Lf, bz - m.fz * Lf, { color: [1, 0.5, 0.16], width: 4.4 * fl, dur: Math.max(dt * 1.8, 0.04), len: 0 });
-  fx.beam(bx, by, bz, bx - m.fx * Lf * 0.45, by - m.fy * Lf * 0.45, bz - m.fz * Lf * 0.45, { color: [1, 0.93, 0.8], width: 1.5 * fl, dur: Math.max(dt * 1.8, 0.04), len: 0 });
+  fx.beam(bx, by, bz, bx - m.fx * Lf, by - m.fy * Lf, bz - m.fz * Lf, { color: m.spear ? [0.12, 0.7, 1.5] : [1, 0.5, 0.16], width: m.spear ? 7 : 4.4 * fl, dur: Math.max(dt * 1.8, 0.04), len: 0 });
+  fx.beam(bx, by, bz, bx - m.fx * Lf * 0.45, by - m.fy * Lf * 0.45, bz - m.fz * Lf * 0.45, { color: m.spear ? [0.7, 1.4, 1.8] : [1, 0.93, 0.8], width: 1.5 * fl, dur: Math.max(dt * 1.8, 0.04), len: 0 });
   fx.emit(bx, by, bz, 0, 0, 0, 1, 0.8, 0.5, 9 * fl, 0.05, 0, 0); mslSmoke(m, dt, 1.7);
   // 尾焰軌跡：沿飛行路徑連續放小顆發光粒子（壽命短、亮度隨壽命平方衰減、尺寸漸縮）→ 越遠離彈尾越暗，拉出漸隱的尾焰；另有很淡的細煙
   const nT = Math.max(1, Math.round(dt * 90));
   for (let j = 0; j < nT; j++) { const f = j / nT, tx = m.x - m.vx * dt * f - m.fx * 10, ty = m.y - m.vy * dt * f - m.fy * 10, tz = m.z - m.vz * dt * f - m.fz * 10;
-    fx.emit(tx, ty, tz, rnd(-2, 2), rnd(-2, 2), rnd(-2, 2), 1, 0.52, 0.2, 4.2 * fl, 0.75, 0); }
+    fx.emit(tx, ty, tz, rnd(-2, 2), rnd(-2, 2), rnd(-2, 2), m.spear ? 0.2 : 1, m.spear ? 0.75 : 0.52, m.spear ? 1 : 0.2, 4.2 * fl, 0.75, 0); }
   if (fx.smoke && !G.lite && Math.random() < dt * 22) fx.smoke(m.x - m.fx * 12, m.y - m.fy * 12, m.z - m.fz * 12, rnd(-3, 3), rnd(-3, 3), rnd(-3, 3), 2.2, 8, 1.5, [0.55, 0.55, 0.58], 0.4, 0.3);
   return m.life > 0;
 }
@@ -449,6 +453,7 @@ function stepVLS(m, dt) {
 const nearK = (m) => clamp(hyp(m.x - camera.position.x, m.y - camera.position.y, m.z - camera.position.z) / 260, .12, 1);   // 剛離機的飛彈尾焰不要糊滿畫面
 function mslSmoke(m, dt, k) { m.sm = (m.sm || 0) - dt; if (m.sm > 0) return; const d = hyp(m.x - camera.position.x, m.y - camera.position.y, m.z - camera.position.z); if (d > 3200 || d < 70) { m.sm = .05; return; } m.sm = d < 1200 ? .035 : .075; const a = (m.life || 0) * 9; fx.smoke(m.x, m.y, m.z, Math.cos(a) * 3.5 + rnd(-1, 1), Math.sin(a) * 3.5 + rnd(-1, 1), rnd(-2, 2), 1.4 * k, rnd(6, 10) * k, rnd(2.2, 3.4), [.55, .42, .32], .6, .42); }
 function stepMissile(m, dt) {
+  if (SWARM.on && m.tgt && m.tgt.bug && m.tgt.dead) m.tgt = SWARM.near(m, 700) || m.tgt;   // 蟲死了：就近換一隻
   if (m.vls) return stepVLS(m, dt);
   const tg = m.tgt;
   if (tg && !tg.dead) {
@@ -467,11 +472,13 @@ function stepMissile(m, dt) {
 /* ═════════ AI 與命令 ═════════ */
 function nearest(s, list, maxD, filter) {
   let best = null, bd = maxD * maxD;
+  if (SWARM.on && list === enemies) { const b = SWARM.near(s, maxD); if (b && (!filter || filter(b))) return b; }   // 小艦打蟲，比王蟲優先
   for (let i = 0; i < list.length; i++) { const e = list[i]; if (s.side === 'e' && e.kind === 'moon') continue; if (e.dead || (filter && !filter(e))) continue; const dx = e.x - s.x, dy = e.y - s.y, dz = e.z - s.z, d = dx * dx + dy * dy + dz * dz; if (d < bd) { bd = d; best = e; } }
   return best;
 }
 function randomTarget(s, foes, range, filter) {   // 射程內的敵艦隨機挑一個：火力分散到整個戰線
   let pick_ = null, n = 0;
+  if (SWARM.on && foes === enemies && (!KING.s || Math.random() < SWT.bug)) { const b = SWARM.dense(s, range); if (b) return b; }
   for (let i = 0; i < foes.length; i++) { const e = foes[i]; if (s.side === 'e' && e.kind === 'moon') continue; if (e.dead || e.isPlayer || (filter && !filter(e))) continue; const dx = e.x - s.x, dy = e.y - s.y, dz = e.z - s.z; if (dx * dx + dy * dy + dz * dz < range * range && Math.random() * ++n < 1) pick_ = e; }
   return pick_;
 }
@@ -655,7 +662,7 @@ function fireBeamCannon(s, tg, spec) {
   V2.set(s.x - tg.x, s.y - tg.y, s.z - tg.z).normalize();
   const rr = (tg.rad || 10) * 0.75;
   // 命中點記成相對目標中心的偏移，目標移動時光束會跟著
-  beams.push({ s, tg, spec, age: 0, tick: 0, lx: rnd(-0.5, 0.5), ly: rnd(-0.4, 0.4), lz: rnd(-0.55, 0.55), ox: V2.x * rr + rnd(-1, 1) * rr * 0.45, oy: V2.y * rr + rnd(-1, 1) * rr * 0.4, oz: V2.z * rr + rnd(-1, 1) * rr * 0.45 });
+  beams.push({ s, tg, spec, left: tg.bug ? (s.d.cls === 'cap' ? SWT.beam : 3) : 0, age: 0, tick: 0, lx: rnd(-0.5, 0.5), ly: rnd(-0.4, 0.4), lz: rnd(-0.55, 0.55), ox: V2.x * rr + rnd(-1, 1) * rr * 0.45, oy: V2.y * rr + rnd(-1, 1) * rr * 0.4, oz: V2.z * rr + rnd(-1, 1) * rr * 0.45 });
   const gun = fleet.gunWorld(s, V); fx.emit(gun.x, gun.y, gun.z, 0, 0, 0, spec.col[0], spec.col[1], spec.col[2], spec.w * 2.2, 0.35, 0, 1);
   FPVAudio.cannon({ x: gun.x, y: gun.y, z: gun.z });
   // v3 build 10：主砲開火的砲口閃光環＋蓄能爆發聲
@@ -687,10 +694,11 @@ function weldSparks(x, y, z, N, w, col, dt) {
 function stepBeams(dt) {
   for (let i = beams.length - 1; i >= 0; i--) {
     const b = beams[i], s = b.s, tg = b.tg, sp = b.spec;
-    if (s.dead || (tg.dead && !tg.isTomb)) { if (b.burn) SWDamage.burnEnd(tg, b.burn); beams.splice(i, 1); continue; }
+    if (s.dead || (tg.dead && !tg.isTomb && !tg.bug)) { if (b.burn) SWDamage.burnEnd(tg, b.burn); beams.splice(i, 1); continue; }
     b.age += dt; if (b.age > BEAM_DUR) { beams.splice(i, 1); continue; }
     if (tg.isTomb) { tombTarget(s); }
     const gun = fleet.gunWorld(s, V), gx = gun.x, gy = gun.y, gz = gun.z, col = sp.col, w = sp.w;
+    if (tg.bug) { SWARM.beam(b, gx, gy, gz, dt); continue; }
     let tx = tg.x + b.ox, ty = tg.y + b.oy, tz = tg.z + b.oz, hullN = false;
     if (!tg.isTomb && tg.d && tg.d.hp > 1000 && hullSetup(tg)) {   // 光束打在艦體表面：瞄準艦身內的一點，取射線進入艦體橢球的位置
       const B = _hb, ax = tg.x + B.ex.x * b.lx * B.rx + B.ey.x * b.ly * B.ry + B.ez.x * b.lz * B.rz, ay = tg.y + B.ex.y * b.lx * B.rx + B.ey.y * b.ly * B.ry + B.ez.y * b.lz * B.rz, az = tg.z + B.ex.z * b.lx * B.rx + B.ey.z * b.ly * B.ry + B.ez.z * b.lz * B.rz;
@@ -907,7 +915,7 @@ function cycleTarget(mode) {
   const prev = player.target, P = player;
   if (G.role === 'pilot' && !DBG.aim) HANDS.act('flip');
   if (mode === 'awacs') { if (P.suggest && !P.suggest.dead) P.target = P.suggest; FPVAudio.lock(P.target && P.target !== prev); return; }
-  const list = enemies.filter((e) => !e.dead && hyp(e.x - P.pos.x, e.y - P.pos.y, e.z - P.pos.z) < 6000); if (!list.length) { P.target = null; return; }
+  const list = foes().filter((e) => !e.dead && hyp(e.x - P.pos.x, e.y - P.pos.y, e.z - P.pos.z) < 6000); if (!list.length) { P.target = null; return; }
   V2.set(0, 0, 1).applyQuaternion(P.q);
   if (mode === 'reticle') { let b = null, bs = -2; list.forEach((e) => { V.set(e.x - P.pos.x, e.y - P.pos.y, e.z - P.pos.z); const dist = V.length(); const sc = V.normalize().dot(V2) - dist * 0.00002 + (e.d.hp > 1000 ? 0.0 : 0.02); if (sc > bs) { bs = sc; b = e; } }); P.target = b; }
   else { list.sort((a, b) => hyp(a.x - P.pos.x, a.y - P.pos.y, a.z - P.pos.z) - hyp(b.x - P.pos.x, b.y - P.pos.y, b.z - P.pos.z)); const i = list.indexOf(P.target); P.target = list[(i + 1) % list.length]; }
@@ -998,16 +1006,16 @@ function stepWorld(dt) {
     if (G.t < T.REVEAL) return;
     if (G.t >= nextWave && G.t < T.FLASH - 10) { nextWave = G.t + Math.max(12, 18 - G.wave * 0.5); spawnWave(); }
     doomStep(dt);
-  } else if (G.mode === 'clash') clashTick(dt);
+  } else if (SWARM.on) SWARM.missionTick(dt); else if (G.mode === 'clash') clashTick(dt);
   else if (G.t >= nextWave) { nextWave = G.t + Math.max(13, 32 - G.wave * 1.8); spawnWave(); }
   if (G.mode === 'free' && !G.ironLocked && ironDmg >= IRON_FREE_DMG) { G.ironLocked = true; say('Irontomb integrity locked at 60% — it cannot be destroyed', '鐵墓完整度鎖定在 60%——無法被摧毀', true); }
-  if (G.t >= nextReinf) { nextReinf = G.t + (G.mode === 'clash' ? CLASH_BAL.reinf : 11); if (G.mode !== 'clash' || G.wave < CLASH_WAVES) reinforce(); }
+  if (G.t >= nextReinf) { nextReinf = G.t + (G.mode === 'clash' ? CLASH_BAL.reinf : 11); if (SWARM.on || G.mode !== 'clash' || G.wave < CLASH_WAVES) reinforce(); }
   if (G.t >= nextLaunch) { nextLaunch = G.t + 7; launchFighters(); }
   if (G.t - lastAlloc > 2) { lastAlloc = G.t; allocateTargets(); }
   awacsLifecycle();
   for (let i = 0; i < allies.length; i++) { const s = allies[i]; if (s.dead || s.isPlayer) continue; if (isFgtKind(s.kind)) aiFighter(s, dt); else if (s.kind === 'awacs') aiAwacs(s, dt); else aiCapital(s, dt); }
-  for (let i = 0; i < enemies.length; i++) { const s = enemies[i]; if (s.dead) continue; if (s.kind === 'fly') aiFighter(s, dt); else aiCapital(s, dt); }
-  gunnerTick(dt); separateCaps(); stepPlayer(dt); stepShots(dt); stepBubbles(dt); stepBeams(dt); stepShields(dt); stepDamageFx(dt); SWStruct.step(dt); flybys();
+  for (let i = 0; i < enemies.length; i++) { const s = enemies[i]; if (s.dead) continue; if (s.kind === 'fly') aiFighter(s, dt); else if (s.kind !== 'orb') aiCapital(s, dt); }
+  gunnerTick(dt); separateCaps(); stepPlayer(dt); stepShots(dt); stepBubbles(dt); stepBeams(dt); if (SWARM.on) { SWARM.step(dt); KING.step(dt); } stepShields(dt); stepDamageFx(dt); SWStruct.step(dt); flybys();
   for (let i = allies.length - 1; i >= 0; i--) if (allies[i].dead) allies.splice(i, 1);
   for (let i = enemies.length - 1; i >= 0; i--) if (enemies[i].dead) enemies.splice(i, 1);
   if (player.target && player.target.dead) player.target = null;
@@ -1017,9 +1025,9 @@ function initWorld() {
   spawnFleet();
   if (G.mode === 'script') { G.enemyHp = 0.8; G.enemyDmg = 0.75; nextWave = T.REVEAL + 1; } else { nextWave = 6; }
   if (G.mode === 'clash') { G.enemyHp = CLASH_BAL.hp; G.enemyDmg = CLASH_BAL.dmg; }
-  for (let i = 0; i < 2; i++) { spawnWave(); nextWave = G.t + 28; }
+  if (SWARM.on) SWARM.begin(); else for (let i = 0; i < 2; i++) { spawnWave(); nextWave = G.t + 28; }
   if (G.mode === 'script') nextWave = T.REVEAL + 14;
-  if (G.mode === 'clash') { spawnWave(); nextWave = G.t + 40; }
+  if (G.mode === 'clash' && !SWARM.on) { spawnWave(); nextWave = G.t + 40; }
   if (G.role === 'pilot') { if (LAUNCH.pref === 'off' || G.mode === 'script') seizeControl(player.orig); else { const o = player.orig; allies.splice(allies.indexOf(o), 1); player.orig = null; spawnPlayer('hss'); } }
   else if (G.role === 'gunner') { const sh = gunPick([]); if (sh) gunMan(sh); }
 }

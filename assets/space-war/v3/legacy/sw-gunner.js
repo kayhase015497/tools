@@ -29,7 +29,7 @@ function gunCycle(step) { const c = gunCandidates(); if (!c.length) return; cons
 /* 準星下的敵艦（角度容差隨目標大小） */
 function gunUnder() {
   let best = null, bs = 1e9; const c = GUN.cam, d = GUN.dir;
-  for (const e of enemies) {
+  for (const e of foes()) {
     if (e.dead) continue; const vx = e.x - c.x, vy = e.y - c.y, vz = e.z - c.z, dist = hyp(vx, vy, vz) || 1, ang = Math.acos(clamp((vx * d.x + vy * d.y + vz * d.z) / dist, -1, 1));
     const tol = Math.max(0.03 * (GUN.fov / 62), Math.atan(e.rad / dist) * 1.35), sc = ang / tol; if (ang < tol && sc < bs) { bs = sc; best = e; }
   }
@@ -63,7 +63,7 @@ function gunnerTick(dt) {
   }
   if ((GUN.rmb || input.keys.ControlLeft) && GUN.mcd <= 0) {
     let mt = t && !t.isTomb ? t : null;
-    if (!mt) { let bs = 0; for (const e of enemies) { if (e.dead || e.d.cls === 'fgt') continue; const vx = e.x - GUN.cam.x, vy = e.y - GUN.cam.y, vz = e.z - GUN.cam.z, dist = hyp(vx, vy, vz) || 1, ang = Math.acos(clamp((vx * GUN.dir.x + vy * GUN.dir.y + vz * GUN.dir.z) / dist, -1, 1)); if (ang < 0.3 && dist < 12000 && (0.3 - ang) * e.d.hp > bs) { bs = (0.3 - ang) * e.d.hp; mt = e; } } }   // 沒瞄到：自動鎖準星附近最大的艦
+    if (!mt) { let bs = 0; for (const e of foes()) { if (e.dead || e.d.cls === 'fgt' && !e.bug) continue; const vx = e.x - GUN.cam.x, vy = e.y - GUN.cam.y, vz = e.z - GUN.cam.z, dist = hyp(vx, vy, vz) || 1, ang = Math.acos(clamp((vx * GUN.dir.x + vy * GUN.dir.y + vz * GUN.dir.z) / dist, -1, 1)); if (ang < 0.3 && dist < 12000 && (0.3 - ang) * e.d.hp > bs) { bs = (0.3 - ang) * e.d.hp; mt = e; } } }   // 沒瞄到：自動鎖準星附近最大的艦
     if (mt) { const ms = d.msl || GUN_MSL; fireShipMissiles(sh, mt, ms); GUN.mcd = GUN.mmax = (ms.cd || 5) * 0.8; }
     else { gunNote(L().gunNoMsl); GUN.mcd = 0.5; }
   }

@@ -21,20 +21,22 @@ const MENU_SC = {
     menuShip('hss', 900, 0, 7700, .95); menuShip('cruis', 3300, 700, 5600, 1.2, { v: 8 }); menuShip('ipc', 500, -900, 5600, 1.1, { v: 8 }); menuShip('cruis', 1500, 1100, 4300, 1.2, { v: 8 });
     for (let i = 0; i < 6; i++) menuShip(i % 2 ? 'ifgt' : 'fgt', -640 + i * 30, 262 + (i % 3) * 13, 9640 - i * 44, 1.25, { v: 7 });
   } },
+  swarm: { from: [-520, -120, 8900], at: [0, 40, 7900], shift: .30, fov: 44, sway: [120, 60], make() { const s = menuShip('king', 0, 0, 7900, -.42), go = () => { if (MENU.sc !== 'swarm' || G.started || SWARM.roam) return; SWARM.clear(); SWARM.roam = s; KING.begin(s); for (let i = 0; i < 5; i++) SWARM.cloud(s.x + rnd(-600, 600), s.y + rnd(-600, 600), s.z + rnd(-600, 600), 0, 0, 0, SWARM.cap * .16, 1, 600); }; SWARM.loadAll().then(go); } },
   clash: { from: [-1500, 700, 10000], at: [900, 0, 6900], shift: .34, fov: 48, sway: [300, 110], make() {
     menuShip('xzd', 60, 60, 7300, 1.75); for (let i = 0; i < 5; i++) menuShip(i % 2 ? 'ipc' : 'cruis', -300 + (i % 3) * 700, 760 - i * 390, 5900 - (i % 2) * 900, 1.8);
     for (let i = 0; i < 7; i++) menuShip('frig', 200 + (i % 4) * 330, 640 - (i * 331 % 1300), 7900 - i * 330, 1.75);
     for (let i = 0; i < 9; i++) menuShip('whale', 3700 + (i % 3) * 620, 900 - (i * 467 % 1900), 5400 - (i % 4) * 900, -1.35, { k: 1.1 + (i % 3) * .3 });
   } }
 };
+const menuSwarmOff = () => { SWARM.roam = null; SWARM.clear(); KING.off(); };
 function menuScene(k) {
   if (!MENU.ready || G.started || MENU.sc === k) return; const first = !MENU.sc; MENU.sc = k; MENU.a.length = MENU.e.length = 0; MENU.fire = .6;
-  const go = () => { if (G.started || MENU.sc !== k) return; MENU.a.length = MENU.e.length = 0; MENU.t = 0; setTomb(k === 'script'); setScenery(k === 'clash'); MENU_SC[k].make(); setVeil('#000', 0, first ? 1.6 : .5); };
+  const go = () => { if (G.started || MENU.sc !== k) return; menuSwarmOff(); MENU.a.length = MENU.e.length = 0; MENU.t = 0; setTomb(k === 'script'); setScenery(k === 'clash' || k === 'swarm'); MENU_SC[k].make(); setVeil('#000', 0, first ? 1.6 : .5); };
   clearTimeout(MENU.cut); if (first) go(); else { setVeil('#000', 1, .18); MENU.cut = setTimeout(go, 200); }
 }
 function menuReady() { MENU.ready = true; menuScene(selMode); }
 function menuLeave() { if (window.BOOT) BOOT.done();   // 出擊：清掉選單場景，黑幕歸位（劇本模式的開場依賴全黑）
-  clearTimeout(MENU.cut); MENU.a.length = MENU.e.length = 0; MENU.sc = 'x'; setVeil('#000', 1, 0); void veil.offsetWidth; setTomb(true); setScenery(false); document.body.classList.remove('m-title');
+  clearTimeout(MENU.cut); menuSwarmOff(); MENU.a.length = MENU.e.length = 0; MENU.sc = 'x'; setVeil('#000', 1, 0); void veil.offsetWidth; setTomb(true); setScenery(false); document.body.classList.remove('m-title');
 }
 function menuCam(dt) {
   const S = MENU_SC[MENU.sc] || MENU_SC.script, wide = innerWidth > 860; MENU.t += dt; const t = MENU.t, T0 = TOMB_POS;
@@ -43,6 +45,7 @@ function menuCam(dt) {
   const sh = wide ? S.shift : 0; camera.lookAt(camera.position.x + _mnF.x - _mnR.x * D * sh, camera.position.y + _mnF.y, camera.position.z + _mnF.z - _mnR.z * D * sh);   // 主角推到右側，左側留給選單
   if (Math.abs(camera.fov - S.fov) > .05) { camera.fov = fovCur = S.fov; camera.updateProjectionMatrix(); } cam.x = camera.position.x; cam.y = camera.position.y; cam.z = camera.position.z;
   for (const L_ of [MENU.a, MENU.e]) for (const s of L_) { s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; }
+  if (SWARM.roam) SWARM.step(Math.min(dt, .05));
   if (MENU.sc === 'clash' && MENU.e.length && (MENU.fire -= dt) < 0) {   // 對峙的零星砲火
     MENU.fire = rnd(.25, .9); const ab = Math.random() < .6, big = MENU.a.filter((s) => s.kind !== 'frig'), A = ab ? big[(Math.random() * big.length) | 0] : MENU.e[(Math.random() * MENU.e.length) | 0], B = ab ? MENU.e[(Math.random() * MENU.e.length) | 0] : big[(Math.random() * big.length) | 0]; fleet.gunWorld(A, V); const j = B.rad * .5;
     fx.beam(V.x, V.y, V.z, B.x + rnd(-j, j), B.y + rnd(-j, j), B.z + rnd(-j, j), { color: ab ? [.5, 1.1, 1.8] : [1.5, .4, 1.7], width: 9, dur: .55 }); if (Math.random() < .5) impact(B.x + rnd(-j, j), B.y + rnd(-j, j), B.z + rnd(-j, j), 9, ab ? [.4, .8, 1] : [1, .3, .8]);
@@ -92,8 +95,8 @@ function menuLayout() {
   h.removeAttribute('data-i'); h.dataset.m = 1; ver.textContent = 'v3 build ' + SW2.BUILD;
   const gl = lang.querySelector('label'); gl.removeAttribute('data-i'); gl.setAttribute('aria-label', 'Language'); gl.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9.2"/><path d="M2.8 12h18.4M12 2.8c3 2.7 4.3 5.8 4.3 9.2s-1.3 6.5-4.3 9.2c-3-2.7-4.3-5.8-4.3-9.2S9 5.500 12 2.800z"/></svg>';
   lang.querySelectorAll('button').forEach((b) => { b.lang = SUBLANG[b.dataset.v] || b.dataset.v; if (b.dataset.v === 'zh') b.textContent = '繁體中文'; });
-  const D = { script: ['script', 'hintScript'], free: ['free', 'hintFree'], clash: ['clash', 'hintClash'] }, md = $('#b-mode');
-  for (const k of ['script', 'free', 'clash']) { const b = md.querySelector(`[data-v="${k}"]`); b.removeAttribute('data-i'); b.innerHTML = `<b data-i="${D[k][0]}"></b><small data-i="${D[k][1]}"></small>`; md.appendChild(b); b.addEventListener('click', () => menuScene(k)); }
+  const D = { script: ['script', 'hintScript'], free: ['free', 'hintFree'], clash: ['clash', 'hintClash'], swarm: ['swarm', 'hintSwarm'] }, md = $('#b-mode');
+  for (const k of ['script', 'free', 'clash', 'swarm']) { const b = md.querySelector(`[data-v="${k}"]`); b.removeAttribute('data-i'); b.innerHTML = `<b data-i="${D[k][0]}"></b><small data-i="${D[k][1]}"></small>`; md.appendChild(b); b.addEventListener('click', () => menuScene(k)); }
   top.append(lang); row.append($('#b-rolesel'), $('#b-scalesel')); act.className = 'm-act'; act.append($('#b-go'), $('#b-restart'), ...$('#b-tabs').children); { const q = $('#b-benchgo'); if (q) act.append(q); } $('#b-tabs').remove();
   main.append(h, $('#b-sub-t'), md, row, act, $('#b-hint-t')); foot.append($('#b-legal'), ver); ti.append(top, main, foot, $('#b-p-set'), $('#b-p-keys'));
   const closeP = () => { ti.querySelectorAll('.b-panel.on').forEach((p) => p.classList.remove('on')); act.querySelectorAll('.b-btn.on').forEach((b) => b.classList.remove('on')); };
@@ -102,7 +105,7 @@ function menuLayout() {
   document.body.classList.add('m-title'); applyLang(G.lang); setSel('#b-mode', selMode); setSel('#b-rolesel', selRole); setSel('#b-voicesel', VOICE_SEL); if (MENU.ready) menuScene(selMode);
   addEventListener('keydown', (e) => {   // 標題畫面：上下選模式、Enter 出擊、Esc 收起面板
     if (G.started) return; const f = document.activeElement; if (e.code === 'Escape') { closeP(); return; } if (f && /INPUT|SELECT/.test(f.tagName)) return;
-    if (e.code === 'ArrowUp' || e.code === 'ArrowDown') { const K = ['script', 'free', 'clash'], i = (K.indexOf(selMode) + (e.code === 'ArrowUp' ? 2 : 1)) % 3, b = md.querySelector(`[data-v="${K[i]}"]`); b.click(); b.focus(); e.preventDefault(); }
+    if (e.code === 'ArrowUp' || e.code === 'ArrowDown') { const K = ['script', 'free', 'clash', 'swarm'], i = (K.indexOf(selMode) + (e.code === 'ArrowUp' ? 3 : 1)) % 4, b = md.querySelector(`[data-v="${K[i]}"]`); b.click(); b.focus(); e.preventDefault(); }
     else if (e.code === 'Enter' && (!f || f === document.body || md.contains(f)) && !$('#b-go').disabled) { e.preventDefault(); $('#b-go').click(); }
   });
 }

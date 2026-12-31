@@ -48,11 +48,11 @@ function endClash(r) {
   CLASH.result = r;
   const t = Math.floor(G.t / 60) + ':' + String(Math.floor(G.t % 60)).padStart(2, '0'), left = allies.filter((a) => !a.dead && a.d.hp > 1000).length;
   const stats = [G.kills, player.kills, t, left];
-  say(CLASH_STR.en[r], CLASH_STR.zh[r], r === 'lose');
+  const key = r === 'win' && SWARM.on ? 'winSwarm' : r; say(STR.en[key], STR.zh[key], r === 'lose');
   if (document.pointerLockElement) document.exitPointerLock();
   const box = document.createElement('div'); box.id = 'b-clash-end';
   box.style.cssText = 'position:absolute;left:0;right:0;top:22%;z-index:23;text-align:center;pointer-events:none;text-shadow:0 0 18px #000,0 0 6px #000';
-  const paint = () => { const S = L(); box.innerHTML = `<div style="font-size:clamp(20px,3.6vw,38px);font-weight:700;letter-spacing:.06em;color:${r === 'win' ? '#ffd98a' : '#ff5a6e'}">${S[r]}</div><div style="margin:12px 0 18px;font:14px 'Space Mono',monospace;color:#cfe9ff">${S.stats(...stats)}</div><button class="b-btn" type="button" style="pointer-events:auto">${S.again}</button>`;
+  const paint = () => { const S = L(); box.innerHTML = `<div style="font-size:clamp(20px,3.6vw,38px);font-weight:700;letter-spacing:.06em;color:${r === 'win' ? '#ffd98a' : '#ff5a6e'}">${S[key]}</div><div style="margin:12px 0 18px;font:14px 'Space Mono',monospace;color:#cfe9ff">${S.stats(...stats)}</div><button class="b-btn" type="button" style="pointer-events:auto">${S.again}</button>`;
     box.querySelector('button').addEventListener('click', () => $('#b-restart').click()); };
   paint(); document.getElementById('b-hud').parentElement.appendChild(box);
   const at = allies.find((a) => a.kind === 'hss' && !a.dead) || CLASH.hssAt || { x: 0, y: TOMB_POS.y, z: 0 };

@@ -6,8 +6,8 @@
  * 每艘受損艦佔遮罩貼圖（engine/hull-damage.js 的 HCARVE）一層：R＝缺口場（0.5 是邊界，±1.5 格線性）、G＝淺坑、B＝焦黑 */
 (function (global) {
   'use strict';
-  const C = global.SW2.HCARVE, M = C.data, NZ = 56, NX = 32, NY = 20, NC = NZ * NX * NY, LS = C.W * C.H * 4, NL = C.L, owner = new Array(NL).fill(null), dirty = new Set(), upT = new Float64Array(NL), KEY = { whale: 'whale', cruis: 'cruiser', ipc: 'ipc' }, D = {}, debris = [], live = new Set();
-  const TOUGH = { cruis: { safe: 7, chunk: .1 }, ipc: { safe: 8, chunk: .08 } };   // 公司巡洋艦（build 94）：比照加硬，不可血還很多就快折斷；黑塔空間站與仙舟無畏級不走格子，見 sw-damage.js 的 skin   // 仙舟巡洋艦（競鋒級）船身纖瘦：承重餘裕加大、一次最多掉一成，免得兩三發就斷頭斷尾（使用者 2026-12-29 指定）
+  const C = global.SW2.HCARVE, M = C.data, NZ = 56, NX = 32, NY = 20, NC = NZ * NX * NY, LS = C.W * C.H * 4, NL = C.L, owner = new Array(NL).fill(null), dirty = new Set(), upT = new Float64Array(NL), KEY = { whale: 'whale', cruis: 'cruiser', ipc: 'ipc', king: 'king' }, D = {}, debris = [], live = new Set();
+  const TOUGH = { cruis: { safe: 7, chunk: .1 }, ipc: { safe: 8, chunk: .08 }, king: { safe: 7, chunk: .12 } };   // 公司巡洋艦（build 94）：比照加硬，不可血還很多就快折斷；黑塔空間站與仙舟無畏級不走格子，見 sw-damage.js 的 skin   // 仙舟巡洋艦（競鋒級）船身纖瘦：承重餘裕加大、一次最多掉一成，免得兩三發就斷頭斷尾（使用者 2026-12-29 指定）
   const SAFE = 3.4, MAX_LOST = .42, MAX_CHUNK = .3, MAX_DEBRIS = 10, rnd = (a, b) => a + Math.random() * (b - a), id = (x, y, z) => (y * NX + x) * NZ + z; let next = 0, last = 0, enabled = true;
   const at = new Uint32Array(NC); for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) for (let z = 0; z < NZ; z++) at[id(x, y, z)] = (((y >> 2) * NX + x) * C.W + (y & 3) * NZ + z) * 4;
   const has = (s) => enabled && !!D[KEY[s.kind]] && !!s.d;
@@ -35,7 +35,7 @@
   }
   const freeLayer = (o) => { for (let i = 0; i < NL; i++) { const l = (next + i) % NL, w = owner[l]; if (!w || w.dead) { next = l + 1; owner[l] = o; return l; } } return -1; };
   /* 缺損不能跑在生命值前面：掉了三成血的艦，最多缺一成多的結構 */
-  const BULK = { whale: 1.2, ipc: 1.05, cruis: .58 }, budget = (s) => (s.doomed ? .46 : Math.min(MAX_LOST, .05 + .42 * (1 - s.hp / s.hpMax))) * (TOUGH[s.kind] ? .6 : 1);
+  const BULK = { whale: 1.2, ipc: 1.05, cruis: .58, king: 1 }, budget = (s) => (s.doomed ? .46 : Math.min(MAX_LOST, .05 + .42 * (1 - s.hp / s.hpMax))) * (TOUGH[s.kind] ? .6 : 1);
   const mark = (l) => dirty.add(l), keyOf = (s) => D[KEY[s.kind]];
   function info(row, l, K, deb) { global.SWDamage.meta(row, [l + 1, Math.random(), global.G.t, deb ? 1 : 0], [K.org[0], K.org[1], K.org[2], 1 / K.cell]); }
   function ensure(s) {
