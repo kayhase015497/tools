@@ -20,6 +20,7 @@ function flakScan(s, foes, R) {
 const flakSlot = (sec) => { const V_ = FLAK.vis; for (let i = V_.length - 1; i >= 0; i--) if (V_[i] < G.t || V_[i] > G.t + 9) V_.splice(i, 1); if (V_.length >= FLAK.MAX) return false; V_.push(G.t + sec); return true; };
 const flakPick = (C, i) => { for (let k = 0; k < C.length; k++) { const e = C[((i / 2 | 0) + k) % C.length][1]; if (!e.dead) return e; } return null; };
 function flakStep(s, foes, dt) {
+  if (SWARM.on && s.side === 'a') return;   // 蟲群任務：快砲由 sw-swarm.js 的 gunStep 接手
   const F = s.flak || (s.flak = flakInit(s)), few = foes.length < 5, R = (FLAK.R[s.kind] || 1800) + (s.kind === 'moon' ? 0 : s.rad * .5) + (few ? 7000 : 0), side = s.side, mop = few ? 9 : 1;   // 只剩幾架時加大射程與命中，不拖戲
   if ((s.flT = (s.flT == null ? rnd(0, .4) : s.flT) - dt) <= 0) { s.flT = rnd(.34, .5); flakScan(s, foes, R); }
   if (FLAK.tT !== G.t) { FLAK.tok = Math.min(420, FLAK.tok + (G.t - FLAK.tT > 0 && G.t - FLAK.tT < .2 ? (G.t - FLAK.tT) * 10000 * flakK() : 0)); FLAK.tT = G.t; }

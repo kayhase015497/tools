@@ -33,7 +33,7 @@
   let voiceBus = null, cockLp = null, amb = null, act = 0, actT = 0;
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const SPEED = 1100;                      // 誇張的「聲速」(m/s)：1 km 約延遲 0.9 s
-  const VARIANTS = { blaster: 3, enemy_blaster: 2, cannon: 3, hit_hull: 3, switch: 3, step: 4, steam: 2, breath: 2, creak: 2, near_miss: 2, ui: 3, shield_hit: 2, flyby: 2, missile_launch: 3 };
+  const VARIANTS = { blaster: 3, enemy_blaster: 2, cannon: 3, hit_hull: 3, switch: 3, step: 4, steam: 2, breath: 2, creak: 2, near_miss: 2, ui: 3, shield_hit: 2, flyby: 2, missile_launch: 3, swarm_die: 3 };
 
   /* 爆炸：10 種性格 × 3 種大小＝30 個檔案，洗牌輪播，全部播過才會重複 */
   const BOOMS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], bags = {}; let lastBoom = 0, boomT = -9, boomG = 0;

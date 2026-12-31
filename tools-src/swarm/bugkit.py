@@ -35,7 +35,7 @@ class Mesh:
         for i in range(n - 1):
             for j in range(m): a, b = i * m + j, i * m + (j + 1) % m; F += [(a, b, b + m), (a, b + m, a + m)]
         c0, c1 = len(Vv), len(Vv) + 1; Vv = np.vstack([Vv, C[0], C[-1]]); F += [(c0, (j + 1) % m, j) for j in range(m)] + [(c1, (n - 1) * m + j, (n - 1) * m + (j + 1) % m) for j in range(m)]
-        tt = np.concatenate([np.repeat(np.linspace(0, 1, n), m), [0, 1]]); W = np.concatenate([np.repeat(WW, m), [WW[0], WW[-1]]]); s.add(Vv, F, pal, shade, glow, part, W); A = s.a[-1]
+        tt = np.concatenate([np.repeat(np.linspace(0, 1, n), m), [0, 1]]); W = np.concatenate([np.repeat(WW, m), [WW[0], WW[-1]]]); F = [t[::-1] for t in F]; s.add(Vv, F, pal, shade, glow, part, W); A = s.a[-1]   # 面要朝外（鏡射、挖空、內襯都靠正反面判斷）
         if tip is not None: A[tt > tipat, 0] = tip[0]; A[tt > tipat, 2] = tip[1] if len(tip) > 1 else glow
         return tt
     def ball(s, c, r, rot=None, n=9, k=14, pal=0, shade=1., glow=0., part=0, w=0., cut=None, facet=0.):   # 橢球；facet＝切面感（水晶）

@@ -13,8 +13,8 @@
 (function (global) {
   'use strict';
 
-  const KIND_MODEL = { frig: 'frigate', cruis: 'cruiser', hss: 'hss', xzd: 'xzd', ipc: 'ipc', moon: 'moon', whale: 'whale', fly: 'butterfly', fgt: 'fighter', ifgt: 'ipcfighter', awacs: 'ipcsid' };
-  const CAPACITY = { frig: 2500, cruis: 600, hss: 2, xzd: 3, ipc: 600, moon: 4, whale: 500, fly: 6000, fgt: 2500, ifgt: 2500, awacs: 8 };
+  const KIND_MODEL = { frig: 'frigate', cruis: 'cruiser', hss: 'hss', xzd: 'xzd', ipc: 'ipc', moon: 'moon', whale: 'whale', king: 'king', fly: 'butterfly', fgt: 'fighter', ifgt: 'ipcfighter', awacs: 'ipcsid' };
+  const CAPACITY = { frig: 2500, cruis: 600, hss: 2, xzd: 3, ipc: 600, moon: 4, king: 2, whale: 500, fly: 6000, fgt: 2500, ifgt: 2500, awacs: 8 };
   // 引擎光暈：[大小, [r,g,b]]
   const ENGINE = {
     frig: [3.4, [1.0, 0.85, 0.5]], cruis: [5.5, [0.55, 0.85, 1.0]], hss: [15, [1.0, 0.85, 0.4]], xzd: [16, [0.7, 0.9, 1.0]], ipc: [5.5, [1.0, 0.55, 0.25]],
@@ -22,7 +22,7 @@
   };
 
   /* 超過這個距離（公尺，以 55° 視角計）改畫簡化模型；放大瞄準時門檻等比拉遠 */
-  const KEYS = { whale: 'whale', cruis: 'cruiser', ipc: 'ipc' };   // 有結構破壞的艦種（sw-struct.js）
+  const KEYS = { whale: 'whale', cruis: 'cruiser', ipc: 'ipc', king: 'king' };   // 有結構破壞的艦種（sw-struct.js）
   const LOD_FAR = { frig: 1000, cruis: 2000, ipc: 2000, whale: 2600 };
 
   const GLOW_VS = 'attribute float size; attribute vec3 aColor; uniform float scale; varying vec3 vC; void main(){ vC = aColor; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = clamp(size * scale / max(1.0, -mv.z), 1.0, 160.0); gl_Position = projectionMatrix * mv; }';
@@ -104,7 +104,7 @@
       const dmgAttr = dmgFx ? new THREE.InstancedBufferAttribute(new Float32Array(cap), 1).setUsage(THREE.DynamicDrawUsage) : null;
       if (dmgFx) a.parts.forEach((p) => p.geometry.setAttribute('aDmg', dmgAttr));   // 斷片（sw-breakup.js）靠這個屬性判斷要不要燒焦
       /* v3 build 89：受損版（挖空＋雙面＋內部骨架）另外一組實例，完好的艦完全不受影響 */
-      const cutOn = dmgFx && opts.struct && opts.struct.json && opts.struct.json[KEYS[kind]] && a.parts.some((p) => p.material.isNodeMaterial), CC = 72; if (cutOn) a.parts.forEach((p) => { const m = p.material; if (!m.__cut) { m.__cut = m.clone(); m.__cut.name = m.name; window.SW2.nodes.damageize(m.__cut, { front: kind === 'whale' }); m.__cutFar = m.clone(); m.__cutFar.name = m.name; window.SW2.nodes.damageize(m.__cutFar, { front: true, far: true }); } });
+      const cutOn = dmgFx && opts.struct && opts.struct.json && opts.struct.json[KEYS[kind]] && a.parts.some((p) => p.material.isNodeMaterial), CC = 72; if (cutOn) a.parts.forEach((p) => { const m = p.material; if (!m.__cut) { m.__cut = m.clone(); m.__cut.name = m.name; window.SW2.nodes.damageize(m.__cut, { front: kind === 'whale', bio: kind === 'king' }); m.__cutFar = m.clone(); m.__cutFar.name = m.name; window.SW2.nodes.damageize(m.__cutFar, { front: true, far: true, bio: kind === 'king' }); } });
       const cutSet = (list) => { const A = new THREE.InstancedBufferAttribute(new Float32Array(CC * 16), 16).setUsage(THREE.DynamicDrawUsage), B = new THREE.InstancedBufferAttribute(new Float32Array(CC), 1).setUsage(THREE.DynamicDrawUsage); return { attr: A, dmg: B, n: 0, cap: CC, meshes: list.map(([g, m]) => { const q = new THREE.BufferGeometry(); for (const n in g.attributes) if (n !== 'aDmg') q.setAttribute(n, g.attributes[n]); q.setIndex(g.index); q.setAttribute('aDmg', B); const im = new THREE.InstancedMesh(q, m, CC); im.instanceMatrix = A; im.matrixAutoUpdate = false; im.frustumCulled = false; im.count = 0; im.visible = false; scene.add(im); return im; }) }; };
       const meshes = mergeParts(a.parts, (p) => p.material).map((p) => {
         const m = p.material; if (dmgFx) { p.geometry.setAttribute('aDmg', dmgAttr); damageMaterial(m); }
