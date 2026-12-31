@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 96   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 97   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -2895,6 +2895,18 @@ func _warp_in(kind: String, pos: Vector3, big: bool, home: Vector3) -> void:
 
 func _rally_point(kind: String) -> Array:
 	var anchors: Array = []
+	if game_mode == "clash":   # Build 97（使用者 2026-12-31 指定）：會戰的增援直接折躍到黑塔空間站或仙舟無畏級身邊，抵達就能參戰
+		for a in allies:
+			if not a.dead and (a.kind == "hss" or a.kind == "xzd"):
+				anchors.append(a)
+		if not anchors.is_empty():
+			var t0: BShip = anchors[randi() % anchors.size()]
+			var r0 := t0.rad * 1.35 + (rr(300, 900) if is_fg(kind) else rr(500, 1300))
+			var u0 := rr(-0.45, 0.45)
+			var a0 := rr(0.0, TAU)
+			var c0 := sqrt(1.0 - u0 * u0)
+			var q0 := t0.pos + Vector3(cos(a0) * c0, u0, sin(a0) * c0) * r0
+			return [q0, q0]
 	for a in allies:
 		if not a.dead and (a.kind == "moon" or a.kind == "hss"):
 			anchors.append(a)
@@ -2918,7 +2930,7 @@ func _reinforce() -> void:
 			for kk in ["cruis", "ipc"]:
 				var rp := _rally_point(kk)
 				_warp_in(kk, rp[1], true, rp[0])
-		say("Cruiser squadron warping in", "巡洋艦中隊折躍進場")
+		say("Cruiser squadron warping in" + (" beside the flagships" if game_mode == "clash" else ""), "巡洋艦中隊折躍" + ("至旗艦身旁" if game_mode == "clash" else "進場"))
 	if cnt("frig") < 46 * S:
 		for i in range(3 * S):
 			var rp3 := _rally_point("frig")
