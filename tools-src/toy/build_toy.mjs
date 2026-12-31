@@ -54,7 +54,8 @@ const P = [['../assets/space-war/models/pack/', './g/models/'], ['../assets/spac
 for (const f of files) {
   let s = rd(path.join(v3set.has(f) ? path.join(V3, 'legacy') : path.join(SW, 'v2/legacy'), f + '.js')); for (const [a, b] of P) s = s.split(a).join(b);
   if (f === 'sw-ax') s = swap(swap(swap(s, "'../assets/space-war/'", "'./g/'"), "'v3/tex/'", "'tex/'"), "'models/pack/", "'models/");   // 聯軍艦共用貼圖與斷面
-  if (f === 'battle-main') s = swap(s, "'../assets/space-war/v3/music/eyes-in-the-void.mp3'", BGM ? "'./g/bgm.mp3'" : 'null');   // 蟲群配樂 3.7 MB：Toy 已滿 50 MB，先沿用主題曲，瘦身後再放
+  if (f === 'battle-main') s = swap(s, "'../assets/space-war/v3/music/eyes-in-the-void.mp3'", BGM ? "'./g/bgm.mp3'" : 'null');   // 蟲群配樂 3.7 MB：Toy 不放（使用者 2026-12-31 指定，空間留給語音），沿用主題曲
+  if (f === 'sw-swarm') s = swap(s, /  for \(const l in STR\) if \(STR\[l\]\.legal\) STR\[l\]\.legal \+= .*\n/, '');   // 沒放這首，就不列它的版權說明
   if (f === 'battle-main') s = swap(s, "'../assets/irontomb-bgm.mp3'", BGM ? "'./g/bgm.mp3'" : 'null');   // 官方原聲不放進上傳包
   if (!BGM) s = s.replace(/<b>M<\/b> [^<']*?[　・·]\s*(?=<b>)/g, '')
   if (f === 'sw-settings' && !BGM) s = swap(s, "['music', 'volMusic'], ", '');
@@ -72,7 +73,7 @@ if (BGM) fs.copyFileSync(BGM, path.join(G, 'bgm.mp3'));
 fs.cpSync(path.join(SW, 'models/pack'), path.join(G, 'models'), { recursive: true });
 const idx = {}, pk = (name, list) => { let off = 0; const parts = []; for (const [key, file] of list) { const b = fs.readFileSync(file); idx[key] = [name, off, b.length]; off += b.length; parts.push(b); } fs.writeFileSync(path.join(G, name + '.dat'), Buffer.concat(parts)); };
 const ls = (d) => fs.readdirSync(path.join(SW, d)).filter((f) => /\.(mp3|json)$/.test(f)).sort();
-for (const l of ['zh', 'en', 'ja', 'ko']) pk('voice-' + l, [...(STORY ? ls('voice/' + l) : []).map((f) => [`voice/${l}/${f}`, path.join(SW, 'voice', l, f)]), ...ls('voice/radio/' + l).filter((f) => !/^(sw|tb)_/.test(f)).map((f) => [`voice/radio/${l}/${f}`, path.join(SW, 'voice/radio', l, f)])]);
+for (const l of ['zh', 'en', 'ja', 'ko']) pk('voice-' + l, [...(STORY ? ls('voice/' + l) : []).map((f) => [`voice/${l}/${f}`, path.join(SW, 'voice', l, f)]), ...ls('voice/radio/' + l).map((f) => [`voice/radio/${l}/${f}`, path.join(SW, 'voice/radio', l, f)])]);
 pk('voice-pilot', ls('voice/pilot').map((f) => ['voice/pilot/' + f, path.join(SW, 'voice/pilot', f)])); pk('sfx', ls('fpv/sfx3').map((f) => ['sfx/' + f, path.join(SW, 'fpv/sfx3', f)]));
 
 /* ── index.html ── */

@@ -1172,11 +1172,11 @@ func start_game(mode_: String, lang_: String, voice_: String, role_: String = "p
 	voice_sel = voice_
 	ui.sel_lang = lang_
 	started = true
-	if game_mode == "swarm" and bgm != null:   # 蟲群任務換曲：Eyes In The Void — Scott Buckley（CC-BY 4.0）；原曲響度比主題曲低約 4.7 dB
+	if game_mode == "swarm" and bgm != null:   # 蟲群任務換曲：Eyes In The Void — Scott Buckley（CC-BY 4.0，音量經調整）；原曲起伏大、開頭被砲火蓋掉，檔案已拉平，這裡再比主題曲大約 2.5 dB
 		var sw_ = load("res://assets/sfx/bgm_swarm.mp3")
 		if sw_ != null:
 			sw_.loop = true
-			bgm_db = -6.5
+			bgm_db = -7.0
 			bgm.stream = sw_
 			bgm.volume_db = bgm_db + linear_to_db(maxf(float(opt["music"]), 0.0001))
 			bgm.play()
