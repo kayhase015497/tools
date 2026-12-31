@@ -15,8 +15,8 @@ func _process(_d):
 	if n < 5 or battle.swarm == null: return
 	battle.pl["hull"] = 400.0
 	if OS.get_environment("FULL") != "" and n % 30 == 5: battle.swarm.spawn(3, battle.hss_at + Vector3(0, 0, -3000), 1500.0, Vector3(0, 0, 100), 5000)
-	var t := Time.get_ticks_usec(); battle.core.swarm_step(0.0, battle.cam.global_position); var u := Time.get_ticks_usec() - t; us += u; mx = maxi(mx, u); t = Time.get_ticks_usec(); battle.swarm.draw(); ud += Time.get_ticks_usec() - t; k += 1
-	if n % 900 == 0:
+	us += battle.swarm.us; mx = maxi(mx, battle.swarm.us); var t := Time.get_ticks_usec(); battle.swarm.draw(); ud += Time.get_ticks_usec() - t; k += 1   # 不可另外呼叫 swarm_step 來量時間：多跑一步會讓快砲變強（build 104 前就是這樣量錯平衡）
+	if n % int(30.0 / maxf(_d, 1e-4)) == 0:
 		var h := 0.0; var ca := {}
 		for s in battle.allies:
 			if s.dead: continue

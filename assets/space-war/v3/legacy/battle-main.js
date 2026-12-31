@@ -55,7 +55,7 @@ for (const [k, len] of [['frigate', 10], ['cruiser', 21], ['ipc', 24], ['whale',
 Promise.all([SWAssets.loadAll('../assets/space-war/models/pack/', null, MODELS).then((a) => Promise.all([AX.load(), structLoad()]).then(([, st]) => { AX.fixUV(a); if (st) Object.defineProperty(a, '__struct', { value: st }); return a; })), CABIN.init(), handsInit(), hangarInit(), aftInit(), walkerInit(), WRECK.load(), TRAFFIC.load()]).then((r) => modelsLoaded(r[0])).catch((e) => { $('#b-go').textContent = 'Model load failed'; console.error(e); });
 
 $('#b-go').addEventListener('click', () => {
-  FPVAudio.init('../assets/irontomb-bgm.mp3');
+  FPVAudio.init(selMode === 'swarm' ? '../assets/space-war/v3/music/eyes-in-the-void.mp3' : '../assets/irontomb-bgm.mp3', undefined, selMode === 'swarm' ? 1.7 : 1);   // 蟲群任務：Eyes In The Void — Scott Buckley（CC-BY 4.0）
   if (!G.started) {
     menuLeave(); SWARM.on = selMode === 'swarm'; G.mode = SWARM.on ? 'clash' : selMode; G.role = selRole; G.started = true;
     document.body.classList.toggle('role-cmd', G.role === 'commander'); document.body.classList.toggle('role-pilot', G.role === 'pilot'); document.body.classList.toggle('role-gunner', G.role === 'gunner');

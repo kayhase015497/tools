@@ -21,7 +21,7 @@
   'use strict';
   const VER = (document.currentScript && new URL(document.currentScript.src).search) || '';   // 版號：音檔換了就不會沿用瀏覽器快取
   let ctx = null, master = null, sfxBus = null, cineBus = null, quiet = false, rvSend = null, buffers = {}, loading = null, eng = null, mus = null;
-  let musicOn = true, muted = false, voices = 0, refScale = 1;
+  let musGain = 1, musicOn = true, muted = false, voices = 0, refScale = 1;
   const perName = {}, lastT = {}; let vSrc = null, rSrc = null, rTok = 0, pBus = null, pLoop = null, br = []; const pLoad = {}, pLive = new Set(); const vBuf = {};
   const L = { x: 0, y: 0, z: 0, q: null };
   const MAX_VOICES = 160, CAP_K = 5;       // 總上限；各音效上限＝原值 × CAP_K
@@ -52,7 +52,8 @@
     return ir;
   }
 
-  function init(musicSrc, base) {
+  function init(musicSrc, base, gain) {
+    if (gain) musGain = gain;   // 每首曲子的響度補償
     if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return loading; }
     const AC = global.AudioContext || global.webkitAudioContext; if (!AC) return null;
     ctx = new AC();
@@ -82,7 +83,7 @@
     const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 40; const og = ctx.createGain(); og.gain.value = 0.02; const olp = ctx.createBiquadFilter(); olp.type = 'lowpass'; olp.frequency.value = 160; o.connect(olp); olp.connect(og); og.connect(g); o.start();
     const ag = ctx.createGain(); ag.gain.value = 0; mk('bandpass', 120, 0.9).connect(ag); ag.connect(extBus); amb = ag;   // 遠方戰場底噪（音量隨爆炸密度）
     g.connect(master); hg.connect(master); eng = { g, hg, rumble, hiss, o, og };
-    if (musicSrc) { mus = new Audio(musicSrc); mus.loop = true; mus.volume = 0.3 * VOL.music; mus.preload = 'auto'; if (musicOn) mus.play().catch(() => {}); }
+    if (musicSrc) { mus = new Audio(musicSrc); mus.loop = true; mus.volume = Math.min(1, 0.3 * musGain * VOL.music); mus.preload = 'auto'; if (musicOn) mus.play().catch(() => {}); }
     base = base || '../assets/space-war/fpv/sfx3/';   // v3 build 20：電影感音效（tools-src/audio/build_sfx3.py）；v2 仍用 sfx/
     loading = fetch(base + 'manifest.json' + VER).then((r) => r.json()).then((man) => Promise.all(Object.keys(man).map((n) =>
       fetch(base + n + '.mp3' + VER).then((r) => r.arrayBuffer()).then((ab) => new Promise((res) => { const p = ctx.decodeAudioData(ab, (b) => { buffers[n] = b; res(); }, () => res()); if (p && p.catch) p.catch(() => res()); }))))).catch((e) => console.warn('音效載入失敗', e));
@@ -180,7 +181,7 @@
   const VOL = { music: 1, sfx: 1, voice: 1, bass: 0.55 };   // 使用者音量（0～1），乘在原本的混音值上
   const bassDb = () => -18 + VOL.bass * 24;   // 滑桿 0～100%：-18～+6 dB（預設 55% ≈ -5 dB）
   let shelf = null;
-  function applyVol() { if (shelf) shelf.gain.value = bassDb(); if (master) { master.gain.value = muted ? 0 : 0.85 * VOL.sfx; voiceBus.gain.value = muted ? 0 : 0.85 * VOL.voice; } if (mus) mus.volume = 0.3 * VOL.music; }
+  function applyVol() { if (shelf) shelf.gain.value = bassDb(); if (master) { master.gain.value = muted ? 0 : 0.85 * VOL.sfx; voiceBus.gain.value = muted ? 0 : 0.85 * VOL.voice; } if (mus) mus.volume = Math.min(1, 0.3 * musGain * VOL.music); }
 
   const A = {
     hum,
