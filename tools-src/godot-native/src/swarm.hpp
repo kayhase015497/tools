@@ -23,7 +23,7 @@ struct Swarm {
 		return S[k];
 	}
 	struct Ship { Vector3 p, v, ext; Basis b; float rad; int side, kind, id, slot; bool big, dead, pl; int guns; };
-	struct Bug { Vector3 p, v, off; float age, ph, cd, st, fl; int id, tgt; int8_t k, s, hp; uint8_t pl; };   // s：0 接近、1 俯衝、2 脫離、3 潰散
+	struct Bug { Vector3 p, v, off; float age, ph, cd, st, fl; int id, tgt; int8_t k, s, hp; uint8_t pl; int nb = -1; };   // s：0 接近、1 俯衝、2 脫離、3 潰散、4 盤旋（繞著空間站與艦隊飛，鋪滿畫面）
 	struct Gun { Vector3 kd, kp; float n, range, bs, w; };
 	struct Turret { int ship, i; float cd, t, burst; int bug; Vector3 dir, w; float seek = 0; };
 	struct Ev { int t; float a, b; Vector3 p, q; };   // 1 艦受傷(序號,傷害,位置) 2 自爆(品種,傷害) 3 噴射(品種) 4 新生 5 被擊殺(品種,是否玩家) 6 曳光(粗細,延遲) 7 撞擊
@@ -35,6 +35,8 @@ struct Swarm {
 	int why[5] = { 0, 0, 0, 0, 0 }, cause = 0; double dealt = 0;   // 擊殺來源統計：0 砲彈 1 飛彈 2 光束 3 快砲 4 連鎖與自爆（平衡用）
 	float hss_k = 0.05f, gun_k = 0.28f, kami_hss = 30.0f;   // kami_hss：次蟄蟲撞空間站的傷害（之後還要乘對站倍率；build 104 前誤用 260，十幾隻就炸毀空間站）
 	Vector3 home; bool roam = false;   // 沒有目標時繞著 home 盤旋（標題畫面）
+	float swirl = 0.5f;   // 攻擊完改去盤旋的機率；剛分裂出來的一律先盤旋
+	int soft = 1 << 30; std::vector<int> dbl; size_t dbl_i = 0, dbl_n = 1;   // soft：自然分裂到這個數量就暫停（翻倍與增援可以超過，直到 cap）；dbl：王蟲繁殖，待複製的編號
 	int next_id = ID0, cap = 5000, n_kind[5] = { 0, 0, 0, 0, 0 }, kills = 0, tick = 0, chase = 0, kami = 0; float time = 0, dmg_k = 1.0f, breed = 120.0f, grow = 120.0f; bool breeding = true, broken = false;
 	uint32_t r_ = 88172645u;
 	uint32_t ru() { r_ ^= r_ << 13; r_ ^= r_ >> 17; r_ ^= r_ << 5; return r_; }
@@ -110,7 +112,8 @@ struct Swarm {
 		for (int i = 0; i < N; i++) {
 			Bug &b = B[i]; if (b.hp <= 0) continue; const Spec &q = spec(b.k); b.age += dt; b.cd -= dt; b.st -= dt; b.fl = std::max(0.0f, b.fl - dt * 4.0f);
 			if (b.s == 3) { b.v += (b.off * 160.0f - b.v) * std::min(1.0f, dt * 0.6f); b.p += b.v * dt; if (b.st <= 0) kill(i, false); continue; }
-			auto it = b.tgt >= 0 ? sid.find(b.tgt) : sid.end(); if (it == sid.end() || S[it->second].dead) { b.pl = 0; retarget(b); it = b.tgt >= 0 ? sid.find(b.tgt) : sid.end(); b.s = 0; }
+			if (b.s == 4 && (b.st <= 0 || hss_ < 0 || broken)) { b.s = 0; b.tgt = -1; }
+			auto it = b.tgt >= 0 && b.s != 4 ? sid.find(b.tgt) : sid.end(); if (b.s != 4 && (it == sid.end() || S[it->second].dead)) { b.pl = 0; retarget(b); it = b.tgt >= 0 ? sid.find(b.tgt) : sid.end(); b.s = 0; }
 			Vector3 want = b.v; float sp = q.spd;
 			if (it != sid.end()) {
 				const Ship &s = S[it->second]; const Vector3 aim = s.big ? s.p + s.b.xform(Vector3(b.off.x * s.ext.x, b.off.y * s.ext.y, b.off.z * s.ext.z)) : s.p; Vector3 to = aim - b.p; const float d = std::max(to.length(), 0.01f); to /= d;
@@ -123,23 +126,28 @@ struct Swarm {
 					const float reach = q.rad + (s.big ? 10.0f : s.rad + 4.0f);
 					if (d < reach) { if (b.k == 1) { auto &h = hurt[s.slot]; h.first += s.pl ? 70.0f : s.kind == 4 ? kami_hss : s.big ? q.dmg : 200.0f; h.second = aim; kill(i, false, true); continue; } auto &h = hurt[s.slot]; h.first += q.dmg * (s.pl ? 1.2f : 0.8f); h.second = aim; ev.push_back({ 7, (float)b.k, (float)s.slot, b.p, aim }); b.s = 2; b.st = rr(1.6f, 3.4f); Vector3 o = b.p - s.p; b.off = (o.normalized() * 1.2f + rd()).normalized(); }
 					else if (b.st <= 0) { b.s = 2; b.st = rr(1.2f, 2.5f); b.off = rd(); }
-				} else { want = b.off; if (b.st <= 0) { b.s = 0; if (rf() < 0.4f) { b.pl = 0; retarget(b); } else b.off = rd(); } }
+				} else { want = b.off; if (b.st <= 0 && b.k != 1 && !b.pl && hss_ >= 0 && rf() < swirl) { b.s = 4; b.st = rr(9.0f, 22.0f); } else if (b.st <= 0) { b.s = 0; if (rf() < 0.4f) { b.pl = 0; retarget(b); } else b.off = rd(); } }
 			}
+			else if (b.s == 4) { const float Q = 1000.0f + 4300.0f * b.ph, t = std::sin(b.ph * 50.0f), u = std::cos(b.ph * 70.0f); const Vector3 o = b.p - S[hss_].p; const float l = std::max(o.length(), 1.0f); want = Vector3(0.45f * t, 1.0f, 0.45f * u).cross(o / l) + o / l * std::max(-1.2f, std::min(1.2f, (Q - l) / 700.0f)) + Vector3(0, std::sin(time * 0.4f + b.ph * 40.0f) * 0.5f, 0); sp *= 1.25f; }
 			else if (roam) { const Vector3 o = b.p - home; const float l = std::max(o.length(), 1.0f), R = 300.0f + 900.0f * b.ph; want = Vector3(0.25f * std::sin(b.ph * 50.0f), 1.0f, 0.25f * std::cos(b.ph * 70.0f)).cross(o / l) + o / l * ((R - l) / R) + Vector3(0, std::sin(time * 0.5f + b.ph * 40.0f) * 0.4f, 0); }
 			if ((i + tick) % 3 == 0) {   // 避讓與隊形：同格附近的蟲
 				Vector3 sep, al; int n = 0; const uint32_t k = key(ci(b.p.x), ci(b.p.y), ci(b.p.z)); int c = 0; for (int j = head[k]; j >= 0 && c < 14; j = nxt[j], c++) { if (j == i || j >= N || B[j].hp <= 0) continue; const Vector3 o = b.p - B[j].p; const float d2 = o.length_squared(); if (d2 > 3600.0f) continue; al += B[j].v; n++; const float m = q.rad + spec(B[j].k).rad + 6.0f; if (d2 < m * m * 4.0f) sep += o / std::max(d2, 1.0f) * m; }
 				if (n) b.v += sep * (26.0f * std::min(dt * 3.0f, 0.1f) * 10.0f) + (b.s == 0 ? (al / (float)n - b.v) * 0.05f : Vector3());
 			}
 			const float wl = want.length(); if (wl > 1e-4f) b.v += (want * (sp / wl) - b.v) * std::min(1.0f, dt * q.acc); b.p += b.v * dt;
-			if ((i + tick) % 2 == 0) for (int j : big) {   // 不鑽進大艦裡
-				const Ship &s = S[j]; const Vector3 o = b.p - s.p; if (o.length_squared() > s.rad * s.rad * 1.9f) continue; const Vector3 l = s.b.xform_inv(o), u(l.x / s.ext.x, l.y / s.ext.y, l.z / s.ext.z); const float m = u.length(); if (m < 1.0f && m > 0.01f) { const Vector3 g = s.b.xform(Vector3(u.x / s.ext.x, u.y / s.ext.y, u.z / s.ext.z)).normalized(); b.p += g * std::min(12.0f, (1.0f - m) * std::min(s.ext.x, std::min(s.ext.y, s.ext.z))); const float vn = b.v.dot(g); if (vn < 0) b.v -= g * vn * 1.4f; }
+			if ((i + tick) % 16 == 0 || b.nb < 0) { float bd = 1e18f; b.nb = 0; for (int j : big) { const float d2 = S[j].p.distance_squared_to(b.p) - S[j].rad * S[j].rad; if (d2 < bd) { bd = d2; b.nb = S[j].id; } } }   // 最近的大艦（每 16 步更新一次）
+			if ((i + tick) % 2 == 0) for (int z_ = 0; z_ < 1; z_++) {   // 不鑽進大艦裡
+				const auto ni = sid.find(b.nb); if (ni == sid.end()) continue; const Ship &s = S[ni->second]; const Vector3 o = b.p - s.p; if (o.length_squared() > s.rad * s.rad * 1.9f) continue; const Vector3 l = s.b.xform_inv(o), u(l.x / s.ext.x, l.y / s.ext.y, l.z / s.ext.z); const float m = u.length(); if (m < 1.0f && m > 0.01f) { const Vector3 g = s.b.xform(Vector3(u.x / s.ext.x, u.y / s.ext.y, u.z / s.ext.z)).normalized(); b.p += g * std::min(12.0f, (1.0f - m) * std::min(s.ext.x, std::min(s.ext.y, s.ext.z))); const float vn = b.v.dot(g); if (vn < 0) b.v -= g * vn * 1.4f; }
 			}
-			if (breeding) {   // 真蟄蟲定期分裂出幼蟄蟲（三成是蝕蟄蟲）；幼蟄蟲、蝕蟄蟲長成真蟄蟲
+			if (breeding && (int)(B.size() + born.size()) < soft) {   // 真蟄蟲定期分裂出幼蟄蟲（三成是蝕蟄蟲）；幼蟄蟲、蝕蟄蟲長成真蟄蟲
 				if (b.k >= 3 && b.age > breed) { b.age = rr(0, breed * 0.15f); const int m = b.k == 4 ? 4 : 2; for (int z = 0; z < m; z++) born.push_back({ rf() < 0.3f ? 2 : 0, b.p + rd() * 16.0f }); }
-				else if ((b.k == 0 || b.k == 2) && b.age > grow) { n_kind[b.k]--; b.k = 3; n_kind[3]++; b.hp = spec(3).hp; b.age = rr(0, breed * 0.2f); b.fl = 1.0f; ev.push_back({ 4, 1.0f, 0.0f, b.p, b.v }); }
+				}
+			if (breeding) {
+				if ((b.k == 0 || b.k == 2) && b.age > grow) { n_kind[b.k]--; b.k = 3; n_kind[3]++; b.hp = spec(3).hp; b.age = rr(0, breed * 0.2f); b.fl = 1.0f; ev.push_back({ 4, 1.0f, 0.0f, b.p, b.v }); }
 			}
 		}
-		for (auto &z : born) if (add(z.first, z.second, rd() * 70.0f) >= 0) ev.push_back({ 4, 0.0f, 0.0f, z.second, Vector3() });
+		for (auto &z : born) { if (add(z.first, z.second, rd() * 70.0f) < 0) break; if (hss_ >= 0) { B.back().s = 4; B.back().st = rr(5.0f, 20.0f); } if (ev.size() < 1500) ev.push_back({ 4, 0.0f, 0.0f, z.second, Vector3() }); }
+		for (size_t e = std::min(dbl.size(), dbl_i + dbl_n); dbl_i < e; dbl_i++) { auto it = ix.find(dbl[dbl_i]); if (it == ix.end() || B[it->second].hp <= 0) continue; const Bug o = B[it->second]; if (add(o.k, o.p + rd() * (spec(o.k).rad * 2.5f), o.v + rd() * 45.0f) < 0) { dbl.clear(); dbl_i = 0; break; } if (o.k != 1 && hss_ >= 0) { B.back().s = 4; B.back().st = rr(3.0f, 16.0f); } if (ev.size() < 1500) ev.push_back({ 4, 0.0f, 0.0f, o.p, Vector3() }); }
 		for (auto &h : hurt) ev.push_back({ 1, (float)h.first, h.second.first * dmg_k, h.second.second, Vector3() });
 		for (auto &h : hurt) dealt += h.second.first * dmg_k;
 		sweep(); guns(dt, cam); cause = 0;
@@ -163,5 +171,6 @@ struct Swarm {
 		}
 		sweep();
 	}
-	void scatter() { broken = true; breeding = false; for (auto &b : B) { b.s = 3; b.off = rd(); b.st = rr(1.5f, 9.0f); } }   // 王蟲死亡：失去指揮，四散潰亡
+	int twice() { dbl.clear(); dbl_i = 0; for (auto &b : B) if (b.hp > 0 && b.s != 3) dbl.push_back(b.id); dbl_n = std::max<size_t>(1, dbl.size() / 100); return (int)dbl.size(); }   // 王蟲繁殖：場上活著的全部複製一份，分散在約 100 步內完成
+	void scatter() { dbl.clear(); dbl_i = 0;  broken = true; breeding = false; for (auto &b : B) { b.s = 3; b.off = rd(); b.st = rr(1.5f, 9.0f); } }   // 王蟲死亡：失去指揮，四散潰亡
 };
