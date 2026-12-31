@@ -116,6 +116,10 @@ function warpIn(make, x, y, z, big) {
 }
 /* 增援的集結點：就近挑一艘螺絲咕姆行星艦或黑塔空間站，在它周圍待命；折躍落點在它的後方（背離鐵墓） */
 function rallyPoint(kind) {
+  if (G.mode === 'clash') {   // v3 build 97（使用者 2026-12-31 指定）：會戰的增援直接折躍到黑塔空間站或仙舟無畏級身邊，抵達就能參戰
+    const A = allies.filter((a) => !a.dead && (a.kind === 'hss' || a.kind === 'xzd'));
+    if (A.length) { const t = A[(Math.random() * A.length) | 0], r = t.rad * 1.35 + (isFgtKind(kind) ? rnd(300, 900) : rnd(500, 1300)), u = rnd(-0.45, 0.45), a = rnd(0, TAU), c = Math.sqrt(1 - u * u), q = [t.x + Math.cos(a) * c * r, t.y + u * r, t.z + Math.sin(a) * c * r]; return { home: q, arrive: q }; }
+  }
   const anchors = allies.filter((a) => !a.dead && (a.kind === 'moon' || a.kind === 'hss'));
   if (!anchors.length) { const q = ringPos(rnd(6000, 8000), rnd(-SIDE_AZ, SIDE_AZ), rnd(-0.5, 0.5)); return { home: q, arrive: ringPos(12000, rnd(-SIDE_AZ, SIDE_AZ), rnd(-0.4, 0.4)) }; }
   const t = anchors[(Math.random() * anchors.length) | 0], rr = t.rad * 1.3 + (isFgtKind(kind) ? rnd(300, 900) : rnd(500, 1500));
@@ -131,11 +135,11 @@ function reinforce() {
     const rp = rallyPoint(kind), q = rp.arrive, h = rp.home;
     warpIn(() => { const s = mkShip(kind, q[0], q[1], q[2], 0); faceTomb(s); s.hx = h[0]; s.hy = h[1]; s.hz = h[2]; s.rally = G.t + 30; return s; }, q[0], q[1], q[2], big);
   };
-  if (reinfN % 2 === 0 && cnt('cruis') + cnt('ipc') < 30 * S) { for (let k = 0; k < S; k++) { edge('cruis', true); edge('ipc', true); } say('Cruiser squadron warping in, rallying to the Screwllum fleet and the station', '巡洋艦中隊折躍進場，向螺絲咕姆與空間站靠攏', false); }
+  if (reinfN % 2 === 0 && cnt('cruis') + cnt('ipc') < 30 * S) { for (let k = 0; k < S; k++) { edge('cruis', true); edge('ipc', true); } G.mode === 'clash' ? say('Cruiser squadron warping in beside the flagships', '巡洋艦中隊折躍至旗艦身旁', false) : say('Cruiser squadron warping in, rallying to the Screwllum fleet and the station', '巡洋艦中隊折躍進場，向螺絲咕姆與空間站靠攏', false); }
   if (cnt('frig') < 46 * S) { for (let k = 0; k < 3 * S; k++) edge('frig', false); say('Alliance reinforcements warping in', '聯軍增援折躍抵達', false); }
   if (reinfN % 2 === 1 && allies.filter((u) => isFgtKind(u.kind) && !u.dead && !u.isPlayer).length < 56 * S) {   // 戰機中隊：星槎飛向仙舟巡洋艦、IPC 戰機飛向 IPC 巡洋艦
     for (const fk of ['fgt', 'ifgt']) {
-      const rp = escortPoint(fk === 'ifgt' ? 'ipc' : 'cruis') || rallyPoint('fgt');
+      const rp = (G.mode !== 'clash' && escortPoint(fk === 'ifgt' ? 'ipc' : 'cruis')) || rallyPoint('fgt');
       for (let k = 0; k < 3 * S; k++) { const q = [rp.arrive[0] + rnd(-500, 500), rp.arrive[1] + rnd(-400, 400), rp.arrive[2] + rnd(-500, 500)]; warpIn(() => { const f = mkFighter(fk, q[0], q[1], q[2], 0); faceTomb(f); FWD(f, V3); f.vx = V3.x * f.spd * 2.5; f.vy = V3.y * f.spd * 2.5; f.vz = V3.z * f.spd * 2.5; f.thr = 0.8; f.hx = rp.home[0]; f.hy = rp.home[1]; f.hz = rp.home[2]; return f; }, q[0], q[1], q[2], false); }
     }
     say('Fighter wing warping in', '戰機中隊折躍進場', false);

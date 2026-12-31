@@ -63,7 +63,7 @@ tools/
 
 ## 太空戰專案目標（使用者 2026-10-24 指定，務必記住）
 - **以網頁 v2 版（`gadget/space-war-battle-v2.html`）為基礎，大幅提升畫面品質。** 玩法、劇本、UI 以 v2 為基礎。
-- **2026-12-24 起主線是網頁 v3**（`gadget/space-war-battle-v3.html`），`docs/space-war/ROADMAP-AAA.md` 的 30 批已完成（build 49），目前 build 95（75、91、94 跳過）。**2026-12-25 使用者下令 Godot 版（`godot/`）跟上並推到 3A 上限**：G1～G9 已完成（目前 Godot build 96），見 `docs/space-war/GODOT-AAA-PLAN.md`；兩版都等試玩回饋。
+- **2026-12-24 起主線是網頁 v3**（`gadget/space-war-battle-v3.html`），`docs/space-war/ROADMAP-AAA.md` 的 30 批已完成（build 49），目前 build 97（75、91、94、96 跳過）。**2026-12-25 使用者下令 Godot 版（`godot/`）跟上並推到 3A 上限**：G1～G9 已完成（目前 Godot build 97），見 `docs/space-war/GODOT-AAA-PLAN.md`；兩版都等試玩回饋。
 - **鐵墓是靜止的、沒有肢體語言**，只有末日毀滅全場時雙手舉劍、屈肘（80～90 度）握拳往下捅（使用者 2026-12-25／26 指定）；不要替它加其他動作。靜止時手指放鬆微彎（固定姿勢，不可伸直）。姿勢在網頁 `battle-render.js` 的 `poseTombArms` 與 `battle.gd` 的 `_pose_tomb_arms`，兩邊一起改。
 - **材質方向**（使用者 2026-12-26 指定）：黑塔空間站要乾淨俐落、白色部分越近越像潔淨陶瓷；人類聯軍是乾淨的金屬板拼接，貼近才有拉絲紋（海軍艦艇感）；軍團航母的甲殼質感維持不動。**不要加髒污、刮痕、雜亂板塊。** 近距離細節在 `godot/shaders/near.gdshaderinc` 與 `assets/space-war/v3/engine/near-detail.js`，兩邊公式要一起改；改完跑 `wgsl.js`＋`shader-scope.js`。
 - **黑塔空間站內裝**（build 83）：發射軌道要全封閉、不要窗戶（使用者 2026-12-28 指定）。`tools-src/blender/space-war/build_hangar.py`（加 `hi`＝Godot 虛擬幾何用），招牌圖集 `make_signs.py`；改完要更新 `pack/hangar_v3.glb`、`godot/assets/models/hangar.glb` 與 `godot/data/vgeo/hangar.vg`（`build_vgeo.mjs 名稱=檔案#節點`）。材質表在 `cabin-mat.js` 與 `cabin.gd`／`hangar.gd`，網頁的暗色刻意調亮。Godot 的靜態場景優先用虛擬幾何（使用者指定）。
@@ -84,6 +84,7 @@ tools/
 - **戰鬥 HUD 訊息**（build 90，使用者 2026-12-29 指定要有帶入感）：做成飛控電腦的儀表，不是跳字——提示卡（展開線、逐字解碼、`[L]` 自動畫成鍵帽）、進場隧道、飛彈掛架、警告箭頭。短訊固定在準心上方、儀表固定在下方。左側擊殺通知與任務、右側無線電、劇情台詞使用者說不用調整。畫法在 `sw-hud.js` 的 `hprompts`／`combat_hud.gd` 的 `_prompts`，兩邊一起改；新訊息走 `hudNote`／`note`，不要另外直接畫字。
 - **下機走路的步態**（build 87）：鏡頭、手臂、雙腿、腳步聲都由 `sw-gait.js`／`gait.gd` 的同一個相位推出，兩邊公式要一起改；改完跑 `gait.js --dump <檔>` 與 `godot/tools/gait_parity.gd`。身體模型 `build_walker.py`（關節高度與步態常數要一致）。
 - **防空快砲的甩動只能來自追瞄**（使用者 2026-12-26 指定）：砲塔慣性＋轉速上限，戰機急轉、掠過、換目標時自然拉出弧線；不要另外加亂甩。改砲塔參數後要重新對齊命中量，不可偷偷改變難度。
+- **會戰模式的聯軍增援**（build 97，使用者 2026-12-31 指定）：直接折躍到黑塔空間站或仙舟無畏級身邊（`_rally_point`／`rallyPoint`），不可再去螺絲星（太遠，趕不到戰場）；自由與故事模式維持原樣。使用者回報巡洋艦掉得比以前快、連輸三場，但指定**先不要調數值**，等試玩新進場方式再說。整場戰況模擬：`tools-src/godot/perf/war.gd`（環境變數 SD＝種子）。
 - **戰鬥體驗以網頁 v2 為標準**（使用者 2026-12-26 指定）：敵軍密度、手感要與 v2 相當。改敵軍數量、防空火力、AI 或平衡後，用 `tools-src/test/space-war/presence.js` 對照 v2／v3；難度問題不要靠減少敵軍來解。
 - 分工：Claude 自行實作、驗證、合併，使用者只負責試玩並回饋（記在 `docs/space-war/FEEDBACK-CHECKLIST.md`）；版號看 F3 面板的 `v3 build N`（Godot 看 HUD 右上）。
 - 網頁 v3 改模型後要重新打包：`tools-src/pack/pack_glb.mjs` → `models/pack/`；改材質後跑 `tools-src/test/space-war/wgsl.js` 驗證 WebGPU。改實例化或資料上傳後跑 `gpu-sync.js`（bad 要全空）。
