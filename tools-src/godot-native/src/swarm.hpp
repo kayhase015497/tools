@@ -25,7 +25,7 @@ struct Swarm {
 	struct Ship { Vector3 p, v, ext; Basis b; float rad; int side, kind, id, slot; bool big, dead, pl; int guns; };
 	struct Bug { Vector3 p, v, off; float age, ph, cd, st, fl; int id, tgt; int8_t k, s, hp; uint8_t pl; };   // s：0 接近、1 俯衝、2 脫離、3 潰散
 	struct Gun { Vector3 kd, kp; float n, range, bs, w; };
-	struct Turret { int ship, i; float cd, t, burst; int bug; Vector3 dir, w; };
+	struct Turret { int ship, i; float cd, t, burst; int bug; Vector3 dir, w; float seek = 0; };
 	struct Ev { int t; float a, b; Vector3 p, q; };   // 1 艦受傷(序號,傷害,位置) 2 自爆(品種,傷害) 3 噴射(品種) 4 新生 5 被擊殺(品種,是否玩家) 6 曳光(粗細,延遲) 7 撞擊
 	static constexpr int H = 1 << 14; static constexpr float C = 60.0f;
 	static constexpr int ID0 = 5000000;
@@ -33,7 +33,7 @@ struct Swarm {
 	std::vector<Bug> B; std::vector<int> head, nxt; std::unordered_map<int, int> ix, sid; std::vector<Ship> S; std::vector<int> big, small_; std::vector<Ev> ev;
 	std::vector<Vector3> kext; std::vector<Gun> kgun; std::vector<Turret> T; std::unordered_map<int, int> tship;
 	int why[5] = { 0, 0, 0, 0, 0 }, cause = 0; double dealt = 0;   // 擊殺來源統計：0 砲彈 1 飛彈 2 光束 3 快砲 4 連鎖與自爆（平衡用）
-	float hss_k = 0.05f, gun_k = 0.28f;   // 快砲擊殺率（平衡用）
+	float hss_k = 0.05f, gun_k = 0.28f, kami_hss = 30.0f;   // kami_hss：次蟄蟲撞空間站的傷害（之後還要乘對站倍率；build 104 前誤用 260，十幾隻就炸毀空間站）
 	Vector3 home; bool roam = false;   // 沒有目標時繞著 home 盤旋（標題畫面）
 	int next_id = ID0, cap = 5000, n_kind[5] = { 0, 0, 0, 0, 0 }, kills = 0, tick = 0, chase = 0, kami = 0; float time = 0, dmg_k = 1.0f, breed = 120.0f, grow = 120.0f; bool breeding = true, broken = false;
 	uint32_t r_ = 88172645u;
@@ -121,7 +121,7 @@ struct Swarm {
 					want = to; if (b.k == 1) { sp = 290.0f; b.fl = 0.6f + 0.4f * std::sin(time * 30.0f); } else if (!s.big) sp = std::max(sp, std::min(s.v.length() * 1.05f + 15.0f, 230.0f));
 					if (q.range > 0 && b.cd <= 0 && d < q.range) { b.cd = q.cd * rr(0.8f, 1.3f); auto &h = hurt[s.slot]; h.first += q.dmg * (s.big ? 1.0f : 0.5f); h.second = aim; if (b.p.distance_squared_to(cam) < 1.6e7f) ev.push_back({ 3, (float)b.k, (float)s.slot, b.p, aim }); }
 					const float reach = q.rad + (s.big ? 10.0f : s.rad + 4.0f);
-					if (d < reach) { if (b.k == 1) { auto &h = hurt[s.slot]; h.first += s.pl ? 70.0f : s.big ? q.dmg : 200.0f; h.second = aim; kill(i, false, true); continue; } auto &h = hurt[s.slot]; h.first += q.dmg * (s.pl ? 1.2f : 0.8f); h.second = aim; ev.push_back({ 7, (float)b.k, (float)s.slot, b.p, aim }); b.s = 2; b.st = rr(1.6f, 3.4f); Vector3 o = b.p - s.p; b.off = (o.normalized() * 1.2f + rd()).normalized(); }
+					if (d < reach) { if (b.k == 1) { auto &h = hurt[s.slot]; h.first += s.pl ? 70.0f : s.kind == 4 ? kami_hss : s.big ? q.dmg : 200.0f; h.second = aim; kill(i, false, true); continue; } auto &h = hurt[s.slot]; h.first += q.dmg * (s.pl ? 1.2f : 0.8f); h.second = aim; ev.push_back({ 7, (float)b.k, (float)s.slot, b.p, aim }); b.s = 2; b.st = rr(1.6f, 3.4f); Vector3 o = b.p - s.p; b.off = (o.normalized() * 1.2f + rd()).normalized(); }
 					else if (b.st <= 0) { b.s = 2; b.st = rr(1.2f, 2.5f); b.off = rd(); }
 				} else { want = b.off; if (b.st <= 0) { b.s = 0; if (rf() < 0.4f) { b.pl = 0; retarget(b); } else b.off = rd(); } }
 			}
@@ -151,7 +151,8 @@ struct Swarm {
 			Turret &t = T[z]; auto si = sid.find(t.ship); if (si == sid.end()) continue; const Ship &s = S[si->second]; if (s.dead) continue; const Gun &g = kgun[s.kind]; t.cd -= dt; if (t.cd > 0) continue;
 			auto bi = t.bug >= 0 ? ix.find(t.bug) : ix.end(); const float R = g.range + s.rad * 0.5f; const Vector3 m((t.i >> 1) % 2 ? -0.7f : 0.7f, t.i % 2 ? -0.8f : 0.8f, -0.75f + 1.5f * t.i / std::max(1.0f, g.n - 1)), gp = s.p + s.b.xform(Vector3(m.x * s.ext.x, m.y * s.ext.y, m.z * s.ext.z));
 			if (bi == ix.end() || B[bi->second].hp <= 0 || B[bi->second].p.distance_squared_to(s.p) > R * R * 1.2f) {
-				if ((tick + z) % 6) continue; int b = -1; float bd = 1e18f; for (int k = 0; k < 26 && !B.empty(); k++) { const int j = ru() % B.size(); if (B[j].hp <= 0) continue; const float d = B[j].p.distance_squared_to(gp); if (d < R * R && d < bd) { bd = d; b = j; } }
+				if ((t.seek -= dt) > 0) continue; t.seek = 0.1f;   // 每 0.1 秒找一次目標（原本每 6 幀，幀率越高快砲越強）
+				int b = -1; float bd = 1e18f; for (int k = 0; k < 26 && !B.empty(); k++) { const int j = ru() % B.size(); if (B[j].hp <= 0) continue; const float d = B[j].p.distance_squared_to(gp); if (d < R * R && d < bd) { bd = d; b = j; } }
 				if (b < 0) { t.cd = 0.25f; t.bug = -1; continue; } t.bug = B[b].id; t.t = 0; if (t.burst <= 0) t.burst = rr(2.0f, 4.0f); bi = ix.find(t.bug);
 			}
 			Bug &b = B[bi->second]; const float dist = b.p.distance_to(gp), fly = dist / g.bs; const Vector3 d = (b.p + b.v * fly - gp).normalized(); if (t.dir.dot(d) < 0.7f) t.dir = (d + rd() * 0.14f).normalized();

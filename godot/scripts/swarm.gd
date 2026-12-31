@@ -90,7 +90,7 @@ static func material() -> ShaderMaterial:
 # ───────────── 戰場上的蟲群 ─────────────
 const NAMES := ["Juvenile Sting", "Lesser Sting", "Gnaw Sting", "True Sting", "True Sting (Complete)"]
 const KINDS := ["frig", "cruis", "ipc", "cap", "hss", "xzd", "moon", "awacs", "fgt", "ifgt", "king"]   # 與 battle.gd 的 _core_fix 共用順序
-const CAPS := [40, 40, 60, 260, 200, 420, 8000]   # 各組容量：近（幼次、蝕、真）、中（同）、遠
+const CAPS := [40, 40, 60, 260, 200, 420, 16000]   # 各組容量：近（幼次、蝕、真）、中（同）、遠
 var b                       # battle
 var mms: Array = []
 var refs := {}              # 蟲編號 → 當作目標用的 BShip 替身
@@ -103,15 +103,19 @@ var birth_t := 0.0
 var lod := Vector2(170, 760)
 var cap := 5000
 # 平衡參數（tools-src/godot/perf/swarm_war.gd 可用環境變數覆寫來試）
-var t_n := 1.8        # 每波數量
-var t_beam := 8       # 旗艦主砲一道光束最多打穿幾隻
+var t_n := 3.6        # 每波數量（build 104 加倍）
+var t_grow := 150.0    # 每一波多幾隻（再乘 t_n 與艦隊規模）
+var t_beam := 16       # 旗艦主砲一道光束最多打穿幾隻
 var t_bug := 0.85      # 大艦挑目標時選蟲（不選王蟲）的機率
-var t_king := 9.0     # 王蟲血量倍率
-var t_gun := 0.12     # 艦艇快砲擊殺率
-var t_hssd := 8.0     # 對空間站的傷害倍率（damage() 會先依艦隊規模打折）
+var t_king := 7.0     # 王蟲血量倍率
+var t_gun := 3.5     # 艦艇快砲擊殺率
+var t_hssd := 0.7     # 對空間站的傷害倍率（damage() 會先依艦隊規模打折）
 var t_hss := 0.2     # 直撲黑塔空間站的比例
-var t_blast := 45.0   # 艦載飛彈的爆炸半徑（玩家的飛彈固定 75）
-var t_dmg := 5.0      # 蟲的傷害
+var t_blast := 65.0   # 艦載飛彈的爆炸半徑（玩家的飛彈固定 75）
+var t_dmg := 1.4      # 蟲的傷害
+var t_kami := 100.0    # 次蟄蟲撞空間站（還要乘 t_dmg 與 t_hssd）
+var t_king_dmg := 1.0 # 王蟲武器的傷害
+var us := 0           # C++ 這一步花的時間（量測用）
 
 func setup(battle) -> void:
 	b = battle
@@ -131,7 +135,7 @@ func setup(battle) -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 		mms.append(mm)
-	cap = [8000, 6000, 4000, 6000][clampi(int(b.opt.get("preset", 1)), 0, 3)]
+	cap = [16000, 12000, 7000, 12000][clampi(int(b.opt.get("preset", 1)), 0, 3)]
 	var ext := PackedVector3Array()
 	var guns := PackedFloat32Array()
 	for k in KINDS:
@@ -149,6 +153,7 @@ func setup(battle) -> void:
 	b.core.swarm_setup(ext, guns, cap, t_dmg * b.enemy_dmg, randi() % 100000 + 1)
 	b.core.swarm_set("guns", t_gun)
 	b.core.swarm_set("hss", t_hss)
+	b.core.swarm_set("kami", t_kami)
 
 var buzz: AudioStreamPlayer
 var buzz_k := 0.0
@@ -231,7 +236,9 @@ func step(dt: float) -> void:
 			used.erase(id)
 		else:
 			ids.append(id)
+	var us0 := Time.get_ticks_usec()
 	var E: PackedFloat32Array = b.core.swarm_step(dt, b.cam.global_position)
+	us = Time.get_ticks_usec() - us0
 	if ids.size() > 0:
 		_sync(ids)
 	var fx: FxCore = b.fxc
@@ -278,7 +285,7 @@ func step(dt: float) -> void:
 		for sl in hurt:
 			var s = b.core_ships[sl]
 			if s != null and not s.dead:
-				b.damage(s, hurt[sl][0] * (t_hssd if s.kind == "hss" else 1.0), hurt[sl][1], null)
+				b.damage(s, hurt[sl][0] * (t_hssd * (.7 if b.fsc() == 2 else 1.0) if s.kind == "hss" else 1.0), hurt[sl][1], null)
 		hurt.clear()
 		stats = b.core.swarm_stats()
 
@@ -452,7 +459,7 @@ func _king_fire(a: String) -> void:
 			for i in range(3):
 				var t = b.rand_big(king.pos, 0, 5200.0)
 				if t != null:
-					b._fire_beam(king, t, {"dmg": 1500.0 * b.enemy_dmg, "w": 26.0, "col": Color(0.1, 0.6, 1.0)})
+					b._fire_beam(king, t, {"dmg": 1500.0 * t_king_dmg * b.enemy_dmg, "w": 26.0, "col": Color(0.1, 0.6, 1.0)})
 		"spear":
 			for i in range(12):   # 光矛：先在身側浮現一圈，再一齊射出（只打大艦）
 				var an := TAU * i / 12.0
@@ -475,7 +482,7 @@ func _king_fire(a: String) -> void:
 				m.cold = 40.0
 				m.up = dir
 				m.dv = king.vel
-				m.dmg = 420.0 * b.enemy_dmg
+				m.dmg = 420.0 * t_king_dmg * b.enemy_dmg
 				m.side = 1
 				m.src = king
 				m.tgt = tg
@@ -573,7 +580,7 @@ func _orb_boom() -> void:
 		var R: float = 780.0 + a.rad
 		if not a.dead and dd < R:
 			var pw := 1.0 - dd / R
-			b.damage(a, ((60.0 * pw + 10.0) if a.is_player else 200.0 if a.rad < 20.0 else 7000.0 * pw + 600.0) * b.enemy_dmg, a.pos + (p - a.pos).normalized() * a.rad * .7, king)
+			b.damage(a, ((60.0 * pw + 10.0) if a.is_player else 200.0 if a.rad < 20.0 else (7000.0 * pw + 600.0) * t_king_dmg) * b.enemy_dmg, a.pos + (p - a.pos).normalized() * a.rad * .7, king)
 	b.core.swarm_blast(p, 500.0, false)
 	orb.dead = true
 	_orb_end()

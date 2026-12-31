@@ -6,7 +6,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 103   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 104   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -304,6 +304,7 @@ var sfx_pool: Array = []
 var sfx_last := {}
 var sfx2d: AudioStreamPlayer
 var bgm: AudioStreamPlayer
+var bgm_db := -11.0        # 目前這首的基準音量
 var music_on := true
 var big_step := false
 var stats_t := 0.0
@@ -489,7 +490,7 @@ func apply_settings() -> void:
 		pl["invert"] = bool(opt["invert_y"])
 	sfx_db = linear_to_db(maxf(float(opt["sfx"]), 0.0001))
 	if bgm != null:
-		bgm.volume_db = -11.0 + linear_to_db(maxf(float(opt["music"]), 0.0001))
+		bgm.volume_db = bgm_db + linear_to_db(maxf(float(opt["music"]), 0.0001))
 	if voice_player != null:
 		voice_player.volume_db = linear_to_db(maxf(float(opt["voice"]), 0.0001))
 	for c in get_children():
@@ -1168,6 +1169,14 @@ func start_game(mode_: String, lang_: String, voice_: String, role_: String = "p
 	voice_sel = voice_
 	ui.sel_lang = lang_
 	started = true
+	if game_mode == "swarm" and bgm != null:   # 蟲群任務換曲：Eyes In The Void — Scott Buckley（CC-BY 4.0）；原曲響度比主題曲低約 4.7 dB
+		var sw_ = load("res://assets/sfx/bgm_swarm.mp3")
+		if sw_ != null:
+			sw_.loop = true
+			bgm_db = -6.5
+			bgm.stream = sw_
+			bgm.volume_db = bgm_db + linear_to_db(maxf(float(opt["music"]), 0.0001))
+			bgm.play()
 	enemy_hp = 0.8 if game_mode == "script" else (2.22 if game_mode == "clash" else 1.0)   # 會戰平衡與網頁 v3 CLASH_BAL 相同
 	enemy_dmg = 0.75 if game_mode == "script" else (2.63 if game_mode == "clash" else 1.0)
 	_menu_clear()
@@ -4698,7 +4707,7 @@ func _swarm_begin() -> void:
 
 func _swarm_wave() -> void:
 	wave += 1
-	var n := roundi(swarm.t_n * (1500.0 + 300.0 * mini(wave, 6)) * [0.6, 1.0, 1.35, 1.7][fsc() - 1])
+	var n := roundi(swarm.t_n * (1650.0 + swarm.t_grow * mini(wave, 6)) * [0.6, 1.0, 1.35, 1.7][fsc() - 1])
 	var face := hss_at if hss_at != Vector3.ZERO else TOMB_POS + Vector3(0, 0, 8200)
 	var parts := 3 + mini(wave, 4)
 	for i in range(parts):   # 分幾團蟲雲，從正面與兩側壓過來

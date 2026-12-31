@@ -262,7 +262,7 @@ public:
 		sw = Swarm(); sw_on = true; sw.cap = cap; sw.dmg_k = dmg; if (seed) sw.r_ = (uint32_t)seed * 2654435761u | 1u; for (int i = 0; i < ext.size(); i++) sw.kext.push_back(ext[i]);
 		for (int i = 0; i + 3 < guns.size(); i += 4) { Swarm::Gun g; g.n = guns[i]; g.range = guns[i + 1]; g.bs = guns[i + 2]; g.w = guns[i + 3]; sw.kgun.push_back(g); } sw.grid();
 	}
-	void swarm_set(String k, float v) { if (k == "breed") sw.breed = v; else if (k == "grow") sw.grow = v; else if (k == "cap") sw.cap = (int)v; else if (k == "dmg") sw.dmg_k = v; else if (k == "guns") sw.gun_k = v; else if (k == "hss") sw.hss_k = v; else if (k == "breeding") sw.breeding = v > 0.5f; }
+	void swarm_set(String k, float v) { if (k == "breed") sw.breed = v; else if (k == "grow") sw.grow = v; else if (k == "cap") sw.cap = (int)v; else if (k == "dmg") sw.dmg_k = v; else if (k == "guns") sw.gun_k = v; else if (k == "kami") sw.kami_hss = v; else if (k == "hss") sw.hss_k = v; else if (k == "breeding") sw.breeding = v > 0.5f; }
 	int swarm_spawn(int kind, Vector3 pos, float spread, Vector3 vel, int count) { int n = 0; for (int i = 0; i < count; i++) if (sw.add(kind, pos + sw.rd() * (spread * std::cbrt(sw.rf())), vel + sw.rd() * 25.0f) >= 0) n++; sw.grid(); return n; }
 	// 前進一步；每筆 9 個數：類型, a, b, p, q（見 swarm.hpp 的 Ev）
 	PackedFloat32Array swarm_step(float dt, Vector3 cam) {
