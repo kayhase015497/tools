@@ -25,12 +25,12 @@ class Mesh:
             b = sum(len(x) for x in s.v); v = np.vstack(other.v) * V(sg, 1, 1); f = np.vstack(other.f); f = f if sg > 0 else f[:, ::-1]; s.v.append(v); s.a.append(np.vstack(other.a)); s.f.append(f + b)
     def join(s, o): b = sum(len(x) for x in s.v); s.v.append(np.vstack(o.v)); s.a.append(np.vstack(o.a)); s.f.append(np.vstack(o.f) + b)
     # 刃狀體：沿曲線掃出的扁平體（甲殼、角、足、翅都用它）。wl/wr＝兩側寬度、th＝厚度、nrm＝板面朝向、cam＝拱起
-    def blade(s, P, wl, wr=None, th=.01, nrm=(0, 1, 0), cam=0., n=12, k=4, pal=0, shade=1., glow=0., part=0, w=(0, 0), tip=None, tipat=.7, twist=0., flat=.55):
+    def blade(s, P, wl, wr=None, th=.01, nrm=(0, 1, 0), cam=0., n=12, k=4, pal=0, shade=1., glow=0., part=0, w=(0, 0), tip=None, tipat=.7, twist=0., flat=.55, cp=2.):
         n = count(n, 3); k = max(2, int(round(k * (Q if Q > .6 else .5)))) ; C = spline(P, n); wr = wl if wr is None else wr; WL, WR, TH, CA, WW = prof(wl, n), prof(wr, n), prof(np.atleast_1d(th) if np.ndim(th) else [th, th], n), prof(np.atleast_1d(cam) if np.ndim(cam) else [cam, cam], n), prof(w, n); TW = prof(np.atleast_1d(twist) if np.ndim(twist) else [0, twist], n)
         T = np.gradient(C, axis=0); T /= np.linalg.norm(T, axis=1)[:, None] + 1e-9; U = np.linspace(-1, 1, k * 2 + 1); vs, at = [], []
         for i in range(n):
             N = np.asarray(nrm, float); N = unit(N - T[i] * N.dot(T[i])); S = np.cross(N, T[i]); c, d = np.cos(TW[i]), np.sin(TW[i]); N, S = N * c + S * d, S * c - N * d
-            r = [C[i] + S * (u * (WR[i] if u > 0 else WL[i])) + N * (CA[i] * (1 - u * u) + TH[i] * (1 - abs(u) ** 2.4) ** flat) for u in U] + [C[i] + S * (u * (WR[i] if u > 0 else WL[i])) + N * (CA[i] * (1 - u * u) - TH[i] * (1 - abs(u) ** 2.4) ** flat) for u in U[-2:0:-1]]; vs.append(r)
+            r = [C[i] + S * (u * (WR[i] if u > 0 else WL[i])) + N * (CA[i] * (1 - abs(u) ** cp) + TH[i] * (1 - abs(u) ** 2.4) ** flat) for u in U] + [C[i] + S * (u * (WR[i] if u > 0 else WL[i])) + N * (CA[i] * (1 - abs(u) ** cp) - TH[i] * (1 - abs(u) ** 2.4) ** flat) for u in U[-2:0:-1]]; vs.append(r)
         m = len(vs[0]); Vv = np.array(vs).reshape(-1, 3); F = []
         for i in range(n - 1):
             for j in range(m): a, b = i * m + j, i * m + (j + 1) % m; F += [(a, b, b + m), (a, b + m, a + m)]

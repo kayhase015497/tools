@@ -36,13 +36,42 @@ func _initialize() -> void:
 	await process_frame
 	for a in args.slice(1):
 		var q := a.split(":")
-		mi.mesh = M[q[0]][int(q[4]) if q.size() > 4 else 0]
+		if q[0] == "king":
+			_king(w, M, mat, q[1])
+			mi.mesh = null
+		else:
+			mi.mesh = M[q[0]][int(q[4]) if q.size() > 4 else 0]
 		mat.set_shader_parameter("view_kind", float(q[1]))
 		var az := deg_to_rad(float(q[2]))
 		var el := deg_to_rad(float(q[3]))
-		cam.position = Vector3(0, 0.08, 0) + Vector3(sin(az) * cos(el), sin(el), cos(az) * cos(el)) * 2.35
+		cam.position = Vector3(0, 0.08, 0) + Vector3(sin(az) * cos(el), sin(el), cos(az) * cos(el)) * (float(q[5]) if q.size() > 5 else 2.35)
 		cam.look_at(Vector3(0, 0.08, 0))
 		for i in range(3):
 			await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("%s/bug_%s.png" % [out, a.replace(":", "_")])
 	quit()
+
+var kg: Node3D
+func _king(w: Node3D, M: Dictionary, mat: ShaderMaterial, path: String) -> void:
+	if kg != null:
+		return
+	kg = Node3D.new()
+	w.add_child(kg)
+	var g := GLTFDocument.new()
+	var st := GLTFState.new()
+	g.append_from_file(OS.get_environment("KING") if path == "x" else path, st)
+	var n := g.generate_scene(st)
+	kg.add_child(n)
+	for m in n.find_children("*", "MeshInstance3D", true, false):
+		for i in range(m.mesh.get_surface_count()):
+			m.set_surface_override_material(i, SwarmFx.king_mat(m.mesh.surface_get_material(i).resource_name))
+	mat = mat.duplicate()
+	mat.set_shader_parameter("view_kind", 5.0)
+	for r in SwarmFx.RIG:
+		for sx in ([1, -1] if r[0].begins_with("king_man") else [1]):
+			var i := MeshInstance3D.new()
+			i.mesh = M[r[0]][0]
+			i.material_override = mat
+			i.position = r[1] * Vector3(sx, 1, 1)
+			i.scale.x = sx
+			kg.add_child(i)

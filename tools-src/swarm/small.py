@@ -1,6 +1,6 @@
 """幼蟄蟲（次蟄蟲共用）、蝕蟄蟲、真蟄蟲。外形依據 docs/space-war/SWARM-PLAN.md 的觀察。
 色票：0 主甲 1 暗部／關節 2 次甲（下半身、足） 3 骨甲 4 水晶 5 紋路 6 眼／發光孔 7 膜翅"""
-import kit; from kit import *
+import bugkit as kit; from bugkit import *
 def legs(m, L, r=.022, pal=2, tip=None):   # 分節足：hip→knee→ankle→claw
     for hip, knee, ank, claw, k in L:
         g = Mesh(); g.blade([hip, knee], [r * 1.1 * k, r * .8 * k], th=r * .9 * k, n=3, k=3, pal=pal, part=3, w=(0, .35)); g.blade([knee, (V(*knee) + V(*ank)) / 2 + V(.012, 0, -.008), ank], [r * .7 * k, r * 1.35 * k, r * .6 * k], th=[r * .8 * k, r * 1.1 * k, r * .5 * k], nrm=(1, 0, 0), n=6, k=3, pal=pal, part=3, w=(.35, .75)); g.blade([ank, claw], [r * .75 * k, r * .9 * k, 0], th=[r * .6 * k, r * .5 * k, 0], nrm=(1, 0, 0), n=4, k=3, pal=1, part=3, w=(.75, 1), tip=tip, tipat=.3); m.mirror(g)
@@ -106,4 +106,4 @@ if __name__ == '__main__':
         L = []
         for q in (1., .4): kit.Q = q; L.append(f())
         M.append((n, L))
-    kit.Q = 1.; M.append(('far', [far()])); write(sys.argv[1], M, PAL)
+    import king; kit.Q = 1.; [M.append((n, [f()])) for n, (f, _) in king.RIG.items()]; PAL.append(king.PAL); M.append(('far', [far()])); write(sys.argv[1], M, PAL)

@@ -32,7 +32,9 @@ struct Swarm {
 
 	std::vector<Bug> B; std::vector<int> head, nxt; std::unordered_map<int, int> ix, sid; std::vector<Ship> S; std::vector<int> big, small_; std::vector<Ev> ev;
 	std::vector<Vector3> kext; std::vector<Gun> kgun; std::vector<Turret> T; std::unordered_map<int, int> tship;
-	float gun_k = 0.8f;   // 快砲擊殺率（平衡用）
+	int why[5] = { 0, 0, 0, 0, 0 }, cause = 0; double dealt = 0;   // 擊殺來源統計：0 砲彈 1 飛彈 2 光束 3 快砲 4 連鎖與自爆（平衡用）
+	float hss_k = 0.05f, gun_k = 0.28f;   // 快砲擊殺率（平衡用）
+	Vector3 home; bool roam = false;   // 沒有目標時繞著 home 盤旋（標題畫面）
 	int next_id = ID0, cap = 5000, n_kind[5] = { 0, 0, 0, 0, 0 }, kills = 0, tick = 0, chase = 0, kami = 0; float time = 0, dmg_k = 1.0f, breed = 120.0f, grow = 120.0f; bool breeding = true, broken = false;
 	uint32_t r_ = 88172645u;
 	uint32_t ru() { r_ ^= r_ << 13; r_ ^= r_ >> 17; r_ ^= r_ << 5; return r_; }
@@ -59,7 +61,7 @@ struct Swarm {
 		ix[b.id] = (int)B.size(); B.push_back(b); n_kind[k]++; if (!head.empty()) nxt.push_back(-1); return b.id;
 	}
 	std::vector<int> gone;   // 這一步死掉的（最後一起移除，索引才不會亂）
-	void kill(int i, bool mine, bool quiet = false) { Bug &b = B[i]; if (b.hp <= 0) return; b.hp = 0; gone.push_back(i); n_kind[b.k]--; kills++; if (!quiet) ev.push_back({ 5, (float)b.k, mine ? 1.0f : 0.0f, b.p, b.v }); if (b.k == 1) boom(i); }
+	void kill(int i, bool mine, bool quiet = false) { Bug &b = B[i]; if (b.hp <= 0) return; b.hp = 0; gone.push_back(i); n_kind[b.k]--; kills++; why[cause]++; if (!quiet) ev.push_back({ 5, (float)b.k, mine ? 1.0f : 0.0f, b.p, b.v }); if (b.k == 1) boom(i); }
 	bool hit(int i, int dmg, bool mine) { Bug &b = B[i]; if (b.hp <= 0) return false; if (b.hp > dmg) { b.hp -= dmg; b.fl = 1.0f; return true; } kill(i, mine); return true; }
 	void boom(int i) {   // 次蟄蟲爆炸：波及旁邊的蟲（連鎖）與附近的艦
 		const Vector3 p = B[i].p; ev.push_back({ 2, 1.0f, 0.0f, p, Vector3() }); std::vector<int> L; const Vector3 e(38, 38, 38); box(p - e, p + e, [&](int j) { if (B[j].hp > 0 && B[j].p.distance_squared_to(p) < 38.0f * 38.0f) L.push_back(j); });
@@ -70,11 +72,11 @@ struct Swarm {
 		for (int i : gone) { ix.erase(B[i].id); if (i + 1 < (int)B.size()) { B[i] = B.back(); ix[B[i].id] = i; } B.pop_back(); }
 		gone.clear(); grid();
 	}
-	int blast(const Vector3 &p, float r, bool mine) { int n = 0; std::vector<int> L; const Vector3 e(r, r, r); box(p - e, p + e, [&](int i) { if (B[i].hp > 0 && B[i].p.distance_to(p) < r + spec(B[i].k).rad) L.push_back(i); }); for (int i : L) if (hit(i, 5, mine)) n++; sweep(); return n; }
+	int blast(const Vector3 &p, float r, bool mine) { int n = 0; cause = 1; std::vector<int> L; const Vector3 e(r, r, r); box(p - e, p + e, [&](int i) { if (B[i].hp > 0 && B[i].p.distance_to(p) < r + spec(B[i].k).rad) L.push_back(i); }); for (int i : L) if (hit(i, 5, mine)) n++; cause = 0; sweep(); return n; }
 	// 光束：沿線段由近到遠打穿，最多 lim 隻
 	int ray(const Vector3 &a, const Vector3 &d, float len, float w, int lim, bool mine) {
-		std::vector<std::pair<float, int>> L; for (int i = 0; i < (int)B.size(); i++) { if (B[i].hp <= 0) continue; const Vector3 q = B[i].p - a; const float t = q.dot(d); if (t < 0 || t > len) continue; const float r = w + spec(B[i].k).rad; if ((q - d * t).length_squared() < r * r) L.push_back({ t, i }); }
-		std::sort(L.begin(), L.end()); int n = 0; for (auto &q : L) { if (n >= lim) break; if (hit(q.second, 5, mine)) n++; } sweep(); return n;
+		cause = 2; std::vector<std::pair<float, int>> L; for (int i = 0; i < (int)B.size(); i++) { if (B[i].hp <= 0) continue; const Vector3 q = B[i].p - a; const float t = q.dot(d); if (t < 0 || t > len) continue; const float r = w + spec(B[i].k).rad; if ((q - d * t).length_squared() < r * r) L.push_back({ t, i }); }
+		std::sort(L.begin(), L.end()); int n = 0; for (auto &q : L) { if (n >= lim) break; if (hit(q.second, 5, mine)) n++; } cause = 0; sweep(); return n;
 	}
 	// 砲彈：回傳命中的索引（−1＝沒有）與位置參數
 	int seg(const Vector3 &a, const Vector3 &d, float l2, float &bt) {
@@ -91,16 +93,17 @@ struct Swarm {
 		if (b.k == 1) {   // 次蟄蟲：多數撞大艦，同時最多 3 隻追玩家
 			if (pl_ >= 0 && kami < 3 && B.size() > 0 && rf() < 0.04f && S[pl_].p.distance_to(b.p) < 3500.0f) { b.tgt = S[pl_].id; b.pl = 1; kami++; return; }
 		} else if (pl_ >= 0 && chase < 16 && S[pl_].p.distance_to(b.p) < 1300.0f && rf() < 0.3f) { b.tgt = S[pl_].id; b.pl = 1; chase++; return; }
-		b.pl = 0; float bd = 1e18f; int best = -1; const std::vector<int> &L = (b.k != 1 && !small_.empty() && rf() < 0.18f) || big.empty() ? small_ : big;
+		b.pl = 0; if (hss_ >= 0 && rf() < hss_k) { b.tgt = S[hss_].id; b.off = rd(); return; }   // 固定有一部分直撲空間站：清得慢就會失守
+		float bd = 1e18f; int best = -1; const std::vector<int> &L = (b.k != 1 && !small_.empty() && rf() < 0.18f) || big.empty() ? small_ : big;
 		for (int t = 0; t < 7 && !L.empty(); t++) { const Ship &s = S[L[ru() % L.size()]]; const float d = s.p.distance_to(b.p) - s.rad * 0.8f; if (d < bd) { bd = d; best = s.id; } }
 		b.tgt = best; b.off = rd();
 	}
-	int pl_ = -1;
-	void begin_ships() { S.clear(); big.clear(); small_.clear(); sid.clear(); pl_ = -1; }
-	void add_ship(const Ship &s) { const int i = (int)S.size(); S.push_back(s); sid[s.id] = i; if (s.side == 0 && !s.dead) { if (s.pl) pl_ = i; else (s.big ? big : small_).push_back(i); } }
+	int pl_ = -1, hss_ = -1;
+	void begin_ships() { S.clear(); big.clear(); small_.clear(); sid.clear(); pl_ = hss_ = -1; }
+	void add_ship(const Ship &s) { const int i = (int)S.size(); S.push_back(s); sid[s.id] = i; if (s.side == 0 && !s.dead) { if (s.kind == 4) hss_ = i; if (s.pl) pl_ = i; else (s.big ? big : small_).push_back(i); } }
 
 	void step(float dt, const Vector3 &cam) {
-		time += dt; tick++; if (head.empty() || (int)nxt.size() != (int)B.size()) grid();
+		time += dt; tick++; cause = 4; if (head.empty() || (int)nxt.size() != (int)B.size()) grid();
 		if (tick % 3 == 0) grid();
 		chase = kami = 0; for (auto &b : B) if (b.pl) (b.k == 1 ? kami : chase)++;
 		std::unordered_map<int, std::pair<float, Vector3>> hurt; std::vector<std::pair<int, Vector3>> born; const int N = (int)B.size();
@@ -122,6 +125,7 @@ struct Swarm {
 					else if (b.st <= 0) { b.s = 2; b.st = rr(1.2f, 2.5f); b.off = rd(); }
 				} else { want = b.off; if (b.st <= 0) { b.s = 0; if (rf() < 0.4f) { b.pl = 0; retarget(b); } else b.off = rd(); } }
 			}
+			else if (roam) { const Vector3 o = b.p - home; const float l = std::max(o.length(), 1.0f), R = 300.0f + 900.0f * b.ph; want = Vector3(0.25f * std::sin(b.ph * 50.0f), 1.0f, 0.25f * std::cos(b.ph * 70.0f)).cross(o / l) + o / l * ((R - l) / R) + Vector3(0, std::sin(time * 0.5f + b.ph * 40.0f) * 0.4f, 0); }
 			if ((i + tick) % 3 == 0) {   // 避讓與隊形：同格附近的蟲
 				Vector3 sep, al; int n = 0; const uint32_t k = key(ci(b.p.x), ci(b.p.y), ci(b.p.z)); int c = 0; for (int j = head[k]; j >= 0 && c < 14; j = nxt[j], c++) { if (j == i || j >= N || B[j].hp <= 0) continue; const Vector3 o = b.p - B[j].p; const float d2 = o.length_squared(); if (d2 > 3600.0f) continue; al += B[j].v; n++; const float m = q.rad + spec(B[j].k).rad + 6.0f; if (d2 < m * m * 4.0f) sep += o / std::max(d2, 1.0f) * m; }
 				if (n) b.v += sep * (26.0f * std::min(dt * 3.0f, 0.1f) * 10.0f) + (b.s == 0 ? (al / (float)n - b.v) * 0.05f : Vector3());
@@ -137,11 +141,12 @@ struct Swarm {
 		}
 		for (auto &z : born) if (add(z.first, z.second, rd() * 70.0f) >= 0) ev.push_back({ 4, 0.0f, 0.0f, z.second, Vector3() });
 		for (auto &h : hurt) ev.push_back({ 1, (float)h.first, h.second.first * dmg_k, h.second.second, Vector3() });
-		sweep(); guns(dt, cam);
+		for (auto &h : hurt) dealt += h.second.first * dmg_k;
+		sweep(); guns(dt, cam); cause = 0;
 	}
 	// 艦艇快砲：每座砲塔追著一隻蟲掃射，一發一隻；砲口有慣性，換目標時彈鏈自然甩出弧線（同 flak.gd）
 	void guns(float dt, const Vector3 &cam) {
-		if (S.empty() || kgun.empty()) return; if (tick % 40 == 1) { std::vector<Turret> K; std::unordered_map<int, int> have; for (auto &t : T) { auto it = sid.find(t.ship); if (it != sid.end() && !S[it->second].dead) { K.push_back(t); have[t.ship]++; } } T.swap(K); for (int j : big) { const Ship &s = S[j]; const Gun &g = kgun[s.kind]; for (int z = have[s.id]; z < (int)g.n; z++) T.push_back({ s.id, z, rf() * 1.5f, 0, 0, -1, s.b.xform(rd()), Vector3() }); } }
+		if (S.empty() || kgun.empty()) return; cause = 3; if (tick % 40 == 1) { std::vector<Turret> K; std::unordered_map<int, int> have; for (auto &t : T) { auto it = sid.find(t.ship); if (it != sid.end() && !S[it->second].dead) { K.push_back(t); have[t.ship]++; } } T.swap(K); for (int j : big) { const Ship &s = S[j]; const Gun &g = kgun[s.kind]; for (int z = have[s.id]; z < (int)g.n; z++) T.push_back({ s.id, z, rf() * 1.5f, 0, 0, -1, s.b.xform(rd()), Vector3() }); } }
 		int shown = 0; for (size_t z = 0; z < T.size(); z++) {
 			Turret &t = T[z]; auto si = sid.find(t.ship); if (si == sid.end()) continue; const Ship &s = S[si->second]; if (s.dead) continue; const Gun &g = kgun[s.kind]; t.cd -= dt; if (t.cd > 0) continue;
 			auto bi = t.bug >= 0 ? ix.find(t.bug) : ix.end(); const float R = g.range + s.rad * 0.5f; const Vector3 m((t.i >> 1) % 2 ? -0.7f : 0.7f, t.i % 2 ? -0.8f : 0.8f, -0.75f + 1.5f * t.i / std::max(1.0f, g.n - 1)), gp = s.p + s.b.xform(Vector3(m.x * s.ext.x, m.y * s.ext.y, m.z * s.ext.z));

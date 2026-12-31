@@ -24,12 +24,17 @@ func setup(battle) -> void:
 	lab.visible = false
 	l.add_child(lab)
 
+func _swarm(hp: Vector3) -> void:   # 座艙前方就是滿滿的蟲雲
+	_cockpit(hp)
+	var s = b.pl["ship"]
+	b.swarm.spawn(3, s.pos + Basis(s.q).z * 700.0, 420.0, Vector3.ZERO, 500)
+
 func close() -> void:
 	lab.visible = false
 
 func run() -> void:
-	if on or not b.started or b.game_mode != "clash" or b.pl.is_empty():
-		lab.text = "BENCHMARK needs a running Fleet Clash battle (F8)"
+	if on or not b.started or not b.clashy() or b.pl.is_empty():
+		lab.text = "BENCHMARK needs a running Fleet Clash or Swarm battle (F8)"
 		lab.visible = true
 		b.fxc.later(4.0, func(): if not on: lab.visible = false)
 		return
@@ -58,9 +63,12 @@ func run() -> void:
 	out = head + " · debugger %s · Godot %s\nscene             avg 1%%low| frame|   sim render  other| gpu  cab | ships      (ms; other = GPU wait, driver, engine)\n" % ["ON" if EngineDebugger.is_active() else "off", Engine.get_version_info()["string"]]
 	var h = b.launch.home()
 	var hp: Vector3 = h.pos if h != null else Vector3.ZERO
-	for sc in [["cockpit combat", _cockpit], ["hangar launch", _hangar], ["armada wide", _wide], ["station close", _close], ["capital blasts", _blasts], ["commander view", _cmd]]:
+	for sc in ([["swarm cockpit", _swarm]] if b.swarm != null else []) + [["cockpit combat", _cockpit], ["hangar launch", _hangar], ["armada wide", _wide], ["station close", _close], ["capital blasts", _blasts], ["commander view", _cmd]]:
 		(sc[1] as Callable).call(hp)
 		lab.text = out + String(sc[0]) + " …"
+		if b.swarm != null:   # 蟲群：每個場景都補滿到上限再量
+			b.swarm.spawn(3, hp + Vector3(0, 0, -2600), 1800.0, Vector3(0, 0, 90), b.swarm.cap / 2)
+			b.swarm.spawn(0, hp + Vector3(0, 0, -2600), 1800.0, Vector3(0, 0, 90), b.swarm.cap / 2)
 		for i in range(20):
 			await get_tree().process_frame
 		var T: Array = []

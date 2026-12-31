@@ -1,17 +1,19 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 // 蟲群（Build 100）：沒有貼圖。每頂點 CUSTOM0＝(色票, 明暗, 發光, 部位)、CUSTOM1.x＝擺動量；INSTANCE_CUSTOM＝(相位, 品種, 閃光, 狀態)。對應網頁 legacy/sw-swarm.js
-uniform vec3 pal[40];          // 品種×8 色票（線性）
+uniform vec3 pal[48];          // （品種＋王蟲）×8 色票（線性）
 uniform float glow_k = 2.6;
 uniform float still = 0.0;     // 檢視用：停住動作
-uniform float view_kind = -1.0;
+uniform float view_kind = -1.0;   // 王蟲的活動零件：固定用第 5 組色票
+uniform float rate = 1.0;          // 膜翅頻率（王蟲慢得多）
+uniform float charge = 0.0;        // 蓄力：口腔與水晶變亮
 varying flat vec4 v_i;
 varying vec4 v_a;
 varying vec3 v_o;
 void vertex() {
 	vec4 I = INSTANCE_CUSTOM; if (view_kind >= 0.0) I = vec4(0.3, view_kind, 0.0, 0.0);
 	v_i = I; v_a = vec4(CUSTOM0.rgb, CUSTOM0.a); v_a.x = CUSTOM0.x; float part = CUSTOM0.a, w = CUSTOM1.x, sx = sign(VERTEX.x), t = TIME * (1.0 - still) + I.x * 40.0;
-	if (part > 0.5 && part < 1.5) { float f = sin(t * 62.0 + I.x * 9.0) * (1.0 - still); VERTEX.y += f * w * w * 0.30; VERTEX.x -= sx * abs(f) * w * w * 0.05; }   // 膜翅
+	if (part > 0.5 && part < 1.5) { float f = sin(t * 62.0 * rate + I.x * 9.0) * (1.0 - still); VERTEX.y += f * w * w * 0.30; VERTEX.x -= sx * abs(f) * w * w * 0.05; }   // 膜翅
 	else if (part < 2.5 && part > 1.5) { float a = (0.10 * sin(t * 3.1) + (I.w > 0.5 && I.w < 1.5 ? -0.22 : 0.0)) * w; VERTEX.x += sx * a * 0.35; VERTEX.z += a * 0.25; }   // 甲翅開合；俯衝時收攏
 	else if (part < 3.5 && part > 2.5) { VERTEX.z += sin(t * 4.0 + VERTEX.z * 9.0 + sx) * w * 0.035 - (I.w > 0.5 && I.w < 1.5 ? w * 0.10 : 0.0); }
 	else if (part < 4.5 && part > 3.5) { VERTEX.x += sx * sin(t * (I.w > 0.5 && I.w < 1.5 ? 11.0 : 3.6)) * w * 0.02; }
@@ -30,5 +32,5 @@ void fragment() {
 		}
 		SPECULAR = 0.55;
 	}
-	EMISSION += pal[k + 6] * v_i.z * 1.6;
+	EMISSION += pal[k + 6] * v_i.z * 1.6; if (id == 6 || id == 4) EMISSION *= 1.0 + charge * 2.5;
 }

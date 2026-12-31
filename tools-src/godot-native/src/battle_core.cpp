@@ -83,6 +83,8 @@ protected:
 		ClassDB::bind_method(D_METHOD("swarm_hit", "id", "dmg", "mine"), &BattleCore::swarm_hit);
 		ClassDB::bind_method(D_METHOD("swarm_blast", "pos", "radius", "mine"), &BattleCore::swarm_blast);
 		ClassDB::bind_method(D_METHOD("swarm_ray", "from", "dir", "length", "width", "limit", "mine"), &BattleCore::swarm_ray);
+		ClassDB::bind_method(D_METHOD("swarm_home", "pos"), &BattleCore::swarm_home);
+		ClassDB::bind_method(D_METHOD("swarm_off"), &BattleCore::swarm_off);
 		ClassDB::bind_method(D_METHOD("swarm_scatter"), &BattleCore::swarm_scatter);
 	}
 
@@ -259,12 +261,12 @@ public:
 		sw = Swarm(); sw_on = true; sw.cap = cap; sw.dmg_k = dmg; if (seed) sw.r_ = (uint32_t)seed * 2654435761u | 1u; for (int i = 0; i < ext.size(); i++) sw.kext.push_back(ext[i]);
 		for (int i = 0; i + 3 < guns.size(); i += 4) { Swarm::Gun g; g.n = guns[i]; g.range = guns[i + 1]; g.bs = guns[i + 2]; g.w = guns[i + 3]; sw.kgun.push_back(g); } sw.grid();
 	}
-	void swarm_set(String k, float v) { if (k == "breed") sw.breed = v; else if (k == "grow") sw.grow = v; else if (k == "cap") sw.cap = (int)v; else if (k == "dmg") sw.dmg_k = v; else if (k == "guns") sw.gun_k = v; else if (k == "breeding") sw.breeding = v > 0.5f; }
+	void swarm_set(String k, float v) { if (k == "breed") sw.breed = v; else if (k == "grow") sw.grow = v; else if (k == "cap") sw.cap = (int)v; else if (k == "dmg") sw.dmg_k = v; else if (k == "guns") sw.gun_k = v; else if (k == "hss") sw.hss_k = v; else if (k == "breeding") sw.breeding = v > 0.5f; }
 	int swarm_spawn(int kind, Vector3 pos, float spread, Vector3 vel, int count) { int n = 0; for (int i = 0; i < count; i++) if (sw.add(kind, pos + sw.rd() * (spread * std::cbrt(sw.rf())), vel + sw.rd() * 25.0f) >= 0) n++; sw.grid(); return n; }
 	// 前進一步；每筆 9 個數：類型, a, b, p, q（見 swarm.hpp 的 Ev）
 	PackedFloat32Array swarm_step(float dt, Vector3 cam) {
 		sw.begin_ships(); const float *q = ships.data(); for (int i = 0; i < n_ships; i++, q += F) {
-			if (q[8] > 1.5f || dead[i] || q[13] < 0.5f && !(bits[i] & 16)) continue; Swarm::Ship s; s.p = Vector3(q[0], q[1], q[2]); s.v = Vector3(q[15], q[16], q[17]); s.rad = q[14]; s.side = q[8] > 0.5f; s.kind = std::max(0, (int)q[9]); s.id = (int)q[18]; s.slot = i; s.big = bits[i] & 1; s.dead = false; s.pl = bits[i] & 16; s.b = i == over_slot ? over_b : ang(q[4], q[5], q[6]);
+			if (q[8] > 1.5f || dead[i] || q[13] < 0.5f && !(bits[i] & 16)) continue; Swarm::Ship s; s.p = Vector3(q[0], q[1], q[2]); s.v = Vector3(q[15], q[16], q[17]); s.rad = q[14]; s.side = q[8] > 0.5f; s.kind = bits[i] >> 8; s.id = (int)q[18]; s.slot = i; s.big = bits[i] & 1; s.dead = false; s.pl = bits[i] & 16; s.b = i == over_slot ? over_b : ang(q[4], q[5], q[6]);
 			s.ext = (s.kind < (int)sw.kext.size() ? sw.kext[s.kind] : Vector3(1, 1, 1) * s.rad) * q[7]; s.guns = 0; sw.add_ship(s);
 		}
 		sw.step(dt, cam); PackedFloat32Array o; o.resize(sw.ev.size() * 9); float *w = o.ptrw(); for (auto &e : sw.ev) { const float r[9] = { (float)e.t, e.a, e.b, e.p.x, e.p.y, e.p.z, e.q.x, e.q.y, e.q.z }; std::copy(r, r + 9, w); w += 9; } sw.ev.clear(); return o;
@@ -282,13 +284,15 @@ public:
 		}
 		Array r; PackedInt32Array c; for (int g = 0; g < 7; g++) { std::fill(w[g] + n[g] * 16, w[g] + caps[g] * 16, 0.0f); c.push_back(n[g]); r.push_back(B[g]); } r.push_back(c); return r;
 	}
-	PackedInt32Array swarm_stats() const { PackedInt32Array o; o.push_back((int)sw.B.size()); for (int i = 0; i < 5; i++) o.push_back(sw.n_kind[i]); o.push_back(sw.kills); return o; }
+	PackedInt32Array swarm_stats() const { PackedInt32Array o; o.push_back((int)sw.B.size()); for (int i = 0; i < 5; i++) o.push_back(sw.n_kind[i]); o.push_back(sw.kills); for (int w : sw.why) o.push_back(w); o.push_back((int)sw.dealt); return o; }
 	PackedInt32Array swarm_near(Vector3 p, float range, int count) { std::vector<std::pair<float, int>> v; const float r2 = range * range; for (auto &b : sw.B) { const float d = b.p.distance_squared_to(p); if (d < r2) v.push_back({ d, b.id }); } const int n = std::min<int>(count, v.size()); std::partial_sort(v.begin(), v.begin() + n, v.end()); PackedInt32Array o; for (int i = 0; i < n; i++) o.push_back(v[i].second); return o; }
 	int swarm_pick(Vector3 p, float range) { const int i = sw.dense(p, range); return i < 0 ? -1 : sw.B[i].id; }
 	PackedFloat32Array swarm_sync(const PackedInt32Array &ids) { PackedFloat32Array o; o.resize(ids.size() * 8); float *w = o.ptrw(); for (int i = 0; i < ids.size(); i++, w += 8) { auto it = sw.ix.find(ids[i]); if (it == sw.ix.end()) { std::fill(w, w + 8, -1.0f); continue; } const Swarm::Bug &b = sw.B[it->second]; const float r[8] = { (float)b.k, b.p.x, b.p.y, b.p.z, b.v.x, b.v.y, b.v.z, (float)b.hp / Swarm::spec(b.k).hp }; std::copy(r, r + 8, w); } return o; }
 	void swarm_hit(int id, int dmg, bool mine) { auto it = sw.ix.find(id); if (it != sw.ix.end()) { sw.hit(it->second, dmg, mine); sw.sweep(); } }
 	int swarm_blast(Vector3 p, float r, bool mine) { return sw_on ? sw.blast(p, r, mine) : 0; }
 	int swarm_ray(Vector3 a, Vector3 d, float len, float w, int lim, bool mine) { return sw_on ? sw.ray(a, d, len, w, lim, mine) : 0; }
+	void swarm_home(Vector3 p) { sw.home = p; sw.roam = true; }
+	void swarm_off() { sw = Swarm(); sw_on = false; }
 	void swarm_scatter() { sw.scatter(); }
 
 	static void body(float *o, const Vector3 &pos, const Vector3 &dir, float w, float len, const Color &c) {   // 長方體：沿 dir 拉長，前端在 pos

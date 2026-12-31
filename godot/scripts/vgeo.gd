@@ -168,8 +168,9 @@ func add_kind(kind: String, model: String, src: Dictionary, cap: int, shadow_mas
 		if not (src.get(s["mat"]) is BaseMaterial3D):   # 玻璃等特殊材質由呼叫端用一般方式畫
 			continue
 		var mat := _material(src[s["mat"]])
-		mat.set_shader_parameter("near_style", 1.0 if kind in ["whale", "fly"] else (2.0 if kind == "hss" else 0.0))
+		mat.set_shader_parameter("near_style", 1.0 if kind in ["whale", "fly", "king"] else (2.0 if kind == "hss" else 0.0))
 		mat.set_shader_parameter("near_k", 0.0 if AxMat.is_ax(s["mat"]) else float(NEAR_K.get(kind, 1.0)))   # 重建艦的貼圖本身就到公分級，不再疊程序細節
+		mat.set_shader_parameter("bio", 1.0 if kind == "king" else 0.0)
 		if hdmg != null:
 			hdmg.use(mat)
 		if not by_name.has(kind):
