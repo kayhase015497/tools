@@ -3,12 +3,12 @@
 importer="mp3"
 type="AudioStreamMP3"
 uid="uid://svwsmargry3g"
-path="res://.godot/imported/hit2_1.mp3-4ffd0f36657ecec75436f55dbcc2795a.mp3str"
+path="res://.godot/imported/hit2_1.mp3-57c54a34520cf94f48c674c36a08d435.mp3str"
 
 [deps]
 
 source_file="res://assets/voice/radio/zh/hit2_1.mp3"
-dest_files=["res://.godot/imported/hit2_1.mp3-4ffd0f36657ecec75436f55dbcc2795a.mp3str"]
+dest_files=["res://.godot/imported/hit2_1.mp3-57c54a34520cf94f48c674c36a08d435.mp3str"]
 
 [params]
 

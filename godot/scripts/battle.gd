@@ -2483,18 +2483,23 @@ func radio_say(u: BShip, cat: String, force: bool = false) -> void:
 			return
 		if (cat == "lock" or cat == "pursue" or cat == "kill") and randf() > 0.35:
 			return
-	radio_gate = now + 0.9
 	radio_last[u.id] = now
-	if _theme_line(u, cat, dist) or not (data["RADIO"] as Dictionary).has(cat):
+	if _theme_line(u, cat, dist):
+		radio_gate = now + 3.0
+		return
+	radio_gate = now + 0.9
+	if not (data["RADIO"] as Dictionary).has(cat) or (now < gen_next and not force):   # 通用句只填空檔：至少隔 5 秒，同一句 60 秒內不重複
 		return
 	var arr: Array = data["RADIO"][cat]
 	var ok: Array[int] = []   # 蟲群任務只用不提「敵機」的通用句
 	for k in arr.size():
-		if game_mode != "swarm" or str(arr[k][4]) == "w":
+		if (game_mode != "swarm" or str(arr[k][4]) == "w") and now - float(sw_said.get(cat + str(k), -999.0)) > 60.0:
 			ok.append(k)
 	if ok.is_empty():
 		return
 	var li: int = ok.pick_random()
+	sw_said[cat + str(li)] = now
+	gen_next = now + randf_range(5.0, 8.0)
 	var line: Array = arr[li]
 	radio_lines.append({"t": now, "cs": ("✕ " if cat == "final" else "") + u.cs, "text": str(line[maxi(["en", "zh", "ja", "ko"].find(lang), 0)]), "cat": cat, "life": 11.0 if cat == "final" else 8.0})
 	_vox_say(u, cat, li, dist)
@@ -2508,6 +2513,8 @@ var sw_bag := {}
 var sw_said := {}
 var sw_next := 0.0
 var rally_next := 0.0
+var gen_next := 0.0
+var theme_busy := 0.0
 var ship_talk_t := 30.0
 func _line_ok(tag: String, big: bool) -> bool:
 	if big and not tag.contains("s"):
@@ -2530,9 +2537,9 @@ func _theme_line(u: BShip, cat: String, dist: float) -> bool:
 	var must := cat == "launch"
 	var story_talk := voice_player != null and voice_player.playing
 	if not must:
-		if now < sw_next or randf() > {"hit": .7, "final": .8}.get(cat, .6):
+		if now < sw_next or story_talk:
 			return false
-		if vox_on and vox_lang() != "off" and (now < (vox_final if cat == "final" else vox_next) or story_talk):
+		if vox_on and vox_lang() != "off" and vox_p != null and vox_p.playing:
 			return false
 	if _cue_soon(12.0):
 		return false
@@ -2565,6 +2572,7 @@ func _theme_line(u: BShip, cat: String, dist: float) -> bool:
 	var dur := 7.0
 	if vox_on and vox_lang() != "off" and not story_talk and _vox_play("%s_%s_%s%d_%d" % ["sw" if st == "swarm" else "tb", f, c, i, u.id % 2], (-1.0 if must or c == "final" else -2.0) - 3.0 * clampf(dist / 9000.0, 0.0, 1.0)):
 		dur = vox_p.stream.get_length()
+		theme_busy = now + dur
 		vox_next = now + dur + randf_range(2.5, 5.0)
 		if c == "final":
 			vox_final = now + dur + randf_range(6.0, 10.0)
@@ -2580,7 +2588,7 @@ func theme_rally(delay: float) -> void:
 	fxc.later(delay, func():
 		if not started or doom > 0 or role != "pilot" or pl.is_empty() or pl["dead"] or result != "" or gt < rally_next or (game_mode == "script" and not revealed):
 			return
-		if (vox_p != null and vox_p.playing) or (voice_player != null and voice_player.playing) or _cue_soon(12.0):
+		if Time.get_ticks_msec() / 1000.0 < theme_busy or (voice_player != null and voice_player.playing) or _cue_soon(12.0):
 			theme_rally(3.0)
 			return
 		rally_next = gt + 40.0

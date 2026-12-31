@@ -66,10 +66,11 @@ function radioSay(u, cat, force) {
   if (!force && dist > (u.d.cls === 'fgt' ? 7000 : 9000)) return;
   const now = performance.now() / 1000;
   if (!force) { if (now < radioGate) return; if (radioLast[u.id] && now - radioLast[u.id] < 6) return; if ((cat === 'lock' || cat === 'pursue' || cat === 'kill') && Math.random() > 0.35) return; }
-  radioGate = now + 0.9; radioLast[u.id] = now;
-  const sw = voxTheme(u, cat, dist), life = (sw ? sw.life : cat === 'final' ? 11 : 8) * 1000; if (sw) cat = sw.cat; else if (!RADIO[cat]) return;
-  const ids = sw ? [0] : [...RADIO[cat].keys()].filter((k) => !SWARM.on || RADIO[cat][k][2] === 'w'); if (!ids.length) return;   // 蟲群任務只用不提「敵機」的通用句
-  const li = ids[(Math.random() * ids.length) | 0], line = sw ? sw.line : RADIO[cat][li], d = document.createElement('div'); d.className = 'rd ' + cat;
+  radioLast[u.id] = now;
+  const sw = voxTheme(u, cat, dist), life = (sw ? sw.life : cat === 'final' ? 11 : 8) * 1000; radioGate = now + (sw ? 3 : .9); if (sw) cat = sw.cat; else if (!RADIO[cat] || (now < THV.genNext && !force)) return;   // 通用句只填空檔：至少隔 5 秒，同一句 60 秒內不重複
+  const ids = sw ? [0] : [...RADIO[cat].keys()].filter((k) => (!SWARM.on || RADIO[cat][k][2] === 'w') && !(now - THV.said[cat + k] < 60)); if (!ids.length) return;   // 蟲群任務只用不提「敵機」的通用句
+  const li = ids[(Math.random() * ids.length) | 0]; if (!sw) { THV.said[cat + li] = now; THV.genNext = now + 5 + Math.random() * 3; }
+  const line = sw ? sw.line : RADIO[cat][li], d = document.createElement('div'); d.className = 'rd ' + cat;
   d.innerHTML = '<b></b><span></span>'; d.children[0].textContent = u.cs; d.children[1].textContent = (G.lang === 'zh' ? line[1] : G.lang === 'en' ? line[0] : sayTr(line[0])[G.lang]);
   if (cat === 'final') d.children[0].textContent = '✕ ' + u.cs;
   if (!sw) voxSay(u, cat, li, dist);

@@ -3,12 +3,12 @@
 importer="mp3"
 type="AudioStreamMP3"
 uid="uid://b61hmrhocvb2b"
-path="res://.godot/imported/hit4_0.mp3-75ad42bde97084656fb335091fa32c17.mp3str"
+path="res://.godot/imported/hit4_0.mp3-bd9fad9793ae0b52031f24be21caa60a.mp3str"
 
 [deps]
 
 source_file="res://assets/voice/radio/ko/hit4_0.mp3"
-dest_files=["res://.godot/imported/hit4_0.mp3-75ad42bde97084656fb335091fa32c17.mp3str"]
+dest_files=["res://.godot/imported/hit4_0.mp3-bd9fad9793ae0b52031f24be21caa60a.mp3str"]
 
 [params]
 

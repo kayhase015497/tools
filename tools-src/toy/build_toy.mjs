@@ -2,7 +2,7 @@
  * 用法：npm i && node build_toy.mjs <輸出資料夾> [--no-bgm] [--no-story-voice]
  * 簡繁兩套腳本（legacy／legacy-t），共用模型、語音、音效；預設簡體，語言選單可切換（使用者 2026-12-29 指定）。
  * 與網站版的差別：預設簡體介面、字型內建、小音檔合併、手機提示、滑鼠鎖定備援 */
-import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+import fs from 'node:fs'; import os from 'node:os'; import { execFileSync } from 'node:child_process'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild'; import * as acorn from 'acorn'; import { ancestor } from 'acorn-walk'; import * as OpenCC from 'opencc-js'; import subsetFont from 'subset-font'; import { zipSync } from 'fflate';
 const ARG = process.argv.slice(2), STORY = !ARG.includes('--no-story-voice'), NOBGM = ARG.includes('--no-bgm');   // --no-story-voice：劇情角色只留字幕；--no-bgm：不放遊戲原聲音樂（官方要求移除時用）
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(HERE, '../..'), SW = path.join(ROOT, 'assets/space-war'), OUT = path.resolve(ARG[0] || 'toy-out'), DIR = path.join(OUT, 'site'), G = path.join(DIR, 'g');
@@ -14,7 +14,7 @@ const BGM = NOBGM ? null : path.join(ROOT, 'assets/irontomb-bgm.mp3');
 /* ── 繁轉簡：逐一看字串，日文韓文不碰 ── */
 const cc = OpenCC.Converter({ from: 'twp', to: 'cn' }), HAN = /[\u3400-\u9fff]/, KANA = /[\u3041-\u309f\u30a1-\u30fa]/, HANG = /[\uac00-\ud7af]/;
 const chars = new Set(), charsT = new Set(), review = [], ALLZ = [];
-const TERM = [['繁体中文', '简体中文'], ['飞弹', '导弹'], ['铁墓内核', '铁墓核心'], ['台词与设置', '台词与设定'], ['使用桌机鼠标键盘', '使用电脑，以鼠标和键盘操作'], ['左键／空白', '左键／空格'], ['拷贝', '复制'], ['黑塔太空站', '黑塔空间站'], ['超出量表', '超出量程'], ['砲', '炮'], ['调用支持', '呼叫支援'], ['・', '·']];
+const TERM = [['重载引擎', '过载引擎'], ['重载反应炉', '过载反应炉'], ['牠', '它'], ['繁体中文', '简体中文'], ['飞弹', '导弹'], ['铁墓内核', '铁墓核心'], ['台词与设置', '台词与设定'], ['使用桌机鼠标键盘', '使用电脑，以鼠标和键盘操作'], ['左键／空白', '左键／空格'], ['拷贝', '复制'], ['黑塔太空站', '黑塔空间站'], ['超出量表', '超出量程'], ['砲', '炮'], ['调用支持', '呼叫支援'], ['・', '·']];
 const JAONLY = /[撃団戦発対応鉄闘弾気図]/;   // 日文專用漢字：繁體原文不會出現
 const conv = (s) => TERM.reduce((v, [a, b]) => v.split(a).join(b), cc(s));
 function simplify(src, file) {
@@ -55,6 +55,7 @@ for (const f of files) {
   let s = rd(path.join(v3set.has(f) ? path.join(V3, 'legacy') : path.join(SW, 'v2/legacy'), f + '.js')); for (const [a, b] of P) s = s.split(a).join(b);
   if (f === 'sw-ax') s = swap(swap(swap(s, "'../assets/space-war/'", "'./g/'"), "'v3/tex/'", "'tex/'"), "'models/pack/", "'models/");   // 聯軍艦共用貼圖與斷面
   if (f === 'battle-main') s = swap(s, "'../assets/space-war/v3/music/eyes-in-the-void.mp3'", BGM ? "'./g/bgm.mp3'" : 'null');   // 蟲群配樂 3.7 MB：Toy 不放（使用者 2026-12-31 指定，空間留給語音），沿用主題曲
+  if (f === 'sw-radio') s = swap(s, 'const THV = {', "const THV = { only: 'zh',");   // 主題語音只有中文
   if (f === 'sw-swarm') s = s.replace(/  for \(const l in STR\) if \(STR\[l\]\.legal\) STR\[l\]\.legal \+= .*\n/, '');   // 沒放這首，就不列它的版權說明
   if (f === 'battle-main') s = swap(s, "'../assets/irontomb-bgm.mp3'", BGM ? "'./g/bgm.mp3'" : 'null');   // 官方原聲不放進上傳包
   if (!BGM) s = s.replace(/<b>M<\/b> [^<']*?[　・·]\s*(?=<b>)/g, '')
@@ -73,7 +74,9 @@ if (BGM) fs.copyFileSync(BGM, path.join(G, 'bgm.mp3'));
 fs.cpSync(path.join(SW, 'models/pack'), path.join(G, 'models'), { recursive: true });
 const idx = {}, pk = (name, list) => { let off = 0; const parts = []; for (const [key, file] of list) { const b = fs.readFileSync(file); idx[key] = [name, off, b.length]; off += b.length; parts.push(b); } fs.writeFileSync(path.join(G, name + '.dat'), Buffer.concat(parts)); };
 const ls = (d) => fs.readdirSync(path.join(SW, d)).filter((f) => /\.(mp3|json)$/.test(f)).sort();
-for (const l of ['zh', 'en', 'ja', 'ko']) pk('voice-' + l, [...(STORY ? ls('voice/' + l) : []).map((f) => [`voice/${l}/${f}`, path.join(SW, 'voice', l, f)]), ...ls('voice/radio/' + l).map((f) => [`voice/radio/${l}/${f}`, path.join(SW, 'voice/radio', l, f)])]);
+/* 主題無線電（build 106）四語共 16 MB 放不下：只放中文、降到 24 kbps；英日韓只有字幕 */
+const THEME = /^(sw|tb)_/, TMPV = fs.mkdtempSync(path.join(os.tmpdir(), 'toyv-')), small = (f) => { const o = path.join(TMPV, path.basename(f)); execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', f, '-ac', '1', '-ar', '16000', '-c:a', 'libmp3lame', '-b:a', '24k', o]); return o; };
+for (const l of ['zh', 'en', 'ja', 'ko']) pk('voice-' + l, [...(STORY ? ls('voice/' + l) : []).map((f) => [`voice/${l}/${f}`, path.join(SW, 'voice', l, f)]), ...ls('voice/radio/' + l).filter((f) => l === 'zh' || !THEME.test(f)).map((f) => [`voice/radio/${l}/${f}`, THEME.test(f) ? small(path.join(SW, 'voice/radio', l, f)) : path.join(SW, 'voice/radio', l, f)])]);
 pk('voice-pilot', ls('voice/pilot').map((f) => ['voice/pilot/' + f, path.join(SW, 'voice/pilot', f)])); pk('sfx', ls('fpv/sfx3').map((f) => ['sfx/' + f, path.join(SW, 'fpv/sfx3', f)]));
 
 /* ── index.html ── */

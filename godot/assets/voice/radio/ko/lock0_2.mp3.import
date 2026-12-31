@@ -3,12 +3,12 @@
 importer="mp3"
 type="AudioStreamMP3"
 uid="uid://b6i3mapa7agcl"
-path="res://.godot/imported/lock0_2.mp3-402c8b6fa1faa59dece2199e817e55be.mp3str"
+path="res://.godot/imported/lock0_2.mp3-4188d709c5e1f105990d26a6126cfe87.mp3str"
 
 [deps]
 
 source_file="res://assets/voice/radio/ko/lock0_2.mp3"
-dest_files=["res://.godot/imported/lock0_2.mp3-402c8b6fa1faa59dece2199e817e55be.mp3str"]
+dest_files=["res://.godot/imported/lock0_2.mp3-4188d709c5e1f105990d26a6126cfe87.mp3str"]
 
 [params]
 
