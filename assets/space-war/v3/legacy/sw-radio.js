@@ -13,6 +13,19 @@ function voxSay(u, cat, i, dist) {
   const near = 1 - clamp(dist / 9000, 0, 1); if (!FPVAudio.radio(voxBase() + key + '_' + (u.id % VOX.VOICES) + '.mp3', (fin ? 0.9 : cat === 'hit' ? 0.8 : 0.7) * (0.7 + 0.3 * near), rnd(-0.35, 0.35))) return;
   VOX.last.push(key); if (VOX.last.length > 8) VOX.last.shift(); VOX.next = now + (fin ? 7.4 : 2.6) + rnd(VOX.GAP[0], VOX.GAP[1]); if (fin) VOX.nextFinal = now + 11 + rnd(0, 5);
 }
+/* build 106：蟲群任務專屬台詞（使用者提供）——公司戰機＝存護、星槎＝仙舟雲騎。句子長，頻道空著才說；每類洗牌輪流。規則同 battle.gd 的 _swarm_line */
+const SWV = { bag: {}, next: 0, side: 0 };
+function voxSwarm(u, cat, dist) {
+  if (!isFgtKind(u.kind) || !RADIO.swarm) return null; const now = performance.now() / 1000, must = cat === 'launch', ok = voxOk();
+  if (!must) { if (now < SWV.next || Math.random() > ({ hit: .7, final: .8 }[cat] || .6)) return null; if (ok && now < (cat === 'final' ? VOX.nextFinal : VOX.next)) return null; }
+  const f = u.kind === 'ifgt' ? 'ipc' : 'xz', L = RADIO.swarm[f]; let c = { lock: 'fight', pursue: 'fight', kill: 'fight' }[cat] || cat; if (c === 'fight' && L.king && SWARM.kingAlive() && Math.random() < .4) c = 'king';
+  const b = SWV.bag[f + c] || (SWV.bag[f + c] = []); if (!b.length) { b.push(...L[c].keys()); b.sort(() => Math.random() - .5); } const i = b.pop(), line = L[c][i], near = 1 - clamp(dist / 9000, 0, 1), dur = 2 + line[1].length * .2;
+  if (ok && FPVAudio.radio(voxBase() + `sw_${f}_${c}${i}_${u.id % 2}.mp3`, (must || c === 'final' ? .9 : .8) * (.7 + .3 * near), rnd(-.3, .3))) { VOX.next = now + dur + rnd(2.5, 5); if (c === 'final') VOX.nextFinal = now + dur + rnd(6, 10); }
+  SWV.next = now + dur + rnd(4, 9); return { cat: c === 'final' || c === 'hit' ? c : 'lock', line };
+}
+function swarmRally(sec) {   // 開場與每波增援：兩個陣營輪流喊出擊詞
+  fx.later(sec, () => { SWV.side = 1 - SWV.side; const want = SWV.side ? 'fgt' : 'ifgt', p = player.pos; let best = null, bd = Infinity; for (const a of allies) { if (a.dead || a.isPlayer || a.hidden || a.kind !== want) continue; const d = (a.x - p.x) ** 2 + (a.y - p.y) ** 2 + (a.z - p.z) ** 2; if (d < bd) { bd = d; best = a; } } if (best && !player.dead) radioSay(best, 'launch', true); });
+}
 /* 太空站管制（出擊、降落、補給無人機）：優先，會打斷僚機 */
 function voxControl(k) { if (!voxOk()) return; FPVAudio.radio(voxBase() + 'ctrl_' + k + '.mp3', 0.95, 0); VOX.next = Math.max(VOX.next, performance.now() / 1000 + 4.5); }
 { const T_ = { en: ['RADIO VOICE', 'On', 'Off'], zh: ['無線電語音', '開', '關'], ja: ['無線音声', 'オン', 'オフ'], ko: ['무전 음성', '켬', '끔'] }; for (const l in T_) T_[l].forEach((t, i) => { STR[l]['vox' + i] = t; }); }

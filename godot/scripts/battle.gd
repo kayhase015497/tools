@@ -6,7 +6,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 105   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 106   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -2485,6 +2485,8 @@ func radio_say(u: BShip, cat: String, force: bool = false) -> void:
 			return
 	radio_gate = now + 0.9
 	radio_last[u.id] = now
+	if game_mode == "swarm" and _swarm_line(u, cat, dist):
+		return
 	var arr: Array = data["RADIO"][cat]
 	var li := randi() % arr.size()
 	var line: Array = arr[li]
@@ -2492,6 +2494,62 @@ func radio_say(u: BShip, cat: String, force: bool = false) -> void:
 	_vox_say(u, cat, li, dist)
 	while radio_lines.size() > 6:
 		radio_lines.pop_front()
+
+# ── 蟲群任務專屬台詞（Build 106，使用者 2026-12-31 提供）：公司戰機＝存護、星槎＝仙舟雲騎。句子長，語音有空才說；每類洗牌輪流，不會一直重複同一句
+var sw_bag := {}
+var sw_next := 0.0
+func _swarm_line(u: BShip, cat: String, dist: float) -> bool:
+	if not is_fg(u.kind) or not (data["RADIO"] as Dictionary).has("swarm"):
+		return false
+	var now := Time.get_ticks_msec() / 1000.0
+	var must := cat == "launch"
+	if not must:
+		if now < sw_next or randf() > {"hit": .7, "final": .8}.get(cat, .6):
+			return false
+		if vox_on and vox_lang() != "off" and (now < (vox_final if cat == "final" else vox_next) or (voice_player != null and voice_player.playing)):
+			return false
+	var f := "ipc" if u.kind == "ifgt" else "xz"
+	var c: String = {"lock": "fight", "pursue": "fight", "kill": "fight"}.get(cat, cat)
+	var L: Dictionary = data["RADIO"]["swarm"][f]
+	if c == "fight" and king != null and not king.dead and L.has("king") and randf() < .4:
+		c = "king"
+	var bag: Array = sw_bag.get_or_add(f + c, [])
+	if bag.is_empty():
+		bag.append_array(range((L[c] as Array).size()))
+		bag.shuffle()
+	var i: int = bag.pop_back()
+	var line: Array = L[c][i]
+	var dur := 7.0
+	if vox_on and vox_lang() != "off" and _vox_play("sw_%s_%s%d_%d" % [f, c, i, u.id % 2], (-1.0 if must or c == "final" else -2.0) - 3.0 * clampf(dist / 9000.0, 0.0, 1.0)):
+		dur = vox_p.stream.get_length()
+		vox_next = now + dur + randf_range(2.5, 5.0)
+		if c == "final":
+			vox_final = now + dur + randf_range(6.0, 10.0)
+	sw_next = now + dur + randf_range(4.0, 9.0)
+	radio_lines.append({"t": now, "cs": ("✕ " if c == "final" else "") + u.cs, "text": str(line[maxi(["en", "zh", "ja", "ko"].find(lang), 0)]), "cat": "final" if c == "final" else ("hit" if c == "hit" else "lock"), "life": maxf(9.0, dur + 2.0)})
+	while radio_lines.size() > 6:
+		radio_lines.pop_front()
+	return true
+
+## 出擊詞：開場與每波增援由玩家附近的僚機喊，兩個陣營輪流
+var sw_side := randi() % 2
+func swarm_rally(delay: float) -> void:
+	fxc.later(delay, func():
+		if role != "pilot" or pl.is_empty() or pl["dead"] or result != "":
+			return
+		sw_side = 1 - sw_side
+		var want := "ifgt" if sw_side == 0 else "fgt"
+		var best: BShip = null
+		var bd := 1e18
+		for a in allies:
+			if a.dead or a.is_player or a.hidden or a.kind != want:
+				continue
+			var d2: float = a.pos.distance_squared_to((pl["ship"] as BShip).pos)
+			if d2 < bd:
+				bd = d2
+				best = a
+		if best != null and not (voice_player != null and voice_player.playing):
+			_swarm_line(best, "launch", sqrt(bd)))
 
 # ── 僚機無線電語音（Build 50；網頁 v3 build 55 的情感演出，Qwen3-TTS）──
 var vox_on := true
@@ -4707,6 +4765,7 @@ func _swarm_begin() -> void:
 	add_child(swarm)
 	swarm.setup(self)
 	_swarm_wave()
+	swarm_rally(9.0)
 	next_wave = gt + 36.0
 	say("Long-range sensors are saturated. It is the Swarm — thousands of them. Hold the station.", "遠程感測器全數飽和。是蟲群——成千上萬。守住空間站。", true)
 
@@ -4721,6 +4780,7 @@ func _swarm_wave() -> void:
 		var v := (face - q).normalized() * 120.0
 		_void_in(q, i % 2 == 0, func(): if swarm != null: swarm.cloud(q, v, n / parts, (wave - 1) / 2 if i == 0 else 0, rr(260.0, 620.0)))
 	if wave > 1:
+		swarm_rally(3.0)
 		say("Swarm wave %d inbound" % wave, "蟲群第 %d 波接近" % wave, true)
 
 func swarm_obj() -> String:

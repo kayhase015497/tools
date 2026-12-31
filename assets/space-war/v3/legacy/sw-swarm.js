@@ -186,12 +186,12 @@ INERTIA.king = 4.5;
   /* 蟲群任務的配樂是 CC-BY 4.0，必須標示作者 */
   for (const l in STR) if (STR[l].legal) STR[l].legal += { en: ' Swarm music: "Eyes In The Void" by Scott Buckley, CC-BY 4.0, www.scottbuckley.com.au', zh: ' 蟲群配樂：《Eyes In The Void》Scott Buckley，CC-BY 4.0，www.scottbuckley.com.au', ja: ' スウォーム BGM：「Eyes In The Void」Scott Buckley、CC-BY 4.0、www.scottbuckley.com.au', ko: ' 곤충 떼 음악: 「Eyes In The Void」 Scott Buckley, CC-BY 4.0, www.scottbuckley.com.au' }[l] || '';
   Object.assign(STATIC_TR, { [HELLO[0]]: ['長距離センサーが飽和。スウォームだ——数千匹。ステーションを死守せよ。', '장거리 센서 포화. 곤충 떼다——수천 마리. 정거장을 사수하라.'], 'Massive signature breaching — it\'s the Swarm King!': ['巨大反応が虚空を突破——砕星王虫だ！', '거대 반응 돌파——왕벌레다!'], 'The Swarm King is breeding!': ['王虫が繁殖している！', '왕벌레가 번식 중!'], 'Crystal core forming above the King — shoot it down!': ['王虫の頭上に水晶コア——撃ち落とせ！', '왕벌레 머리 위 수정 핵——격추하라!'], 'Lesser Stings released — they\'re suicide drones!': ['次蟄虫を放出——自爆するぞ、撃ち落とせ！', '차칩충 방출——자폭한다, 격추하라!'], 'Crystal core destroyed': ['水晶コアを破壊', '수정 핵 파괴'], 'The Swarm King is down! The Swarm is losing cohesion!': ['王虫撃破！スウォームが統率を失っていく！', '왕벌레 격파! 곤충 떼가 통제를 잃는다!'] });
-  S.hello = HELLO; S.obj = () => (K.s && !K.s.dead ? L().objSwarmKing : L().objSwarm);
+  S.kingAlive = () => !!(K.s && !K.s.dead); S.hello = HELLO; S.obj = () => (K.s && !K.s.dead ? L().objSwarmKing : L().objSwarm);
   const hssP = () => allies.find((a) => a.kind === 'hss' && !a.dead) || CLASH.hssAt || { x: 0, y: TOMB_POS.y, z: TOMB_POS.z + 8200 };
   function wave() {
     G.wave++; const w = G.wave, n = Math.round(SWT.n * S.cap * (.30 + .055 * Math.min(w, 6)) * [.45, 1, 1.2, 1.35, 1.5][FSC() - 1]), h = hssP(), parts = 3 + Math.min(w, 4);
     for (let i = 0; i < parts; i++) { const a = rr(-1.3, 1.3), p = rr(-.6, .6), R = rr(4200, 6400), x = h.x + Math.sin(a) * Math.cos(p) * R, y = h.y + Math.sin(p) * R, z = h.z - Math.cos(a) * Math.cos(p) * R, l = hyp(h.x - x, h.y - y, h.z - z), f = 120 / l; voidIn(() => { if (S.on) S.cloud(x, y, z, (h.x - x) * f, (h.y - y) * f, (h.z - z) * f, n / parts, i ? 0 : (w - 1) >> 1, rr(260, 620)); return null; }, x, y, z, i % 2 === 0); }
-    if (w > 1) say('Swarm wave ' + w + ' inbound', '蟲群第 ' + w + ' 波接近', true);
+    swarmRally(w > 1 ? 3 : 9); if (w > 1) say('Swarm wave ' + w + ' inbound', '蟲群第 ' + w + ' 波接近', true);
   }
   S.begin = () => { S.clear(); S.roam = null; S.on = true; S.breeding = true; S.end = -1; S.kills = 0; K.off(); K.dead = false; K.called = false; orbEnd(); G.enemyHp = 1; G.enemyDmg = 1; S.loadAll(); wave(); nextWave = G.t + SWT.wave; };
   function kingCome() {

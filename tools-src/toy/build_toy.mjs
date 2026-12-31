@@ -72,7 +72,7 @@ if (BGM) fs.copyFileSync(BGM, path.join(G, 'bgm.mp3'));
 fs.cpSync(path.join(SW, 'models/pack'), path.join(G, 'models'), { recursive: true });
 const idx = {}, pk = (name, list) => { let off = 0; const parts = []; for (const [key, file] of list) { const b = fs.readFileSync(file); idx[key] = [name, off, b.length]; off += b.length; parts.push(b); } fs.writeFileSync(path.join(G, name + '.dat'), Buffer.concat(parts)); };
 const ls = (d) => fs.readdirSync(path.join(SW, d)).filter((f) => /\.(mp3|json)$/.test(f)).sort();
-for (const l of ['zh', 'en', 'ja', 'ko']) pk('voice-' + l, [...(STORY ? ls('voice/' + l) : []).map((f) => [`voice/${l}/${f}`, path.join(SW, 'voice', l, f)]), ...ls('voice/radio/' + l).map((f) => [`voice/radio/${l}/${f}`, path.join(SW, 'voice/radio', l, f)])]);
+for (const l of ['zh', 'en', 'ja', 'ko']) pk('voice-' + l, [...(STORY ? ls('voice/' + l) : []).map((f) => [`voice/${l}/${f}`, path.join(SW, 'voice', l, f)]), ...ls('voice/radio/' + l).filter((f) => !f.startsWith('sw_')).map((f) => [`voice/radio/${l}/${f}`, path.join(SW, 'voice/radio', l, f)])]);
 pk('voice-pilot', ls('voice/pilot').map((f) => ['voice/pilot/' + f, path.join(SW, 'voice/pilot', f)])); pk('sfx', ls('fpv/sfx3').map((f) => ['sfx/' + f, path.join(SW, 'fpv/sfx3', f)]));
 
 /* ── index.html ── */
