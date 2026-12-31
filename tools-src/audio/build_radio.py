@@ -62,7 +62,7 @@ def radio(x, rng, kind, cut=CUT):
         c = a + len(x); r = int(.30 * SR); g[c - r:c] += .30 * np.linspace(0, 1, r) ** 2; y[c - r:c] *= np.linspace(1, .55, r); d = np.arange(n - c) / SR; g[c:] = .85 * np.exp(-d / .055); y[c:] += .5 * np.tanh(3 * bp(rng.standard_normal(n - c + 400), 300, 1400)[400:]) * np.exp(-d / .09)
     y += hiss * g
     for at, q, d in ((0, .35, .010),) + (() if boom else ((n - int(.13 * SR), .42, .045),)): m = min(int(d * 5 * SR), n - at); y[at:at + m] += q * bp(rng.standard_normal(m + 400), 700, 3400)[400:] * np.exp(-np.arange(m) / (d * SR))
-    f = int(.012 * SR); y[:f] *= np.linspace(0, 1, f); y[-f:] *= np.linspace(1, 0, f); w = min(len(x), SR // 2); q = np.convolve(x ** 2, np.ones(w) / w, 'valid')[::200].max() ** .5; return y * (.21 / q)   # 以最激動的半秒對齊響度
+    f = int(.012 * SR); y[:f] *= np.linspace(0, 1, f); y[-f:] *= np.linspace(1, 0, f); w = min(len(x), SR // 2); cs = np.concatenate([[0.], np.cumsum(x ** 2)]); q = ((cs[w:] - cs[:-w]) / w)[::200].max() ** .5; return y * (.21 / q)   # 以最激動的半秒對齊響度
 
 
 def mix(a):
