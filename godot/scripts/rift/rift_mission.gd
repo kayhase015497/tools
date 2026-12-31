@@ -7,7 +7,7 @@ var ph := -1
 var t := 0.0
 var cine := true
 var done := false
-var front := Vector3(0, 0, 170)
+var front := Vector3(0, 0, 740)
 var skill := 1.0
 var base := 0.0                  # 本段開始時的擊殺數
 var need := 1
@@ -29,9 +29,13 @@ var end: RiftEnd
 var bgm: AudioStreamPlayer
 var amb: AudioStreamPlayer
 var qn := 0
+var spot := Vector3.ZERO
 var fly := 0.0
 var elite_t := 0.0
-const FRONT := {PUSH1: 95.0, PUSH2: -40.0, PUSH3: -170.0, CROSS: -330.0, COVER: -360.0, BURN: -330.0}
+var f0 := 740.0                # 本段開始時的戰線
+var drop_t := 0.0
+var fall_t := 0.0
+const FRONT := {PUSH1: 520.0, PUSH2: 225.0, PUSH3: -70.0, CROSS: -330.0, COVER: -360.0, BURN: -330.0}
 const CHECK := {DROP: DROP, PUSH1: PUSH1, PUSH2: PUSH2, PUSH3: PUSH3, KING: CROSS, CROSS: CROSS, HAND: COVER, COVER: COVER, SIGNAL: SIGNAL, LIMIT: BURN, BURN: BURN, FINAL: FINAL}
 
 func setup(game) -> void:
@@ -67,12 +71,14 @@ func audio_pause(on: bool) -> void:
 
 func jump(p: int) -> void:
 	_clear_cine()
-	if g.core.army_alive() == 0 and p < SIGNAL:
-		_army(80 if p < CROSS else 46, front.z + 24.0, false)
 	g.hud.fade = 0.0
-	var z0: float = {PUSH1: 200.0, PUSH2: 95.0, PUSH3: -30.0, KING: -120.0, CROSS: -165.0, HAND: -290.0, COVER: -300.0, BURN: -290.0}.get(p, 200.0)
+	var z0: float = {PUSH1: 760.0, PUSH2: 545.0, PUSH3: 250.0, KING: -70.0, CROSS: -80.0, HAND: -290.0, COVER: -300.0, BURN: -290.0}.get(p, 200.0)
 	g.pl.pos = Vector3(_cx(z0), 0, z0)
 	g.pl.pos.y = g.core.ground(g.pl.pos.x, z0)
+	f0 = z0
+	front.z = z0
+	if g.core.army_alive() == 0 and p < SIGNAL:
+		_army(110 if p < CROSS else 46, z0 + 8.0, false)
 	if p >= CROSS:
 		g.world.king.visible = true
 		g.world.king_y = 0.0
@@ -86,13 +92,15 @@ func say(k: String, who := "", d := 4.2) -> void:
 
 func _army(n: int, z: float, drop: bool) -> void:
 	for i in range(n):
-		var s := (i / float(maxi(1, n - 1)) - .5) * 92.0
-		var x: float = _cx(z) + s + randf_range(-2, 2)
+		var s := (i / float(maxi(1, n - 1)) - .5) * 220.0
+		var x: float = _cx(z) + s * _wd(z) / 2.6 + randf_range(-2, 2)
 		var zz := z + randf_range(-10, 26)
 		var y: float = g.core.ground(x, zz)
 		g.core.army_add(Vector3(x, y + (randf_range(150, 620) if drop else 0.0), zz), s, drop)
-static func _cx(z: float) -> float:
-	return 34.0 * sin(z / 150.0) + 14.0 * sin(z / 57.0 + 1.0)
+static func _cx(z: float) -> float:   # 戰場中線（平原段回到 0）
+	return (34.0 * sin(z / 150.0) + 14.0 * sin(z / 57.0 + 1.0)) * (1.0 - smoothstep(150.0, 330.0, z))
+static func _wd(z: float) -> float:   # 寬度倍率：裂谷 1、平原 2.6
+	return 1.0 + 1.6 * smoothstep(170.0, 270.0, z)
 
 func enter(p: int) -> void:
 	ph = p
@@ -103,6 +111,7 @@ func enter(p: int) -> void:
 	cine = p in [DROP, KING, HAND, SIGNAL, LIMIT, FINAL, END]
 	g.hud.clean = cine
 	g.hud.bars = 1.0 if cine and p != DROP else 0.0
+	f0 = front.z
 	if FRONT.has(p):
 		front = Vector3(_cx(FRONT[p]), 0, FRONT[p])
 		g.goal = front
@@ -111,26 +120,25 @@ func enter(p: int) -> void:
 	match p:
 		DROP:
 			g.hud.fade = 1.0
-			g.pl.pos = Vector3(2, 700, 250)
+			g.pl.pos = Vector3(2, 1240, 790)
 			g.hud.objective("ob_drop")
-			_army(84, 206.0, true)
+			_army(112, 752.0, true)
 		PUSH1:
 			_loop(bgm, "bgm", -9.0)
 			g.hud.objective("ob_push")
 			g.note("move", 7.0)
-			need = 55
-			alive = 60
+			need = 150
+			alive = 95
 		PUSH2:
 			say("l_push2", "SQUAD 04")
 			g.hud.objective("ob_push")
 			g.note("melee", 8.0)
-			need = 75
-			alive = 85
-			g.core.army_clear()
-			_army(74, minf(front.z + 90.0, g.pl.pos.z + 20.0), false)
+			need = 185
+			alive = 115
 		PUSH3:
 			say("l_push3", "SQUAD 01")
-			need = 85
+			g.hud.objective("ob_push")
+			need = 205
 			alive = 100
 			elite_t = 7.0
 		KING:
@@ -139,13 +147,14 @@ func enter(p: int) -> void:
 			cam.make_current()
 			say("l_king1", "SQUAD 01", 3.0)
 			var n0: int = g.core.army_alive()   # 部隊站到鏡頭前，抬頭看著山脊升起來
-			var kz: float = clampf(g.pl.pos.z, -250, 60)
+			spot = _flat(int(clampf(g.pl.pos.z - 60, -240, 20)), int(clampf(g.pl.pos.z + 60, -180, 80)), g.pl.pos.z)
+			var kz := spot.z - 6.0
 			g.core.army_clear()
 			g.core.clear()
 			for i in range(maxi(n0, 40)):
 				var ax := _cx(kz) + randf_range(-46, 46)
 				var az := kz - randf_range(4, 70)
-				if absf(ax - _cx(kz) - 5.0) < 1.6 and az > kz - 14.0:
+				if absf(ax - spot.x) < 2.4 and az > kz - 12.0 or g.world.lava(ax, az):
 					continue
 				g.core.army_add(Vector3(ax, g.core.ground(ax, az), az), ax - _cx(kz), false)
 			front = Vector3(_cx(kz - 60), 0, kz - 60)
@@ -176,7 +185,7 @@ func enter(p: int) -> void:
 			g.world.king_y = -20.0
 			g.hud.objective("ob_limit")
 			g.note("final", 9.0)
-			need = 130
+			need = 430
 			alive = 150
 			beam_t = 7.0
 			beam_ph = 0
@@ -226,6 +235,10 @@ func _skip() -> void:
 
 func on_down() -> void:   # 裝甲失效 → 兩秒後從本段開頭重來
 	var p: int = CHECK.get(ph, ph)
+	var prog: float = maxf(0.0, g.mine - base) * .85   # 保留八成五的進度
+	var kf := f0
+	if g.boss_id >= 0:
+		said.erase("el%d" % ph)
 	g.hud.dead = true
 	g.fx.later(1.7, func() -> void:
 		g.hud.dead = false
@@ -233,14 +246,17 @@ func on_down() -> void:   # 裝甲失效 → 兩秒後從本段開頭重來
 		g.pl.lunge = -1
 		g.pl.vel = Vector3.ZERO
 		g.qte.on = false
-		var z: float = {PUSH1: 190.0, PUSH2: 90.0, PUSH3: -30.0, CROSS: -165.0, COVER: -300.0, BURN: -290.0}.get(p, 200.0)
+		var z: float = {PUSH1: 750.0, PUSH2: 540.0, PUSH3: 245.0, CROSS: -80.0, COVER: -300.0, BURN: -290.0}.get(p, 200.0)
 		g.pl.pos = Vector3(_cx(z), 0, z)
 		g.pl.pos.y = g.core.ground(g.pl.pos.x, z)
 		g.pl.yaw = 0.0
 		g.core.clear()
 		g.venom.clear()
 		_clear_cine()
-		enter(p))
+		enter(p)
+		if p == ph and FRONT.has(p):
+			base = g.mine - prog
+			f0 = kf)
 
 func on_duel(win: bool, kind: int) -> void:
 	if win and kind == 4 and ph == PUSH3:
@@ -258,10 +274,10 @@ func _spawn(dt: float) -> void:
 	var P: Vector3 = g.pl.pos
 	var c := randi_range(4, 9)
 	var fz: float = minf(P.z, front.z + 60.0)
-	var z := clampf(fz - randf_range(45, 120), -455, 210)
-	if ph >= CROSS and randf() < .3:
-		z = clampf(P.z + randf_range(-60, 60), -440, 200)
-	var x := _cx(z) + randf_range(-46, 46)
+	var z := clampf(fz - randf_range(45, 120), -455, 800)
+	if (ph >= CROSS or z > 230.0) and randf() < .3:
+		z = clampf(P.z + randf_range(-60, 60), -440, 800)
+	var x := _cx(z) + randf_range(-46, 46) * _wd(z)
 	if absf(z - P.z) < 34.0 and absf(x - P.x) < 34.0:
 		return
 	var r := randf()
@@ -283,12 +299,12 @@ func _spawn(dt: float) -> void:
 func _far_war(dt: float) -> void:   # 遠處的炮火、爆炸與曳光（整片戰場都在打）
 	if randf() < dt * 1.7:
 		var z: float = g.pl.pos.z - randf_range(90, 330)
-		var x := _cx(z) + randf_range(-100, 100)
+		var x := _cx(z) + randf_range(-100, 100) * _wd(z)
 		var p := Vector3(x, g.core.ground(x, z) + randf_range(0, 26) * (1.0 if randf() < .5 else 0.0), z)
 		g.boom(p, randf_range(5, 11), -8.0)
 	if randf() < dt * 5.0:
 		var z2: float = g.pl.pos.z - randf_range(40, 260)
-		var a := Vector3(_cx(z2) + randf_range(-70, 70), 0, z2)
+		var a := Vector3(_cx(z2) + randf_range(-70, 70) * _wd(z2), 0, z2)
 		a.y = g.core.ground(a.x, z2) + 1.5
 		var b := a + Vector3(randf_range(-60, 60), randf_range(20, 90), randf_range(-140, -20))
 		for i in range(4):
@@ -373,15 +389,21 @@ func step(dt: float, rdt: float) -> void:
 				say("l_king4", "AR-26710")
 			var d: float = g.pl.pos.distance_to(Vector3(front.x, g.pl.pos.y, front.z))
 			g.goal_k = clampf(1.0 - d / 170.0, 0, 1)
-			if t > 18.0 and d < 45.0 or t > 95.0:
+			_collapse(dt, lerpf(62.0, 13.0, clampf(t / 62.0, 0, 1)))
+			if t > 36.0:
+				say("l_king5", "SQUAD 01")
+			if t > 58.0 and d < 60.0 or t > 110.0:
 				enter(HAND)
 		HAND:
 			_hand(rdt)
 		COVER:
 			_king_beam(dt)
-			g.goal_k = clampf(t / 24.0, 0, 1)
+			g.goal_k = clampf(t / 42.0, 0, 1)
+			_collapse(dt, lerpf(13.0, 6.0, clampf(t / 42.0, 0, 1)))
+			if t > 14.0:
+				say("l_cover1", "AR-41195")
 			_ally_step(dt)
-			if t > 24.0 and not g.duel.on:
+			if t > 42.0 and not g.duel.on:
 				enter(SIGNAL)
 		SIGNAL:
 			_signal(rdt)
@@ -403,6 +425,32 @@ func step(dt: float, rdt: float) -> void:
 func _push(_dt: float) -> void:
 	var k := (g.mine - base) / float(need)
 	g.goal_k = clampf(k, 0, 1)
+	var fz := lerpf(f0, FRONT[ph], clampf(k * 1.15, 0, 1))   # 戰線跟著戰果往前推
+	front = Vector3(_cx(fz), 0, fz)
+	g.goal = front
+	drop_t -= _dt
+	if drop_t <= 0.0 and g.core.army_alive() < (92 if ph < PUSH3 else 70):   # 補充兵不斷空降
+		drop_t = .7
+		var dz := clampf(g.pl.pos.z + randf_range(4, 40), -400, 800)
+		var dx := randf_range(-44, 44) * _wd(dz)
+		g.core.army_add(Vector3(_cx(dz) + dx, g.core.ground(_cx(dz) + dx, dz) + 260.0, dz), dx, true)
+	if ph == PUSH1 and k > .42 and not said.has("dive"):   # 中途事件：次蟄蟲群俯衝
+		said["dive"] = 1
+		say("l_push1b", "SQUAD 04")
+		g.sfx("rift_screech", 2.0)
+		for i in range(26):
+			var a := g.pl.pos + Vector3(randf_range(-30, 30), randf_range(40, 75), -randf_range(20, 70))
+			g.core.spawn(1, a, Vector3(0, -14, 10))
+	if ph == PUSH1 and k > .72:
+		say("l_push1c", "RIFT COMMAND")
+	if ph == PUSH2 and k > .72:
+		say("l_push2b", "SQUAD 01")
+	if ph == PUSH3 and k > .72 and g.boss_id < 0 and not said.has("el2"):   # 第二隻完整體＋兩隻真蟄蟲護衛
+		said["el2"] = 1
+		say("l_push3b", "SQUAD 04")
+		_elite(4)
+		for i in range(2):
+			_elite(3)
 	if ph == PUSH1:
 		if t > 1.0:
 			say("l_push1", "SQUAD 01")
@@ -417,13 +465,7 @@ func _push(_dt: float) -> void:
 		g.note("slam", 7.0)
 	if ph in [PUSH2, PUSH3] and not said.has("el%d" % ph) and k > .35:   # 完整體真蟄蟲：破防後格鬥處決
 		said["el%d" % ph] = 1
-		var z := clampf(g.pl.pos.z - 38.0, -430, 200)
-		var p := Vector3(_cx(z), 0, z)
-		p.y = g.core.ground(p.x, z) + 1.0
-		g.boss_id = g.core.spawn(4, p, Vector3(0, 9, 6))
-		g.big_boom(p, 9.0)
-		g.sfx("rift_screech", 3.0, .7)
-		g.hud.objective("ob_elite")
+		_elite(4)
 		say("l_elite", "SQUAD 04")
 	if g.boss_id >= 0:
 		var i: PackedFloat32Array = g.core.info(g.boss_id)
@@ -432,6 +474,32 @@ func _push(_dt: float) -> void:
 			g.hud.objective("ob_push")
 	if k >= 1.0 and g.boss_id < 0 and not g.duel.on:
 		enter(ph + 1)
+
+func _elite(k: int) -> void:   # 從地底炸出來
+	var z := clampf(g.pl.pos.z - randf_range(30, 44), -430, 790)
+	var p := Vector3(_cx(z) + randf_range(-18, 18), 0, z)
+	p.y = g.core.ground(p.x, z) + 1.0
+	var id: int = g.core.spawn(k, p, Vector3(0, 9, 6))
+	g.big_boom(p, 9.0 if k == 4 else 6.0)
+	g.sfx("rift_screech", 3.0, .7 if k == 4 else 1.0)
+	if k == 4:
+		g.boss_id = id
+		g.hud.objective("ob_elite")
+
+func _collapse(dt: float, keep: float) -> void:   # 防線崩潰：隊友一個接一個倒下，編號熄滅
+	fall_t -= dt
+	var n: int = g.core.army_alive()
+	if fall_t > 0.0 or n <= int(keep):
+		return
+	fall_t = randf_range(.25, .7)
+	var P: PackedVector3Array = g.core.army_pos()
+	var i := randi() % maxi(1, P.size())
+	for k in range(P.size()):
+		var q := P[(i + k) % P.size()]
+		if q.y > -999.0:
+			g.boom(q + Vector3(0, .8, 0), randf_range(3.5, 7.5))
+			g.core.army_hurt((i + k) % P.size(), 999.0)
+			return
 
 func _drop(dt: float) -> void:
 	var P: RiftPlayer = g.pl
@@ -459,8 +527,11 @@ func _drop(dt: float) -> void:
 		g.fx.beam(P.eye() + o + Vector3(0, -14, 0), P.eye() + o + Vector3(0, 9, 0), Color(1.3, .5, .3) * .5, .02, .12)
 		if h < 90:
 			g.fx.emit(P.pos + Vector3(randf_range(-.4, .4), .2, randf_range(-.4, .4)), Vector3(0, -22, 0), C_F * 1.5, .6, .35, 1.0, 4)
+	if h > 330.0:   # 穿過濃煙雲層
+		for i in range(3):
+			g.fx.emit(P.eye() + Vector3(randf_range(-60, 60), -randf_range(90, 170), randf_range(-90, 40)), Vector3.ZERO, Color(.055, .020, .017) * smoothstep(330.0, 600.0, h), randf_range(50, 100), 1.6, 0.0, 0, 1.2)
 	if randf() < dt * 16.0:
-		g.boom(Vector3(randf_range(-60, 60), gy + randf_range(0, 40), randf_range(-40, 190)), randf_range(4, 9), -6.0)
+		g.boom(Vector3(randf_range(-150, 150), gy + randf_range(0, 40), P.pos.z - randf_range(10, 200)), randf_range(4, 9), -6.0)
 	if h <= .05:
 		_landed()
 const C_F := Color(1.0, .34, .07)
@@ -477,9 +548,8 @@ func _king_rise(dt: float) -> void:
 	W.flock.set_shader_parameter("gather", smoothstep(1.0, 9.0, t))
 	W.king_jaw = smoothstep(7.4, 8.4, t) * (1.0 - smoothstep(10.2, 11.0, t))
 	W.king_charge = .25 * smoothstep(3.0, 8.0, t)
-	var z: float = clampf(g.pl.pos.z, -250, 60)
-	var x := _cx(z)
-	var o := Vector3(x + 5.0 - t * .25, g.core.ground(x + 5, z + 10) + 1.5 + t * .10, z + 10 - t * .5)
+	var o := spot + Vector3(-t * .12, 1.5 + t * .10, -t * .3)
+	o.y = maxf(o.y, g.core.ground(o.x, o.z) + 1.2)
 	var sh := .05 + .25 * W.king_jaw
 	cam.position = o + Vector3(sin(t * 51), sin(t * 63), 0) * sh * .12
 	cam.look_at(RiftWorld.KING_AT + Vector3(0, lerpf(-120.0, -46.0, smoothstep(0, 8, t)), 0))
@@ -499,11 +569,33 @@ func _king_rise(dt: float) -> void:
 		_clear_cine()
 		enter(CROSS)
 
+# 演出用的站位：在一段範圍裡找最平、不在裂縫裡、沒被石頭擋住的地方
+func _flat(z0: int, z1: int, near: float) -> Vector3:
+	var c := Vector3.ZERO
+	var best := 1e9
+	for zz in range(z0, z1 + 1, 5):
+		for xx in range(-25, 26, 5):
+			var p := Vector3(_cx(zz) + xx, 0, zz)
+			var lo := 1e9
+			var hi := -1e9
+			var dip := 0.0
+			for q in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, 3), Vector2(2, 1), Vector2(-2, 1), Vector2(0, -2)]:
+				var h: float = g.core.ground(p.x + q.x, p.z + q.y)
+				lo = minf(lo, h)
+				hi = maxf(hi, h)
+			var h0: float = g.core.ground(p.x, p.z)
+			for q in [Vector2(-8, 0), Vector2(8, 0), Vector2(0, -8), Vector2(0, -16), Vector2(0, 8), Vector2(6, -12), Vector2(-6, -12)]:   # 前方不能有土坡擋鏡頭
+				dip = maxf(dip, g.core.ground(p.x + q.x, p.z + q.y) - h0 - 1.0)
+			var e: float = hi - lo + dip * 2.0 + (g.core.solid(p, 3.5) as Vector3).distance_to(p) * 5.0 + absf(p.z - near) * .004 + (100.0 if g.world.lava(p.x, p.z) else 0.0)
+			if e < best:
+				best = e
+				c = p
+	c.y = g.core.ground(c.x, c.z)
+	return c
+
 # 兩具鐵騎面對面：交付起爆器
 func _hand_begin() -> void:
-	var z := clampf(g.pl.pos.z, -345, -250)
-	var c := Vector3(_cx(z), 0, z)
-	c.y = g.core.ground(c.x, c.z)
+	var c := _flat(-345, -250, g.pl.pos.z)
 	g.core.blast(c, 34.0, 200.0, 30.0, 99.0)
 	a1 = RiftSam.make(g.world)
 	a2 = RiftSam.make(g.world)
@@ -511,13 +603,11 @@ func _hand_begin() -> void:
 	rig.add_child(a2)
 	a1.position = c + Vector3(.85, 0, 0)
 	a2.position = c + Vector3(-.85, 0, 0)
-	for a in [a1, a2]:
-		a.position.y = g.core.ground(a.position.x, a.position.z)
 	a1.rotation.y = -PI / 2 - .15
 	a2.rotation.y = PI / 2 - .1
 	a1.set_burnt(.30)
 	a1.pose("idle", 0.0)
-	a2.pose("guard", 0.0)
+	a2.pose("idle", 0.0)
 	holo = MeshInstance3D.new()
 	var q := QuadMesh.new()
 	q.size = Vector2(.40, .28)
@@ -559,13 +649,13 @@ func _hand(dt: float) -> void:
 		say("l_det1", "AR-41195", 2.6)
 	if t > 1.0 and not said.has("h1"):
 		said["h1"] = 1
-		a1.pose("grab", .5)
+		a1.pose("give", .55)
 	if t > 2.0 and not said.has("h2"):
 		said["h2"] = 1
-		a2.pose("grab", .5)
+		a2.pose("take", .55)
 		holo.visible = true
 		g.sfx("rift_radio", 0.0)
-	holo.position = c + Vector3(0, 1.42, .08)
+	holo.position = c + Vector3(0, 1.36, .02)
 	holo.rotation = Vector3(-.35, .25 + sin(t) * .05, .12)
 	if t > 3.5:
 		say("l_det2", "AR-26710", 2.4)
@@ -602,7 +692,7 @@ func _ally_fly() -> void:
 func _ally_step(dt: float) -> void:
 	if a1 == null:
 		return
-	fly = clampf(t / 23.0, 0, 1)
+	fly = clampf(t / 41.0, 0, 1)
 	var s: Vector3 = Vector3(_cx(-345) + 1.7, g.core.ground(_cx(-345), -345) + 2, -345)
 	var e: Vector3 = g.world.king_pt(Vector3(.05, -.12, .62))
 	var p := s.lerp(e, fly * fly * .92) + Vector3(sin(t * 1.7) * 14 * fly, sin(fly * PI) * 40 + sin(t * 2.3) * 7, 0)
@@ -622,7 +712,7 @@ func _signal_begin() -> void:
 	g.qte.on = false
 	a1 = RiftSam.make(g.world)
 	rig.add_child(a1)
-	a1.position = Vector3(8, 330, -560)
+	a1.position = Vector3(46, 236, -470)
 	a1.rotation = Vector3(0, .8, 0)
 	a1.pose("fly", 0.0)
 	spike = MeshInstance3D.new()
@@ -652,7 +742,12 @@ func _signal(dt: float) -> void:
 		for i in range(4):
 			g.fx.emit(p + FxCore.rdir() * .4 + Vector3(0, .8, 0), Vector3(-9, -2, -6), Color(2.4, .7, .1), .5, .4, 1.0, 4)
 		var u := clampf((t - .9) / .10, 0, 1)
-		spike.global_transform = Transform3D(Basis(Vector3(0, 0, 1), -.45).scaled(Vector3(.10, 1.5, .10) * 2.4), p + Vector3(-7.5, -16.5, .1) + Vector3(.434, .90, 0) * (11.5 * u - 6.0))
+		var bb: AABB = spike.mesh.get_aabb()   # 母蟲的肢刺：從下方貫穿胸口
+		var ax := Vector3(.40, .88, .24).normalized()
+		var sx := ax.cross(Vector3.BACK).normalized()
+		var len_ := 34.0
+		var tip_ := p + Vector3(0, 1.36, 0) + ax * lerpf(-14.0, 1.5, u)
+		spike.global_transform = Transform3D(Basis(sx * (1.1 / bb.size.x), ax * (len_ / bb.end.y), sx.cross(ax) * (1.1 / bb.size.z)), tip_ - ax * len_)
 		if t > .98:
 			qn = 1
 			a1.pose("hurt", .06)
@@ -690,7 +785,7 @@ func _signal(dt: float) -> void:
 			say("l_det4", "AR-41195", 4.0)
 	elif qn == 2:   # 遠景：王蟲前的一點青光
 		cam.position = Vector3(_cx(-330), g.core.ground(_cx(-330), -330) + 2.2, -326)
-		cam.look_at(Vector3(8, 250, -640))
+		cam.look_at(Vector3(24, 215, -640))
 		cam.fov = 46
 		var s := absf(sin(t * 5.0))
 		g.fx.emit(p + Vector3(0, 1, 0), Vector3.ZERO, Color(.4, 3.0, 2.4) * s, 16, .10, 0.0, 1)
@@ -707,7 +802,7 @@ func _signal(dt: float) -> void:
 			g.sfx("explosion_big", 8.0, .55)
 			g.sfx("rift_slam", 6.0, .6)
 			g.hud.white = 1.0
-			g.core.army_blast(Vector3(0, 0, -330), 900.0, 900.0)
+			g.core.army_blast(Vector3(0, 0, -330), 4000.0, 900.0)
 			for i in range(46):
 				g.fb(p + FxCore.rdir() * randf_range(10, 120), FxCore.rdir() * 14.0, randf_range(30, 75), randf_range(2.0, 4.2), 0, randf() * 1.4, 1.6)
 			for i in range(4):
@@ -825,8 +920,8 @@ func _final(dt: float) -> void:
 	a1.position = p
 	a1.look_at(e, Vector3.UP, true)
 	a1.blow(Vector3(0, .1, -.35))
-	for i in range(5):
-		g.fx.emit(p + FxCore.rdir() * .6, -v * .10 + FxCore.rdir() * 2.0, Color(.2, 1.6, 1.0) if i % 2 else Color(1.0, 1.6, .25), randf_range(.3, .9), .55, 1.0, 4)
+	for i in range(3):
+		g.fx.emit(p - (e - p).normalized() * 1.2 + FxCore.rdir() * .5, -v * .10 + FxCore.rdir() * 2.0, Color(.12, .8, .5) if i % 2 else Color(.5, .8, .12), randf_range(.2, .55), .42, 1.0, 4)
 	var d := (e - p).normalized()
 	var sd := d.cross(Vector3.UP).normalized()
 	var o: Vector3

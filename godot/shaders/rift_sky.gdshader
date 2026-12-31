@@ -23,7 +23,7 @@ void sky() {
 		float wing = abs(sin(T * 9.0 + r * 40.0)); float bug = smoothstep(0.16, 0.08, length(f * vec2(1.0, 1.6 + wing))) * step(1.0 - 0.62 * cl, r) * smoothstep(0.05, 0.2, y); col = mix(col, vec3(0.010, 0.005, 0.006), bug * 0.9); col += vec3(1.0, 0.10, 0.04) * bug * step(0.93, fract(r * 91.0)) * 0.5;
 	}
 	col = mix(col, col * 0.4 + vec3(1.0, 0.36, 0.10) * (0.35 + 1.5 * b) * (0.35 + hz), burn);
-	if (d.y < 0.0) col = vec3(0.05, 0.018, 0.016) + vec3(0.30, 0.055, 0.035) * k1 * glow;
+	if (d.y < 0.0) col = mix(col, vec3(0.05, 0.018, 0.016) + vec3(0.16, 0.030, 0.022) * k1 * glow, smoothstep(0.0, 0.22, -d.y));
 	if (space > 0.5) { vec2 u = vec2(atan(d.x, d.z) * 3.0, d.y * 3.0); vec2 c = floor(u * 60.0); float r = h2(c); col = vec3(0.004, 0.003, 0.007) + vec3(0.05, 0.012, 0.022) * fb(u * 0.6 + 3.0) * fb(u * 1.4); col += mix(vec3(1.0, 0.8, 0.7), vec3(0.7, 0.85, 1.0), fract(r * 77.0)) * step(0.975, r) * exp(-length(fract(u * 60.0) - 0.5) * 8.0) * (0.4 + 2.0 * fract(r * 31.0)); }
 	COLOR = col;
 }

@@ -4,7 +4,7 @@ extends Node3D
 const EYE := 1.74
 var g: RiftGame
 var cam: Camera3D
-var pos := Vector3(2, 0, 236)
+var pos := Vector3(2, 0, 780)
 var vel := Vector3.ZERO
 var yaw := 0.0                         # 0＝面向 −Z
 var pitch := 0.0
@@ -32,7 +32,9 @@ var burn := 0.0                        # 焚燒量表 0～1（重擊用）
 var over := 0.0                        # 限制解除
 var shake := 0.0
 var fov_k := 0.0
-var step_d := 0.0
+var gait_f := 0.0                      # 跑步相位（與鐵騎部隊同一套步態）
+var aim_k := 0.0                       # 手砲舉起的程度：開火／集氣才舉，停火馬上放下
+var aim_t := 9.0
 var sway := Vector2.ZERO
 var slam := 0                          # 0 無 1 升空 2 下墜
 var slam_t := 0.0
@@ -316,7 +318,8 @@ func step(dt: float) -> void:
 			np = Vector3(pos.x, np.y, pos.z)
 			gh = g.core.ground(np.x, np.z)
 	np = g.core.solid(np, .5)
-	np.z = clampf(np.z, g.zmin, 330.0)
+	np.z = clampf(np.z, g.zmin, 835.0)
+	np.x = clampf(np.x, -365.0, 365.0)
 	gh = g.core.ground(np.x, np.z)
 	var was := ground
 	if np.y <= gh + (.32 + hd * .7 if was and vel.y <= 0.5 else 0.0):
@@ -349,9 +352,9 @@ func step(dt: float) -> void:
 	var hs := Vector2(vel.x, vel.z).length()
 	if ground and hs > 1.0:
 		bob += dt * minf(hs, 16.0) * .75
-		step_d += hs * dt
-		if step_d > 4.2 and not run:
-			step_d = 0.0
+		var f0 := gait_f
+		gait_f = fposmod(gait_f + dt * minf(hs, 26.0) / float(g.core.gait(minf(hs, 22.0), 0.0)[61]), 1.0)
+		if hs0 < 26.0 and (f0 > gait_f or (f0 < .5 and gait_f >= .5)):   # 腳步聲踩在著地的瞬間
 			g.sfx("step", -7.0)
 			for i in range(4):
 				g.fx.emit(pos + FxCore.rdir() * .25 + Vector3(0, .1, 0), Vector3(randf_range(-1, 1), randf_range(.5, 1.6), randf_range(-1, 1)), Color(.10, .05, .04), .5, .8, 2.0, 0, 1.0)
@@ -372,7 +375,11 @@ func step(dt: float) -> void:
 		if charge > .3:
 			fire(1 if charge < 1.35 else 2)
 		charge = 0.0
-	if over <= 0.0 and key("fire") and not ch and fire_cd <= 0.0 and melee_t > .3 and slam == 0:
+	aim_t += dt
+	if ch or (over <= 0.0 and key("fire") and melee_t > .24):
+		aim_t = 0.0
+	aim_k = move_toward(aim_k, 1.0 if aim_t < .16 else 0.0, dt * (14.0 if aim_t < .16 else 6.5))
+	if over <= 0.0 and key("fire") and not ch and fire_cd <= 0.0 and melee_t > .24 and slam == 0 and aim_k > .7:
 		fire(0)
 	if melee_t > .05 and not melee_hit:
 		melee_hit = true
@@ -503,13 +510,15 @@ func _view(dt: float, run: bool, hs: float) -> void:
 	var o := Vector3(.265, -.245, -.44) + rb + Vector3(sway.x, sway.y, 0) + Vector3(0, .018, .085) * rec + Vector3(-.035, .02, .02) * ck + Vector3(sin(t * 57.0), sin(t * 71.0), 0) * .0035 * ck
 	var rx := -.10 * rec
 	var ry := .10
-	if run and melee_t > .4 and charge <= 0.0 and rec < .05:
-		o += Vector3(-.03, -.05, .05)
-		rx += .30
-		ry += .45
 	var bz := Basis.from_euler(Vector3(rx, PI + ry, .0))
+	var sw_r := _swing_arm(1.0, hs)
+	var sw_l := _swing_arm(-1.0, hs)
+	var ak := smoothstep(0.0, 1.0, aim_k)
+	o = sw_r.origin.lerp(o, ak)
+	bz = sw_r.basis.slerp(bz.orthonormalized(), ak)
 	var pr := _punch_curve() if melee_i == 0 or melee_i == 2 else 0.0
 	o = o.lerp(Vector3(.05, -.13, -.80), pr)
+	bz = bz.orthonormalized().slerp(Basis.from_euler(Vector3(0, PI + .06, 0)), pr)
 	arm_r.transform = arm_r.transform.interpolate_with(Transform3D(bz, o), minf(1.0, dt * (30.0 if melee_t < .4 else 18.0)))
 	for i in range(4):
 		(petals[i] as Node3D).rotation.x = -.05 - ck * .95 - rec * .25
@@ -518,14 +527,14 @@ func _view(dt: float, run: bool, hs: float) -> void:
 		_view_blades(dt, rb, t)
 		return
 	# 左臂：平時收在左下，格鬥時出拳；舉砲集氣時扶住砲管
-	var ol := Vector3(-.30, -.40, -.30) + Vector3(-rb.x, rb.y, 0) + Vector3(sway.x, sway.y, 0)
-	var bl := Basis.from_euler(Vector3(.55, PI - .35, .3))
+	var ol := sw_l.origin + Vector3(sway.x, sway.y, 0)
+	var bl := sw_l.basis
 	if charge > .15:
 		ol = Vector3(.05, -.33, -.40) + Vector3(sin(t * 57.0), sin(t * 71.0), 0) * .0035 * ck
 		bl = Basis.from_euler(Vector3(.15, PI - .95, -.9))
 	if melee_i == 1:
 		ol = ol.lerp(Vector3(-.02, -.12, -.72), _punch_curve())
-		bl = bl.slerp(Basis.from_euler(Vector3(.0, PI - .18, 1.2)), _punch_curve())
+		bl = bl.orthonormalized().slerp(Basis.from_euler(Vector3(.0, PI - .18, 1.2)), _punch_curve())
 	arm_l.transform = arm_l.transform.interpolate_with(Transform3D(bl.orthonormalized(), ol), minf(1.0, dt * (30.0 if melee_t < .4 else 13.0)))
 	if melee_t < .30:
 		var f := (arm_l if melee_i == 1 else arm_r).global_position
@@ -535,6 +544,25 @@ func _view(dt: float, run: bool, hs: float) -> void:
 		var f2 := (arm_l if randf() < .5 else arm_r).global_transform * Vector3(randf_range(-.05, .05), .05, randf_range(-.3, .1))
 		g.fx.emit(f2, Vector3(0, 1.2, 0) + vel, g.C_FLAME * .9, .07, .35, 1.0, 4)
 	mat.set_shader_parameter("glow_k", 3.2 + ck * 5.0 + rec * 2.0)
+
+func _swing_arm(s: float, hs: float) -> Transform3D:   # 跑步擺臂：肩、肘、腕角度取自步態，換算到鏡頭座標（s＝1 右手）
+	var v := clampf(hs, 0.0, 22.0)
+	var G: PackedFloat32Array = g.core.gait(maxf(v, .6), gait_f)
+	var k := clampf(v / 3.0, 0, 1) * (1.0 if ground else .35)
+	var i := 1 if s > 0 else 0
+	var up := Vector3(lerpf(8.0, G[(3 + i) * 3], k), 0, lerpf(9.0 * -s, G[(3 + i) * 3 + 2], k))
+	var lo := Vector3(lerpf(-52.0, G[(5 + i) * 3] - 6.0, k), 0, 0)
+	if not ground:   # 騰空：手臂微張保持平衡
+		up.x = lerpf(up.x, 14.0, .6)
+	var Ru := RiftSam._e(up)
+	var Rf := Ru * RiftSam._e(lo + Vector3(0, 0, 0))
+	var sh := Vector3(-.215 * s, -.17, .06)
+	var w := sh + Ru * Vector3(0, -.30, 0) + Rf * Vector3(0, -.225, 0)
+	var z := Rf * Vector3(0, -1, 0)
+	var y := (Rf * Vector3(-s, 0, 0) + Rf * Vector3(0, 0, .45)).normalized()
+	y = (y - z * y.dot(z)).normalized()
+	var fl := Basis(Vector3.UP, PI)
+	return Transform3D(fl * Basis(y.cross(z), y, z), fl * w + Vector3(0, 0, -.06))
 
 func _punch_curve() -> float:
 	return clampf(melee_t / .04, 0, 1) * (1.0 - smoothstep(.10, .24, melee_t)) if melee_t < .24 else 0.0
@@ -596,8 +624,9 @@ static func _hold(p: Vector3, f: Vector3, b: Vector3, right: bool) -> Transform3
 func _view_blades(dt: float, rb: Vector3, t: float) -> void:
 	var sw := Vector3(sway.x, sway.y, 0)
 	var idle := sin(t * 1.6) * .008
-	var R := [Vector3(.31, -.27 + idle, -.46) + rb + sw, Vector3(-.10, .30, -1), Vector3(-.42, .72, -.5)]
-	var L := [Vector3(-.31, -.29 - idle, -.44) + rb * Vector3(-1, 1, 1) + sw, Vector3(.10, .30, -1), Vector3(.45, .66, -.5)]
+	var gs := cos(TAU * gait_f) * clampf(Vector2(vel.x, vel.z).length() / 9.0, 0, 1) * (1.0 if ground else .3)   # 持劍也跟著步伐前後擺
+	var R := [Vector3(.31, -.27 + idle - .05 * gs, -.44 + .15 * gs) + rb + sw, Vector3(-.10, .30, -1), Vector3(-.42, .72, -.5)]
+	var L := [Vector3(-.31, -.29 - idle + .05 * gs, -.44 - .15 * gs) + rb * Vector3(-1, 1, 1) + sw, Vector3(.10, .30, -1), Vector3(.45, .66, -.5)]
 	var dur := .52 if heavy else .30
 	if sl_t < dur:
 		var u := clampf(sl_t / (dur * .62), 0, 1)
@@ -626,4 +655,4 @@ func _view_blades(dt: float, rb: Vector3, t: float) -> void:
 	mat.set_shader_parameter("glow_k", 3.6 + (2.5 if sl_t < dur else 0.0))
 	mat.set_shader_parameter("overdrive", 0.0)
 	lamp.light_color = g.C_OVER
-	lamp.light_energy = maxf(lamp.light_energy, 1.6)
+	lamp.light_energy = maxf(lamp.light_energy, .45)

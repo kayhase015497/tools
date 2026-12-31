@@ -259,8 +259,8 @@ func _jets(dt: float) -> void:
 		var v: Vector3 = sam.tv.get(n, F * 12.0) if n.ends_with("farm") or n.ends_with("shin") else F * 14.0 + Vector3(0, 4, 0)
 		var d := -v.normalized() if v.length() > 1.5 else -F
 		var l := (.45 + minf(1.5, v.length() * .05)) * k * randf_range(.8, 1.2)
-		g.fx.beam(p, p + d * l, Color(3.2, 2.2, 1.2) if not sam.fin else Color(1.6, 3.4, 2.6), .045 * (.5 + k), .034)
-		g.fx.beam(p, p + d * l * 1.5, c * 2.2, .11 * (.5 + k), .034)
+		g.fx.beam(p, p + d * l, Color(1.9, 1.2, .6) if not sam.fin else Color(1.6, 3.4, 2.6), .045 * (.5 + k), .034)
+		g.fx.beam(p, p + d * l * 1.5, c * 1.3, .10 * (.5 + k), .034)
 		for i in range(2 if k > .5 else 1):
 			g.fx.emit(p + d * .1, d * randf_range(5, 13) * k + FxCore.rdir() * .9, c * 1.5, randf_range(.09, .26), randf_range(.14, .32), 2.0, 4)
 	for n in ["l_farm", "r_farm", "l_shin", "r_shin"]:   # 出招的拳腳拖出連續的火弧
@@ -337,7 +337,7 @@ func _place(_dt: float) -> void:
 	var x := Vector3.UP.cross(z).normalized()
 	var b := Basis(x, z.cross(x), z)
 	bug.multimesh.set_instance_transform(0, Transform3D(b.scaled(Vector3.ONE * len_), Vector3(o.x, h, o.z)))
-	bug.multimesh.set_instance_custom_data(0, Color(.37, float(kind), flash * .55, 1.0 if ph == 3 else 0.0))
+	bug.multimesh.set_instance_custom_data(0, Color(.37, float(kind), flash * .10, 1.0 if ph == 3 else 0.0))
 
 func _camera(dt: float) -> void:
 	var m := P + F * (1.0 + maxf(0.0, off) * .35) + Vector3(0, 1.35, 0)
@@ -371,6 +371,17 @@ func _camera(dt: float) -> void:
 			o = m + s * lerpf(3.4, 2.7, k) - Vector3(0, .85, 0)
 			look = m + F * .6 + Vector3(0, .35, 0)
 			fov = 55.0
+	# 兩邊都要在畫面裡：看向雙方中點，距離拉開時鏡頭跟著退
+	var sp := sam.global_position + Vector3(0, 1.2, 0)
+	var bp := P + F * (1.35 + rad * .8 + off) + Vector3(0, 1.6 + lift * .6, 0)
+	var far := sp.distance_to(bp)
+	if shot in [0, 4, 5, 6]:
+		var c := sp.lerp(bp, .42)
+		var dv := o - look
+		look = c
+		o = c + dv * maxf(1.0, far / 3.1)
+	elif shot in [1]:
+		o = sp + (o - (P + Vector3(0, 1.2, 0)))
 	var h := sam.root_at().z   # 角色離地時鏡頭往後拉、往上看
 	o += (o - look) * (.35 if kind == 4 else .0) + (o - look) * clampf(h * .16, 0, .7)
 	look.y += h * .45

@@ -49,7 +49,7 @@ func hitmark(k: int) -> void:
 func say(k: String, who := "", d := 4.2) -> void:
 	sub_s = T(k)
 	sub_w = who
-	sub_t = g.time
+	sub_t = g.rt
 	sub_d = d
 func objective(k: String) -> void:
 	ob_s = T(k)
@@ -145,7 +145,7 @@ func _draw() -> void:
 		_tx(fn, Vector2(0, H * .52), big_s, 46 * u, Color(1, 1, 1, big_a), HORIZONTAL_ALIGNMENT_CENTER, W)
 	if dead:
 		_tx(fn, Vector2(0, H * .5), T("down"), 34 * u, Color(1, 1, 1, .95), HORIZONTAL_ALIGNMENT_CENTER, W)
-	var sa := clampf((t - sub_t) * 5, 0, 1) * clampf(sub_d - (t - sub_t), 0, 1)
+	var sa := clampf((g.rt - sub_t) * 5, 0, 1) * clampf(sub_d - (g.rt - sub_t), 0, 1)
 	if sa > 0:
 		var y2 := H * (.86 if clean else .83)
 		if sub_w != "":

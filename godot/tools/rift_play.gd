@@ -22,7 +22,7 @@ func _process(_d: float) -> bool:
 		var id: int = game.core.spawn(int(OS.get_environment("DUEL")), p, Vector3.ZERO)
 		game.duel_begin(id)
 	if fr % 300 == 0:
-		print("RP t=%.0f ph=%d n=%d army=%d score=%d hp=%.0f core=%.2fms z=%.0f duel=%s" % [s, last, game.core.count(), game.core.army_alive(), game.score, game.pl.hp, game.core_ms, game.pl.pos.z, game.duel.on])
+		print("RP t=%.0f ph=%d n=%d army=%d score=%d hp=%.0f mine=%.0f core=%.2fms z=%.0f duel=%s" % [s, last, game.core.count(), game.core.army_alive(), game.score, game.pl.hp, game.mine, game.core_ms, game.pl.pos.z, game.duel.on])
 	if not ats.is_empty() and s >= float(ats[0]):
 		var n: String = ats.pop_front()
 		root.get_texture().get_image().save_png("%s/rp_%s.png" % [OS.get_environment("SHOT"), n])

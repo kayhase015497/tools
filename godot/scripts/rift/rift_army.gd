@@ -40,7 +40,7 @@ func setup(w: RiftWorld, core) -> void:
 			mm.mesh = me
 			mm.instance_count = CAP
 			mm.visible_instance_count = 0
-			mm.custom_aabb = AABB(Vector3(-400, -100, -800), Vector3(800, 700, 1300))
+			mm.custom_aabb = AABB(Vector3(-500, -100, -800), Vector3(1000, 900, 1800))
 			var mi := MultiMeshInstance3D.new()
 			mi.multimesh = mm
 			mi.material_override = mat

@@ -1,10 +1,10 @@
 class_name RiftWorld
 extends Node3D
 ## 裂谷場景：地形、岩石、工事、屍骸、天空、光與煙塵（資料由 tools-src/rift/ 產生）
-const X0 := -256.0
+const X0 := -384.0
 const Z0 := -672.0
-const W := 512
-const L := 1024
+const W := 768
+const L := 1536
 var hf := PackedFloat32Array()      # 高度（公尺），[z * W + x]
 var block: Array = []               # 障礙物 [x, z, 半徑]
 var models := {}
@@ -39,6 +39,7 @@ func build(q: int) -> void:
 	for i in range(W * L):
 		hf[i] = (hi[i * 3] * 256 + hi[i * 3 + 1]) / 65535.0 * 260.0 - 48.0
 	_terrain()
+	far_ground()
 	_props()
 	_light()
 
@@ -112,6 +113,25 @@ func _terrain() -> void:
 				mi.visibility_range_end = rg[k][1]
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if k < 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				add_child(mi)
+
+func far_ground() -> void:   # 地圖外的大地：空降時從高空看才不會看到邊界
+	var mi := MeshInstance3D.new()
+	var p := PlaneMesh.new()
+	p.size = Vector2(16000, 16000)
+	mi.mesh = p
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(.085, .058, .050)
+	m.roughness = 1.0
+	var nt := NoiseTexture2D.new()
+	nt.seamless = true
+	nt.noise = FastNoiseLite.new()
+	(nt.noise as FastNoiseLite).frequency = .012
+	m.albedo_texture = nt
+	m.uv1_scale = Vector3(14, 14, 1)
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position.y = -30.0
+	add_child(mi)
 
 func prop_mat(custom := 1.0) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
@@ -248,7 +268,7 @@ func _light() -> void:
 	add_child(fill)
 	fill.look_at_from_position(Vector3(-.4, 1.0, .8) * 100, Vector3.ZERO)
 	# 裂縫裡的火光：沿裂縫放幾盞
-	for q in [[-50, 100, 17.0], [74, 46, 18.0], [-36, -56, 20.0], [64, -140, 18.0], [-4, -216, 22.0], [30, -284, 19.0], [-44, -350, 24.0]]:
+	for q in [[-50, 100, 17.0], [74, 46, 18.0], [-36, -56, 20.0], [64, -140, 18.0], [-4, -216, 22.0], [30, -284, 19.0], [-44, -350, 24.0], [-130, 682, 0], [150, 586, 0], [-170, 455, 0], [70, 420, 0], [200, 315, 0], [-180, 310, 0]]:
 		var o := OmniLight3D.new()
 		o.light_color = Color(1, .26, .08)
 		o.light_energy = 5.0
@@ -268,10 +288,10 @@ func add_flock(n: int) -> void:
 	mm.use_custom_data = true
 	mm.mesh = bugs["far"][0]
 	mm.instance_count = n
-	mm.custom_aabb = AABB(Vector3(-900, -100, -1300), Vector3(1800, 900, 1900))
+	mm.custom_aabb = AABB(Vector3(-1100, -100, -1300), Vector3(2200, 900, 2500))
 	for i in range(n):
-		var z := randf_range(-760, 230)
-		mm.set_instance_transform(i, Transform3D(Basis(), Vector3(randf_range(-330, 330), 88.0 + pow(randf(), 1.6) * 260.0, z)))
+		var z := randf_range(-760, 840)
+		mm.set_instance_transform(i, Transform3D(Basis(), Vector3(randf_range(-330, 330) * (1.0 if z < 200 else 1.5), (88.0 if z < 200 else 46.0) + pow(randf(), 1.6) * 260.0, z)))
 		mm.set_instance_custom_data(i, Color(randf(), randf(), randf_range(.3, 1.3), randf_range(3.0, 7.5) if randf() < .93 else randf_range(12.0, 24.0)))
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm

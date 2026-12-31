@@ -845,7 +845,7 @@
    "objSwarmKing": "Kill the Starcrusher Swarm King · protect the HSS",
    "winSwarm": "The Swarm King is dead. The Swarm is breaking apart.",
    "rift": "The Embers of Glamoth · Ground",
-   "hintRift": "Drop into Rift Valley as AR-26710 in SAM armour. High-speed thruster kung fu, an arm cannon, and an army at your side."
+   "hintRift": "Drop into Rift Valley in SAM armour. Thruster kung fu, an arm cannon, an army beside you."
   },
   "zh": {
    "objLabel": "任務目標",
@@ -946,7 +946,7 @@
    "objSwarmKing": "擊殺碎星王蟲・保護黑塔空間站",
    "winSwarm": "碎星王蟲已死，蟲群開始潰散。",
    "rift": "格拉默的餘燼・陸戰",
-   "hintRift": "以 AR-26710 的身分穿上薩姆裝甲，空降裂谷。超高速推進格鬥、手砲，與整支鐵騎部隊並肩衝鋒。"
+   "hintRift": "穿上薩姆裝甲空降裂谷，以超高速推進格鬥與鐵騎部隊衝鋒。"
   },
   "ja": {
    "objLabel": "目標",
@@ -1047,7 +1047,7 @@
    "objSwarmKing": "砕星王虫を撃破し、ステーションを守れ",
    "winSwarm": "砕星王虫を撃破。スウォームが崩壊していく。",
    "rift": "グラモスの残り火・陸戦",
-   "hintRift": "AR-26710 としてサムの装甲をまとい、リフトバレーへ降下。超高速の推進格闘と腕砲で鉄騎部隊と突撃せよ。"
+   "hintRift": "サムの装甲で降下。超高速の推進格闘で鉄騎部隊と突撃せよ。"
   },
   "ko": {
    "objLabel": "목표",
@@ -1148,7 +1148,7 @@
    "objSwarmKing": "왕벌레를 처치하고 정거장을 지켜라",
    "winSwarm": "왕벌레가 죽었다. 곤충 떼가 무너지고 있다.",
    "rift": "글라모스의 잔불 · 지상전",
-   "hintRift": "AR-26710이 되어 샘 장갑을 입고 리프트 밸리에 강하한다. 초고속 추진 격투와 팔 대포로 철기 부대와 함께 돌격하라."
+   "hintRift": "샘 장갑으로 강하해 초고속 추진 격투로 철기 부대와 돌격하라."
   }
  },
  "VOICE_NAMES": [

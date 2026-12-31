@@ -62,7 +62,7 @@ func _ready() -> void:
 	for b in world.block:
 		bl.append(Vector3(b[0], b[2], b[1]))
 	core.setup(world.hf, bl)
-	world.add_flock([2600, 1800, 900][clampi(int(opt["preset"]), 0, 2)])
+	world.add_flock([3800, 2600, 1300][clampi(int(opt["preset"]), 0, 2)])
 	world.add_king()
 	fx = FxCore.new()
 	add_child(fx)
@@ -75,7 +75,7 @@ func _ready() -> void:
 		mm.mesh = world.bugs["far"][0] if g == 6 else world.bugs[["juvenile", "gnaw", "true"][g % 3]][int(g / 3.0)]
 		mm.instance_count = CAPS[g]
 		mm.visible_instance_count = 0
-		mm.custom_aabb = AABB(Vector3(-400, -100, -800), Vector3(800, 700, 1300))
+		mm.custom_aabb = AABB(Vector3(-500, -100, -800), Vector3(1000, 900, 1800))
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
 		mi.material_override = world.bug_mat

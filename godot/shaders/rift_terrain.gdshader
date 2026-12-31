@@ -7,7 +7,7 @@ uniform sampler2D mask_tex : filter_linear_mipmap, repeat_disable;
 uniform float ignite = 0.0;    // 限制解除之後，整片地表開始燃燒
 uniform float shake = 0.0;
 varying vec3 v_w;
-const vec2 ORG = vec2(-256.0, -672.0), SZ = vec2(512.0, 1024.0);
+const vec2 ORG = vec2(-384.0, -672.0), SZ = vec2(768.0, 1536.0);
 float hh(vec2 p) { return texture(height_tex, (p - ORG) / SZ).r; }
 void vertex() { vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; float sk = VERTEX.y; w.y = textureLod(height_tex, (w.xz - ORG) / SZ, 0.0).r + sk; v_w = w; VERTEX = (inverse(MODEL_MATRIX) * vec4(w, 1.0)).xyz; NORMAL = vec3(0, 1, 0); }
 void fragment() {
