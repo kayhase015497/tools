@@ -83,7 +83,7 @@ void fragment() {
 		EMISSION = EMISSION * (1.0 - soot) * (1.0 - bare) * (1.0 - wall) + (bio > 0.5 ? vec3(0.10, 0.85, 2.0) : foe > 0.5 ? vec3(1.1, 0.42, 1.9) : vec3(1.9, 0.55, 0.10)) * glow * 1.6;
 	}
 #endif
-	if (bio > 0.5) EMISSION += ALBEDO * (0.12 + pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0) * vec3(0.7, 1.1, 1.6));
+	if (bio > 0.5) { ALBEDO *= 0.34; EMISSION += ALBEDO * (0.05 + pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0) * vec3(0.5, 1.0, 1.6)); }   // Build 102：沉在黑暗裡，只留一圈冷藍輪廓
 	SPECULAR = sp;   // Build 79：彈孔、焦黑、破口、餘燼
 	CLEARCOAT = max(clearcoat, cer * 0.7); CLEARCOAT_ROUGHNESS = mix(0.2, 0.06, cer);
 	if (lod_view > 0.5) { vec3 h = fract(sin(vec3(v_id, v_id + 7.0, v_id + 13.0) * 0.137) * 43758.5); ALBEDO = h * 0.7 + 0.1; EMISSION = ALBEDO * 0.25; METALLIC = 0.0; }

@@ -280,7 +280,8 @@ public:
 			const Swarm::Spec &q = Swarm::spec(b.k); bool out = false; for (int k = 0; k < np && !out; k++) out = pl[k * 4] * b.p.x + pl[k * 4 + 1] * b.p.y + pl[k * 4 + 2] * b.p.z - pl[k * 4 + 3] > q.len; if (out) continue;
 			const float d = b.p.distance_to(cam) * 16.0f / q.len; int g = d < lod.x ? MD[b.k] : d < lod.y ? 3 + MD[b.k] : 6; if (g < 3 && n[g] >= caps[g]) g += 3; if (g < 6 && n[g] >= caps[g]) g = 6; if (n[g] >= caps[g]) continue;
 			const float sp = std::max(b.v.length(), 1.0f); Vector3 Z = b.v / sp, X = Vector3(0, 1, 0).cross(Z); const float xl = X.length(); X = xl > 0.05f ? X / xl : Vector3(1, 0, 0); Vector3 Y = Z.cross(X); const float bank = std::sin(sw.time * 1.3f + b.ph * 30.0f) * 0.35f, cb = std::cos(bank), sb = std::sin(bank); const Vector3 X2 = X * cb + Y * sb; Y = Y * cb - X * sb; X = X2;
-			const float gr = b.k == 0 || b.k == 2 ? 0.82f + 0.36f * std::min(1.0f, b.age / sw.grow) : 1.0f, s = q.len * gr; float *o = w[g] + n[g]++ * 16; const float m[16] = { X.x * s, Y.x * s, Z.x * s, b.p.x, X.y * s, Y.y * s, Z.y * s, b.p.y, X.z * s, Y.z * s, Z.z * s, b.p.z, b.ph, (float)b.k, b.fl, (float)b.s }; std::copy(m, m + 16, o);
+			const float gr = b.k == 0 || b.k == 2 ? 0.82f + 0.36f * std::min(1.0f, b.age / sw.grow) : 1.0f, s = q.len * gr * (g == 6 ? std::min(3.5f, std::max(1.0f, d / 1500.0f)) : 1.0f);   // 太遠會小於一個像素而消失：至少保持看得見，蟲海才有壓迫感
+			 float *o = w[g] + n[g]++ * 16; const float m[16] = { X.x * s, Y.x * s, Z.x * s, b.p.x, X.y * s, Y.y * s, Z.y * s, b.p.y, X.z * s, Y.z * s, Z.z * s, b.p.z, b.ph, (float)b.k, b.fl, (float)b.s }; std::copy(m, m + 16, o);
 		}
 		Array r; PackedInt32Array c; for (int g = 0; g < 7; g++) { std::fill(w[g] + n[g] * 16, w[g] + caps[g] * 16, 0.0f); c.push_back(n[g]); r.push_back(B[g]); } r.push_back(c); return r;
 	}
