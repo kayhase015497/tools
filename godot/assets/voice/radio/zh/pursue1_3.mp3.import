@@ -2,13 +2,13 @@
 
 importer="mp3"
 type="AudioStreamMP3"
-uid="uid://5rc5mwmlcard"
-path="res://.godot/imported/pursue1_3.mp3-d67814bd7ae63864902b7a2b9a5112c3.mp3str"
+uid="uid://d0gbhbgob2rtc"
+path="res://.godot/imported/pursue1_3.mp3-f70763fc34a070ce5bb3be1af8cb6d32.mp3str"
 
 [deps]
 
 source_file="res://assets/voice/radio/zh/pursue1_3.mp3"
-dest_files=["res://.godot/imported/pursue1_3.mp3-d67814bd7ae63864902b7a2b9a5112c3.mp3str"]
+dest_files=["res://.godot/imported/pursue1_3.mp3-f70763fc34a070ce5bb3be1af8cb6d32.mp3str"]
 
 [params]
 

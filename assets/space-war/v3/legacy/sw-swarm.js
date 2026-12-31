@@ -191,7 +191,7 @@ INERTIA.king = 4.5;
   function wave() {
     G.wave++; const w = G.wave, n = Math.round(SWT.n * S.cap * (.30 + .055 * Math.min(w, 6)) * [.45, 1, 1.2, 1.35, 1.5][FSC() - 1]), h = hssP(), parts = 3 + Math.min(w, 4);
     for (let i = 0; i < parts; i++) { const a = rr(-1.3, 1.3), p = rr(-.6, .6), R = rr(4200, 6400), x = h.x + Math.sin(a) * Math.cos(p) * R, y = h.y + Math.sin(p) * R, z = h.z - Math.cos(a) * Math.cos(p) * R, l = hyp(h.x - x, h.y - y, h.z - z), f = 120 / l; voidIn(() => { if (S.on) S.cloud(x, y, z, (h.x - x) * f, (h.y - y) * f, (h.z - z) * f, n / parts, i ? 0 : (w - 1) >> 1, rr(260, 620)); return null; }, x, y, z, i % 2 === 0); }
-    swarmRally(w > 1 ? 3 : 9); if (w > 1) say('Swarm wave ' + w + ' inbound', '蟲群第 ' + w + ' 波接近', true);
+    themeRally(w > 1 ? 3 : 9); if (w > 1) say('Swarm wave ' + w + ' inbound', '蟲群第 ' + w + ' 波接近', true);
   }
   S.begin = () => { S.clear(); S.roam = null; S.on = true; S.breeding = true; S.end = -1; S.kills = 0; K.off(); K.dead = false; K.called = false; orbEnd(); G.enemyHp = 1; G.enemyDmg = 1; S.loadAll(); wave(); nextWave = G.t + SWT.wave; };
   function kingCome() {

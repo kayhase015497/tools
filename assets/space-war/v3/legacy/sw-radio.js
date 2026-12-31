@@ -13,19 +13,31 @@ function voxSay(u, cat, i, dist) {
   const near = 1 - clamp(dist / 9000, 0, 1); if (!FPVAudio.radio(voxBase() + key + '_' + (u.id % VOX.VOICES) + '.mp3', (fin ? 0.9 : cat === 'hit' ? 0.8 : 0.7) * (0.7 + 0.3 * near), rnd(-0.35, 0.35))) return;
   VOX.last.push(key); if (VOX.last.length > 8) VOX.last.shift(); VOX.next = now + (fin ? 7.4 : 2.6) + rnd(VOX.GAP[0], VOX.GAP[1]); if (fin) VOX.nextFinal = now + 11 + rnd(0, 5);
 }
-/* build 106：蟲群任務專屬台詞（使用者提供）——公司戰機＝存護、星槎＝仙舟雲騎。句子長，頻道空著才說；每類洗牌輪流。規則同 battle.gd 的 _swarm_line */
-const SWV = { bag: {}, next: 0, side: 0 };
-function voxSwarm(u, cat, dist) {
-  if (!isFgtKind(u.kind) || !RADIO.swarm) return null; const now = performance.now() / 1000, must = cat === 'launch', ok = voxOk();
-  if (!must) { if (now < SWV.next || Math.random() > ({ hit: .7, final: .8 }[cat] || .6)) return null; if (ok && now < (cat === 'final' ? VOX.nextFinal : VOX.next)) return null; }
-  const f = u.kind === 'ifgt' ? 'ipc' : 'xz', L = RADIO.swarm[f]; let c = { lock: 'fight', pursue: 'fight', kill: 'fight' }[cat] || cat; if (c === 'fight' && L.king && SWARM.kingAlive() && Math.random() < .4) c = 'king';
-  const b = SWV.bag[f + c] || (SWV.bag[f + c] = []); if (!b.length) { b.push(...L[c].keys()); b.sort(() => Math.random() - .5); } const i = b.pop(), line = L[c][i], near = 1 - clamp(dist / 9000, 0, 1), dur = 2 + line[1].length * .2;
-  if (ok && FPVAudio.radio(voxBase() + `sw_${f}_${c}${i}_${u.id % 2}.mp3`, (must || c === 'final' ? .9 : .8) * (.7 + .3 * near), rnd(-.3, .3))) { VOX.next = now + dur + rnd(2.5, 5); if (c === 'final') VOX.nextFinal = now + dur + rnd(6, 10); }
-  SWV.next = now + dur + rnd(4, 9); return { cat: c === 'final' || c === 'hit' ? c : 'lock', line };
+/* build 106：主題台詞（使用者提供）——蟲群一套、鐵墓篇（故事、自由、會戰）一套，各分存護（公司）與仙舟（雲騎）。句子長，頻道空著才說；每類洗牌輪流。
+ * 標記：m＝要有螺絲星、t＝要有已現身的鐵墓、s＝大艦也能說。規則同 battle.gd 的 _theme_line，兩邊一起改 */
+const THV = { bag: {}, said: {}, next: 0, side: Math.random() < .5 ? 1 : 0, busy: 0, rally: 0, ship: 30, F: { ifgt: 'ipc', ipc: 'ipc', fgt: 'xz', cruis: 'xz', frig: 'xz', xzd: 'xz' } };
+const thOk = (tag, big) => !(big && !tag.includes('s')) && !(tag.includes('m') && (!moonShip || moonShip.dead)) && (!tag.includes('t') || G.mode === 'free' || (G.mode === 'script' && G.revealed));
+const cueSoon = (sec) => G.mode === 'script' && CUES.some((c) => c.voice && c.t - G.t > -.5 && c.t - G.t < sec);   // 故事模式：劇情台詞快來了就不開口
+function voxTheme(u, cat, dist) {
+  const f = THV.F[u.kind]; if (!f || !RADIO.theme) return null; const now = performance.now() / 1000, must = cat === 'launch', ok = voxOk();
+  if (!must) { if (now < THV.next || Math.random() > ({ hit: .7, final: .8 }[cat] || .6)) return null; if (VOX.on && VOICE_SEL !== 'off' && (!ok || now < (cat === 'final' ? VOX.nextFinal : VOX.next))) return null; }
+  if (cueSoon(12)) return null;
+  const st = SWARM.on ? 'swarm' : 'tomb', big = !isFgtKind(u.kind), L = RADIO.theme[st][f]; let c = { lock: 'fight', pursue: 'fight', kill: 'fight' }[cat] || cat; if (c === 'fight' && L.king && SWARM.on && SWARM.kingAlive() && (big || Math.random() < .4)) c = 'king';
+  const A = L[c], key = st + f + c, b = THV.bag[key + big] || (THV.bag[key + big] = []), pick = () => { const k = b.findIndex((n) => thOk(A[n][2], big) && (must || !(now - THV.said[key + n] < 90)));   /* 同一句 90 秒內不重複 */ return k < 0 ? -1 : b.splice(k, 1)[0]; };
+  let i = pick(); if (i < 0) { b.length = 0; b.push(...A.keys()); for (let k = b.length - 1; k > 0; k--) { const r = (Math.random() * (k + 1)) | 0; [b[k], b[r]] = [b[r], b[k]]; } i = pick(); } if (i < 0) return null;
+  THV.said[key + i] = now; const line = A[i], near = 1 - clamp(dist / 9000, 0, 1), dur = 2 + line[1].length * .2;
+  if (ok && FPVAudio.radio(voxBase() + `${SWARM.on ? 'sw' : 'tb'}_${f}_${c}${i}_${u.id % 2}.mp3`, (must || c === 'final' ? .9 : .8) * (.7 + .3 * near), rnd(-.3, .3))) { THV.busy = now + dur; VOX.next = now + dur + rnd(2.5, 5); if (c === 'final') VOX.nextFinal = now + dur + rnd(6, 10); }
+  THV.next = now + dur + rnd(4, 9); return { cat: c === 'final' || c === 'hit' ? c : 'lock', line, life: Math.max(9, dur + 2) };
 }
-function swarmRally(sec) {   // 開場與每波增援：兩個陣營輪流喊出擊詞
-  fx.later(sec, () => { SWV.side = 1 - SWV.side; const want = SWV.side ? 'fgt' : 'ifgt', p = player.pos; let best = null, bd = Infinity; for (const a of allies) { if (a.dead || a.isPlayer || a.hidden || a.kind !== want) continue; const d = (a.x - p.x) ** 2 + (a.y - p.y) ** 2 + (a.z - p.z) ** 2; if (d < bd) { bd = d; best = a; } } if (best && !player.dead) radioSay(best, 'launch', true); });
+function thTalker(f, big) { const p = player.pos; let best = null, bd = Infinity; for (const a of allies) { if (a.dead || a.isPlayer || a.hidden || THV.F[a.kind] !== f || isFgtKind(a.kind) === big) continue; const d = (a.x - p.x) ** 2 + (a.y - p.y) ** 2 + (a.z - p.z) ** 2; if (d < bd) { bd = d; best = a; } } return best; }
+function themeRally(sec) {   // 開場與增援：僚機（三次有一次是大艦）喊出擊詞，兩個陣營輪流，至少隔 40 秒
+  fx.later(sec, () => {
+    if (!G.started || G.doom > 0 || player.dead || CLASH.result || G.t < THV.rally || (G.mode === 'script' && !G.revealed)) return;
+    if (performance.now() / 1000 < THV.busy || FPVAudio.talking || cueSoon(12)) return themeRally(3);
+    THV.rally = G.t + 40; THV.side = 1 - THV.side; const a = thTalker(THV.side ? 'xz' : 'ipc', Math.random() < .33); if (a) radioSay(a, 'launch', true);
+  });
 }
+function shipTalk() { if (G.t < THV.ship || !G.started || G.role !== 'pilot') return; THV.ship = G.t + rnd(18, 32); const a = thTalker(Math.random() < .5 ? 'ipc' : 'xz', true); if (a) radioSay(a, 'fight'); }   // 友艦平常也會開口
 /* 太空站管制（出擊、降落、補給無人機）：優先，會打斷僚機 */
 function voxControl(k) { if (!voxOk()) return; FPVAudio.radio(voxBase() + 'ctrl_' + k + '.mp3', 0.95, 0); VOX.next = Math.max(VOX.next, performance.now() / 1000 + 4.5); }
 { const T_ = { en: ['RADIO VOICE', 'On', 'Off'], zh: ['無線電語音', '開', '關'], ja: ['無線音声', 'オン', 'オフ'], ko: ['무전 음성', '켬', '끔'] }; for (const l in T_) T_[l].forEach((t, i) => { STR[l]['vox' + i] = t; }); }

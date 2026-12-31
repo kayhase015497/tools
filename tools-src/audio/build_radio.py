@@ -8,7 +8,7 @@
 """
 import argparse, json, os, subprocess, sys, tempfile, time, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from radio_lines import LINES, CTRL, CAST, CONTROL, MANNER, MANNERS, SWARM, SWARM_CAST, JA_SAY, SWARM_TONE
+from radio_lines import LINES, CTRL, CAST, CONTROL, MANNER, MANNERS, SWARM, TOMB, SWARM_CAST, JA_SAY, SWARM_TONE
 LANGS = {'en': 'English', 'zh': 'Chinese', 'ja': 'Japanese', 'ko': 'Korean'}; SR = 24000; CUT = 8.6
 
 
@@ -17,10 +17,8 @@ def jobs(lang):
     for c, L in LINES.items():
         for n, t in enumerate(L):
             for v, who in enumerate(CAST): yield f'{c}{n}_{v}', t[i], f'{who}, on a cockpit radio in the middle of a chaotic, deadly space battle. {t[4]} {MANNERS.get(v, MANNER)}'
-    for f, C in SWARM.items():   # 蟲群任務：sw_<陣營>_<類別><句序>_<聲線>
-        for c, L in C.items():
-            for n, t in enumerate(L):
-                for v, who in enumerate(SWARM_CAST[f]): yield f'sw_{f}_{c}{n}_{v}', t[i], f'{who}, on a cockpit radio in the middle of a desperate space battle against an endless insect swarm. {t[4]} {SWARM_TONE[lang]} {MANNER}'
+    for f, c, n, t, pre, foe in ((f, c, n, t, pre, foe) for pre, T, foe in (('sw', SWARM, 'an endless insect swarm'), ('tb', TOMB, 'a world-destroying colossus and its legion')) for f, C in T.items() for c, L in C.items() for n, t in enumerate(L)):   # 主題台詞：sw＝蟲群、tb＝鐵墓；<陣營>_<類別><句序>_<聲線>
+                for v, who in enumerate(SWARM_CAST[f]): yield f'{pre}_{f}_{c}{n}_{v}', t[i], f'{who}, on a cockpit radio in the middle of a desperate space battle against {foe}. {t[4]} {SWARM_TONE[lang]} {MANNER}'
     for k, t in CTRL.items(): yield 'ctrl_' + k, t[i], f'{CONTROL}. {t[4]}'
 
 
@@ -38,10 +36,10 @@ def say(a):
         for n, t, ins in jobs(l):
             p = f'{a.raw}/{l}/{n}.wav'
             if (a.only and not n.startswith(a.only)) or (redo is not None and f'{l}/{n}' not in redo) or (redo is None and os.path.exists(p)): continue
-            s = C.convert(t) if l == 'zh' else kana(t) if l == 'ja' and n.startswith('sw_') else t; todo.append((len(t) * (1 if l == 'en' else 3) + (200 if n.startswith('final') else 0), p, s, LANGS[l], ins))
+            s = C.convert(t) if l == 'zh' else kana(t) if l == 'ja' and n[:3] in ('sw_', 'tb_') else t; todo.append((len(t) * (1 if l == 'en' else 3) + (200 if n.startswith('final') else 0), p, s, LANGS[l], ins))
     todo.sort(key=lambda x: (x[3], x[0])); t0 = time.time(); B = 8
     for i in range(0, len(todo), B):
-        b = todo[i:i + B]; torch.manual_seed(zlib.crc32(b[0][1].encode()) + int(a.seed)); w, sr = m.generate_voice_design(text=[x[2] for x in b], language=[x[3] for x in b], instruct=[x[4] for x in b], max_new_tokens=210 if any('/sw_' in x[1] for x in b) else 115)
+        b = todo[i:i + B]; torch.manual_seed(zlib.crc32(b[0][1].encode()) + int(a.seed)); w, sr = m.generate_voice_design(text=[x[2] for x in b], language=[x[3] for x in b], instruct=[x[4] for x in b], max_new_tokens=260 if any('/sw_' in x[1] or '/tb_' in x[1] for x in b) else 115)
         for x, y in zip(b, w): sf.write(x[1], y, sr)
         print(f'{i + len(b)}/{len(todo)} {time.time() - t0:.0f}s', flush=True)
 
@@ -73,7 +71,7 @@ def mix(a):
         for name, _, _ in jobs(l):
             keep.add(name + '.mp3'); p = f'{a.raw}/{l}/{name}.wav'
             if not os.path.exists(p) or (a.only and not name.startswith(a.only)): continue
-            x, sr = sf.read(p); assert sr == SR; kind = 'ctrl' if name.startswith('ctrl') else name.rstrip('0123456789_').split('_')[-1]; y = np.clip(radio(x, np.random.default_rng(zlib.crc32(name.encode())), kind, 16. if name.startswith('sw_') else CUT), -.98, .98)
+            x, sr = sf.read(p); assert sr == SR; kind = 'ctrl' if name.startswith('ctrl') else name.rstrip('0123456789_').split('_')[-1]; y = np.clip(radio(x, np.random.default_rng(zlib.crc32(name.encode())), kind, 19. if name[:3] in ('sw_', 'tb_') else CUT), -.98, .98)
             with tempfile.NamedTemporaryFile(suffix='.wav') as w: sf.write(w.name, y, SR); subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', w.name, '-ac', '1', '-c:a', 'libmp3lame', '-b:a', '40k', f'{a.out}/{l}/{name}.mp3'], check=True)
             n += 1
         for f in os.listdir(f'{a.out}/{l}'):
@@ -81,15 +79,23 @@ def mix(a):
     print(n, '句')
 
 
+def table():   # 每句：[英, 中, 日, 韓, 標記]
+    g = lambda t: [*t[:4], t[5] if len(t) > 5 else '']
+    return {c: [g(t) for t in L] for c, L in LINES.items()}, {k: {f: {c: [g(t) for t in L] for c, L in C.items()} for f, C in T.items()} for k, T in (('swarm', SWARM), ('tomb', TOMB))}
+
+
 def text(a):
+    base, theme = table(); J = lambda o: json.dumps(o, ensure_ascii=False).replace('], [', '],\n  [')
     print('/* 由 tools-src/audio/build_radio.py text 產生，請改 radio_lines.py：無線電畫面文字（與語音同一份來源） */\n\'use strict\';')
-    print('{ const L_ = ' + json.dumps({c: [list(t[:4]) for t in L] for c, L in LINES.items()}, ensure_ascii=False).replace('], [', '],\n  [') + ';')
-    print('  RADIO.swarm = ' + json.dumps({f: {c: [list(t[:4]) for t in L] for c, L in C.items()} for f, C in SWARM.items()}, ensure_ascii=False).replace('], [', '],\n  [') + ';')
-    print('  for (const c in L_) RADIO[c] = L_[c].map(([en, zh, ja, ko]) => { STATIC_TR[en] = [ja, ko]; return [en, zh]; }); }')
+    print('{ const L_ = ' + J(base) + ';')
+    print('  const T_ = ' + J(theme) + ';')
+    print('  const tr = ([en, zh, ja, ko, tag]) => { STATIC_TR[en] = [ja, ko]; return [en, zh, tag]; };')
+    print('  for (const c in L_) RADIO[c] = L_[c].map(tr);')
+    print('  RADIO.theme = {}; for (const k in T_) { RADIO.theme[k] = {}; for (const f in T_[k]) { RADIO.theme[k][f] = {}; for (const c in T_[k][f]) RADIO.theme[k][f][c] = T_[k][f][c].map(tr); } } }')
 
 
 def godot(a):   # python3 build_radio.py godot > ../../godot/data/radio.json
-    print(json.dumps({**{c: [list(t[:4]) for t in L] for c, L in LINES.items()}, 'swarm': {f: {c: [list(t[:4]) for t in L] for c, L in C.items()} for f, C in SWARM.items()}}, ensure_ascii=False))
+    base, theme = table(); print(json.dumps({**base, 'theme': theme}, ensure_ascii=False))
 
 
 if __name__ == '__main__':

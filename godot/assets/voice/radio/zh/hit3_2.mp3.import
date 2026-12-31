@@ -2,13 +2,13 @@
 
 importer="mp3"
 type="AudioStreamMP3"
-uid="uid://c85cyl8hry2ii"
-path="res://.godot/imported/hit3_2.mp3-d040d825ad4703c464e837d3d3f0e86b.mp3str"
+uid="uid://do108gb80dp17"
+path="res://.godot/imported/hit3_2.mp3-a0bbaec76687182bb43c8bb169896f75.mp3str"
 
 [deps]
 
 source_file="res://assets/voice/radio/zh/hit3_2.mp3"
-dest_files=["res://.godot/imported/hit3_2.mp3-d040d825ad4703c464e837d3d3f0e86b.mp3str"]
+dest_files=["res://.godot/imported/hit3_2.mp3-a0bbaec76687182bb43c8bb169896f75.mp3str"]
 
 [params]
 
