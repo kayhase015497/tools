@@ -6,7 +6,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 105   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 106   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -1172,11 +1172,11 @@ func start_game(mode_: String, lang_: String, voice_: String, role_: String = "p
 	voice_sel = voice_
 	ui.sel_lang = lang_
 	started = true
-	if game_mode == "swarm" and bgm != null:   # 蟲群任務換曲：Eyes In The Void — Scott Buckley（CC-BY 4.0）；原曲響度比主題曲低約 4.7 dB
+	if game_mode == "swarm" and bgm != null:   # 蟲群任務換曲：Eyes In The Void — Scott Buckley（CC-BY 4.0，音量經調整）；原曲起伏大、開頭被砲火蓋掉，檔案已拉平，這裡再比主題曲大約 2.5 dB
 		var sw_ = load("res://assets/sfx/bgm_swarm.mp3")
 		if sw_ != null:
 			sw_.loop = true
-			bgm_db = -6.5
+			bgm_db = -7.0
 			bgm.stream = sw_
 			bgm.volume_db = bgm_db + linear_to_db(maxf(float(opt["music"]), 0.0001))
 			bgm.play()
@@ -2483,15 +2483,139 @@ func radio_say(u: BShip, cat: String, force: bool = false) -> void:
 			return
 		if (cat == "lock" or cat == "pursue" or cat == "kill") and randf() > 0.35:
 			return
-	radio_gate = now + 0.9
 	radio_last[u.id] = now
+	if _theme_line(u, cat, dist):
+		radio_gate = now + 3.0
+		return
+	radio_gate = now + 0.9
+	if not (data["RADIO"] as Dictionary).has(cat) or (now < gen_next and not force):   # 通用句只填空檔：至少隔 5 秒，同一句 60 秒內不重複
+		return
 	var arr: Array = data["RADIO"][cat]
-	var li := randi() % arr.size()
+	var ok: Array[int] = []   # 蟲群任務只用不提「敵機」的通用句
+	for k in arr.size():
+		if (game_mode != "swarm" or str(arr[k][4]) == "w") and now - float(sw_said.get(cat + str(k), -999.0)) > 60.0:
+			ok.append(k)
+	if ok.is_empty():
+		return
+	var li: int = ok.pick_random()
+	sw_said[cat + str(li)] = now
+	gen_next = now + randf_range(5.0, 8.0)
 	var line: Array = arr[li]
 	radio_lines.append({"t": now, "cs": ("✕ " if cat == "final" else "") + u.cs, "text": str(line[maxi(["en", "zh", "ja", "ko"].find(lang), 0)]), "cat": cat, "life": 11.0 if cat == "final" else 8.0})
 	_vox_say(u, cat, li, dist)
 	while radio_lines.size() > 6:
 		radio_lines.pop_front()
+
+# ── 主題台詞（Build 106，使用者 2026-12-31 提供）：蟲群一套、鐵墓篇（故事、自由、會戰）一套，各分存護（公司）與仙舟（雲騎）。
+# 句子長，語音有空才說；每類洗牌輪流，不會一直重複同一句。標記：m＝要有螺絲星、t＝要有已現身的鐵墓、s＝大艦也能說
+const THEME_F := {"ifgt": "ipc", "ipc": "ipc", "fgt": "xz", "cruis": "xz", "frig": "xz", "xzd": "xz"}
+var sw_bag := {}
+var sw_said := {}
+var sw_next := 0.0
+var rally_next := 0.0
+var gen_next := 0.0
+var theme_busy := 0.0
+var ship_talk_t := 30.0
+func _line_ok(tag: String, big: bool) -> bool:
+	if big and not tag.contains("s"):
+		return false
+	if tag.contains("m") and (moon_ship == null or moon_ship.dead):
+		return false
+	return not tag.contains("t") or (tomb_on and (revealed or game_mode == "free"))
+func _cue_soon(sec: float) -> bool:   # 故事模式：劇情台詞快來了就不開口
+	if game_mode != "script":
+		return false
+	for c in cues_now():
+		var dt := float(c["t"]) - gt
+		if str(c["voice"]) != "" and dt > -0.5 and dt < sec:
+			return true
+	return false
+func _theme_line(u: BShip, cat: String, dist: float) -> bool:
+	if not THEME_F.has(u.kind):
+		return false
+	var now := Time.get_ticks_msec() / 1000.0
+	var must := cat == "launch"
+	var story_talk := voice_player != null and voice_player.playing
+	if not must:
+		if now < sw_next or story_talk:
+			return false
+		if vox_on and vox_lang() != "off" and vox_p != null and vox_p.playing:
+			return false
+	if _cue_soon(12.0):
+		return false
+	var f: String = THEME_F[u.kind]
+	var big := not is_fg(u.kind)
+	var c: String = {"lock": "fight", "pursue": "fight", "kill": "fight"}.get(cat, cat)
+	var st := "swarm" if game_mode == "swarm" else "tomb"
+	var L: Dictionary = data["RADIO"]["theme"][st][f]
+	if c == "fight" and king != null and not king.dead and L.has("king") and (big or randf() < .4):
+		c = "king"
+	var arr: Array = L[c]
+	var key := st + f + c
+	var bag: Array = sw_bag.get_or_add(key + ("B" if big else ""), [])
+	var i := -1
+	for pass_n in 2:
+		for k in bag.size():
+			if _line_ok(str(arr[bag[k]][4]), big) and (must or now - float(sw_said.get(key + str(bag[k]), -999.0)) > 90.0):   # 同一句 90 秒內不重複
+				i = bag[k]
+				bag.remove_at(k)
+				break
+		if i >= 0 or pass_n == 1:
+			break
+		bag.clear()
+		bag.append_array(range(arr.size()))
+		bag.shuffle()
+	if i < 0:
+		return false
+	sw_said[key + str(i)] = now
+	var line: Array = arr[i]
+	var dur := 7.0
+	if vox_on and vox_lang() != "off" and not story_talk and _vox_play("%s_%s_%s%d_%d" % ["sw" if st == "swarm" else "tb", f, c, i, u.id % 2], (-1.0 if must or c == "final" else -2.0) - 3.0 * clampf(dist / 9000.0, 0.0, 1.0)):
+		dur = vox_p.stream.get_length()
+		theme_busy = now + dur
+		vox_next = now + dur + randf_range(2.5, 5.0)
+		if c == "final":
+			vox_final = now + dur + randf_range(6.0, 10.0)
+	sw_next = now + dur + randf_range(4.0, 9.0)
+	radio_lines.append({"t": now, "cs": ("✕ " if c == "final" else "") + u.cs, "text": str(line[maxi(["en", "zh", "ja", "ko"].find(lang), 0)]), "cat": "final" if c == "final" else ("hit" if c == "hit" else "lock"), "life": maxf(9.0, dur + 2.0)})
+	while radio_lines.size() > 6:
+		radio_lines.pop_front()
+	return true
+
+## 出擊詞：開場與增援時由玩家附近的僚機（三次有一次是大艦）喊，兩個陣營輪流，至少隔 40 秒
+var sw_side := randi() % 2
+func theme_rally(delay: float) -> void:
+	fxc.later(delay, func():
+		if not started or doom > 0 or role != "pilot" or pl.is_empty() or pl["dead"] or result != "" or gt < rally_next or (game_mode == "script" and not revealed):
+			return
+		if Time.get_ticks_msec() / 1000.0 < theme_busy or (voice_player != null and voice_player.playing) or _cue_soon(12.0):
+			theme_rally(3.0)
+			return
+		rally_next = gt + 40.0
+		sw_side = 1 - sw_side
+		var best := _talker(["ipc", "xz"][sw_side], randf() < .33)
+		if best != null:
+			_theme_line(best, "launch", best.pos.distance_to((pl["ship"] as BShip).pos)))
+
+func _talker(f: String, big: bool) -> BShip:   # 離玩家最近、能說話的僚機或友艦
+	var best: BShip = null
+	var bd := 1e18
+	for a in allies:
+		if a.dead or a.is_player or a.hidden or THEME_F.get(a.kind, "") != f or is_fg(a.kind) == big:
+			continue
+		var d2: float = a.pos.distance_squared_to((pl["ship"] as BShip).pos)
+		if d2 < bd:
+			bd = d2
+			best = a
+	return best
+
+func _ship_talk() -> void:   # 友艦平常也會開口（原本只有中彈與沉沒）
+	if gt < ship_talk_t or not started or role != "pilot" or pl.is_empty():
+		return
+	ship_talk_t = gt + randf_range(18.0, 32.0)
+	var a := _talker(["ipc", "xz"][randi() % 2], true)
+	if a != null:
+		radio_say(a, "fight")
 
 # ── 僚機無線電語音（Build 50；網頁 v3 build 55 的情感演出，Qwen3-TTS）──
 var vox_on := true
@@ -2642,6 +2766,7 @@ func _init_world() -> void:
 	for i in range(2):
 		_spawn_wave()
 	next_wave = gt + 28.0
+	theme_rally(9.0)
 	if game_mode == "free":
 		say("Welcome aboard. The fleet is engaging the Antimatter Legion.", "歡迎上艦。艦隊正與反物質軍團交火。")
 	elif game_mode == "clash":
@@ -2723,6 +2848,8 @@ func _spawn_wave() -> void:
 		var q2: Array = spot.call(i + 500, 3200.0, 7800.0)
 		var q2p: Vector3 = q2[0]
 		_void_in(q2p, false, func(): mk_fighter("fly", q2p, q2[1]))
+	if w > 2:
+		theme_rally(3.0)
 	if revealed or game_mode == "free":
 		say("Antimatter Legion wave %d emerging from the Irontomb" % w, "反物質軍團第 %d 波自鐵墓外圍湧出" % w, true)
 
@@ -4707,6 +4834,7 @@ func _swarm_begin() -> void:
 	add_child(swarm)
 	swarm.setup(self)
 	_swarm_wave()
+	theme_rally(9.0)
 	next_wave = gt + 36.0
 	say("Long-range sensors are saturated. It is the Swarm — thousands of them. Hold the station.", "遠程感測器全數飽和。是蟲群——成千上萬。守住空間站。", true)
 
@@ -4721,6 +4849,7 @@ func _swarm_wave() -> void:
 		var v := (face - q).normalized() * 120.0
 		_void_in(q, i % 2 == 0, func(): if swarm != null: swarm.cloud(q, v, n / parts, (wave - 1) / 2 if i == 0 else 0, rr(260.0, 620.0)))
 	if wave > 1:
+		theme_rally(3.0)
 		say("Swarm wave %d inbound" % wave, "蟲群第 %d 波接近" % wave, true)
 
 func swarm_obj() -> String:
@@ -4904,6 +5033,7 @@ func _process(delta: float) -> void:
 	elif gt >= next_wave:
 		next_wave = gt + maxf(13.0, 32.0 - wave * 1.8)
 		_spawn_wave()
+	_ship_talk()
 	if gt >= next_reinf:
 		next_reinf = gt + (45.0 if clashy() else 11.0)
 		if game_mode == "swarm" or game_mode != "clash" or wave < CLASH_WAVES:
@@ -5147,6 +5277,8 @@ func _update_subs() -> void:
 				if str(c2["voice"]) != "" and voice_sel != "off":
 					var st = load("res://assets/voice/" + str(c2["voice"]))
 					if st != null:
+						if vox_p != null and vox_p.playing:   # 劇情台詞優先
+							vox_p.stop()
 						voice_player.stream = st
 						voice_player.play()
 				var w: Dictionary = data["WHO"][c2["who"]]

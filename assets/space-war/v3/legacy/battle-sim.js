@@ -93,6 +93,7 @@ function spawnWave() {
   const nWmax = (G.mode === 'free' ? 22 : 16) * (1 + (S - 1) * 0.8) * cm, nFmax = (G.mode === 'free' ? 140 : 110) * S * cm;
   for (let i = 0; i < Math.round(nW * cm) && live + i < nWmax; i++) { const q = spot(i, 3400, 7600); voidIn(() => { const s = mkShip('whale', q.x, q.y, q.z, q.h, { k: rnd(0.8, 1.5) }); s.hp = s.hpMax = s.d.hp * (s.scale / s.d.sc) * G.enemyHp; return s; }, q.x, q.y, q.z, true); }
   for (let i = 0; i < Math.round(nF * cm) && liveF + i < nFmax; i++) { const q = spot(i + 500, 3200, 7800); voidIn(() => { const s = mkFighter('fly', q.x, q.y, q.z, q.h); s.mode = 0; return s; }, q.x, q.y, q.z, false); }
+  if (w > 2) themeRally(3);
   say('Antimatter Legion wave ' + w + ' tearing through the void', '反物質軍團第 ' + w + ' 波撕裂虛空而來', true);
 }
 function cnt(k) { let n = 0; for (let i = 0; i < allies.length; i++) if (allies[i].kind === k && !allies[i].dead) n++; return n; }
@@ -1008,6 +1009,7 @@ function stepWorld(dt) {
     doomStep(dt);
   } else if (SWARM.on) SWARM.missionTick(dt); else if (G.mode === 'clash') clashTick(dt);
   else if (G.t >= nextWave) { nextWave = G.t + Math.max(13, 32 - G.wave * 1.8); spawnWave(); }
+  shipTalk();
   if (G.mode === 'free' && !G.ironLocked && ironDmg >= IRON_FREE_DMG) { G.ironLocked = true; say('Irontomb integrity locked at 60% — it cannot be destroyed', '鐵墓完整度鎖定在 60%——無法被摧毀', true); }
   if (G.t >= nextReinf) { nextReinf = G.t + (G.mode === 'clash' ? CLASH_BAL.reinf : 11); if (SWARM.on || G.mode !== 'clash' || G.wave < CLASH_WAVES) reinforce(); }
   if (G.t >= nextLaunch) { nextLaunch = G.t + 7; launchFighters(); }
@@ -1026,6 +1028,7 @@ function initWorld() {
   if (G.mode === 'script') { G.enemyHp = 0.8; G.enemyDmg = 0.75; nextWave = T.REVEAL + 1; } else { nextWave = 6; }
   if (G.mode === 'clash') { G.enemyHp = CLASH_BAL.hp; G.enemyDmg = CLASH_BAL.dmg; }
   if (SWARM.on) SWARM.begin(); else for (let i = 0; i < 2; i++) { spawnWave(); nextWave = G.t + 28; }
+  THV.rally = 0; THV.ship = G.t + 30; if (!SWARM.on) themeRally(9);
   if (G.mode === 'script') nextWave = T.REVEAL + 14;
   if (G.mode === 'clash' && !SWARM.on) { spawnWave(); nextWave = G.t + 40; }
   if (G.role === 'pilot') { if (LAUNCH.pref === 'off' || G.mode === 'script') seizeControl(player.orig); else { const o = player.orig; allies.splice(allies.indexOf(o), 1); player.orig = null; spawnPlayer('hss'); } }
