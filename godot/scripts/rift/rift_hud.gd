@@ -1,0 +1,289 @@
+class_name RiftHud
+extends Control
+## 薩姆面甲內的顯示：準心、量表、羅盤、任務、字幕、QTE 鍵帽
+var g: RiftGame
+var f1: Font
+var fn: Font
+var hits: Array = []            # 受擊方向 [世界座標, 時刻]
+var mark_t := -9.0              # 命中標記
+var mark_k := 0
+var note_s := ""
+var note_t := -9.0
+var sub_s := ""
+var sub_w := ""
+var sub_t := -9.0
+var sub_d := 4.0
+var ob_s := ""
+var ob_t := -9.0
+var fade := 1.0                 # 全黑
+var white := 0.0
+var bars := 0.0                 # 電影黑邊
+var clean := false              # 演出時收掉儀表
+var qte = null                  # RiftQte
+var dead := false
+var big_s := ""
+var big_a := 0.0
+const TEAL := Color(.42, 1.0, .90)
+const WARM := Color(1.0, .52, .24)
+
+func setup(game) -> void:
+	g = game
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	f1 = load("res://assets/fonts/SpaceMono-Bold.ttf")
+	var s := SystemFont.new()
+	var od := {"en": ["Segoe UI", "Noto Sans"], "zh": ["Microsoft JhengHei UI", "Noto Sans TC", "Noto Sans CJK TC", "PingFang TC"], "ja": ["Yu Gothic UI", "Noto Sans JP", "Noto Sans CJK JP"], "ko": ["Malgun Gothic", "Noto Sans KR", "Noto Sans CJK KR"]}
+	s.font_names = PackedStringArray((od.get(g.lang, od["en"]) as Array) + ["Noto Sans CJK TC", "sans-serif"])
+	s.font_weight = 600
+	fn = s
+
+func T(k: String) -> String:
+	return RiftText.t(k, g.lang)
+func hit_from(p: Vector3) -> void:
+	hits.append([p, g.time])
+	if hits.size() > 6:
+		hits.pop_front()
+func hitmark(k: int) -> void:
+	mark_t = g.time
+	mark_k = k
+func say(k: String, who := "", d := 4.2) -> void:
+	sub_s = T(k)
+	sub_w = who
+	sub_t = g.time
+	sub_d = d
+func objective(k: String) -> void:
+	ob_s = T(k)
+	ob_t = g.time
+
+func _process(_dt: float) -> void:
+	queue_redraw()
+
+func _tx(f: Font, p: Vector2, s: String, sz: float, c: Color, al := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
+	var z := maxi(8, int(sz))
+	draw_string_outline(f, p, s, al, w, z, maxi(2, int(sz * .16)), Color(0, 0, 0, .55 * c.a))
+	draw_string(f, p, s, al, w, z, c)
+func _bar(p: Vector2, w: float, h: float, k: float, c: Color, seg := 0) -> void:
+	var sk := h * .9
+	var q := func(a: float, b: float) -> PackedVector2Array: return PackedVector2Array([p + Vector2(a + sk, 0), p + Vector2(b + sk, 0), p + Vector2(b, h), p + Vector2(a, h)])
+	draw_colored_polygon(q.call(0.0, w), Color(0, 0, 0, .38))
+	if k > .004:
+		draw_colored_polygon(q.call(0.0, w * clampf(k, 0, 1)), c)
+	draw_polyline(PackedVector2Array([p + Vector2(sk, 0), p + Vector2(w + sk, 0), p + Vector2(w, h), p + Vector2(0, h), p + Vector2(sk, 0)]), Color(c.r, c.g, c.b, .45), 1.2, true)
+	for i in range(1, seg):
+		var x := w * i / seg
+		draw_line(p + Vector2(x + sk, 0), p + Vector2(x, h), Color(0, 0, 0, .5), 2)
+
+func _draw() -> void:
+	var W := size.x
+	var H := size.y
+	if H < 100.0:
+		return
+	var u := H / 1080.0
+	var t: float = g.time
+	var P: RiftPlayer = g.pl
+	var over: bool = P.over > 0
+	var C := Color(.45, 1.0, .72) if over else TEAL
+	var low := clampf(1.0 - P.hp / 38.0, 0, 1)
+	if not clean and not dead:
+		_vignette(W, H, low, t)
+		_cross(W, H, u, P, C, t)
+		# 左下：裝甲、推進、焚燒
+		var o := Vector2(56 * u, H - 118 * u)
+		_tx(f1, o + Vector2(0, -10 * u), "SAM · AR-26710", 17 * u, Color(C, .9))
+		_bar(o, 330 * u, 15 * u, P.hp / 100.0, C.lerp(Color(1, .25, .18), low), 10)
+		_bar(o + Vector2(0, 24 * u), 220 * u, 7 * u, P.fuel, Color(C, .75))
+		_bar(o + Vector2(0, 40 * u), 330 * u, 9 * u, P.burn, Color(1, .62, .22) if P.burn >= 1.0 and fmod(t, .5) < .3 else WARM)
+		# 右下：手砲集氣
+		var r := Vector2(W - 366 * u, H - 118 * u)
+		_tx(f1, r + Vector2(0, -10 * u), "TWIN BLADES" if over else "ARM CANNON", 17 * u, Color(C, .9), HORIZONTAL_ALIGNMENT_RIGHT, 320 * u)
+		_bar(r, 310 * u, 15 * u, 1.0 if over else P.charge / 1.35, Color(1, 1, 1) if P.charge >= 1.35 and fmod(t, .16) < .08 else C)
+		# 右上：部隊
+		var n: int = g.core.army_alive()
+		_tx(fn, Vector2(W - 376 * u, 62 * u), T("alive"), 17 * u, Color(1, 1, 1, .7), HORIZONTAL_ALIGNMENT_RIGHT, 320 * u)
+		_tx(f1, Vector2(W - 376 * u, 100 * u), "%d" % (n + 1), 36 * u, Color(C if n > 12 else Color(1, .42, .3), .95), HORIZONTAL_ALIGNMENT_RIGHT, 320 * u)
+		_tx(f1, Vector2(W - 376 * u, 126 * u), T("kills") + " %d" % g.score, 16 * u, Color(1, 1, 1, .6), HORIZONTAL_ALIGNMENT_RIGHT, 320 * u)
+		var y := 150.0
+		for k in g.lost:   # 熄滅的編號
+			var a := clampf(5.0 - (t - float(k[1])), 0, 1)
+			if a > 0:
+				_tx(f1, Vector2(W - 376 * u, y * u), "AR-%05d  ✕" % int(k[0]), 14 * u, Color(1, .4, .32, a * .85), HORIZONTAL_ALIGNMENT_RIGHT, 320 * u)
+				y += 19
+		# 左上：任務
+		var q := clampf((t - ob_t) * 2.0, 0, 1)
+		var big := 1.0 - smoothstep(2.4, 3.0, t - ob_t)
+		draw_rect(Rect2(56 * u, 44 * u, 4 * u, 40 * u * q), Color(C, .9))
+		_tx(fn, Vector2(74 * u, 73 * u), ob_s.substr(0, int(ob_s.length() * q) + 1) if q < 1 else ob_s, (24 + 5 * big) * u, Color(1, 1, 1, .95))
+		if g.goal_k >= 0:
+			_bar(Vector2(74 * u, 92 * u), 260 * u, 6 * u, g.goal_k, Color(C, .8))
+		if g.boss_id >= 0:
+			var inf: PackedFloat32Array = g.core.info(g.boss_id)
+			if inf.size() > 0:
+				_bar(Vector2(W * .5 - 260 * u, 70 * u), 520 * u, 10 * u, inf[5], Color(1, .3, .2))
+				_bar(Vector2(W * .5 - 260 * u, 86 * u), 520 * u, 5 * u, inf[11], Color(1, .8, .35))
+		_compass(W, u, P, C)
+		_lock(P, u, C, t)
+		for h in hits:
+			var a2 := 1.0 - (t - float(h[1])) / .9
+			if a2 > 0:
+				var d: Vector3 = (h[0] as Vector3) - P.pos
+				var an := atan2(d.x, d.z) - atan2(-sin(P.yaw), -cos(P.yaw))
+				var c := Vector2(W, H) * .5
+				draw_arc(c, 190 * u, -PI / 2 - an - .32, -PI / 2 - an + .32, 20, Color(1, .22, .14, a2 * .85), 9 * u, true)
+		var na := clampf(1.0 - (t - note_t - 6.0), 0, 1) * clampf((t - note_t) * 4, 0, 1)
+		if na > 0:
+			_keys(Vector2(W * .5, H * .745), note_s, 22 * u, na, C)
+	if bars > .001:
+		draw_rect(Rect2(0, 0, W, H * .11 * bars), Color.BLACK)
+		draw_rect(Rect2(0, H - H * .11 * bars, W, H * .11 * bars), Color.BLACK)
+	if qte != null and qte.on:
+		_qte(W, H, u, t)
+	if white > .001:
+		draw_rect(Rect2(0, 0, W, H), Color(1, 1, .97, white))
+	if fade > .001:
+		draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, fade))
+	if big_a > .001:
+		_tx(fn, Vector2(0, H * .52), big_s, 46 * u, Color(1, 1, 1, big_a), HORIZONTAL_ALIGNMENT_CENTER, W)
+	if dead:
+		_tx(fn, Vector2(0, H * .5), T("down"), 34 * u, Color(1, 1, 1, .95), HORIZONTAL_ALIGNMENT_CENTER, W)
+	var sa := clampf((t - sub_t) * 5, 0, 1) * clampf(sub_d - (t - sub_t), 0, 1)
+	if sa > 0:
+		var y2 := H * (.86 if clean else .83)
+		if sub_w != "":
+			_tx(f1, Vector2(0, y2 - 34 * u), sub_w, 17 * u, Color(TEAL if sub_w.contains("26710") else WARM, sa), HORIZONTAL_ALIGNMENT_CENTER, W)
+		_tx(fn, Vector2(0, y2), sub_s, 29 * u, Color(1, 1, 1, sa), HORIZONTAL_ALIGNMENT_CENTER, W)
+
+func _vignette(W: float, H: float, low: float, t: float) -> void:   # 面甲內緣＋重傷時的紅邊
+	var a := .30 + low * (.35 + .12 * sin(t * 7.0))
+	var c := Color(.02, .0, .0).lerp(Color(.55, .02, .0), low)
+	var z := Color(c, 0)
+	var e := H * .20
+	for q in [[Vector2(0, 0), Vector2(W, 0), Vector2(W, e), Vector2(0, e)], [Vector2(0, H), Vector2(W, H), Vector2(W, H - e), Vector2(0, H - e)], [Vector2(0, 0), Vector2(0, H), Vector2(e, H), Vector2(e, 0)], [Vector2(W, 0), Vector2(W, H), Vector2(W - e, H), Vector2(W - e, 0)]]:
+		draw_polygon(PackedVector2Array(q), PackedColorArray([Color(c, a), Color(c, a), z, z]))
+
+func _cross(W: float, H: float, u: float, P: RiftPlayer, C: Color, t: float) -> void:
+	var c := Vector2(W, H) * .5
+	var k := clampf(P.charge / 1.35, 0, 1)
+	var sp := (15.0 + P.rec * 16.0 + clampf(Vector2(P.vel.x, P.vel.z).length() * .5, 0, 7) - k * 6.0) * u
+	draw_circle(c, 1.9 * u, Color(1, 1, 1, .95))
+	for i in range(3):
+		var a := -PI / 2 + i * TAU / 3
+		draw_arc(c, sp, a - .34, a + .34, 10, Color(C, .9), 2.4 * u, true)
+	if k > .02:
+		draw_arc(c, 34 * u, -PI / 2, -PI / 2 + TAU * k, 48, Color(1, 1, 1, .95) if k >= 1 and fmod(t, .14) < .07 else Color(C, .95), 4 * u, true)
+		draw_arc(c, 34 * u, 0, TAU, 48, Color(C, .22), 1.5 * u, true)
+	var m := 1.0 - (t - mark_t) / .22
+	if m > 0:
+		var mc: Color = [Color(1, 1, 1), Color(1, .35, .2), Color(1, .8, .3)][mark_k]
+		for q in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+			draw_line(c + q * (9 + 5 * m) * u, c + q * (20 + 6 * m) * u, Color(mc, m), 3 * u, true)
+
+func _compass(W: float, u: float, P: RiftPlayer, C: Color) -> void:
+	var c := Vector2(W * .5, 34 * u)
+	var w := 300 * u
+	for i in range(-6, 7):
+		var a := snappedf(P.yaw, PI / 12) + i * PI / 12
+		var d := wrapf(P.yaw - a, -PI, PI)
+		if absf(d) < 1.1:
+			var x := d / 1.1 * w
+			draw_line(c + Vector2(x, 0), c + Vector2(x, (9 if i % 2 else 5) * u), Color(C, .55 * (1 - absf(d) / 1.1)), 1.6 * u)
+	var g2: Vector3 = g.goal - P.pos
+	var ga := clampf(wrapf(P.yaw - atan2(-g2.x, -g2.z), -PI, PI) / 1.1, -1, 1) * w
+	draw_colored_polygon(PackedVector2Array([c + Vector2(ga, -3 * u), c + Vector2(ga - 7 * u, -14 * u), c + Vector2(ga + 7 * u, -14 * u)]), Color(1, .75, .3, .95))
+	_tx(f1, c + Vector2(-60 * u, 27 * u), "%d m" % int(Vector2(g2.x, g2.z).length()), 13 * u, Color(1, 1, 1, .6), HORIZONTAL_ALIGNMENT_CENTER, 120 * u)
+
+func _lock(P: RiftPlayer, u: float, C: Color, t: float) -> void:   # 可處決的敵人
+	if g.stag.is_empty() or P.over > 0:
+		return
+	for id in g.stag:
+		var i: PackedFloat32Array = g.core.info(id)
+		if i.is_empty() or i[4] != 4:
+			continue
+		var w := Vector3(i[0], i[1] + 1.0, i[2])
+		if P.cam.is_position_behind(w):
+			continue
+		var p := P.cam.unproject_position(w)
+		var near: bool = w.distance_to(P.pos) < g.DUEL_R
+		var r := (30 + 5 * sin(t * 8)) * u
+		var c := Color(1, .72, .25, .95) if near else Color(1, .72, .25, .45)
+		draw_polyline(PackedVector2Array([p + Vector2(0, -r), p + Vector2(r, 0), p + Vector2(0, r), p + Vector2(-r, 0), p + Vector2(0, -r)]), c, 3 * u, true)
+		if near:
+			_cap(p, "F", 34 * u, 1.0, C)
+			_tx(fn, p + Vector2(-100 * u, 62 * u), T("finish"), 19 * u, c, HORIZONTAL_ALIGNMENT_CENTER, 200 * u)
+
+func _cap(p: Vector2, k: String, s: float, a: float, c: Color, press := false) -> void:   # 鍵帽
+	var w := maxf(s, fn.get_string_size(k, HORIZONTAL_ALIGNMENT_LEFT, -1, int(s * .56)).x + s * .4) if k.length() > 1 else s
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(c, .92 * a) if press else Color(.02, .03, .04, .82 * a)
+	sb.border_color = Color(c, a)
+	sb.set_border_width_all(maxi(1, int(s * .05)))
+	sb.set_corner_radius_all(int(s * .18))
+	draw_style_box(sb, Rect2(p - Vector2(w, s) * .5, Vector2(w, s)))
+	var z := int(s * .56)
+	draw_string(f1 if k.length() == 1 else fn, p + Vector2(-w * .5, z * .36), k, HORIZONTAL_ALIGNMENT_CENTER, w, z, Color(0, 0, 0, a) if press else Color(1, 1, 1, a))
+
+func _keys(c: Vector2, s: String, sz: float, a: float, col: Color) -> void:   # 提示列：[X] 畫成鍵帽
+	var parts: Array = []
+	var w := 0.0
+	var rest := s
+	while rest != "":
+		var i := rest.find("[")
+		var tx := rest if i < 0 else rest.substr(0, i)
+		if tx != "":
+			var tw := fn.get_string_size(tx, HORIZONTAL_ALIGNMENT_LEFT, -1, int(sz)).x
+			parts.append([0, tx, tw])
+			w += tw
+		if i < 0:
+			break
+		var e := rest.find("]", i)
+		var k := rest.substr(i + 1, e - i - 1)
+		var kw := maxf(sz * 1.5, fn.get_string_size(k, HORIZONTAL_ALIGNMENT_LEFT, -1, int(sz * .84)).x + sz * .9)
+		parts.append([1, k, kw])
+		w += kw
+		rest = rest.substr(e + 1)
+	var x := c.x - w * .5
+	draw_rect(Rect2(x - sz, c.y - sz * 1.25, w + sz * 2, sz * 2.1), Color(0, 0, 0, .32 * a))
+	for p in parts:
+		if p[0] == 0:
+			_tx(fn, Vector2(x, c.y + sz * .15), p[1], sz, Color(1, 1, 1, a))
+		else:
+			_cap(Vector2(x + p[2] * .5, c.y - sz * .18), p[1], sz * 1.42, a, col)
+		x += p[2]
+
+func _qte(W: float, H: float, u: float, _t: float) -> void:
+	var q: RiftQte = qte
+	var c := Vector2(W * q.at.x, H * q.at.y)
+	var st := q.state
+	var col := Color(1, .62, .22) if g.pl.over <= 0 else Color(.45, 1.0, .72)
+	if st == 1:
+		var k := q.left()
+		match q.kind:
+			"tap", "chain":
+				var n := q.keys.size()
+				for i in range(n):
+					var p := c + Vector2((i - (n - 1) * .5) * 128 * u, 0)
+					var done: bool = i < q.idx
+					_cap(p, q.keys[i], 88 * u, .35 if done else 1.0, col, done)
+				var pc := c + Vector2((q.idx - (n - 1) * .5) * 128 * u, 0)
+				draw_arc(pc, (58 + 92 * k) * u, 0, TAU, 64, Color(1, 1, 1, .95) if k < q.sweet else Color(col, .95), 5 * u, true)   # 縮圈：縮到白色按下＝完美
+				draw_arc(pc, (58 + 92 * q.sweet) * u, 0, TAU, 64, Color(1, 1, 1, .25), 2 * u, true)
+			"mash":
+				var j := 1.0 + .12 * absf(sin(g.rt * 22))
+				_cap(c, q.keys[0], 100 * u * j, 1.0, col, fmod(g.rt, .16) < .08)
+				draw_arc(c, 92 * u, 0, TAU, 64, Color(1, 1, 1, .2), 10 * u, true)
+				draw_arc(c, 92 * u, -PI / 2, -PI / 2 + TAU * q.fill, 64, col, 10 * u, true)
+				_tx(fn, c + Vector2(-150 * u, 140 * u), T("mash"), 26 * u, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_CENTER, 300 * u)
+				_bar(c + Vector2(-90 * u, 156 * u), 180 * u, 6 * u, k, Color(1, 1, 1, .7))
+			"hold":
+				_cap(c, q.keys[0], 100 * u, 1.0, col, q.held)
+				draw_arc(c, 92 * u, 0, TAU, 64, Color(1, 1, 1, .2), 10 * u, true)
+				draw_arc(c, 92 * u, -PI / 2, -PI / 2 + TAU * q.fill, 64, col, 10 * u, true)
+				_tx(fn, c + Vector2(-150 * u, 140 * u), T("hold"), 26 * u, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_CENTER, 300 * u)
+		if q.label != "":
+			_tx(fn, c + Vector2(-300 * u, -170 * u), T(q.label), 34 * u, col, HORIZONTAL_ALIGNMENT_CENTER, 600 * u)
+	elif st >= 2:
+		var a := clampf(1.0 - q.t / .45, 0, 1)
+		var s: String = ["miss", "good", "perfect"][q.grade]
+		var cc: Color = [Color(1, .25, .18), Color(1, 1, 1), Color(1, .85, .35)][q.grade]
+		_tx(fn, c + Vector2(-300 * u, 14 * u - 50 * u * (1 - a)), T(s), (42 + 20 * a) * u, Color(cc, a), HORIZONTAL_ALIGNMENT_CENTER, 600 * u)
+		if q.grade > 0:
+			draw_arc(c, (60 + 160 * (1 - a)) * u, 0, TAU, 64, Color(cc, a), 8 * u * a, true)

@@ -1,9 +1,35 @@
 class_name RiftSam
 extends Node3D
-## 薩姆裝甲（分關節）：姿勢用角度表擺，兩個姿勢之間補間。隊友、格鬥演出、結局都用同一具。原點＝腳底，前方 +Z
-## 角度：x 負＝往前抬；手肘、膝蓋：手肘 x 負＝彎、膝 x 正＝彎。l_/r_ 開頭是左右（r＝角色右手＝−X 側）
-const REST := {"hip": Vector3(0, 1.12, 0), "torso": Vector3(0, .08, 0), "head": Vector3(0, .43, .0), "wing": Vector3(.165, .37, -.02), "uarm": Vector3(.215, .32, 0), "farm": Vector3(0, -.30, 0), "thigh": Vector3(.12, -.03, 0), "shin": Vector3(0, -.40, 0)}
+## 薩姆裝甲（17 個關節）：步態走 C++ 的 gait（與鐵騎部隊同一份），招式走 rift_moves.gd 的時間軸。原點＝腳底，前方 +Z
+## 角度：x 負＝往前抬；肘 x 負＝彎、膝 x 正＝彎、腳掌 x 正＝腳尖向下。l_/r_ 開頭是左右（r＝角色右手＝−X 側）
+const REST := {"hip": Vector3(0, 1.12, 0), "torso": Vector3(0, .08, 0), "head": Vector3(0, .43, 0), "wing": Vector3(.165, .37, -.02), "uarm": Vector3(.215, .32, 0), "farm": Vector3(0, -.30, 0), "hand": Vector3(0, -.225, 0), "thigh": Vector3(.12, -.03, 0), "shin": Vector3(0, -.40, 0), "foot": Vector3(0, -.585, 0)}
+const JN := ["hip", "torso", "head", "l_uarm", "r_uarm", "l_farm", "r_farm", "l_hand", "r_hand", "l_thigh", "r_thigh", "l_shin", "r_shin", "l_foot", "r_foot", "drop", "lie", "turn", "wing"]
+## 關節上限（度）[最小, 最大]：機甲比人稍寬，但不反折。手腕側偏 ±20、屈伸 ±60；肘 0～148；膝 0～142
+const LIMIT := {
+	"hip": [Vector3(-40, -40, -22), Vector3(40, 40, 22)], "torso": [Vector3(-42, -75, -38), Vector3(62, 75, 38)], "head": [Vector3(-60, -72, -28), Vector3(42, 72, 28)],
+	"uarm": [Vector3(-182, -40, -14), Vector3(62, 40, 112)], "farm": [Vector3(-148, -25, -8), Vector3(0, 25, 8)], "hand": [Vector3(-60, -30, -20), Vector3(60, 30, 20)],
+	"thigh": [Vector3(-128, -45, -28), Vector3(48, 45, 104)], "shin": [Vector3(0, -8, -6), Vector3(142, 8, 6)], "foot": [Vector3(-42, -31, -26), Vector3(58, 31, 26)]}
+## 近端帶動遠端：骨盆→軀幹→肩→肘→腕（秒）
+const LAG := {"hip": 0.0, "turn": 0.0, "lie": 0.0, "drop": 0.0, "wing": .05, "torso": .012, "head": .006, "uarm": .026, "farm": .044, "hand": .066, "thigh": .012, "shin": .036, "foot": .052}
+static var core                # RiftCore（步態）
 const POSE := {
+	"chamber": {"drop": Vector3(0, .25, 0), "torso": Vector3(-10, -30, 0), "head": Vector3(0, 30, 0), "r_thigh": Vector3(-112, 0, -12), "r_shin": Vector3(132, 0, 0), "l_thigh": Vector3(12, 0, 6), "l_shin": Vector3(46, 0, 0), "l_uarm": Vector3(-50, 0, 34), "l_farm": Vector3(-96, 0, 0), "r_uarm": Vector3(26, 0, -26), "r_farm": Vector3(-80, 0, 0), "wing": Vector3(0, 0, 14)},
+	"flykick": {"drop": Vector3(0, .45, .30), "lie": Vector3(-24, 0, 0), "torso": Vector3(16, -34, 0), "head": Vector3(6, 32, 0), "r_thigh": Vector3(-84, 0, -6), "r_shin": Vector3(2, 0, 0), "r_foot": Vector3(-28, 0, 0), "l_thigh": Vector3(-38, 0, 8), "l_shin": Vector3(124, 0, 0), "l_uarm": Vector3(36, 0, 48), "l_farm": Vector3(-44, 0, 0), "r_uarm": Vector3(28, 0, -54), "r_farm": Vector3(-60, 0, 0), "wing": Vector3(0, 0, 26)},
+	"sidekick": {"drop": Vector3(0, .34, .26), "turn": Vector3(0, 82, 0), "torso": Vector3(6, 24, 34), "head": Vector3(0, -66, -10), "r_thigh": Vector3(-6, 0, -96), "r_shin": Vector3(2, 0, 0), "r_foot": Vector3(-24, 0, 0), "l_thigh": Vector3(-30, 0, 10), "l_shin": Vector3(96, 0, 0), "l_uarm": Vector3(-46, 0, 26), "l_farm": Vector3(-112, 0, 0), "r_uarm": Vector3(-10, 0, -40), "r_farm": Vector3(-70, 0, 0), "wing": Vector3(0, 0, 20)},
+	"knee": {"drop": Vector3(0, .40, .34), "torso": Vector3(12, 20, 0), "head": Vector3(-10, -16, 0), "r_thigh": Vector3(-118, 0, -4), "r_shin": Vector3(136, 0, 0), "l_thigh": Vector3(26, 0, 6), "l_shin": Vector3(30, 0, 0), "l_foot": Vector3(46, 0, 0), "l_uarm": Vector3(-120, 0, 12), "l_farm": Vector3(-70, 0, 0), "r_uarm": Vector3(34, 0, -24), "r_farm": Vector3(-88, 0, 0), "wing": Vector3(0, 0, 18)},
+	"axe_up": {"drop": Vector3(0, .9, 0), "lie": Vector3(-14, 0, 0), "torso": Vector3(22, 0, 0), "head": Vector3(6, 0, 0), "r_thigh": Vector3(-126, 0, -8), "r_shin": Vector3(8, 0, 0), "l_thigh": Vector3(8, 0, 6), "l_shin": Vector3(40, 0, 0), "l_uarm": Vector3(-20, 0, 78), "l_farm": Vector3(-30, 0, 0), "r_uarm": Vector3(-20, 0, -78), "r_farm": Vector3(-30, 0, 0), "wing": Vector3(0, 0, 28)},
+	"axe": {"drop": Vector3(0, -.05, .3), "torso": Vector3(24, 10, 0), "head": Vector3(-14, -8, 0), "r_thigh": Vector3(-38, 0, -4), "r_shin": Vector3(6, 0, 0), "l_thigh": Vector3(-8, 0, 8), "l_shin": Vector3(50, 0, 0), "l_uarm": Vector3(20, 0, 48), "l_farm": Vector3(-60, 0, 0), "r_uarm": Vector3(30, 0, -46), "r_farm": Vector3(-50, 0, 0), "wing": Vector3(0, 0, -14)},
+	"tuck": {"drop": Vector3(0, .8, 0), "torso": Vector3(44, 0, 0), "head": Vector3(24, 0, 0), "l_thigh": Vector3(-116, 0, 8), "r_thigh": Vector3(-116, 0, -8), "l_shin": Vector3(128, 0, 0), "r_shin": Vector3(128, 0, 0), "l_uarm": Vector3(-74, 0, 14), "r_uarm": Vector3(-74, 0, -14), "l_farm": Vector3(-96, 0, 0), "r_farm": Vector3(-96, 0, 0), "wing": Vector3(0, 0, -20)},
+	"palms": {"drop": Vector3(0, -.16, .36), "torso": Vector3(18, 0, 0), "head": Vector3(-14, 0, 0), "l_uarm": Vector3(-96, 0, -4), "l_farm": Vector3(-6, 0, 0), "l_hand": Vector3(-56, 0, 0), "r_uarm": Vector3(-96, 0, 4), "r_farm": Vector3(-6, 0, 0), "r_hand": Vector3(-56, 0, 0), "l_thigh": Vector3(-66, 0, 10), "l_shin": Vector3(66, 0, 0), "r_thigh": Vector3(40, 0, -8), "r_shin": Vector3(18, 0, 0), "wing": Vector3(0, 0, 22)},
+	"palms_wind": {"drop": Vector3(0, -.30, -.12), "torso": Vector3(24, 0, 0), "head": Vector3(-20, 0, 0), "l_uarm": Vector3(40, 0, 16), "l_farm": Vector3(-134, 0, 0), "r_uarm": Vector3(40, 0, -16), "r_farm": Vector3(-134, 0, 0), "l_thigh": Vector3(-58, 0, 12), "l_shin": Vector3(84, 0, 0), "r_thigh": Vector3(6, 0, -14), "r_shin": Vector3(66, 0, 0), "wing": Vector3(0, 0, -10)},
+	"shoulder": {"drop": Vector3(0, -.24, .58), "turn": Vector3(0, 74, 0), "torso": Vector3(8, 10, -24), "head": Vector3(0, -58, 0), "r_uarm": Vector3(-26, 0, -22), "r_farm": Vector3(-126, 0, 0), "l_uarm": Vector3(-10, 0, 40), "l_farm": Vector3(-90, 0, 0), "l_thigh": Vector3(-18, 0, 34), "l_shin": Vector3(24, 0, 0), "r_thigh": Vector3(-40, 0, -40), "r_shin": Vector3(54, 0, 0), "wing": Vector3(0, 0, 10)},
+	"sweep": {"drop": Vector3(0, -.62, .1), "torso": Vector3(38, 0, 16), "head": Vector3(-28, 0, 0), "r_thigh": Vector3(-60, 0, -62), "r_shin": Vector3(4, 0, 0), "l_thigh": Vector3(-108, 0, 14), "l_shin": Vector3(138, 0, 0), "l_uarm": Vector3(-40, 0, 40), "l_farm": Vector3(-30, 0, 0), "r_uarm": Vector3(-20, 0, -60), "r_farm": Vector3(-30, 0, 0), "wing": Vector3(0, 0, 8)},
+	"flip_kick": {"drop": Vector3(0, .9, .2), "torso": Vector3(-34, 0, 0), "head": Vector3(-26, 0, 0), "r_thigh": Vector3(-96, 0, -4), "r_shin": Vector3(4, 0, 0), "r_foot": Vector3(40, 0, 0), "l_thigh": Vector3(-40, 0, 6), "l_shin": Vector3(60, 0, 0), "l_uarm": Vector3(-150, 0, 40), "l_farm": Vector3(-20, 0, 0), "r_uarm": Vector3(-150, 0, -40), "r_farm": Vector3(-20, 0, 0), "wing": Vector3(0, 0, 26)},
+	"backfist": {"drop": Vector3(0, .05, .35), "torso": Vector3(4, 40, 6), "head": Vector3(0, 10, 0), "r_uarm": Vector3(-74, 0, -78), "r_farm": Vector3(-8, 0, 0), "l_uarm": Vector3(20, 0, 30), "l_farm": Vector3(-100, 0, 0), "l_thigh": Vector3(-30, 0, 14), "l_shin": Vector3(40, 0, 0), "r_thigh": Vector3(14, 0, -14), "r_shin": Vector3(30, 0, 0), "wing": Vector3(0, 0, 12)},
+	"hammer_up": {"drop": Vector3(0, 1.0, -.1), "torso": Vector3(-32, 0, 0), "head": Vector3(26, 0, 0), "r_uarm": Vector3(-178, 0, -8), "r_farm": Vector3(-60, 0, 0), "l_uarm": Vector3(-60, 0, 40), "l_farm": Vector3(-30, 0, 0), "l_thigh": Vector3(-70, 0, 6), "l_shin": Vector3(96, 0, 0), "r_thigh": Vector3(24, 0, -6), "r_shin": Vector3(70, 0, 0), "wing": Vector3(0, 0, 28)},
+	"hammer": {"drop": Vector3(0, -.42, .55), "torso": Vector3(56, 22, 0), "head": Vector3(-38, -14, 0), "r_uarm": Vector3(-58, 0, -4), "r_farm": Vector3(-4, 0, 0), "l_uarm": Vector3(44, 0, 44), "l_farm": Vector3(-50, 0, 0), "l_thigh": Vector3(-92, 0, 14), "l_shin": Vector3(104, 0, 0), "r_thigh": Vector3(6, 0, -14), "r_shin": Vector3(84, 0, 0), "wing": Vector3(0, 0, -20)},
+	"cannon": {"drop": Vector3(0, -.14, .42), "torso": Vector3(10, 42, 0), "head": Vector3(-4, -38, 0), "r_uarm": Vector3(-92, 0, 2), "r_farm": Vector3(-2, 0, 0), "l_uarm": Vector3(-84, 0, -26), "l_farm": Vector3(-60, 0, 0), "l_thigh": Vector3(-56, 0, 8), "l_shin": Vector3(58, 0, 0), "r_thigh": Vector3(38, 0, -8), "r_shin": Vector3(14, 0, 0), "wing": Vector3(0, 0, -10)},
+	"hurl": {"drop": Vector3(0, -.10, -.1), "torso": Vector3(44, -58, 0), "head": Vector3(-20, 20, 0), "l_uarm": Vector3(-70, 0, 6), "l_farm": Vector3(-20, 0, 0), "r_uarm": Vector3(-84, 0, -10), "r_farm": Vector3(-20, 0, 0), "l_thigh": Vector3(-60, 0, 14), "l_shin": Vector3(70, 0, 0), "r_thigh": Vector3(10, 0, -20), "r_shin": Vector3(50, 0, 0), "wing": Vector3(0, 0, -16)},
 	"idle": {"torso": Vector3(4, 0, 0), "l_uarm": Vector3(-6, 0, 12), "r_uarm": Vector3(-6, 0, -12), "l_farm": Vector3(-24, 0, 0), "r_farm": Vector3(-24, 0, 0), "l_thigh": Vector3(-6, 0, 5), "r_thigh": Vector3(8, 0, -5), "l_shin": Vector3(8, 0, 0), "r_shin": Vector3(8, 0, 0)},
 	"guard": {"drop": Vector3(0, -.12, 0), "torso": Vector3(10, -22, 0), "head": Vector3(0, 18, 0), "l_uarm": Vector3(-62, 0, 16), "l_farm": Vector3(-88, 0, 0), "r_uarm": Vector3(-34, 0, -24), "r_farm": Vector3(-108, 0, 0), "l_thigh": Vector3(-38, 0, 8), "l_shin": Vector3(42, 0, 0), "r_thigh": Vector3(26, 0, -12), "r_shin": Vector3(34, 0, 0), "wing": Vector3(0, 0, 8)},
 	"aim": {"torso": Vector3(4, 28, 0), "head": Vector3(0, -24, 0), "r_uarm": Vector3(-88, 0, -4), "r_farm": Vector3(-4, 0, 0), "l_uarm": Vector3(-20, 0, 24), "l_farm": Vector3(-40, 0, 0), "l_thigh": Vector3(-20, 0, 8), "l_shin": Vector3(22, 0, 0), "r_thigh": Vector3(18, 0, -8), "r_shin": Vector3(14, 0, 0), "drop": Vector3(0, -.05, 0)},
@@ -28,13 +54,23 @@ const POSE := {
 	"hover": {"torso": Vector3(-8, 0, 0), "head": Vector3(6, 0, 0), "l_uarm": Vector3(6, 0, 42), "l_farm": Vector3(-30, 0, 0), "r_uarm": Vector3(6, 0, -42), "r_farm": Vector3(-30, 0, 0), "l_thigh": Vector3(-14, 0, 6), "l_shin": Vector3(34, 0, 0), "r_thigh": Vector3(10, 0, -6), "r_shin": Vector3(26, 0, 0), "wing": Vector3(0, 0, 22)}}
 var j := {}
 var mats: Array = []
-var _a := {}
-var _b := {}
-var _t := 1.0
-var _d := .001
-var phase := 0.0          # 走路相位
-var walk := 0.0           # 0 站、1 跑
-var hot := {}             # 著火的部位：關節 → 強度
+var ang := {}                  # 目前各關節角度（度），之後的補間都從這裡出發
+var from := {}
+var to := {}
+var bt := 1.0
+var bd := .001
+var speed := 0.0               # > 0：用步態跑
+var gait_f := 0.0
+var idle_t := 0.0
+var mv := {}                   # 播放中的招式
+var mt := 0.0
+var hold := -1.0               # 招式停在這個時刻（等 QTE）
+var hold_t := 0.0
+var plant := {}                # 踩定的腳：名稱 → [前掌世界座標, 起始時刻]
+var tips := {}                 # 上一幀四肢末端（算噴口方向）
+var tv := {}
+var base_y := 0.0
+static var _full := {}
 
 static func make(w: RiftWorld, lod := 0) -> RiftSam:
 	var s := RiftSam.new()
@@ -45,92 +81,261 @@ func _build(w: RiftWorld, lod: int) -> void:
 	var m := w.prop_mat(0.0)
 	m.set_shader_parameter("fixed_i", Vector4(.05, randf(), 0, 0))
 	mats = [m]
+	var pv := Node3D.new()
+	add_child(pv)
+	j["root"] = pv
 	var mk := func(nm: String, mesh: String, par: Node3D, at: Vector3, flip: bool) -> void:
 		var n := Node3D.new()
 		n.position = at
 		par.add_child(n)
-		var mi := MeshInstance3D.new()
-		mi.mesh = w.models[mesh][mini(lod, w.models[mesh].size() - 1)]
-		mi.material_override = m
-		if flip:
-			mi.scale.x = -1.0
-		n.add_child(mi)
+		if not w.models.is_empty():
+			var mi := MeshInstance3D.new()
+			mi.mesh = w.models[mesh][mini(lod, w.models[mesh].size() - 1)]
+			mi.material_override = m
+			if flip:
+				mi.scale.x = -1.0
+			n.add_child(mi)
 		j[nm] = n
-	var pv := Node3D.new()
-	add_child(pv)
-	j["root"] = pv
 	mk.call("hip", "s_hip", pv, REST["hip"], false)
 	mk.call("torso", "s_torso", j["hip"], REST["torso"], false)
 	mk.call("head", "s_head", j["torso"], REST["head"], false)
 	for q in [["l_", 1.0], ["r_", -1.0]]:
 		var sx := Vector3(q[1], 1, 1)
-		mk.call(q[0] + "wing", "s_wing", j["torso"], REST["wing"] * sx, q[1] < 0)
-		mk.call(q[0] + "uarm", "s_uarm", j["torso"], REST["uarm"] * sx, q[1] < 0)
-		mk.call(q[0] + "farm", "s_farm", j[q[0] + "uarm"], REST["farm"], q[1] < 0)
-		mk.call(q[0] + "thigh", "s_thigh", j["hip"], REST["thigh"] * sx, q[1] < 0)
-		mk.call(q[0] + "shin", "s_shin", j[q[0] + "thigh"], REST["shin"], q[1] < 0)
-	_a = POSE["idle"]
-	_b = POSE["idle"]
-	_apply(1.0)
+		var f: bool = q[1] < 0
+		for c in [["wing", "torso"], ["uarm", "torso"], ["farm", q[0] + "uarm"], ["hand", q[0] + "farm"], ["thigh", "hip"], ["shin", q[0] + "thigh"], ["foot", q[0] + "shin"]]:
+			mk.call(q[0] + c[0], "s_" + c[0], j[c[1]], (REST[c[0]] as Vector3) * sx, f)
+	to = full("idle")
+	from = to
+	_apply(to.duplicate(), 0.0)
 
-func pose(p: String, dur := .18) -> void:   # 從目前姿勢補間過去
-	_a = _now()
-	_b = POSE[p]
-	_t = 0.0
-	_d = maxf(dur, .001)
-	if dur <= .001:
-		_t = 1.0
-	_apply(_ease())
-
-func _ease() -> float:
-	var k := clampf(_t, 0.0, 1.0)
-	return 1.0 - pow(1.0 - k, 3.0)
-
-func _pv(d: Dictionary, k: String) -> Vector3:
-	return d.get(k, Vector3.ZERO)
-
-func _now() -> Dictionary:
+# 補齊姿勢：腳掌自動放平或下壓；踩地的姿勢把骨盆高度調到腳底剛好貼地
+const AIR := ["fly", "fly_punch", "hover", "dead", "slam_up", "chamber", "flykick", "sidekick", "knee", "axe_up", "tuck", "flip_kick", "hammer_up", "kick_wind", "kick", "upper"]
+static func full(p: String) -> Dictionary:
+	if _full.has(p):
+		return _full[p]
 	var o := {}
-	var k := _ease()
-	for n in ["hip", "torso", "head", "l_uarm", "r_uarm", "l_farm", "r_farm", "l_thigh", "r_thigh", "l_shin", "r_shin", "drop", "lie", "turn", "wing"]:
-		o[n] = _pv(_a, n).lerp(_pv(_b, n), k)
+	for n in JN:
+		o[n] = (POSE[p] as Dictionary).get(n, Vector3.ZERO)
+	for s in ["l_", "r_"]:
+		if not (POSE[p] as Dictionary).has(s + "foot"):
+			var x: float = -((o[s + "thigh"] as Vector3).x + (o[s + "shin"] as Vector3).x)
+			o[s + "foot"] = Vector3(clampf(x, -36, 50) if not p in AIR else 34.0, 0, 0)
+	if not p in AIR:
+		var lo := 9.0
+		var hb := _e(o["hip"])
+		for s in [["l_", 1.0], ["r_", -1.0]]:
+			var a := hb * (Vector3(.12 * s[1], -.03, 0) + _e(o[s[0] + "thigh"]) * (Vector3(0, -.4, 0) + _e(o[s[0] + "shin"]) * (Vector3(0, -.585, 0))))
+			var fb := hb * _e(o[s[0] + "thigh"]) * _e(o[s[0] + "shin"]) * _e(o[s[0] + "foot"])
+			for q in [Vector3(0, -.105, .13), Vector3(0, -.105, -.06)]:
+				lo = minf(lo, 1.12 + (a + fb * q).y)
+		o["drop"] = Vector3((o["drop"] as Vector3).x, -lo, (o["drop"] as Vector3).z)
+	_full[p] = o
+	return o
+static func _e(d: Vector3) -> Basis:
+	return Basis.from_euler(d * (PI / 180.0))
+
+func pose(p: String, dur := .18) -> void:
+	mv = {}
+	from = ang.duplicate() if not ang.is_empty() else full(p)
+	to = full(p)
+	bd = maxf(dur, .001)
+	bt = 1.0 if dur <= .001 else 0.0
+	plant.clear()
+	if bt >= 1.0:
+		_apply(to.duplicate(), 0.0)
+
+# ───────────── 招式時間軸：保形三次插值（不過衝），子關節依 LAG 延後，形成由骨盆到拳頭的鞭打 ─────────────
+func play(m: Dictionary) -> void:
+	mv = m
+	mt = 0.0
+	hold = float(m.get("w", -1.0))
+	hold_t = 0.0
+	from = ang.duplicate()
+	plant.clear()
+func release() -> void:
+	hold = -1.0
+func playing() -> bool:
+	return not mv.is_empty() and mt < float(mv["end"])
+
+static func _curve(k: Array, t: float) -> Vector3:   # k：[[時刻, Vector3], …]
+	var n := k.size()
+	if t <= float(k[0][0]):
+		return k[0][1]
+	if t >= float(k[n - 1][0]):
+		return k[n - 1][1]
+	var i := 0
+	while float(k[i + 1][0]) < t:
+		i += 1
+	var h := float(k[i + 1][0]) - float(k[i][0])
+	var u := (t - float(k[i][0])) / h
+	var a: Vector3 = k[i][1]
+	var b: Vector3 = k[i + 1][1]
+	var d := (b - a) / h
+	var m0 := _slope(k, i, d)
+	var m1 := _slope(k, i + 1, d)
+	var u2 := u * u
+	var u3 := u2 * u
+	return a * (2 * u3 - 3 * u2 + 1) + m0 * (h * (u3 - 2 * u2 + u)) + b * (3 * u2 - 2 * u3) + m1 * (h * (u3 - u2))
+static func _slope(k: Array, i: int, _d: Vector3) -> Vector3:   # Fritsch–Carlson：反向就歸零
+	if i == 0 or i == k.size() - 1:
+		return Vector3.ZERO
+	var h0 := float(k[i][0]) - float(k[i - 1][0])
+	var h1 := float(k[i + 1][0]) - float(k[i][0])
+	var a := ((k[i][1] as Vector3) - (k[i - 1][1] as Vector3)) / h0
+	var b := ((k[i + 1][1] as Vector3) - (k[i][1] as Vector3)) / h1
+	var o := Vector3.ZERO
+	for c in range(3):
+		if a[c] * b[c] > 0.0:
+			var w1 := 2 * h1 + h0
+			var w2 := h1 + 2 * h0
+			o[c] = (w1 + w2) / (w1 / a[c] + w2 / b[c])
 	return o
 
+static func _lag(n: String) -> float:
+	return float(LAG.get(n.trim_prefix("l_").trim_prefix("r_"), 0.0))
+
+func _sample(t: float) -> Dictionary:
+	if not mv.has("_c") or int(mv["_f"]) != from.hash():   # 每個關節一條曲線；第一格＝目前姿勢
+		var c := {}
+		for n in JN:
+			var k: Array = [[0.0, from.get(n, Vector3.ZERO)]]
+			for q in mv["k"]:
+				if float(q[0]) > .001:
+					k.append([float(q[0]), full(q[1])[n]])
+			if n == "turn" and mv.has("turn"):
+				k = [[0.0, _wrap(from.get(n, Vector3.ZERO))]] + (mv["turn"] as Array).map(func(q: Array) -> Array: return [q[0], Vector3(0, q[1], 0)])
+			if n == "lie" and mv.has("lie"):
+				k = [[0.0, _wrap(from.get(n, Vector3.ZERO))]] + (mv["lie"] as Array).map(func(q: Array) -> Array: return [q[0], Vector3(q[1], 0, q[2])])
+			if n == "drop" and mv.has("up"):
+				for q in k:
+					q[1] = Vector3((q[1] as Vector3).x, (q[1] as Vector3).y, 0)
+			c[n] = k
+		c["_r"] = [[0.0, Vector3(float(mv.get("r0", -.3)), 0, 0)]] + (mv["root"] as Array).map(func(q: Array) -> Array: return [q[0], Vector3(q[1], q[2], q[3])])
+		mv = mv.duplicate()
+		mv["_c"] = c
+		mv["_f"] = from.hash()
+	var o := {}
+	var c2: Dictionary = mv["_c"]
+	for n in JN:
+		o[n] = _curve(c2[n], maxf(0.0, t - _lag(n)))
+	return o
+static func _wrap(v: Vector3) -> Vector3:
+	return Vector3(wrapf(v.x, -180, 180), wrapf(v.y, -180, 180), wrapf(v.z, -180, 180))
+func root_at() -> Vector3:   # 招式的位移：x＝前進、y＝側移、z＝離地
+	return _curve(mv["_c"]["_r"], mt) if mv.has("_c") else Vector3.ZERO
+
 func step(dt: float) -> void:
-	_t = minf(1.0, _t + dt / _d)
-	phase += dt * (3.0 + 8.5 * walk)
-	_apply(_ease())
+	idle_t += dt
+	var P := {}
+	if not mv.is_empty():
+		var n := mt + dt
+		if hold >= 0.0 and n > hold:   # 蓄勢：停在預備姿勢，推進器怠速抖動
+			n = hold
+			hold_t += dt
+		mt = n
+		P = _sample(mt)
+		if hold >= 0.0 and hold_t > 0.0:
+			var a := minf(1.0, hold_t * 6.0)
+			P["torso"] += Vector3(sin(idle_t * 5.0) * 1.0, sin(idle_t * 3.1) * 1.4, 0) * a
+			for q in ["l_farm", "r_farm", "l_hand", "r_hand"]:
+				P[q] += Vector3(sin(idle_t * 47.0 + q.hash() % 7) * .8, 0, 0) * a
+		if mt >= float(mv["end"]) and hold < 0.0:
+			from = ang.duplicate()
+			from["lie"] = _wrap(from["lie"])
+			from["turn"] = _wrap(from["turn"])
+			to = full(str(mv.get("out", "guard")))
+			bt = 0.0
+			bd = .22
+			mv = {}
+	else:
+		bt = minf(1.0, bt + dt / bd)
+		var k := bt * bt * (3.0 - 2.0 * bt)
+		for n in JN:
+			P[n] = (from.get(n, Vector3.ZERO) as Vector3).lerp(to[n], k)
+		P["torso"] += Vector3(sin(idle_t * 1.8) * 1.1, 0, 0)
+		if speed > .05 and core != null:
+			var g: PackedFloat32Array = core.gait(maxf(speed, .6), gait_f)
+			gait_f = fposmod(gait_f + dt * speed / g[57 + 4], 1.0)
+			var w := clampf(speed / 1.2, 0, 1)
+			for i in range(JN.size()):
+				P[JN[i]] = (P[JN[i]] as Vector3).lerp(Vector3(g[i * 3], g[i * 3 + 1], g[i * 3 + 2]), w)
+	_apply(P, dt)
 
-func _apply(k: float) -> void:
-	for n in j:
-		var e: Vector3
-		if n == "root":
+func _apply(P: Dictionary, dt: float) -> void:
+	for n in JN:
+		if n in ["drop", "lie", "turn", "wing"]:
 			continue
-		if (n as String).ends_with("wing"):
-			var w := _pv(_a, "wing").lerp(_pv(_b, "wing"), k)
-			e = Vector3(w.x, 0, w.z if n == "l_wing" else -w.z)
+		var l: Array = LIMIT[(n as String).trim_prefix("l_").trim_prefix("r_")]
+		var a: Vector3 = l[0]
+		var b: Vector3 = l[1]
+		var v: Vector3 = P[n]
+		if (n as String).begins_with("r_"):   # 右側的外展是 −z
+			v = Vector3(clampf(v.x, a.x, b.x), clampf(v.y, -b.y, -a.y), clampf(v.z, -b.z, -a.z))
 		else:
-			e = _pv(_a, n).lerp(_pv(_b, n), k)
-		if walk > .01:
-			var s := sin(phase + (PI if (n as String).begins_with("r_") else 0.0))
-			if (n as String).ends_with("thigh"):
-				e.x = lerpf(e.x, -s * 44.0 - 8.0, walk)
-			elif (n as String).ends_with("shin"):
-				e.x = lerpf(e.x, 34.0 + 34.0 * sin(phase + (PI if (n as String).begins_with("r_") else 0.0) + 1.9), walk)
-			elif n == "torso":
-				e.x += 9.0 * walk
-		else:
-			if n == "torso":
-				e.x += sin(phase * .55) * 1.2
-		(j[n] as Node3D).rotation_degrees = e
-	var d := _pv(_a, "drop").lerp(_pv(_b, "drop"), k)
-	var l := _pv(_a, "lie").lerp(_pv(_b, "lie"), k)
-	var t := _pv(_a, "turn").lerp(_pv(_b, "turn"), k)
-	(j["root"] as Node3D).position = d + Vector3(0, absf(sin(phase)) * .05 * walk, 0)
-	(j["root"] as Node3D).rotation_degrees = Vector3(l.x, t.y, l.z)
+			v = v.clamp(a, b)
+		P[n] = v
+		(j[n] as Node3D).rotation_degrees = v
+	var w: Vector3 = P["wing"]
+	(j["l_wing"] as Node3D).rotation_degrees = w
+	(j["r_wing"] as Node3D).rotation_degrees = Vector3(w.x, 0, -w.z)
+	var r := j["root"] as Node3D
+	var piv := Vector3(0, 1.12, 0)   # 翻滾、旋身繞著骨盆轉
+	var b2 := Basis.from_euler(Vector3((P["lie"] as Vector3).x, (P["turn"] as Vector3).y, (P["lie"] as Vector3).z) * (PI / 180.0))
+	var flat := absf((P["lie"] as Vector3).x) < .5
+	r.transform = Transform3D(b2, (P["drop"] as Vector3) + (Vector3.ZERO if flat else piv - b2 * piv))
+	ang = P
+	_plant()
+	if dt > 0.0:
+		for n in ["l_farm", "r_farm", "l_shin", "r_shin"]:
+			var q := tip(n)
+			tv[n] = (q - (tips.get(n, q) as Vector3)) / dt
+			tips[n] = q
 
-func tip(n: String) -> Vector3:   # 拳頭／腳尖的世界座標
-	var o := Vector3(0, -.34, .01) if n.ends_with("farm") else Vector3(0, -.64, .08) if n.ends_with("shin") else Vector3.ZERO
+func ball(s: String) -> Vector3:
+	return (j[s + "foot"] as Node3D).global_transform * Vector3(0, -.105, .13)
+# 腳掌踩定：招式表寫明哪段時間哪隻腳不准滑，骨盆再怎麼動都用 IK 把腳留在原地
+func _plant() -> void:
+	if mv.is_empty() or not mv.has("plant"):
+		plant.clear()
+		return
+	for q in mv["plant"]:
+		var s: String = q[0]
+		if mt < float(q[1]) or mt > float(q[2]):
+			plant.erase(s)
+			continue
+		if not plant.has(s):
+			var b := ball(s)
+			b.y = global_position.y
+			plant[s] = [b, mt]
+		var k := smoothstep(0.0, .05, mt - float(plant[s][1])) if float(q[1]) > 0.0 else 1.0
+		k *= 1.0 - smoothstep(float(q[2]) - .06, float(q[2]), mt)
+		_leg_ik(s, ball(s).lerp(plant[s][0], k))
+func _leg_ik(s: String, b: Vector3) -> void:
+	var hp := j["hip"] as Node3D
+	var th := j[s + "thigh"] as Node3D
+	var sh := j[s + "shin"] as Node3D
+	var ft := j[s + "foot"] as Node3D
+	var fb := ft.global_transform.basis
+	var d := hp.global_transform.basis.inverse() * (b - fb * Vector3(0, -.105, .13) - th.global_position)
+	var L := clampf(d.length(), .25, .983)
+	var kn := PI - acos(clampf((.16 + .342225 - L * L) / (2 * .4 * .585), -1, 1))
+	var wy := -(.4 + .585 * cos(kn))
+	var wz := -.585 * sin(kn)
+	var z := asin(clampf(d.x / -wy, -.95, .95))
+	th.rotation = Vector3(wrapf(atan2(d.z, d.y) - atan2(wz, wy * cos(z)), -PI, PI), 0, z)
+	sh.rotation = Vector3(kn, 0, 0)
+	ft.rotation = (sh.global_transform.basis.inverse() * fb).get_euler()
+
+func tip(n: String) -> Vector3:   # 拳頭／腳跟的世界座標
+	var o := Vector3(0, -.33, .0) if n.ends_with("farm") else Vector3(0, -.64, .02) if n.ends_with("shin") else Vector3.ZERO
+	return (j[n] as Node3D).global_transform * o
+func nozzle(n: String) -> Vector3:   # 噴口：手肘後、小腿後、背、肩
+	match n:
+		"back":
+			return (j["torso"] as Node3D).global_transform * Vector3(0, .30, -.18)
+		"l_wing", "r_wing":
+			return (j[n] as Node3D).global_transform * Vector3(0, .02, -.10)
+	var o := Vector3(.0, .06, -.05) if n.ends_with("farm") else Vector3(0, -.14, -.10)
 	return (j[n] as Node3D).global_transform * o
 
 func set_power(over: float, glow := 0.0) -> void:
@@ -157,7 +362,7 @@ func final_form(w: RiftWorld) -> void:
 	var cm := ShaderMaterial.new()
 	cm.shader = load("res://shaders/rift_cape.gdshader")
 	capes.append(cm)
-	for q in [["head", "s_crown", m, false], ["head", "tail", cm, false], ["l_wing", "cape", cm, false], ["r_wing", "cape", cm, true], ["l_farm", "blade_sword", m, false], ["r_farm", "blade_sword", m, true]]:
+	for q in [["head", "s_crown", m, false], ["head", "tail", cm, false], ["l_wing", "cape", cm, false], ["r_wing", "cape", cm, true], ["l_hand", "blade_sword", m, false], ["r_hand", "blade_sword", m, true]]:
 		var mi := MeshInstance3D.new()
 		mi.mesh = w.models[q[1]][0]
 		mi.material_override = q[2]
@@ -165,7 +370,7 @@ func final_form(w: RiftWorld) -> void:
 			mi.scale.x = -1
 		if q[1] == "blade_sword":
 			mi.scale = Vector3.ONE
-			mi.position = Vector3(0, -.335, .01)
+			mi.position = Vector3(0, -.105, .01)
 			mi.rotation_degrees = Vector3(12, 0, 0)
 		if q[1] == "cape":
 			mi.position = Vector3(0, .04, -.05)

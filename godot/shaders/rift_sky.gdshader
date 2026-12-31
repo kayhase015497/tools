@@ -3,6 +3,7 @@ shader_type sky;
 uniform float gap = 0.35;
 uniform float glow = 1.0;
 uniform float burn = 0.0;
+uniform float space = 0.0;   // 結局：外太空
 uniform vec3 king_dir = vec3(0.0, 0.16, -1.0);
 float h2(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
@@ -23,5 +24,6 @@ void sky() {
 	}
 	col = mix(col, col * 0.4 + vec3(1.0, 0.36, 0.10) * (0.35 + 1.5 * b) * (0.35 + hz), burn);
 	if (d.y < 0.0) col = vec3(0.05, 0.018, 0.016) + vec3(0.30, 0.055, 0.035) * k1 * glow;
+	if (space > 0.5) { vec2 u = vec2(atan(d.x, d.z) * 3.0, d.y * 3.0); vec2 c = floor(u * 60.0); float r = h2(c); col = vec3(0.004, 0.003, 0.007) + vec3(0.05, 0.012, 0.022) * fb(u * 0.6 + 3.0) * fb(u * 1.4); col += mix(vec3(1.0, 0.8, 0.7), vec3(0.7, 0.85, 1.0), fract(r * 77.0)) * step(0.975, r) * exp(-length(fract(u * 60.0) - 0.5) * 8.0) * (0.4 + 2.0 * fract(r * 31.0)); }
 	COLOR = col;
 }

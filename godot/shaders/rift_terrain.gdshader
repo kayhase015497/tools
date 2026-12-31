@@ -24,5 +24,5 @@ void fragment() {
 	// 裂縫深處的火光、岩縫裡沒熄的餘燼
 	float dep = smoothstep(0.35, 1.0, m.g), fl = rfbm(vec2(q.x * 0.23 + q.y * 0.11, v_w.y * 0.4 - TIME * 0.35)); vec3 hot = mix(vec3(1.0, 0.09, 0.02), vec3(1.0, 0.34, 0.07), fl);
 	float vein = smoothstep(0.016, 0.0, abs(rn(q * 0.42 + 4.0) - 0.5)) * smoothstep(0.35, 0.7, rn(q * 1.3)) * smoothstep(0.58, 0.8, rfbm(q * 0.052 + 9.0)) * w.y; float pulse = 0.75 + 0.25 * sin(TIME * 0.9 + q.x * 0.06 + q.y * 0.04);
-	EMISSION = hot * (dep * dep * (0.35 + 1.5 * fl) * 2.2 + vein * (0.35 + ignite * 3.0) * (1.0 - h) * pulse) + hot * ignite * smoothstep(0.62, 0.30, h) * w.y * (0.4 + fl) * 1.3;
+	EMISSION = hot * (dep * dep * (0.25 + 1.5 * fl * fl) * 1.5 + vein * (0.35 + ignite * 3.0) * (1.0 - h) * pulse) + hot * ignite * smoothstep(0.62, 0.30, h) * w.y * (0.4 + fl) * 1.3;
 }

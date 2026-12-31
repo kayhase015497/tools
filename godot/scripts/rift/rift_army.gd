@@ -1,9 +1,8 @@
 class_name RiftArmy
 extends Node3D
-## 鐵騎部隊：行為與姿勢都在 C++（rift.hpp 的 army_*），這裡只把 13 個關節的批次交給 MultiMesh
-const PART := ["s_hip", "s_torso", "s_head", "s_wing", "s_wing", "s_uarm", "s_uarm", "s_farm", "s_farm", "s_thigh", "s_thigh", "s_shin", "s_shin"]
+## 鐵騎部隊：行為與姿勢都在 C++（rift.hpp 的 army_*），這裡只把 17 個關節的批次交給 MultiMesh
+const PART := ["s_hip", "s_torso", "s_head", "s_wing", "s_wing", "s_uarm", "s_uarm", "s_farm", "s_farm", "s_hand", "s_hand", "s_thigh", "s_thigh", "s_shin", "s_shin", "s_foot", "s_foot"]
 const POSES := ["idle", "aim", "r_wind", "r_punch", "l_hook", "kick_wind", "kick", "dead", "kneel", "hover", "upper"]
-const JN := ["hip", "torso", "head", "l_uarm", "r_uarm", "l_farm", "r_farm", "l_thigh", "r_thigh", "l_shin", "r_shin", "drop", "lie", "turn", "wing"]
 const CAP := 160
 var mms: Array = []
 var mat: ShaderMaterial
@@ -31,9 +30,9 @@ func setup(w: RiftWorld, core) -> void:
 	mat = w.prop_mat()
 	mat.set_shader_parameter("glow_k", 4.0)
 	for g in range(2):
-		for q in range(13):
+		for q in range(17):
 			var me: ArrayMesh = w.models[PART[q]][g + 1]
-			if q in [4, 6, 8, 10, 12]:
+			if q >= 4 and q % 2 == 0:
 				me = flip(me)
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -51,8 +50,8 @@ func setup(w: RiftWorld, core) -> void:
 			mms.append(mm)
 	var P := PackedFloat32Array()
 	for p in POSES:
-		var d: Dictionary = RiftSam.POSE[p]
-		for j in JN:
+		var d: Dictionary = RiftSam.full(p)
+		for j in RiftSam.JN:
 			var v: Vector3 = d.get(j, Vector3.ZERO)
 			P.append_array([v.x, v.y, v.z])
 	core.army_setup(P)
@@ -61,9 +60,9 @@ func draw(core, cam: Vector3, pl: PackedFloat32Array) -> void:
 	var r: Array = core.army_draw(cam, pl, CAP, 26.0)
 	if r.is_empty():
 		return
-	var c: PackedInt32Array = r[26]
-	for i in range(26):
-		var n: int = c[int(i / 13.0)]
+	var c: PackedInt32Array = r[34]
+	for i in range(34):
+		var n: int = c[int(i / 17.0)]
 		(mms[i] as MultiMesh).visible_instance_count = n
 		if n > 0:
 			(mms[i] as MultiMesh).buffer = r[i]

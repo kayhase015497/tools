@@ -18,6 +18,7 @@ var detail: Texture2D
 var bug_mat: ShaderMaterial
 var bugs := {}
 var quality := 1
+var mask: Image
 var fogs: Array = []
 
 static func _img(p: String) -> Image:
@@ -51,6 +52,9 @@ func height(x: float, z: float) -> float:
 	var k := j * W + i
 	return lerpf(lerpf(hf[k], hf[k + 1], f), lerpf(hf[k + W], hf[k + W + 1], f), g)
 
+func lava(x: float, z: float) -> bool:   # 裂縫底
+	return mask.get_pixel(clampi(int(x - X0), 0, W - 1), clampi(int(z - Z0), 0, L - 1)).g > .72
+
 func normal(x: float, z: float, e := 1.0) -> Vector3:
 	return Vector3(height(x - e, z) - height(x + e, z), 2.0 * e, height(x, z - e) - height(x, z + e)).normalized()
 
@@ -81,6 +85,7 @@ func _terrain() -> void:
 	var im := Image.create_from_data(W, L, false, Image.FORMAT_RF, hf.to_byte_array())
 	terrain.set_shader_parameter("height_tex", ImageTexture.create_from_image(im))
 	var mk := _img("res://data/rift/mask.dat")
+	mask = mk.duplicate()
 	mk.generate_mipmaps()
 	terrain.set_shader_parameter("mask_tex", ImageTexture.create_from_image(mk))
 	terrain.set_shader_parameter("detail_tex", detail)
@@ -167,7 +172,7 @@ func _props() -> void:
 			C[g].append(Color(randf(), float(kd), 0, 9.0))   # 狀態 9＝屍體：不發光、不動
 		else:
 			seed(int(q[1]))
-			for n in ["s_torso", "s_wing", "s_farm", "s_thigh", "s_shin", "s_head", "s_wing"]:
+			for n in ["s_torso", "s_wing", "s_farm", "s_thigh", "s_shin", "s_head", "s_wing", "s_hip", "s_uarm"]:
 				if randf() < .3:
 					continue
 				var a := randf() * TAU
@@ -195,7 +200,7 @@ func _light() -> void:
 	env.sky = s
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(.52, .42, .44)
-	env.ambient_light_energy = .62
+	env.ambient_light_energy = .85
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.1
@@ -205,7 +210,7 @@ func _light() -> void:
 	env.glow_hdr_threshold = 1.1
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	env.fog_light_color = Color(.105, .046, .043)
+	env.fog_light_color = Color(.150, .062, .058)
 	env.fog_light_energy = 1.0
 	env.fog_density = .0062
 	env.fog_sun_scatter = .06
