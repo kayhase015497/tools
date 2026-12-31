@@ -8,7 +8,7 @@
 """
 import argparse, json, os, subprocess, sys, tempfile, time, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from radio_lines import LINES, CTRL, CAST, CONTROL, MANNER, MANNERS, SWARM, SWARM_CAST
+from radio_lines import LINES, CTRL, CAST, CONTROL, MANNER, MANNERS, SWARM, SWARM_CAST, JA_SAY, SWARM_TONE
 LANGS = {'en': 'English', 'zh': 'Chinese', 'ja': 'Japanese', 'ko': 'Korean'}; SR = 24000; CUT = 8.6
 
 
@@ -20,8 +20,13 @@ def jobs(lang):
     for f, C in SWARM.items():   # 蟲群任務：sw_<陣營>_<類別><句序>_<聲線>
         for c, L in C.items():
             for n, t in enumerate(L):
-                for v, who in enumerate(SWARM_CAST[f]): yield f'sw_{f}_{c}{n}_{v}', t[i], f'{who}, on a cockpit radio in the middle of a desperate space battle against an endless insect swarm. {t[4]} {MANNER}'
+                for v, who in enumerate(SWARM_CAST[f]): yield f'sw_{f}_{c}{n}_{v}', t[i], f'{who}, on a cockpit radio in the middle of a desperate space battle against an endless insect swarm. {t[4]} {SWARM_TONE[lang]} {MANNER}'
     for k, t in CTRL.items(): yield 'ctrl_' + k, t[i], f'{CONTROL}. {t[4]}'
+
+
+def kana(t):
+    for k in sorted(JA_SAY, key=len, reverse=True): t = t.replace(k, JA_SAY[k])
+    return t
 
 
 def say(a):
@@ -33,7 +38,7 @@ def say(a):
         for n, t, ins in jobs(l):
             p = f'{a.raw}/{l}/{n}.wav'
             if (a.only and not n.startswith(a.only)) or (redo is not None and f'{l}/{n}' not in redo) or (redo is None and os.path.exists(p)): continue
-            todo.append((len(C.convert(t)) * (1 if l == 'en' else 3) + (200 if n.startswith('final') else 0), p, C.convert(t) if l == 'zh' else t, LANGS[l], ins))
+            s = C.convert(t) if l == 'zh' else kana(t) if l == 'ja' and n.startswith('sw_') else t; todo.append((len(t) * (1 if l == 'en' else 3) + (200 if n.startswith('final') else 0), p, s, LANGS[l], ins))
     todo.sort(key=lambda x: (x[3], x[0])); t0 = time.time(); B = 8
     for i in range(0, len(todo), B):
         b = todo[i:i + B]; torch.manual_seed(zlib.crc32(b[0][1].encode()) + int(a.seed)); w, sr = m.generate_voice_design(text=[x[2] for x in b], language=[x[3] for x in b], instruct=[x[4] for x in b], max_new_tokens=210 if any('/sw_' in x[1] for x in b) else 115)
