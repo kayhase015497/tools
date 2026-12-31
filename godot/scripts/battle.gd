@@ -6,7 +6,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 104   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 105   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -369,9 +369,12 @@ func _ready() -> void:
 		if a_.begins_with("--timescale="): Engine.time_scale = float(a_.substr(12))
 	# 測試用：--auto-start=script|free 跳過選單；--lang=xx；--t0=秒 從劇本時間 t0 開始
 	var args := OS.get_cmdline_user_args()
-	for a_ in args:
+	for a_ in args:   # 要在 --auto-start 之前全部讀完，不管參數順序（build 105 前順序反了會用到舊的艦隊規模）
 		if a_.begins_with("--fleet="):
 			opt["fleet_scale"] = int(a_.substr(8))
+		if a_.begins_with("--preset="):
+			opt["preset"] = int(a_.substr(9))
+	for a_ in args:
 		if a_.begins_with("--auto-start="):
 			ui.menu.visible = false
 			var l_ := "en"
@@ -2602,7 +2605,9 @@ func _init_world() -> void:
 	var S := fsc()
 	mk_ring("hss", 8200.0, 0.0, 0.05)
 	mk_ring("xzd", 8900.0, 0.4, -0.06)
-	moon_ship = mk_ring("moon", 14000.0, -0.95, 0.08)   # Build 40：整個戰場只有一顆星球級母艦（原本三顆小月球合併）
+	moon_ship = null
+	if game_mode != "swarm":   # 蟲群關卡不放螺絲星（使用者 2026-12-31 指定）
+		moon_ship = mk_ring("moon", 14000.0, -0.95, 0.08)   # Build 40：整個戰場只有一顆星球級母艦（原本三顆小月球合併）
 	for i in range(14 * S):
 		mk_ring("ipc" if i % 2 == 1 else "cruis", rr(5800, 8400), -SIDE_AZ + (i + 0.5) * (2.0 * SIDE_AZ / (14.0 * S)) + rr(-0.1, 0.1), rr(-0.7, 0.7))
 	for i in range(24 * S):
@@ -4773,7 +4778,7 @@ func _king_arrive() -> void:   # 登場：巨大虛空裂口、逆光剪影、�
 		if swarm == null or result != "":
 			return
 		king = mk_ship("king", q, 0.0)
-		king.hp_max *= enemy_hp * swarm.t_king
+		king.hp_max *= enemy_hp * swarm.t_king * float(swarm.K_SC[fsc() - 1])
 		king.hp = king.hp_max
 		swarm.king_begin(king)
 		for i in range(4):

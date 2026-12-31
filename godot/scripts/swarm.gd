@@ -90,7 +90,7 @@ static func material() -> ShaderMaterial:
 # ───────────── 戰場上的蟲群 ─────────────
 const NAMES := ["Juvenile Sting", "Lesser Sting", "Gnaw Sting", "True Sting", "True Sting (Complete)"]
 const KINDS := ["frig", "cruis", "ipc", "cap", "hss", "xzd", "moon", "awacs", "fgt", "ifgt", "king"]   # 與 battle.gd 的 _core_fix 共用順序
-const CAPS := [40, 40, 60, 260, 200, 420, 16000]   # 各組容量：近（幼次、蝕、真）、中（同）、遠
+const CAPS := [40, 40, 60, 260, 200, 420, 32000]   # 各組容量：近（幼次、蝕、真）、中（同）、遠
 var b                       # battle
 var mms: Array = []
 var refs := {}              # 蟲編號 → 當作目標用的 BShip 替身
@@ -104,15 +104,24 @@ var lod := Vector2(170, 760)
 var cap := 5000
 # 平衡參數（tools-src/godot/perf/swarm_war.gd 可用環境變數覆寫來試）
 var t_n := 3.6        # 每波數量（build 104 加倍）
+var t_breed := 10.0   # 真蟄蟲每幾秒分裂一次（使用者 2026-12-31 指定 10 秒）
+var t_soft := .65      # 自然分裂到上限的這個比例就暫停；王蟲翻倍與增援可以超過
+var t_c1 := .35       # 各艦隊規模的數量上限（4x＝1）
+var t_c2 := .55
+var t_c3 := .8
+var t_kb := 45.0      # 王蟲每幾秒繁殖一次：場上活著的蟲直接翻倍（使用者指定）
+var soft := 8000
+const D_SC := [.64, .72, .84, 1.05]   # 各艦隊規模的蟲傷害（1x～4x）
+const K_SC := [.55, .8, 1.0, 1.15]    # 各艦隊規模的王蟲血量
 var t_grow := 150.0    # 每一波多幾隻（再乘 t_n 與艦隊規模）
 var t_beam := 16       # 旗艦主砲一道光束最多打穿幾隻
 var t_bug := 0.85      # 大艦挑目標時選蟲（不選王蟲）的機率
-var t_king := 7.0     # 王蟲血量倍率
+var t_king := 9.0     # 王蟲血量倍率
 var t_gun := 3.5     # 艦艇快砲擊殺率
 var t_hssd := 0.7     # 對空間站的傷害倍率（damage() 會先依艦隊規模打折）
 var t_hss := 0.2     # 直撲黑塔空間站的比例
 var t_blast := 65.0   # 艦載飛彈的爆炸半徑（玩家的飛彈固定 75）
-var t_dmg := 1.4      # 蟲的傷害
+var t_dmg := 1.0      # 蟲的傷害
 var t_kami := 100.0    # 次蟄蟲撞空間站（還要乘 t_dmg 與 t_hssd）
 var t_king_dmg := 1.0 # 王蟲武器的傷害
 var us := 0           # C++ 這一步花的時間（量測用）
@@ -135,7 +144,9 @@ func setup(battle) -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 		mms.append(mm)
-	cap = [16000, 12000, 7000, 12000][clampi(int(b.opt.get("preset", 1)), 0, 3)]
+	var base: int = [32000, 24000, 12000, 24000][clampi(int(b.opt.get("preset", 1)), 0, 3)]
+	cap = int(base * float([t_c1, t_c2, t_c3, 1.0][b.fsc() - 1]))
+	soft = int(cap * t_soft)
 	var ext := PackedVector3Array()
 	var guns := PackedFloat32Array()
 	for k in KINDS:
@@ -150,10 +161,12 @@ func setup(battle) -> void:
 	if OS.has_environment("SWT"):
 		for kv in OS.get_environment("SWT").split(","):
 			set(kv.get_slice("=", 0), str_to_var(kv.get_slice("=", 1)))
-	b.core.swarm_setup(ext, guns, cap, t_dmg * b.enemy_dmg, randi() % 100000 + 1)
+	b.core.swarm_setup(ext, guns, cap, t_dmg * float(D_SC[b.fsc() - 1]) * b.enemy_dmg * 32000.0 / base, randi() % 100000 + 1)
 	b.core.swarm_set("guns", t_gun)
 	b.core.swarm_set("hss", t_hss)
-	b.core.swarm_set("kami", t_kami)
+	b.core.swarm_set("kami", t_kami * base / 32000.0)
+	b.core.swarm_set("soft", soft)
+	b.core.swarm_set("breed", t_breed)
 
 var buzz: AudioStreamPlayer
 var buzz_k := 0.0
@@ -285,7 +298,7 @@ func step(dt: float) -> void:
 		for sl in hurt:
 			var s = b.core_ships[sl]
 			if s != null and not s.dead:
-				b.damage(s, hurt[sl][0] * (t_hssd * (.7 if b.fsc() == 2 else 1.0) if s.kind == "hss" else 1.0), hurt[sl][1], null)
+				b.damage(s, hurt[sl][0] * (t_hssd if s.kind == "hss" else 1.0), hurt[sl][1], null)
 		hurt.clear()
 		stats = b.core.swarm_stats()
 
@@ -421,10 +434,13 @@ func king_step(dt: float) -> void:
 			b.sfx_play("king_hurt", king.pos, 0.0, 0.0, 5000.0)
 			jaw = 1.0
 	if breed_t <= 0.0:
-		breed_t = 120.0
-		spawn(3, king_pt(Vector3(0, -.2, -.5)), 60.0, b.basis_of(king) * Vector3(0, -40, -60), 10)
+		breed_t = t_kb
+		b.core.swarm_twice()
+		b._flash(king.pos, 1500.0, 1.2, C_KING)
+		for i in range(3):
+			(b.fxc as FxCore).emit(king.pos, king.vel, C_KING * .8, 60.0, 2.4, 0.0, 2, 1500.0 + i * 700.0, i * .25)
 		b.sfx_play("swarm_hatch", king.pos, 0.0, 0.0, 3000.0)
-		b.say("The Swarm King is breeding!", "碎星王蟲正在繁殖真蟄蟲！", true)
+		b.say("The Swarm King is breeding — the entire Swarm doubles!", "碎星王蟲繁殖——全場蟲群數量翻倍！", true)
 	if act == "" and act_t <= 0.0 and age > 5.0:
 		act = ACTS[act_i % ACTS.size()]
 		act_i += 1

@@ -46,7 +46,7 @@ function spawnFleet() {
   const S = FSC();
   mkRing('hss', 8200, 0, 0.05, { cd: 1.5 });
   mkRing('xzd', 8900, 0.4, -0.06, { cd: 2 });   // 仙舟聯盟的無畏艦：比黑塔空間站更大，停在空間站側翼
-  moonShip = mkRing('moon', MOON_AT[0], MOON_AT[1], MOON_AT[2]);
+  moonShip = SWARM.on ? null : mkRing('moon', MOON_AT[0], MOON_AT[1], MOON_AT[2]);   // 蟲群關卡不放螺絲星（使用者指定）
   for (let i = 0; i < 14 * S; i++) mkRing(i % 2 ? 'ipc' : 'cruis', rnd(5800, 8400), -SIDE_AZ + (i + 0.5) * (2 * SIDE_AZ / (14 * S)) + rnd(-0.1, 0.1), rnd(-0.7, 0.7));
   for (let i = 0; i < 24 * S; i++) mkRing('frig', rnd(5200, 9000), rnd(-SIDE_AZ, SIDE_AZ), rnd(-0.8, 0.8));
   // 戰機編隊跟著同陣營的巡洋艦：IPC 戰機跟 IPC 巡洋艦、仙舟星槎跟仙舟巡洋艦
