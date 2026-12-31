@@ -309,10 +309,11 @@ export function bakeSkyCube(renderer, size, planet) {
   return rt.texture;
 }
 export function skyMaterial(cubeTex) {
-  const uDoom = uniform(0), uTime = gameTime, c = cubeTexture(cubeTex, normalize(positionLocal));
+  const uDoom = uniform(0), uGloom = uniform(1), uTime = gameTime, c = cubeTexture(cubeTex, normalize(positionLocal));
   const m = new W.MeshBasicNodeMaterial({ side: W.BackSide, depthWrite: false, fog: false }); m.toneMapped = false;
   m.colorNode = vec4(mix(c.rgb, c.rgb.mul(vec3(1.7, 0.45, 0.55)).add(vec3(0.07, 0.0, 0.02)), uDoom), 1.0);
-  m.uniforms = { uDoom, uTime }; m.userData.cube = c; return m;
+  m.colorNode = vec4(vec4(m.colorNode).xyz.mul(uGloom), 1);   // build 102：蟲群任務的陰沉天空
+  m.uniforms = { uDoom, uTime, uGloom }; m.userData.cube = c; return m;
 }
 
 /* ───────── 護盾泡泡（六角格 + 命中漣漪） ───────── */

@@ -15,7 +15,7 @@ static func king_mat(n: String) -> StandardMaterial3D:   # 王蟲船體材質：
 		m.metallic = 0.05
 		m.roughness = 0.40
 		m.clearcoat_enabled = true
-		m.clearcoat = 0.6
+		m.clearcoat = 0.4
 	else:
 		m.roughness = 0.3
 		m.emission_enabled = true
@@ -371,7 +371,30 @@ func king_pt(l: Vector3) -> Vector3:   # 模型座標 → 世界
 	var f: Dictionary = b.fleets["king"]
 	return king.pos + b.basis_of(king) * ((l - (f["center"] as Vector3)) * float(f["sc"]) * king.k)
 
+## 天空沉下來（Build 102）：蟲群任務一開始就偏暗，王蟲登場後再壓一層，牠死了才亮回來。只動背景能量，艦隊的主光不變
+var gloom := 1.0
+var env: Environment
+func _gloom_step(dt: float) -> void:
+	if env == null:
+		for c in b.get_children():
+			if c is WorldEnvironment:
+				env = (c as WorldEnvironment).environment
+		if env == null:
+			return
+	var to := .72
+	if king != null:
+		to = 1.0 if king.dead else .52
+	elif b.void_q.size() > 0 and b.wave >= b.SWARM_KING_WAVE:
+		to = .46
+	gloom = move_toward(gloom, to, dt * .14)
+	env.background_energy_multiplier = gloom
+
+func _exit_tree() -> void:
+	if env != null:
+		env.background_energy_multiplier = 1.0
+
 func king_step(dt: float) -> void:
+	_gloom_step(dt)
 	_orb_step(dt)
 	if king == null or king.dead:
 		if not rig.is_empty():   # 死亡：大顎與膜翅隨爆炸碎散
@@ -591,4 +614,4 @@ func _king_draw() -> void:
 	var wake := clampf((b.gt - born_t - .8) / 3.0, 0.0, 1.0)   # 登場：先暗後亮
 	rig_mat.set_shader_parameter("charge", glow - (1.0 - wake) * .38)
 	for m in kmats:
-		m.set_shader_parameter("emission_energy", ((1.5 + glow * 1.5) if m.resource_name == "king_glow" else (.5 + glow * 6.0)) * (.04 + .96 * wake))
+		m.set_shader_parameter("emission_energy", ((.75 + glow * 1.9) if m.resource_name == "king_glow" else (.14 + glow * 6.0)) * (.04 + .96 * wake))
