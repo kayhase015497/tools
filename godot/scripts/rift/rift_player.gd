@@ -1,0 +1,567 @@
+class_name RiftPlayer
+extends Node3D
+## AR-26710（薩姆裝甲）第一人稱：移動、推進器、手砲、火焰格鬥
+const EYE := 1.70
+var g                                  # RiftGame
+var cam: Camera3D
+var pos := Vector3(2, 0, 236)
+var vel := Vector3.ZERO
+var yaw := 0.0                         # 0＝面向 −Z
+var pitch := 0.0
+var hp := 100.0
+var hurt_t := 9.0
+var fuel := 1.0
+var dash_t := 0.0
+var dash_cd := 0.0
+var dash_v := Vector3.ZERO
+var ground := true
+var air_t := 0.0
+var bob := 0.0
+var charge := 0.0                      # 集氣秒數
+var fire_cd := 0.0
+var rec := 0.0                         # 後座
+var melee_t := 9.0
+var melee_i := 0
+var melee_hit := true
+var melee_to := Vector3.ZERO
+var burn := 0.0                        # 焚燒量表 0～1（重擊用）
+var over := 0.0                        # 限制解除
+var shake := 0.0
+var fov_k := 0.0
+var step_d := 0.0
+var sway := Vector2.ZERO
+var slam := 0                          # 0 無 1 升空 2 下墜
+var slam_t := 0.0
+var arm_r: Node3D
+var arm_l: Node3D
+var petals: Array = []
+var mat: ShaderMaterial
+var muzzle: Node3D
+var lamp: OmniLight3D
+var shots: Array = []                  # [位置, 速度, 等級, 已飛距離, 已命中表]
+var swords: Array = []
+var grip_r: MeshInstance3D
+var buster: MeshInstance3D
+var sl_t := 9.0                        # 揮劍計時
+var sl_i := 0                          # 0 右橫斬 1 左橫斬 2 雙劍劈
+var sl_hit := true
+var heavy := false
+var kick := 0                          # 1 飛踢中
+var cast := {}                         # 測試用輸入
+
+func setup(game) -> void:
+	g = game
+	cam = Camera3D.new()
+	cam.fov = 80
+	cam.near = .04
+	cam.far = 3000
+	add_child(cam)
+	cam.make_current()
+	mat = g.world.prop_mat(0.0)
+	mat.set_shader_parameter("fixed_i", Vector4(.06, .3, 0, 0))
+	var M: Dictionary = g.world.models
+	var put := func(par: Node3D, nm: String, at := Vector3.ZERO, flip := false) -> MeshInstance3D:
+		var mi := MeshInstance3D.new()
+		mi.mesh = M[nm][0]
+		mi.material_override = mat
+		mi.position = at
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if flip:
+			mi.scale.x = -1
+		par.add_child(mi)
+		return mi
+	arm_r = Node3D.new()
+	cam.add_child(arm_r)
+	put.call(arm_r, "fp_arm")
+	buster = put.call(arm_r, "buster", Vector3(0, .002, .015))
+	muzzle = Node3D.new()
+	muzzle.position = Vector3(0, 0, .33)
+	arm_r.add_child(muzzle)
+	for i in range(4):
+		var h := Node3D.new()
+		h.rotation.z = i * PI / 2
+		arm_r.add_child(h)
+		var pt: MeshInstance3D = put.call(h, "petal", Vector3(0, .066, .20))
+		petals.append(pt)
+	arm_l = Node3D.new()
+	cam.add_child(arm_l)
+	put.call(arm_l, "fp_arm", Vector3.ZERO, true)
+	put.call(arm_l, "hand_grip")
+	for q in [[arm_l, false], [arm_r, true]]:   # 最終形態的雙劍
+		var sw: MeshInstance3D = put.call(q[0], "blade_sword", Vector3(0, -.028, .085))
+		sw.rotation.y = -PI / 2 if not q[1] else PI / 2
+		sw.visible = false
+		swords.append(sw)
+	grip_r = put.call(arm_r, "hand_grip", Vector3.ZERO, true)
+	grip_r.visible = false
+	lamp = OmniLight3D.new()
+	lamp.omni_range = 9
+	lamp.light_energy = 0
+	cam.add_child(lamp)
+	lamp.position = Vector3(.25, -.15, -1.1)
+	pos.y = g.core.ground(pos.x, pos.z)
+
+func key(a: String) -> bool:
+	if cast.has(a):
+		return bool(cast[a])
+	if not g.can_act():
+		return false
+	match a:
+		"fire":
+			return Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+		"charge":
+			return Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+		"run":
+			return Input.is_physical_key_pressed(KEY_SHIFT)
+		"jump":
+			return Input.is_physical_key_pressed(KEY_SPACE)
+	return false
+
+func look(rel: Vector2) -> void:
+	var s: float = .0022 * float(g.opt.get("mouse_sens", 1.0))
+	yaw -= rel.x * s
+	pitch = clampf(pitch - rel.y * s * (-1.0 if bool(g.opt.get("invert_y", false)) else 1.0), -1.45, 1.45)
+	sway = (sway - rel * .00045).clamp(Vector2(-.06, -.06), Vector2(.06, .06))
+
+func fwd() -> Vector3:
+	return Vector3(-sin(yaw), 0, -cos(yaw))
+func aim() -> Vector3:
+	return -cam.global_transform.basis.z
+func eye() -> Vector3:
+	return pos + Vector3(0, EYE, 0)
+
+func press(a: String) -> void:   # 單次動作
+	match a:
+		"dash":
+			if dash_cd <= 0.0:
+				var w := _wish()
+				if w.length() < .1:
+					w = fwd()
+				dash_v = w.normalized() * (40.0 if over > 0 else 31.0)
+				dash_t = .20
+				dash_cd = .35 if over > 0 else .85
+				g.sfx("rift_dash")
+				for i in range(16):
+					g.fx.emit(pos + Vector3(0, 1.0, 0) + FxCore.rdir() * .3, -dash_v * .22 + FxCore.rdir() * 2.0, g.C_FLAME * 1.4, .22, .35, 3.0)
+		"melee":
+			if over > 0.0:   # 最終形態：飛踢，落地爆炸
+				if kick == 0 and slam == 0:
+					kick = 1
+					air_t = 0.0
+					ground = false
+					vel = aim() * 34.0 + Vector3(0, 7.0, 0)
+					g.sfx("rift_dash")
+				return
+			if melee_t < .34 or slam > 0:
+				return
+			if g.duel_try():
+				return
+			melee_t = 0.0
+			melee_i = (melee_i + 1) % 3
+			melee_hit = false
+			charge = 0.0
+			var t: Vector3 = g.near_front(13.0)
+			melee_to = t
+			if t != Vector3.ZERO:   # 突進：貼上去再打
+				var d := t - eye()
+				vel = d.normalized() * clampf(d.length() * 5.0, 8.0, 40.0)
+			else:
+				vel += aim() * 9.0
+			g.sfx("rift_swing")
+		"slam":
+			if burn >= 1.0 and slam == 0:
+				burn = 0.0
+				slam = 1
+				slam_t = 0.0
+				vel = Vector3(vel.x * .4, 21.0, vel.z * .4)
+				g.sfx("rift_dash")
+				g.note("slam")
+
+func _wish() -> Vector3:
+	var w := Vector2.ZERO
+	if cast.has("move"):
+		w = cast["move"]
+	elif g.can_act():
+		w = Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)), float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S)))
+	var f := fwd()
+	return (f * w.y + Vector3(-f.z, 0, f.x) * w.x).limit_length(1.0)
+
+func hurt(d: float, from: Vector3) -> void:
+	if g.god or g.phase_safe():
+		return
+	hp -= d * (.55 if over > 0 else 1.0)
+	hurt_t = 0.0
+	shake = minf(1.0, shake + .25 + d * .02)
+	g.hud.hit_from(from)
+	g.sfx("rift_hurt")
+	if hp <= 0.0:
+		hp = 0.0
+		g.player_down()
+
+func step(dt: float) -> void:
+	hurt_t += dt
+	dash_cd -= dt
+	fire_cd -= dt
+	melee_t += dt
+	if over > 0.0:
+		burn = minf(1.0, burn + dt * .10)
+	elif hurt_t > 4.5:
+		hp = minf(100.0, hp + dt * 14.0)
+	# 移動
+	var w := _wish()
+	var run := key("run") and w.dot(fwd()) > .3
+	var sp := 7.2
+	if run:
+		sp = 12.5
+	if over > 0.0:
+		sp *= 1.35
+	if charge > .2:
+		sp *= .82
+	var a := 11.0 if ground else 3.2
+	var h := Vector3(vel.x, 0, vel.z).lerp(w * sp, minf(1.0, dt * a))
+	vel.x = h.x
+	vel.z = h.z
+	vel.y -= 23.0 * dt
+	if slam > 0:
+		slam_t += dt
+		if slam == 1 and vel.y < 2.0:
+			slam = 2
+			vel = Vector3(0, -58, 0) + aim() * Vector3(1, 0, 1) * 18.0
+		if slam == 2:
+			vel.y = -58.0
+			for i in range(3):
+				g.fx.emit(eye() + FxCore.rdir() * .8, Vector3(0, 24, 0), g.C_FLAME * 1.6, .45, .4, 1.0)
+	elif key("jump"):
+		if ground:
+			vel.y = 9.4
+			ground = false
+			air_t = 0.0
+			g.sfx("rift_jump")
+		elif fuel > 0.02 and vel.y < 11.0 and air_t > .14:   # 推進器：按住空白鍵
+			vel.y += 47.0 * dt
+			fuel -= dt * (.32 if over > 0 else .62)
+			if randf() < dt * 60.0:
+				g.fx.emit(pos + Vector3(randf_range(-.2, .2), .4, randf_range(-.2, .2)), Vector3(0, -9, 0) + vel * .3, g.C_FLAME * 1.5, .3, .35, 1.0)
+	if dash_t > 0.0:
+		dash_t -= dt
+		vel.x = dash_v.x
+		vel.z = dash_v.z
+		vel.y = maxf(vel.y, -1.0)
+	if melee_t < .16 and melee_to != Vector3.ZERO:
+		var d := melee_to - eye()
+		if d.length() < 2.6:
+			vel *= .3
+	var np := pos + vel * dt
+	var gh: float = g.core.ground(np.x, np.z)
+	var rise := gh - pos.y
+	var hd := Vector2(np.x - pos.x, np.z - pos.z).length()
+	if rise > .25 + hd * 1.35 and gh > np.y:   # 岩壁太陡：沿著牆滑
+		var n: Vector3 = g.core.normal(np.x, np.z)
+		var nf := Vector3(n.x, 0, n.z).normalized()
+		var v := vel - nf * minf(0.0, vel.dot(nf))
+		np = pos + Vector3(v.x, vel.y, v.z) * dt
+		gh = g.core.ground(np.x, np.z)
+		if gh - pos.y > .25 + hd * 1.35 and gh > np.y:
+			np = Vector3(pos.x, np.y, pos.z)
+			gh = g.core.ground(np.x, np.z)
+	np = g.core.solid(np, .5)
+	np.z = clampf(np.z, g.zmin, 330.0)
+	gh = g.core.ground(np.x, np.z)
+	var was := ground
+	if np.y <= gh + (.32 if was and vel.y <= 0.5 else 0.0):
+		np.y = gh
+		if not was:
+			_land(-vel.y)
+		ground = true
+		air_t = 0.0
+		vel.y = maxf(vel.y, 0.0) if vel.y > 0.5 else 0.0
+		fuel = minf(1.0, fuel + dt * 1.1)
+	else:
+		ground = false
+		air_t += dt
+		if kick == 1:
+			for k in range(3):
+				g.fx.emit(pos + Vector3(0, .6, 0) + FxCore.rdir() * .5, -vel * .15, g.C_OVER * 1.4, .4, .4, 2.0)
+			if air_t > .12 and g.near_any(pos + Vector3(0, 1, 0), 2.2) or air_t > 1.6:
+				_kick_end()
+	pos = np
+	var hs := Vector2(vel.x, vel.z).length()
+	if ground and hs > 1.0:
+		bob += dt * hs * .92
+		step_d += hs * dt
+		if step_d > (2.6 if run else 2.0):
+			step_d = 0.0
+			g.sfx("step", -7.0)
+			for i in range(4):
+				g.fx.emit(pos + FxCore.rdir() * .25 + Vector3(0, .1, 0), Vector3(randf_range(-1, 1), randf_range(.5, 1.6), randf_range(-1, 1)), Color(.10, .05, .04), .5, .8, 2.0, 0, 1.0)
+	# 手砲：左鍵連射，右鍵集氣（放開發射）
+	if over > 0.0:
+		_blades(dt)
+	var ch := key("charge") and melee_t > .3 and slam == 0 and over <= 0.0
+	if ch:
+		var c0 := charge
+		charge += dt * (1.7 if over > 0 else 1.0)
+		if c0 < .12 and charge >= .12:
+			g.sfx("rift_charge")
+		for m in [.55, 1.35]:
+			if c0 < m and charge >= m:
+				g.sfx("rift_ready", -4.0 if m < 1 else 0.0)
+				shake = maxf(shake, .12)
+	elif charge > 0.0:
+		if charge > .3:
+			fire(1 if charge < 1.35 else 2)
+		charge = 0.0
+	if over <= 0.0 and key("fire") and not ch and fire_cd <= 0.0 and melee_t > .3 and slam == 0:
+		fire(0)
+	if melee_t > .10 and not melee_hit:
+		melee_hit = true
+		_strike()
+	_shots(dt)
+	_view(dt, run, hs)
+
+func _land(v: float) -> void:
+	if kick == 1:
+		_kick_end()
+		return
+	if slam == 2:
+		slam = 0
+		shake = 1.0
+		g.quake(pos, 15.0, 26.0, true)
+		return
+	slam = 0
+	shake = maxf(shake, clampf(v * .02, 0.0, .5))
+	g.sfx("rift_land", clampf(v - 18.0, -12.0, 0.0))
+
+func fire(lv: int) -> void:
+	var o := muzzle.global_position
+	var d := aim()
+	# 準心指到的點：手砲在右手，彈道要收斂到準心
+	var far: float = g.core.march(cam.global_position, d, 220.0)
+	var r: PackedFloat32Array = g.core.ray(cam.global_position, d, far, .3)
+	var tp := cam.global_position + d * maxf(r[1], 4.0)
+	d = (tp - o).normalized()
+	var sp: float = [190.0, 170.0, 150.0][lv]
+	shots.append([o, d * sp, lv, 0.0, {}])
+	rec = [.45, .9, 1.3][lv]
+	fire_cd = .105 if over > 0 else .125
+	var c: Color = g.C_FLAME if over > 0 else g.C_TEAL
+	g.fx.emit(o, d * 2.0, c * [2.2, 3.0, 4.0][lv], [.30, .8, 1.5][lv], .09, 0.0, 1)
+	if lv > 0:
+		g.fx.emit(o, d * 3.0, c * 1.2, .3, .35, 0.0, 2, [3.0, 6.0][lv - 1])
+		shake = maxf(shake, [.25, .5][lv - 1])
+		vel -= d * [2.0, 5.0][lv - 1]
+		for i in range(14 * lv):
+			g.fx.emit(o, d * randf_range(6, 26) + FxCore.rdir() * 5.0, c * 1.8, .09, .3, 3.0, 3)
+	g.sfx(["rift_shot", "rift_shot_mid", "rift_shot_big"][lv], [-5.0, -1.0, 1.0][lv])
+	lamp.light_color = c
+	lamp.light_energy = [2.0, 5.0, 10.0][lv]
+
+func _shots(dt: float) -> void:
+	var c: Color = g.C_TEAL
+	var i := 0
+	while i < shots.size():
+		var s: Array = shots[i]
+		var p: Vector3 = s[0]
+		var v: Vector3 = s[1]
+		var lv: int = s[2]
+		var len_ := v.length() * dt
+		var d := v.normalized()
+		var wall: float = g.core.march(p, d, len_)
+		var dead := wall < len_ - .01
+		var left := wall
+		var q := p
+		for k in range(1 if lv == 0 else 6):   # 集氣砲貫穿
+			var r: PackedFloat32Array = g.core.ray(q, d, left, [.22, .8, 1.7][lv])
+			if r[0] < 0:
+				break
+			var id := int(r[0])
+			var hpnt := q + d * r[1]
+			if not (s[4] as Dictionary).has(id):
+				s[4][id] = 1
+				g.shot_hit(id, hpnt, d, lv)
+			if lv == 0:
+				dead = true
+				wall = 0.0
+				break
+			q = hpnt + d * .6
+			left -= r[1] + .6
+			if left <= 0:
+				break
+		var e := p + d * wall
+		if lv == 0:
+			g.fx.beam(p - d * 1.1, p + d * minf(len_, wall + .2), c * 2.6, .045, .045)
+			g.fx.emit(p + d * minf(len_, wall), Vector3.ZERO, c * 1.5, .26, .04)
+		else:
+			g.fx.beam(p - d * 5.0, e, c * (1.6 + lv), .10 * lv, .16)
+			g.fx.emit(e, Vector3.ZERO, Color(2, 2, 2) + c * 2.0, .6 * lv, .05)
+			g.fx.emit(e, Vector3.ZERO, c * 1.3, 1.5 * lv, .06)
+			for k in range(2 * lv):
+				g.fx.emit(p + d * randf() * len_, FxCore.rdir() * 3.0, c * 1.4, .12, .4, 2.0, 3)
+		if dead and wall > 0.0:
+			g.shot_wall(e, d, lv)
+		s[0] = p + d * len_
+		s[3] += len_
+		if dead or s[3] > 260.0:
+			shots.remove_at(i)
+		else:
+			i += 1
+
+func _strike() -> void:   # 火焰拳腳：扇形範圍
+	var d := aim()
+	var o := eye() + d * 1.6
+	shake = maxf(shake, .3)
+	var c: Color = g.C_FLAME
+	for i in range(26):
+		g.fx.emit(o + FxCore.rdir() * .5, d * randf_range(4, 16) + FxCore.rdir() * 4.0, c * 1.5, randf_range(.18, .5), randf_range(.2, .45), 3.0)
+	var n: int = g.punch(o + d * .8, d, 3.4 if melee_i < 2 else 4.4)
+	if n > 0:
+		g.sfx("rift_punch")
+		g.stop_t = .055
+		shake = maxf(shake, .55)
+		g.fx.boom(o + d * 1.2, d * 3.0, 2.2, .5, 0, 0.0, 1.2)
+
+func _view(dt: float, run: bool, hs: float) -> void:
+	shake = maxf(0.0, shake - dt * 2.2)
+	rec = maxf(0.0, rec - dt * (4.5 if rec > .5 else 6.0))
+	sway = sway.lerp(Vector2.ZERO, minf(1.0, dt * 9.0))
+	lamp.light_energy = maxf(0.0, lamp.light_energy - dt * 60.0)
+	if charge > .2:
+		lamp.light_color = g.C_FLAME if over > 0 else g.C_TEAL
+		lamp.light_energy = maxf(lamp.light_energy, minf(3.5, charge * 2.4))
+	var t: float = g.time
+	var k: float = shake * shake * float(g.opt.get("pov_shake", 1.0))
+	var b := Vector3(sin(bob) * .022, -absf(cos(bob)) * .035, 0) * clampf(hs / 8.0, 0.0, 1.4) * float(ground) * float(g.opt.get("pov_head", 1.0))
+	cam.position = pos + Vector3(0, EYE, 0) + b + Vector3(sin(t * 61.0), sin(t * 73.0 + 1.0), sin(t * 57.0 + 2.0)) * k * .07
+	cam.rotation = Vector3(pitch + sin(t * 47.0) * k * .03 + rec * .010, yaw + sin(t * 53.0) * k * .03, -vel.dot(cam.global_transform.basis.x) * .0022 + sin(t * 41.0) * k * .03)
+	fov_k = lerpf(fov_k, (7.0 if run else 0.0) + (12.0 if dash_t > 0 or slam == 2 else 0.0) + (4.0 if over > 0 else 0.0) - minf(charge, 1.4) * 3.0, minf(1.0, dt * 8.0))
+	cam.fov = 80.0 + fov_k * float(g.opt.get("pov_fov", 1.0))
+	# 右臂：手砲
+	var rb := Vector3(sin(bob) * .010, -absf(cos(bob)) * .012, 0) * clampf(hs / 8.0, 0, 1.4) * float(ground)
+	var ck := clampf(charge / 1.35, 0.0, 1.0)
+	var o := Vector3(.215, -.205, -.40) + rb + Vector3(sway.x, sway.y, 0) + Vector3(0, .018, .085) * rec + Vector3(-.035, .02, .02) * ck + Vector3(sin(t * 57.0), sin(t * 71.0), 0) * .0035 * ck
+	var rx := -.10 * rec
+	var ry := .10
+	if run and melee_t > .4 and charge <= 0.0 and rec < .05:
+		o += Vector3(-.03, -.05, .05)
+		rx += .30
+		ry += .45
+	var bz := Basis.from_euler(Vector3(rx, PI + ry, .0))
+	var pr := _punch_curve() if melee_i == 0 or melee_i == 2 else 0.0
+	o = o.lerp(Vector3(.05, -.13, -.80), pr)
+	arm_r.transform = arm_r.transform.interpolate_with(Transform3D(bz, o), minf(1.0, dt * (30.0 if melee_t < .4 else 18.0)))
+	for i in range(4):
+		(petals[i] as Node3D).rotation.x = -.05 - ck * .95 - rec * .25
+		(petals[i] as Node3D).position = Vector3(0, .066 + ck * .012, .19)
+	if over > 0.0:
+		_view_blades(dt, rb, t)
+		return
+	# 左臂：平時收在左下，格鬥時出拳；舉砲集氣時扶住砲管
+	var ol := Vector3(-.30, -.40, -.30) + Vector3(-rb.x, rb.y, 0) + Vector3(sway.x, sway.y, 0)
+	var bl := Basis.from_euler(Vector3(.55, PI - .35, .3))
+	if charge > .15:
+		ol = Vector3(.02, -.235, -.36) + Vector3(sin(t * 57.0), sin(t * 71.0), 0) * .0035 * ck
+		bl = Basis.from_euler(Vector3(.15, PI - .95, -.9))
+	if melee_i == 1:
+		ol = ol.lerp(Vector3(-.02, -.12, -.72), _punch_curve())
+		bl = bl.slerp(Basis.from_euler(Vector3(.0, PI - .18, 1.2)), _punch_curve())
+	arm_l.transform = arm_l.transform.interpolate_with(Transform3D(bl.orthonormalized(), ol), minf(1.0, dt * (30.0 if melee_t < .4 else 13.0)))
+	if melee_t < .30:
+		var f := (arm_l if melee_i == 1 else arm_r).global_position
+		for i in range(3):
+			g.fx.emit(f + FxCore.rdir() * .08, FxCore.rdir() * .8 + vel, g.C_FLAME * 1.2, .13, .22, 2.0)
+	if over > 0.0 and randf() < dt * 30.0:
+		var f2 := (arm_l if randf() < .5 else arm_r).global_transform * Vector3(randf_range(-.05, .05), .05, randf_range(-.3, .1))
+		g.fx.emit(f2, Vector3(0, 1.2, 0) + vel, g.C_FLAME * .9, .07, .35, 1.0)
+	mat.set_shader_parameter("glow_k", 3.2 + ck * 5.0 + rec * 2.0)
+
+func _punch_curve() -> float:
+	return clampf(melee_t / .07, 0, 1) * (1.0 - smoothstep(.15, .34, melee_t)) if melee_t < .34 else 0.0
+
+# ───────────── 最終形態：雙手水晶劍 ─────────────
+func enter_final() -> void:
+	over = 1.0
+	charge = 0.0
+	shots.clear()
+	buster.visible = false
+	grip_r.visible = true
+	for q in petals:
+		(q as Node3D).visible = false
+	for q in swords:
+		(q as Node3D).visible = true
+	var p: PackedVector3Array = mat.get_shader_parameter("pal")
+	for k in RiftSam.FINAL_PAL:
+		p[k] = RiftSam.FINAL_PAL[k]
+	mat.set_shader_parameter("pal", p)
+
+func leave_final() -> void:
+	over = 0.0
+	buster.visible = true
+	grip_r.visible = false
+	for q in petals:
+		(q as Node3D).visible = true
+	for q in swords:
+		(q as Node3D).visible = false
+
+func _kick_end() -> void:
+	kick = 0
+	vel *= .25
+	shake = 1.0
+	g.quake(pos + aim() * Vector3(1, 0, 1), 9.0, 40.0, true)
+
+func _blades(dt: float) -> void:
+	sl_t += dt
+	var dur := .52 if heavy else .30
+	if kick == 0 and slam == 0 and sl_t > dur and (key("fire") or key("charge")):
+		heavy = key("charge")
+		sl_i = 2 if heavy else (sl_i + 1) % 2
+		sl_t = 0.0
+		sl_hit = false
+		var n: Vector3 = g.near_front(11.0)
+		if n != Vector3.ZERO and n.distance_to(eye()) > 3.5:
+			vel += (n - eye()).normalized() * 13.0
+		g.sfx("rift_blade")
+	if not sl_hit and sl_t > (.17 if heavy else .07):
+		sl_hit = true
+		var d := aim()
+		g.slash(eye() + d * 1.2, d, sl_i, heavy)
+		shake = maxf(shake, .8 if heavy else .4)
+
+static func _hold(p: Vector3, f: Vector3, b: Vector3, right: bool) -> Transform3D:   # 前臂朝 f、劍尖朝 b
+	var z := f.normalized()
+	var x := (b - z * b.dot(z)).normalized() * (1.0 if right else -1.0)
+	return Transform3D(Basis(x, z.cross(x), z), p)
+
+func _view_blades(dt: float, rb: Vector3, t: float) -> void:
+	var sw := Vector3(sway.x, sway.y, 0)
+	var idle := sin(t * 1.6) * .008
+	var R := [Vector3(.31, -.27 + idle, -.46) + rb + sw, Vector3(-.10, .30, -1), Vector3(-.42, .72, -.5)]
+	var L := [Vector3(-.31, -.29 - idle, -.44) + rb * Vector3(-1, 1, 1) + sw, Vector3(.10, .30, -1), Vector3(.45, .66, -.5)]
+	var dur := .52 if heavy else .30
+	if sl_t < dur:
+		var u := clampf(sl_t / (dur * .62), 0, 1)
+		u = u * u * (3.0 - 2.0 * u)
+		var bk := smoothstep(dur * .72, dur, sl_t)
+		if sl_i == 2:
+			for h in [[R, 1.0], [L, -1.0]]:
+				var a: Array = h[0]
+				a[0] = (Vector3(.16 * h[1], .16, -.40).lerp(Vector3(.10 * h[1], -.30, -.66), u)).lerp(a[0], bk)
+				a[1] = Vector3(0, .8, -.6).lerp(Vector3(0, -.35, -1), u).lerp(a[1], bk)
+				a[2] = Vector3(.25 * h[1], 1.0, .25).lerp(Vector3(-.08 * h[1], -.45, -1), u).lerp(a[2], bk)
+		else:
+			var s := 1.0 if sl_i == 0 else -1.0
+			var a: Array = R if sl_i == 0 else L
+			a[0] = (Vector3(.46 * s, .02, -.42).lerp(Vector3(-.20 * s, -.17, -.60), u)).lerp(a[0], bk)
+			a[1] = Vector3(.5 * s, .1, -.8).lerp(Vector3(-.75 * s, -.1, -.7), u).lerp(a[1], bk)
+			a[2] = Vector3(.75 * s, .6, .25).lerp(Vector3(.0, .0, -1), sin(u * PI)).lerp(Vector3(-1.0 * s, -.25, .05), u).lerp(a[2], bk)
+	if kick == 1:
+		R[0] = Vector3(.42, -.12, -.30)
+		L[0] = Vector3(-.42, -.12, -.30)
+		R[2] = Vector3(.8, .3, .6)
+		L[2] = Vector3(-.8, .3, .6)
+	var k := minf(1.0, dt * (34.0 if sl_t < dur else 14.0))
+	arm_r.transform = arm_r.transform.interpolate_with(_hold(R[0], R[1], R[2], true), k)
+	arm_l.transform = arm_l.transform.interpolate_with(_hold(L[0], L[1], L[2], false), k)
+	mat.set_shader_parameter("glow_k", 3.6 + (2.5 if sl_t < dur else 0.0))
+	mat.set_shader_parameter("overdrive", 0.0)
+	lamp.light_color = g.C_OVER
+	lamp.light_energy = maxf(lamp.light_energy, 1.6)
