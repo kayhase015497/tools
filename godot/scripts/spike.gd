@@ -1,4 +1,5 @@
 extends Node3D
+@warning_ignore_start("integer_division", "shadowed_variable_base_class")   # 刻意的寫法，不必提醒（真正的錯誤才看得到）
 ## 階段 1 驗證小專案：只有畫面、沒有玩法。
 ## 目的：在 Godot 4.6（Windows 預設 D3D12 + Forward+）上看 ① 艦艇 GLB 的材質與光照 ② 大量艦艇（MultiMesh）的幀數
 ##       ③ 光束＋電焊火花 ④ 泛光／體積霧／調色。操作見 README.md。
@@ -465,7 +466,6 @@ func _break_index(kind: String, best: int, style: int) -> void:
 	(d["dead"] as Array)[best] = 1
 	print("[combat] destroyed ", kind, " #", best)
 	var xf: Transform3D = d["xf"][best]
-	var sc: float = d["scale"]
 	var center: Vector3 = d["center"]
 	var spawn_xf := Transform3D(xf.basis, xf.origin - xf.basis * center)
 	if kind in FRAG_KINDS:
@@ -514,7 +514,6 @@ func _layout_fleet() -> void:
 
 func _write_instances(d: Dictionary, from_i: int, to_i: int) -> void:
 	var center: Vector3 = d["center"]
-	var sc: float = d["scale"]
 	for part in d["parts"]:
 		var mm: MultiMesh = part["mm"]
 		var local: Transform3D = part["local"]

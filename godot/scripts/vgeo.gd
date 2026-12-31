@@ -1,5 +1,6 @@
 class_name VGeo
 extends Node3D
+@warning_ignore_start("integer_division", "shadowed_variable", "int_as_enum_without_cast")   # 刻意的寫法，不必提醒（真正的錯誤才看得到）
 ## 虛擬幾何（Build 51）：Nanite 式叢集 DAG，由顯示卡挑選每艘艦、每個叢集的細節。資料由 tools-src/vgeo/build_vgeo.mjs 產生。
 ## 用法：begin() → 每種艦 push(kind, transform, seed, damage) → finish(cam)。每個（艦種, 材質）一個間接繪製的 MultiMesh。
 

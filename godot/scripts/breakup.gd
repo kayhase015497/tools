@@ -1,5 +1,6 @@
 class_name Breakup
 extends Node3D
+@warning_ignore_start("confusable_local_declaration")   # 刻意的寫法，不必提醒（真正的錯誤才看得到）
 ## 艦艇斷裂：血量歸零後，用 Blender 預先切好的斷片 GLB（tools-src/blender/space-war/fracture_ships.py）取代完整艦。
 ## 每塊以簡單積分運動（初速＝艦速＋由艦心向外的分離速度，亂數角速度），斷面（break_face 材質）燃燒餘燼 1→0（約 7 秒），
 ## 沿斷面放餘燼粒子；餘燼顏色依陣營（聯軍橘、軍團紫）。
@@ -10,8 +11,6 @@ const Lighting = preload("res://scripts/lighting.gd")
 const FRAG_DIR := "res://assets/models/frag/"
 const SHIP_DIR := "res://assets/models/"
 static var segs := {}      # 艦種 → {plans: {A: [切面編號…]}}：模型檔已切成 6 段（名稱結尾 _0…_5），依方案分組
-static var _break_mat: ShaderMaterial
-static var _plans := {}
 
 # Build 68：斷片模型在標題畫面就用背景執行緒載好並一直留著。原本第一次斷裂才從硬碟載入（一次凍結 70～240 毫秒），殘骸消失後又被釋放、下次重載
 static var _scenes := {}

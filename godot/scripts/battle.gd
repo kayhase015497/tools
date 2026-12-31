@@ -1,11 +1,12 @@
 extends "res://scripts/spike.gd"
+@warning_ignore_start("integer_division", "shadowed_variable", "shadowed_variable_base_class", "shadowed_global_identifier", "incompatible_ternary")   # 刻意的寫法，不必提醒（真正的錯誤才看得到）
 ## 戰場（階段 2 第一版）：把網頁版 battle-sim.js 的玩法搬到 Godot——飛行員／自由模式。
 ## 繼承 spike.gd 只為了沿用艦體材質轉換（POM）、環境、鐵墓、爆炸與斷裂的呼叫；_ready／_input／_process 全部改寫。
 ## 世界單位＝公尺，座標與網頁版相同：鐵墓在 (0, 1500, -15500)，聯軍集中在鐵墓朝 +Z 的一側。
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 97   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 98   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -3744,7 +3745,6 @@ func fighter_fire(s: BShip, tg: BShip, dt: float) -> void:
 			sfx_play("blaster" if s.side == 0 else "enemy_blaster", gp_, -8.0, 0.06, 160.0)
 
 func ai_fighter(s: BShip, dt: float) -> void:
-	var foes: Array = enemies if s.side == 0 else allies
 	var d := s.d
 	var o: Dictionary = (s.order if s.order.is_empty() else active_order(s))
 	s.mt -= dt
@@ -4904,7 +4904,7 @@ func iron_frac() -> float:
 	var drip := maxf(0.0, gt - float(data["T"]["REVEAL"])) * 9000.0
 	return 0.8 + 0.2 * exp(-(iron_dmg + drip) / 1.4e6)
 
-func _script_tick(dt: float) -> void:
+func _script_tick(_dt: float) -> void:
 	var T: Dictionary = data["T"]
 	if gt >= float(T["REVEAL"]) and not revealed:
 		revealed = true

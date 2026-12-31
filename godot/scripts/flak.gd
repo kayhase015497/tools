@@ -1,5 +1,6 @@
 class_name Flak
 extends RefCounted
+@warning_ignore_start("integer_division")   # 刻意的寫法，不必提醒（真正的錯誤才看得到）
 ## 防空彈幕（Build 50，移植自網頁 v3 build 57 的 sw-flak.js）
 ## Build 62：像真的方陣快砲。砲口方向有慣性（追著預判點轉），每發沿當下的砲口方向直飛，
 ## 高射速下先後射出的彈排起來，追瞄時自然拉出弧線。沒打中的繼續飛、到遠處才淡掉；目標死了不停火，直接轉向下一架。

@@ -1,5 +1,6 @@
 class_name Walk
 extends RefCounted
+@warning_ignore_start("shadowed_variable", "confusable_local_declaration")   # 刻意的寫法，不必提醒（真正的錯誤才看得到）
 ## 離開座位（Build 55，移植自網頁 sw-walk.js）：停妥後在整備區走動、換機、看戰況桌、派出機隊；飛行中也能起身走進座椅後的小艙。
 ## 也包含補給無人機（sw-dock.js）。位置：bay 用軌道座標、cabin 用近身座標。
 

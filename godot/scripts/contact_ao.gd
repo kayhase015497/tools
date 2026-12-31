@@ -1,5 +1,6 @@
 class_name ContactAO
 extends CompositorEffect
+@warning_ignore_start("integer_division")   # 刻意的寫法，不必提醒（真正的錯誤才看得到）
 ## 接觸陰影（Build 77）：縫隙、轉角、零件交接處的自然暗部。在「不透明物件畫完、透明特效還沒畫」時計算，再由一張全螢幕方片乘上去。
 ## 退回方式：設定選單「接觸陰影」關閉（不計算、方片隱藏，畫面同 Build 76）。
 

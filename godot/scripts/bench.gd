@@ -1,5 +1,6 @@
 class_name Bench
 extends Node
+@warning_ignore_start("integer_division")   # 刻意的寫法，不必提醒（真正的錯誤才看得到）
 ## 效能測試（Build 58，F8 或暫停選單 GAME 頁）：在會戰裡依序跑六個固定場景，各約 6 秒，量平均與最差 1% 幀率，並把一幀拆成：模擬腳本、繪製準備、其他（等顯示卡、驅動、引擎），以及兩個畫面的 GPU 毫秒（Build 67）。
 ## 結果顯示在畫面、複製到剪貼簿、寫入 user://bench.txt。
 
