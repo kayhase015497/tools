@@ -663,6 +663,14 @@ func _apply(s, R: Dictionary) -> bool:
 		any = true
 	return any
 
+func stop() -> void:   # 離開場景前呼叫：等背景計算結束
+	if _task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+	if _prep >= 0 and not ready_:
+		WorkerThreadPool.wait_for_task_completion(_prep)
+		_prep = -1
+
 func _run_solver() -> void:
 	if _task >= 0:
 		if not WorkerThreadPool.is_task_completed(_task):

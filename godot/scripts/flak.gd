@@ -56,6 +56,14 @@ func tick(dt: float) -> void:
 	sync()
 	tokens = minf(480.0, tokens + dt * 14000.0 * density)
 
+func stop() -> void:   # 離開場景前呼叫：等背景計算結束，結果丟掉
+	if task >= 0:
+		WorkerThreadPool.wait_for_task_completion(task)
+		task = -1
+	cmd = []
+	jobs = []
+	threaded = false
+
 func sync() -> void:
 	if task >= 0:
 		WorkerThreadPool.wait_for_task_completion(task)

@@ -5,7 +5,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 95   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 96   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -5387,8 +5387,10 @@ func _input(e: InputEvent) -> void:
 				note("LIGHTING: " + ("V1" if Lighting.enabled else "OLD"))
 
 func _exit_tree() -> void:
-	if flak != null:   # 離開場景前等背景計算結束
-		flak.sync()
+	if flak != null:   # Build 96：背景還在算就離開（關遊戲、回主選單）會當機：先等它們結束
+		flak.stop()
+	if hst != null:
+		hst.stop()
 
 ## 砲手模式的艦炮射程（HUD 的射擊解用同一個數字）
 func gun_reach(sh: BShip, _t) -> float:
