@@ -18,6 +18,10 @@ var detail: Texture2D
 var bug_mat: ShaderMaterial
 var bugs := {}
 var quality := 1
+var level := "plains"
+var J: Dictionary = {}
+var forest := false
+var scat: Array = []
 var mask: Image
 var fogs: Array = []
 
@@ -28,24 +32,40 @@ static func _img(p: String) -> Image:
 
 func build(q: int) -> void:
 	quality = q
+	forest = level == "forest"
+	var dir := "res://data/forest/" if forest else "res://data/rift/"
+	J = JSON.parse_string(FileAccess.get_file_as_string(dir + "place.json"))
+	if forest:
+		start = _v(J["start"])
+		dust_c = Color(.16, .19, .20)
+		exit_at = _v(J["exit"])
+		zlo = float(J["zlo"])
+		spots = (J["spots"] as Array).map(_v)
 	detail = RiftKit.mip("res://assets/tex/detail.png")
 	models = RiftKit.load_models("res://data/rift/rift.bin")
 	pals = RiftKit.PALS.duplicate(true)
 	scales = JSON.parse_string(FileAccess.get_file_as_string("res://data/rift/rift_scale.json"))
 	bugs = RiftKit.load_models()
 	bug_mat = RiftKit.material()
-	var hi := _img("res://data/rift/height.dat").get_data()
+	var hi := _img(dir + "height.dat").get_data()
 	hf.resize(W * L)
 	for i in range(W * L):
 		hf[i] = (hi[i * 3] * 256 + hi[i * 3 + 1]) / 65535.0 * 260.0 - 48.0
-	_terrain()
+	_terrain(dir)
 	far_ground()
+	if forest:
+		_veg()
 	_props()
-	_light()
+	if forest:
+		_light_forest()
+	else:
+		_light()
+	_scatter()
 
 var start := Vector3(4, 0, 690)        # 平原戰：出生點、目標候選位置、撤離點、活動範圍下緣
 var spots := [Vector3(-170, 0, 560), Vector3(150, 0, 540), Vector3(-20, 0, 440), Vector3(-190, 0, 360), Vector3(180, 0, 350), Vector3(10, 0, 300)]
 var exit_at := Vector3(70, 0, 660)
+var dust_c := Color(.34, .24, .19)
 var zlo := 230.0
 func _mi(par: Node3D, m: Mesh, mat: Material, p := Vector3.ZERO, r := Vector3.ZERO, s := Vector3.ONE) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -89,10 +109,10 @@ func make_beacon() -> Node3D:
 	o.omni_range = 26.0
 	o.position.y = 5.0
 	n.add_child(o)
-	var tr := TorusMesh.new()   # 守備範圍
-	tr.inner_radius = 14.7
-	tr.outer_radius = 15.0
-	_mi(n, tr, _std(Color.BLACK, 1.0, 0.0, Color(.2, .8, 1), 2.0), Vector3(0, .5, 0))
+	var rng := TorusMesh.new()   # 守備範圍
+	rng.inner_radius = 14.7
+	rng.outer_radius = 15.0
+	_mi(n, rng, _std(Color.BLACK, 1.0, 0.0, Color(.2, .8, 1), 2.0), Vector3(0, .5, 0))
 	return n
 func make_wreck() -> Node3D:
 	var n := Node3D.new()
@@ -161,6 +181,14 @@ func make_ship() -> Node3D:   # 撤離運輸艦
 	n.add_child(o)
 	return n
 
+func phys() -> PackedFloat32Array:   # 給碰撞用的高度：水深超過 0.85 公尺的地方墊起來，涉水而不會走到湖底
+	if not forest:
+		return hf
+	var o := hf.duplicate()
+	var lo := float(J["water"]) - .85
+	for i in range(o.size()):
+		o[i] = maxf(o[i], lo)
+	return o
 func height(x: float, z: float) -> float:
 	var u := clampf(x - X0 - .5, 0.0, W - 1.001)
 	var v := clampf(z - Z0 - .5, 0.0, L - 1.001)
@@ -171,7 +199,11 @@ func height(x: float, z: float) -> float:
 	var k := j * W + i
 	return lerpf(lerpf(hf[k], hf[k + 1], f), lerpf(hf[k + W], hf[k + W + 1], f), g)
 
+static func _v(a: Array) -> Vector3:
+	return Vector3(a[0], a[1], a[2])
 func lava(x: float, z: float) -> bool:   # 裂縫底
+	if forest:
+		return false
 	return mask.get_pixel(clampi(int(x - X0), 0, W - 1), clampi(int(z - Z0), 0, L - 1)).g > .72
 
 func normal(x: float, z: float, e := 1.0) -> Vector3:
@@ -198,16 +230,19 @@ func _grid(size: float, step: float, skirt: float) -> ArrayMesh:   # 平面格�
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	return m
 
-func _terrain() -> void:
+func _terrain(dir: String) -> void:
 	terrain = ShaderMaterial.new()
 	terrain.shader = load("res://shaders/rift_terrain.gdshader")
 	var im := Image.create_from_data(W, L, false, Image.FORMAT_RF, hf.to_byte_array())
 	terrain.set_shader_parameter("height_tex", ImageTexture.create_from_image(im))
-	var mk := _img("res://data/rift/mask.dat")
+	var mk := _img(dir + "mask.dat")
 	mask = mk.duplicate()
 	mk.generate_mipmaps()
 	terrain.set_shader_parameter("mask_tex", ImageTexture.create_from_image(mk))
-	terrain.set_shader_parameter("detail_tex", detail)
+	RiftKit.bind(terrain)
+	if forest:
+		for q in [["lay", Vector4(3, 1, 9, 3)], ["t_ground", Vector3(.16, .22, .24)], ["t_rock", Vector3(.15, .18, .24)], ["t_rub", Vector3(.20, .24, .30)], ["t_alt", Vector3(.05, .19, .11)], ["sat", Vector4(.35, .4, .5, .35)], ["lava_k", 0.0], ["wet", .6], ["alt_k", 1.5]]:
+			terrain.set_shader_parameter(q[0], q[1])
 	var S := 64.0
 	var g := [_grid(S, 1.0, 2.0), _grid(S, 2.0, 4.0), _grid(S, 4.0, 8.0)]
 	var rg := [[0.0, 110.0], [110.0, 260.0], [260.0, 0.0]]
@@ -238,7 +273,7 @@ func far_ground() -> void:   # 地圖外的大地：空降時從高空看才不�
 	p.size = Vector2(16000, 16000)
 	mi.mesh = p
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(.085, .058, .050)
+	m.albedo_color = Color(.012, .022, .035) if forest else Color(.16, .105, .080)
 	m.roughness = 1.0
 	var nt := NoiseTexture2D.new()
 	nt.seamless = true
@@ -259,13 +294,17 @@ func prop_mat(custom := 1.0) -> ShaderMaterial:
 		for c in k:
 			p.append(Vector3(c[0], c[1], c[2]))
 	m.set_shader_parameter("pal", p)
-	m.set_shader_parameter("detail_tex", detail)
+	RiftKit.bind(m)
 	m.set_shader_parameter("use_custom", custom)
+	if forest:
+		m.set_shader_parameter("dust", Vector3(.05, .075, .07))
+		m.set_shader_parameter("t_rock", Vector3(.15, .18, .24))
+		m.set_shader_parameter("moss", 1.0)
 	return m
 
-func _multi(mesh: Mesh, mat: Material, xf: Array, cu: Array, far := 0.0) -> void:
+func _multi(mesh: Mesh, mat: Material, xf: Array, cu: Array, far := 0.0) -> MultiMesh:
 	if xf.is_empty():
-		return
+		return null
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
@@ -279,14 +318,35 @@ func _multi(mesh: Mesh, mat: Material, xf: Array, cu: Array, far := 0.0) -> void
 	mi.material_override = mat
 	mi.visibility_range_end = far
 	add_child(mi)
+	return mm
 
+var breaks: Array = []         # 可打垮的工事 [種類, 位置, MultiMesh, 格, 編號, 變換]
+var _ch := {}
+func chunk_mesh(s: Vector3) -> ArrayMesh:   # 碎塊：方塊，頂點資料格式與其他物件相同（CUSTOM0＝色票、明暗、發光、部位）
+	if _ch.has(s):
+		return _ch[s]
+	var b := BoxMesh.new()
+	b.size = s
+	var a := b.get_mesh_arrays()
+	var n: int = (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	var c := PackedFloat32Array()
+	for i in range(n):
+		c.append_array([3.0, .72, 0.0, 0.0])
+	a[Mesh.ARRAY_CUSTOM0] = c
+	a[Mesh.ARRAY_TEX_UV] = null
+	a[Mesh.ARRAY_TANGENT] = null
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	_ch[s] = m
+	return m
 func _props() -> void:
-	var J: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/rift/place.json"))
 	block = J["block"]
 	var mat := prop_mat()
 	# 依模型與 128 公尺區塊分組，視野外整組不畫
 	var G := {}
 	for q in J["place"]:
+		if veg.has(q[0]):
+			continue
 		var k := "%s|%d|%d" % [q[0], floori(float(q[1]) / 128.0), floori(float(q[2]) / 128.0)]
 		var s: float = float(q[7]) * float(scales[q[0]])
 		var b := Basis.from_euler(Vector3(q[5], q[4], q[6])).scaled(Vector3.ONE * s)
@@ -295,7 +355,11 @@ func _props() -> void:
 		e[0].append(Transform3D(b, o))
 		e[1].append(Color(.55 if q[0] in ["wall", "barrier", "pylon", "girder", "ruin"] else 0.0, randf(), 0, 0))
 	for k in G:
-		_multi(models[(k as String).get_slice("|", 0)][0], mat, G[k][0], G[k][1])
+		var nm := (k as String).get_slice("|", 0)
+		var mm := _multi(models[nm][0], mat, G[k][0], G[k][1])
+		if RiftDebris.PART.has(nm):
+			for i in range((G[k][0] as Array).size()):
+				breaks.append([nm, (G[k][0][i] as Transform3D).origin, mm, i, breaks.size(), G[k][0][i]])
 	# 屍骸：蟲殼翻倒半埋、鐵騎零件散落
 	var B := [[], [], []]
 	var C := [[], [], []]
@@ -326,6 +390,231 @@ func _props() -> void:
 		_multi(models[n][2], mat, P[n][0], P[n][1], 120.0)
 	randomize()
 
+# ───────────── 森林 ─────────────
+var veg := {}
+var veg_m: ShaderMaterial
+func _veg() -> void:   # 樹、菌菇、花、睡蓮、湖、瀑布
+	var vp := RiftKit.PALS
+	veg = RiftKit.load_models("res://data/forest/veg.bin")
+	RiftKit.PALS = vp
+	var sc: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/forest/veg_scale.json"))
+	veg_m = ShaderMaterial.new()
+	veg_m.shader = load("res://shaders/veg.gdshader")
+	RiftKit.bind(veg_m)
+	var G := {}
+	for q in J["place"]:
+		if not veg.has(q[0]):
+			continue
+		var big: bool = (q[0] as String).begins_with("tree")
+		var k := "%s|%d|%d" % [q[0], floori(float(q[1]) / 96.0), floori(float(q[2]) / 96.0)]
+		var y := float(J["water"]) + .03 if q[0] == "pad" else height(q[1], q[2]) - float(q[3])
+		var e: Array = G.get_or_add(k, [[], [], big])
+		e[0].append(Transform3D(Basis.from_euler(Vector3(q[5], q[4], q[6])).scaled(Vector3.ONE * float(q[7]) * float(sc[q[0]])), Vector3(q[1], y, q[2])))
+		e[1].append(Color(0, randf(), 0, 0))
+	for k in G:
+		var n: String = (k as String).get_slice("|", 0)
+		var e: Array = G[k]
+		if e[2]:
+			_lod(veg[n][0], e, 0.0, 95.0, true)
+			_lod(veg[n][1], e, 95.0, 0.0, false)
+		else:
+			_lod(veg[n][0], e, 0.0, 34.0, false)
+			_lod(veg[n][1], e, 34.0, 170.0, false)
+	var w := PlaneMesh.new()
+	w.size = Vector2(640, 640)
+	var wm := ShaderMaterial.new()
+	wm.shader = load("res://shaders/water.gdshader")
+	var mi := _mi(self, w, wm, Vector3(0, float(J["water"]), 520))
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var fm := ShaderMaterial.new()
+	fm.shader = load("res://shaders/fall.gdshader")
+	for f in J["falls"]:   # 瀑布：往外彎的水簾
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var top: float = height(float(f[0]) - sin(f[2]) * 9.0, float(f[1]) - cos(f[2]) * 9.0) + .5
+		var R := 14
+		for r in range(R + 1):
+			var v := r / float(R)
+			for c in range(7):
+				var u := c / 6.0
+				var lx := (u - .5) * float(f[3]) * (1.0 + .25 * v)
+				var ly := lerpf(top, -.2, v * v * .35 + v * .65)
+				var out := -9.0
+				while out < 16.0:   # 貼著岩壁外緣往下掛
+					var wx := float(f[0]) + cos(f[2]) * lx + sin(f[2]) * out
+					var wz := float(f[1]) - sin(f[2]) * lx + cos(f[2]) * out
+					if height(wx, wz) < ly - .35:
+						break
+					out += .4
+				st.set_uv(Vector2(u, 1.0 - v))
+				st.add_vertex(Vector3(lx, ly, out + .5 + sin(u * 9.0 + v * 4.0) * .2))
+		for r in range(R):
+			for c in range(6):
+				var a := r * 7 + c
+				for q in [a, a + 1, a + 7, a + 1, a + 8, a + 7]:
+					st.add_index(q)
+		var fi := _mi(self, st.commit(), fm, Vector3(f[0], 0, f[1]), Vector3(0, f[2], 0))
+		fi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var o := OmniLight3D.new()
+		o.light_color = Color(.25, .8, 1)
+		o.light_energy = 3.0
+		o.omni_range = 30.0
+		add_child(o)
+		o.position = Vector3(float(f[0]) + sin(f[2]) * 6.0, 5.0, float(f[1]) + cos(f[2]) * 6.0)
+
+func _lod(mesh: Mesh, e: Array, a: float, b: float, shadow: bool) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = mesh
+	mm.instance_count = e[0].size()
+	for i in range(e[0].size()):
+		mm.set_instance_transform(i, e[0][i])
+		mm.set_instance_custom_data(i, e[1][i])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = veg_m
+	mi.visibility_range_begin = a
+	mi.visibility_range_end = b
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+func _scatter() -> void:   # 草與碎石：固定數量，跟著鏡頭走
+	var ht: Texture2D = terrain.get_shader_parameter("height_tex")
+	var mk: Texture2D = terrain.get_shader_parameter("mask_tex")
+	var L_ := [[1, [5200, 3200, 1200][quality], 90.0]]
+	if forest:
+		L_.append([0, [46000, 26000, 10000][quality], [88.0, 68.0, 50.0][quality]])
+	for q in L_:
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/scatter.gdshader")
+		RiftKit.bind(m)
+		m.set_shader_parameter("height_tex", ht)
+		m.set_shader_parameter("mask_tex", mk)
+		m.set_shader_parameter("kind", q[0])
+		m.set_shader_parameter("span", q[2])
+		m.set_shader_parameter("t_rock", Vector3(.16, .19, .25) if forest else Vector3(.46, .38, .35))
+		if forest:
+			m.set_shader_parameter("water", float(J["water"]))
+		var mesh: Mesh = _tuft() if q[0] == 0 else models["rock1"][1]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = q[1]
+		mm.custom_aabb = AABB(Vector3.ONE * -2000.0, Vector3.ONE * 4000.0)
+		var r := RandomNumberGenerator.new()
+		r.seed = 5 + q[0]
+		for i in range(q[1]):
+			var s := 1.0 if q[0] == 0 else r.randf_range(.10, .24)
+			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * s), Vector3(r.randf() * q[2], 0, r.randf() * q[2])))
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = m
+		mi.custom_aabb = mm.custom_aabb
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		scat.append(m)
+func detail_step(p: Vector3) -> void:
+	for m in scat:
+		(m as ShaderMaterial).set_shader_parameter("foot", p)
+static func _tuft() -> ArrayMesh:   # 一叢七片草
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var r := RandomNumberGenerator.new()
+	r.seed = 3
+	var n := 0
+	for i in range(7):
+		var a := i * 2.4 + r.randf() * .6
+		var d := Vector3(cos(a), 0, sin(a))
+		var s := d.cross(Vector3.UP) * r.randf_range(.016, .028)
+		var b := d * r.randf_range(.02, .16)
+		var h := r.randf_range(.34, .62)
+		var l := r.randf_range(.08, .26)
+		for q in [[0.0, 1.0], [.45, .8], [.8, .45], [1.0, 0.0]]:
+			var v: float = q[0]
+			var p := b + Vector3(0, h * v, 0) + d * l * v * v
+			for sg in ([-1.0, 1.0] if v < 1.0 else [0.0]):
+				st.set_uv(Vector2(.5 + sg * .5, v))
+				st.set_normal(Vector3.UP)
+				st.add_vertex(p + s * sg * q[1])
+		for t in [0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 6]:
+			st.add_index(n + t)
+		n += 7
+	return st.commit()
+
+func _light_forest() -> void:   # 藍紫夜空＋冷月光；地面靠菌菇、湖水自己發光
+	env = Environment.new()
+	sky = ShaderMaterial.new()
+	sky.shader = load("res://shaders/sky_forest.gdshader")
+	var s := Sky.new()
+	s.sky_material = sky
+	s.radiance_size = Sky.RADIANCE_SIZE_128
+	s.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	env.background_mode = Environment.BG_SKY
+	env.sky = s
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(.26, .38, .56)
+	env.ambient_light_energy = 1.25
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.35
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.05
+	env.adjustment_saturation = 1.08
+	env.glow_enabled = true
+	env.glow_intensity = .7
+	env.glow_bloom = .06
+	env.glow_hdr_threshold = 1.0
+	env.fog_enabled = true
+	env.fog_light_color = Color(.045, .070, .165)
+	env.fog_density = .0035
+	env.fog_height = 1.0
+	env.fog_height_density = .05
+	env.fog_sky_affect = .0
+	if quality < 2:
+		env.volumetric_fog_enabled = true
+		env.volumetric_fog_density = .012
+		env.volumetric_fog_albedo = Color(.45, .62, .85)
+		env.volumetric_fog_emission = Color(.002, .006, .012)
+		env.volumetric_fog_length = 120.0 if quality == 0 else 80.0
+		env.volumetric_fog_anisotropy = .4
+		env.volumetric_fog_ambient_inject = .3
+		env.volumetric_fog_sky_affect = .0
+		env.ssao_enabled = true
+		env.ssao_radius = 1.4
+		env.ssao_intensity = 2.0
+		env.ssr_enabled = quality == 0
+		env.ssil_enabled = quality == 0
+		env.sdfgi_enabled = false
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	sun = DirectionalLight3D.new()
+	sun.light_color = Color(.66, .80, 1.0)
+	sun.light_energy = 1.0
+	sun.shadow_enabled = quality < 2
+	sun.directional_shadow_max_distance = 130.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality == 0 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.light_volumetric_fog_energy = .5
+	add_child(sun)
+	sun.look_at_from_position(Vector3(.5, .75, -.55) * 100, Vector3.ZERO)
+	var fill := DirectionalLight3D.new()
+	fill.light_color = Color(.42, .34, .72)
+	fill.light_energy = .35
+	fill.light_specular = .2
+	add_child(fill)
+	fill.look_at_from_position(Vector3(-.6, .5, .8) * 100, Vector3.ZERO)
+	for q in (J["glow"] as Array).slice(0, [60, 40, 20][quality]):
+		var o := OmniLight3D.new()
+		o.light_color = Color(.10, .85, 1) if int(q[2]) == 0 else Color(.9, .25, .85)
+		o.light_energy = 1.7
+		o.omni_range = 9.0
+		o.distance_fade_enabled = true
+		o.distance_fade_begin = 60.0
+		o.distance_fade_length = 15.0
+		add_child(o)
+		o.position = Vector3(q[0], height(q[0], q[1]) + 1.0, q[1])
+
 func _light() -> void:
 	env = Environment.new()
 	sky = ShaderMaterial.new()
@@ -337,20 +626,23 @@ func _light() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = s
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(.52, .42, .44)
-	env.ambient_light_energy = .85
+	env.ambient_light_color = Color(.46, .46, .54)
+	env.ambient_light_energy = 2.1
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.1
+	env.tonemap_exposure = 1.25
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = .96
 	env.glow_enabled = true
 	env.glow_intensity = .55
 	env.glow_bloom = .04
 	env.glow_hdr_threshold = 1.1
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	env.fog_light_color = Color(.150, .062, .058)
+	env.fog_light_color = Color(.170, .098, .082)
 	env.fog_light_energy = 1.0
-	env.fog_density = .0062
+	env.fog_density = .0042
 	env.fog_sun_scatter = .06
 	env.fog_height = 2.0
 	env.fog_height_density = .012
@@ -366,13 +658,19 @@ func _light() -> void:
 		env.volumetric_fog_sky_affect = .0
 		env.ssao_enabled = true
 		env.ssao_radius = 1.4
-		env.ssao_intensity = 2.2
+		env.ssao_intensity = 2.4
+		env.ssil_enabled = quality == 0
+		env.ssil_radius = 4.0
+		env.sdfgi_enabled = quality == 0   # 即時全域光照：只有高畫質
+		env.sdfgi_min_cell_size = .4
+		env.sdfgi_cascades = 4
+		env.sdfgi_use_occlusion = true
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	sun = DirectionalLight3D.new()   # 王蟲背後的火光：逆光，岩壁邊緣與豎紋透紅
-	sun.light_color = Color(1.0, .52, .40)
-	sun.light_energy = 1.15
+	sun.light_color = Color(1.0, .66, .44)
+	sun.light_energy = 2.3
 	sun.shadow_enabled = quality < 2
 	sun.directional_shadow_max_distance = 150.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality == 0 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
@@ -380,8 +678,8 @@ func _light() -> void:
 	add_child(sun)
 	sun.look_at_from_position(Vector3(.45, .62, -1.0) * 100, Vector3.ZERO)
 	var fill := DirectionalLight3D.new()   # 冷一點的天光，讓背光面讀得出形狀
-	fill.light_color = Color(.50, .42, .55)
-	fill.light_energy = .42
+	fill.light_color = Color(.42, .50, .68)
+	fill.light_energy = .8
 	fill.light_specular = .2
 	add_child(fill)
 	fill.look_at_from_position(Vector3(-.4, 1.0, .8) * 100, Vector3.ZERO)

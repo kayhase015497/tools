@@ -82,6 +82,7 @@ static func make(w: RiftWorld, lod := 0) -> RiftSam:
 func _build(w: RiftWorld, lod: int) -> void:
 	var m := w.prop_mat(0.0)
 	m.set_shader_parameter("fixed_i", Vector4(.05, randf(), 0, 0))
+	m.set_shader_parameter("wear_k", .6)
 	mats = [m]
 	var pv := Node3D.new()
 	add_child(pv)
@@ -263,7 +264,30 @@ func step(dt: float) -> void:
 				P[JN[i]] = (P[JN[i]] as Vector3).lerp(Vector3(g[i * 3], g[i * 3 + 1], g[i * 3 + 2]), w)
 	_apply(P, dt)
 
+const SPR := ["torso", "head", "wing", "l_uarm", "r_uarm", "l_farm", "r_farm", "l_hand", "r_hand"]
+var spx := {}
+var spv := {}
+func _spring(P: Dictionary, dt: float) -> void:   # 慣性：關節不會瞬間停住，會略微過衝再回來；越末端越軟
+	if dt <= 0.0 or not spring:
+		return
+	for n in SPR:
+		var t_: Vector3 = P[n]
+		if not spx.has(n) or (spx[n] as Vector3).distance_to(t_) > 170.0:
+			spx[n] = t_
+			spv[n] = Vector3.ZERO
+			continue
+		var w := 62.0 if n == "torso" else (40.0 if n in ["head", "wing"] else (70.0 if n.ends_with("uarm") else 58.0))
+		var x: Vector3 = spx[n]
+		var v: Vector3 = spv[n]
+		for k in 2:
+			v += ((t_ - x) * w * w - v * 2.0 * .58 * w) * dt * .5
+			x += v * dt * .5
+		spx[n] = x
+		spv[n] = v
+		P[n] = x
+var spring := true
 func _apply(P: Dictionary, dt: float) -> void:
+	_spring(P, minf(dt, .02))
 	for n in JN:
 		if n in ["drop", "lie", "turn", "wing"]:
 			continue

@@ -55,6 +55,7 @@ func call_(n: String) -> void:
 	flash[n] = g.rt
 	g.sfx("rift_qte_ok", 2.0)
 	g.sfx("rift_radio", 0.0)
+	g.vox.say("support")
 	var d: Vector3 = g.pl.aim()
 	var e: Vector3 = g.pl.eye()
 	var far: float = g.core.march(e, d, 90.0)

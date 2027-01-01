@@ -76,12 +76,12 @@ func setup(game) -> void:
 	add_child(rm)
 	key_l = OmniLight3D.new()   # 演出打光：正面一盞偏冷、背後一盞火紅輪廓光
 	key_l.light_color = Color(.86, .90, 1.0)
-	key_l.light_energy = 2.6
+	key_l.light_energy = .9
 	key_l.omni_range = 11.0
 	add_child(key_l)
 	rim_l = OmniLight3D.new()
 	rim_l.light_color = Color(1.0, .30, .20)
-	rim_l.light_energy = 7.0
+	rim_l.light_energy = 2.4
 	rim_l.omni_range = 13.0
 	add_child(rim_l)
 	visible = false

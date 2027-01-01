@@ -4,8 +4,8 @@ extends Control
 const T := {
 	"title": ["EMBERS OF GLAMOTH", "格拉默的餘燼", "グラモスの残り火", "글라모스의 잔불"],
 	"sub": ["Ground assault · mechanics test", "陸戰・機制驗證版", "陸戦・メカニクス検証版", "지상전 · 메커니즘 검증판"],
-	"field": ["Plains battle", "平原戰", "平原戦", "평원전"],
-	"field_d": ["Endless waves. Chain kills, squad AI and balance are tested here.", "一波接一波，試連段、隊友與難度。", "波状攻撃。連撃・味方 AI・難易度の検証用。", "끝없는 파도. 연속 처치·분대 AI·난이도 검증용."],
+	"plains": ["Scorched Plains", "焦土平原", "焦土の平原", "초토 평원"], "forest": ["Moonlit Forest", "森林草原・夜戰", "月夜の森", "달빛 숲"],
+	"field_d": ["Three objectives in any order, then hold for extraction.", "三個目標順序任選，完成後守到撤離。", "3つの目標を達成し、脱出まで持ちこたえろ。", "세 가지 목표를 완료하고 탈출까지 버텨라."],
 	"story": ["Full mission (old)", "完整流程（舊版）", "フルミッション（旧版）", "전체 임무(구버전)"],
 	"diff": ["Difficulty", "難度", "難易度", "난이도"],
 	"d0": ["Easy", "簡單", "易しい", "쉬움"], "d1": ["Normal", "一般", "普通", "보통"], "d2": ["Hard", "困難", "難しい", "어려움"],
@@ -13,7 +13,7 @@ const T := {
 	"g0": ["High", "高", "高", "높음"], "g1": ["Balanced", "平衡", "標準", "균형"], "g2": ["Low", "低", "低", "낮음"],
 	"sens": ["Mouse", "滑鼠靈敏度", "マウス感度", "마우스 감도"], "music": ["Music", "音樂", "音楽", "음악"], "sfx": ["Effects", "音效", "効果音", "효과음"],
 	"quit": ["Quit", "離開", "終了", "종료"],
-	"keys": ["WASD move · Shift boost · Space jump/jet · Q dodge · LMB cannon · RMB charge · F chain combo · E slam\nDuring a combo, press the key shown (QWER / ASDF).", "WASD 移動・Shift 推進・空白鍵 跳／噴射・Q 閃避・左鍵 手砲・右鍵 集氣・F 連段格鬥・E 墜擊\n連段中照畫面按鍵（只會出現 QWER／ASDF）。", "WASD 移動・Shift ブースト・Space 跳躍／噴射・Q 回避・左クリック 砲・右クリック チャージ・F 連撃・E 墜撃\n連撃中は表示されたキー（QWER／ASDF）を押す。", "WASD 이동 · Shift 추진 · Space 점프/분사 · Q 회피 · 좌클릭 포 · 우클릭 차지 · F 연격 · E 강하 타격\n연격 중에는 표시된 키(QWER/ASDF)를 누른다."],
+	"keys": ["WASD move · Shift boost · Space jump/jet · Q dodge · LMB cannon · RMB charge · F chain combo · E slam · hold Ctrl support\nDuring a combo, press the key shown (QWER / ASDF).", "WASD 移動・Shift 推進・空白鍵 跳／噴射・Q 閃避・左鍵 手砲・右鍵 集氣・F 連段格鬥・E 墜擊・按住 Ctrl 支援\n連段中照畫面按鍵（只會出現 QWER／ASDF）。", "WASD 移動・Shift ブースト・Space 跳躍／噴射・Q 回避・左クリック 砲・右クリック チャージ・F 連撃・E 墜撃・Ctrl 長押し 支援\n連撃中は表示されたキー（QWER／ASDF）を押す。", "WASD 이동 · Shift 추진 · Space 점프/분사 · Q 회피 · 좌클릭 포 · 우클릭 차지 · F 연격 · E 강하 타격 · Ctrl 길게 지원\n연격 중에는 표시된 키(QWER/ASDF)를 누른다."],
 	"legal": ["Unofficial fan work, non-commercial.", "非官方同人作品，非營利。", "非公式ファン作品・非営利。", "비공식 팬 작품, 비영리."],
 }
 const LANGS := ["en", "zh", "ja", "ko"]
@@ -72,7 +72,8 @@ func _build() -> void:
 	add_child(box)
 	_label(S("title"), 54, Color(1, .96, .9))
 	_label(S("sub"), 20, Color(.35, 1, .84))
-	_button(S("field"), func() -> void: go("field"), 26)
+	_button(S("plains"), func() -> void: go("field", "plains"), 26)
+	_button(S("forest"), func() -> void: go("field", "forest"), 26)
 	_label(S("field_d"), 17, Color(1, 1, 1, .6))
 	_button(S("story"), func() -> void: go("story"), 20)
 	_pick("diff", ["d0", "d1", "d2"], "rift_diff", 1)
@@ -142,6 +143,7 @@ func _slide(k: String, key: String, a: float, z: float, d: float) -> void:
 	s.value_changed.connect(func(v: float) -> void: put(key, v))
 	_row(k).add_child(s)
 
-func go(m: String) -> void:
+func go(m: String, lv := "plains") -> void:
 	RiftGame.mode = m
+	RiftGame.level = lv
 	get_tree().change_scene_to_file.call_deferred("res://rift.tscn")

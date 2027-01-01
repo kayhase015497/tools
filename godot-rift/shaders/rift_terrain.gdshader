@@ -1,28 +1,39 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
-#include "res://shaders/rift_rock.gdshaderinc"
-// 裂谷地形：平面網格在頂點階段讀高度圖；法線由高度差算，細節用三向投影
+#include "res://shaders/pbr.gdshaderinc"
+// 地形（R10～R16）：平面網格在頂點階段讀高度圖。材質依坡度、碎石遮罩、凹陷混合四層掃描材質；平原與森林共用，差別在 lay／tint
 uniform sampler2D height_tex : filter_linear, repeat_disable;
-uniform sampler2D mask_tex : filter_linear_mipmap, repeat_disable;
-uniform float ignite = 0.0;    // 限制解除之後，整片地表開始燃燒
+uniform sampler2D mask_tex : filter_linear_mipmap, repeat_disable;   // r 焦黑（森林＝草）、g 裂縫火光（森林＝水邊濕地）、b 遮蔽、a 碎石
+uniform float ignite = 0.0;
 uniform float shake = 0.0;
+uniform vec4 lay = vec4(0.0, 1.0, 2.0, 0.0);      // 地面、岩壁、碎石、第二地面
+uniform vec3 t_ground = vec3(0.78, 0.80, 0.86);
+uniform vec3 t_rock = vec3(0.36, 0.33, 0.33);
+uniform vec3 t_rub = vec3(0.62, 0.58, 0.56);
+uniform vec3 t_alt = vec3(0.3, 0.3, 0.3);
+uniform vec4 sat = vec4(0.72, 0.6, 0.8, 0.5);
+uniform float lava_k = 1.0;
+uniform float wet = 0.35;
+uniform float alt_k = 1.0;
 varying vec3 v_w;
 const vec2 ORG = vec2(-384.0, -672.0), SZ = vec2(768.0, 1536.0);
 float hh(vec2 p) { return texture(height_tex, (p - ORG) / SZ).r; }
 void vertex() { vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; float sk = VERTEX.y; w.y = textureLod(height_tex, (w.xz - ORG) / SZ, 0.0).r + sk; v_w = w; VERTEX = (inverse(MODEL_MATRIX) * vec4(w, 1.0)).xyz; NORMAL = vec3(0, 1, 0); }
 void fragment() {
 	vec2 q = v_w.xz; float e = 0.75, d = length(VERTEX); vec3 n = normalize(vec3(hh(q - vec2(e, 0)) - hh(q + vec2(e, 0)), 2.0 * e, hh(q - vec2(0, e)) - hh(q + vec2(0, e))));
-	vec3 w = pow(abs(n), vec3(5.0)); w /= w.x + w.y + w.z; vec4 m = texture(mask_tex, (q - ORG) / SZ);
-	vec3 p = v_w; if (n.y < 0.7) p.y *= mix(1.0, 0.34, smoothstep(0.7, 0.45, n.y));   // 岩壁：紋理拉長成豎紋
-	float h = rock_h(p, w), k = 0.10, fade = exp(-d * 0.028); vec3 t1 = normalize(cross(n, vec3(0.31, 0.2, 0.93))), t2 = cross(n, t1);
-	vec3 g = t1 * (rock_h(p + t1 * k, w) - h) + t2 * (rock_h(p + t2 * k, w) - h); float K = 1.1; vec3 pb = p * 0.24, gb = t1 * (rock_h(pb + t1 * K * 0.24, w) - rock_h(pb, w)) + t2 * (rock_h(pb + t2 * K * 0.24, w) - rock_h(pb, w));   // 遠看也有的大起伏
-	vec3 nn = normalize(n - g * mix(0.6, 4.2, fade) - gb * mix(2.6, 1.2, fade));
-	float burn = m.r; vec3 c = rock_albedo(v_w, n, h, burn);
-	float grit = texture(detail_tex, q * 1.9).a; c *= mix(1.0, 0.62 + 0.76 * grit, fade * w.y); c = mix(c, vec3(0.115, 0.092, 0.082) * (0.6 + 0.8 * grit), m.a * w.y * 0.45);   // 碎石、灰燼
-	float ash = smoothstep(0.55, 0.9, rfbm(q * 0.13) + 0.25 * h) * w.y; c = mix(c, vec3(0.17, 0.15, 0.145), ash * 0.34 * (1.0 - m.g));
-	ALBEDO = c * m.b; NORMAL = normalize((VIEW_MATRIX * vec4(nn, 0.0)).xyz); ROUGHNESS = mix(0.92, 0.62, h * h * (1.0 - ash)); SPECULAR = 0.32; AO = m.b; AO_LIGHT_AFFECT = 0.5;
-	// 裂縫深處的火光、岩縫裡沒熄的餘燼
-	float dep = smoothstep(0.35, 1.0, m.g), fl = rfbm(vec2(q.x * 0.23 + q.y * 0.11, v_w.y * 0.4 - TIME * 0.35)); vec3 hot = mix(vec3(1.0, 0.09, 0.02), vec3(1.0, 0.34, 0.07), fl);
-	float vein = smoothstep(0.016, 0.0, abs(rn(q * 0.42 + 4.0) - 0.5)) * smoothstep(0.35, 0.7, rn(q * 1.3)) * smoothstep(0.58, 0.8, rfbm(q * 0.052 + 9.0)) * w.y; float pulse = 0.75 + 0.25 * sin(TIME * 0.9 + q.x * 0.06 + q.y * 0.04);
-	EMISSION = hot * (dep * dep * (0.25 + 1.5 * fl * fl) * 1.5 + vein * (0.35 + ignite * 3.0) * (1.0 - h) * pulse) + hot * ignite * smoothstep(0.62, 0.30, h) * w.y * (0.4 + fl) * 1.3;
+	vec4 m = texture(mask_tex, (q - ORG) / SZ); float big = rfbm(q * 0.035), mid = rfbm(q * 0.21 + 3.0), steep = smoothstep(0.80, 0.60, n.y + (mid - 0.5) * 0.14);
+	Surf g = surf(v_w * 0.33, n, lay.x); g.c = tint(g.c, t_ground, sat.x);
+	if (d < 90.0) { Surf f = surf(v_w * 0.061 + 5.0, n, lay.x); g.c *= mix(0.72, 1.3, f.h); g.dn = mix(g.dn, g.dn + f.dn * 0.7, 0.8); } else g.c *= mix(0.8, 1.2, big);
+	Surf al = surf(v_w * 0.27 + 9.0, n, lay.w); al.c = tint(al.c, t_alt, sat.w); g = blend(g, al, clamp(smoothstep(0.35, 0.75, (m.r * 0.6 + big * 0.6) * alt_k), 0.0, 1.0));
+	Surf ru = surf(v_w * 0.42, n, lay.z); ru.c = tint(ru.c, t_rub, sat.z); g = blend(g, ru, clamp(m.a * 0.9 + smoothstep(0.55, 0.8, mid) * 0.35, 0.0, 1.0));
+	if (steep > 0.01) { Surf r1 = surf(v_w * vec3(0.16, 0.11, 0.16), n, lay.y), r2 = surf(v_w * 0.045 + 2.0, n, lay.y); r1.c = tint(r1.c * mix(0.55, 1.35, r2.h), t_rock, sat.y); r1.dn = r1.dn * 1.2 + r2.dn * 1.6; r1.h = r1.h * 0.6 + r2.h * 0.4; g = blend(g, r1, steep); }
+	float near = exp(-d * 0.012); vec3 nn = normalize(n + g.dn * mix(0.45, 1.25, near)); float cav = clamp(g.cav, 0.0, 2.0);
+	float burn = lava_k * smoothstep(0.25, 0.8, m.r * (0.6 + 0.6 * mid)); vec3 c = g.c * mix(1.0, 0.42, burn) * mix(0.72, 1.12, cav * 0.5);
+	float pud = smoothstep(0.30, 0.10, g.h) * smoothstep(0.93, 0.99, n.y) * smoothstep(0.45, 0.7, big) * wet; c *= 1.0 - 0.45 * pud;   // 低窪積水：暗、亮面
+	ALBEDO = c * mix(0.6, 1.0, m.b); NORMAL = normalize((VIEW_MATRIX * vec4(mix(nn, n, pud * 0.9), 0.0)).xyz); ROUGHNESS = mix(clamp(g.r * 1.05, 0.45, 1.0), 0.10, pud); SPECULAR = 0.42; AO = m.b * mix(0.55, 1.0, min(cav, 1.0)); AO_LIGHT_AFFECT = 0.35;
+	if (lava_k > 0.0) {   // 裂縫深處的火光、岩縫裡沒熄的餘燼
+		float dep = smoothstep(0.35, 1.0, m.g), fl = rfbm(vec2(q.x * 0.23 + q.y * 0.11, v_w.y * 0.4 - TIME * 0.35)); vec3 hot = mix(vec3(1.0, 0.09, 0.02), vec3(1.0, 0.34, 0.07), fl);
+		float vein = smoothstep(0.016, 0.0, abs(rn(q * 0.42 + 4.0) - 0.5)) * smoothstep(0.35, 0.7, rn(q * 1.3)) * smoothstep(0.60, 0.8, rfbm(q * 0.052 + 9.0)) * n.y, pulse = 0.75 + 0.25 * sin(TIME * 0.9 + q.x * 0.06 + q.y * 0.04);
+		EMISSION = hot * (dep * dep * (0.25 + 1.5 * fl * fl) * 1.5 + vein * (0.30 + ignite * 3.0) * (1.0 - g.h) * pulse) + hot * ignite * smoothstep(0.62, 0.30, g.h) * n.y * (0.4 + fl) * 1.3;
+	}
 }
