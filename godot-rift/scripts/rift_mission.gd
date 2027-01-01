@@ -615,7 +615,9 @@ func _hand_begin() -> void:
 	var c := _flat(-345, -250, g.pl.pos.z)
 	g.core.blast(c, 34.0, 200.0, 30.0, 99.0)
 	a1 = RiftSam.make(g.world)
+	a1.terrain = true
 	a2 = RiftSam.make(g.world)
+	a2.terrain = true
 	rig.add_child(a1)
 	rig.add_child(a2)
 	a1.position = c + Vector3(.85, 0, 0)
@@ -703,6 +705,7 @@ func _hand(dt: float) -> void:
 
 func _ally_fly() -> void:
 	a1 = RiftSam.make(g.world)
+	a1.terrain = true
 	rig.add_child(a1)
 	a1.pose("fly", 0.0)
 	fly = 0.0
@@ -728,6 +731,7 @@ func _signal_begin() -> void:
 		a1.queue_free()
 	g.qte.on = false
 	a1 = RiftSam.make(g.world)
+	a1.terrain = true
 	rig.add_child(a1)
 	a1.position = Vector3(46, 236, -470)
 	a1.rotation = Vector3(0, .8, 0)
@@ -848,6 +852,7 @@ func _limit_begin() -> void:
 	var c := Vector3(_cx(z), 0, z)
 	c.y = g.core.ground(c.x, z)
 	a1 = RiftSam.make(g.world)
+	a1.terrain = true
 	rig.add_child(a1)
 	a1.position = c
 	a1.rotation.y = PI + .25
@@ -911,6 +916,7 @@ func _final_begin() -> void:
 	g.core.clear()
 	g.hud.objective("ob_final")
 	a1 = RiftSam.make(g.world)
+	a1.terrain = true
 	a1.final_form(g.world)
 	a1.set_power(0.0, 3.0)
 	rig.add_child(a1)

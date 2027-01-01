@@ -20,10 +20,10 @@ const T := {
 	"sens": ["Mouse", "滑鼠靈敏度", "マウス感度", "마우스 감도"], "music": ["Music", "音樂", "音楽", "음악"], "sfx": ["Effects", "音效", "効果音", "효과음"],
 	"quit": ["Quit", "離開", "終了", "종료"],
 	"keys": ["WASD move · Shift boost · Space jump/jet · Q dodge · LMB cannon · RMB charge · F chain combo · E slam · hold Ctrl support\nDuring a combo, press the key shown (QWER / ASDF).", "WASD 移動・Shift 推進・空白鍵 跳／噴射・Q 閃避・左鍵 手砲・右鍵 集氣・F 連段格鬥・E 墜擊・按住 Ctrl 支援\n連段中照畫面按鍵（只會出現 QWER／ASDF）。", "WASD 移動・Shift ブースト・Space 跳躍／噴射・Q 回避・左クリック 砲・右クリック チャージ・F 連撃・E 墜撃・Ctrl 長押し 支援\n連撃中は表示されたキー（QWER／ASDF）を押す。", "WASD 이동 · Shift 추진 · Space 점프/분사 · Q 회피 · 좌클릭 포 · 우클릭 차지 · F 연격 · E 강하 타격 · Ctrl 길게 지원\n연격 중에는 표시된 키(QWER/ASDF)를 누른다."],
-	"legal": ["Unofficial fan work, non-commercial. Human motion: Ajian Motion (MIT), CMU mocap (mocap.cs.cmu.edu).", "非官方同人作品，非營利。人體動作：Ajian Motion（MIT）、CMU 動作捕捉（mocap.cs.cmu.edu）。", "非公式ファン作品・非営利。モーション：Ajian Motion（MIT）。", "비공식 팬 작품, 비영리. 모션: Ajian Motion(MIT), CMU 모션 캡처(mocap.cs.cmu.edu)."],
+	"legal": ["Unofficial fan work, non-commercial. Human motion: Ajian Motion (MIT), CMU mocap (mocap.cs.cmu.edu).", "非官方同人作品，非營利。人體動作：Ajian Motion（MIT）、CMU 動作捕捉（mocap.cs.cmu.edu）。", "非公式ファン作品・非営利。モーション：Ajian Motion（MIT）、CMU モーションキャプチャ（mocap.cs.cmu.edu）。", "비공식 팬 작품, 비영리. 모션: Ajian Motion(MIT), CMU 모션 캡처(mocap.cs.cmu.edu)."],
 }
 const LANGS := ["en", "zh", "ja", "ko"]
-const BUILD := 41
+const BUILD := 42
 var cf := ConfigFile.new()
 var lang := "zh"
 var fn: SystemFont
