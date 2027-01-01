@@ -23,7 +23,7 @@ const D := {
 	"r_time": ["Time", "時間", "時間", "시간"], "r_kills": ["Swarm killed", "擊殺", "撃破", "처치"], "r_chain": ["Best chain", "最長連段", "最長連撃", "최장 연격"], "r_deaths": ["Times down", "倒下次數", "戦闘不能", "쓰러진 횟수"], "r_fallen": ["Squadmates lost", "隊友陣亡", "味方の損失", "전사한 동료"],
 	"r_keys": ["[Enter] again   [Backspace] menu", "[Enter] 再來一場　[Backspace] 回選單", "[Enter] もう一度　[Backspace] メニュー", "[Enter] 다시   [Backspace] 메뉴"],
 	"leave": ["[Space] break off", "[空白鍵] 收招脫離", "[Space] 離脱", "[Space] 이탈"],
-	"chain": ["CHAIN", "連段", "連撃", "연격"],
+	"chain": ["CHAIN", "連段", "連撃", "연격"], "counter": ["COUNTER", "反擊", "カウンター", "카운터"],
 	"ob_wave": ["Wave %d — clear the swarm", "第 %d 波——清剿蟲群", "第 %d 波——群れを掃討", "%d번째 파도 — 벌레 떼 소탕"],
 	"ob_clear": ["Wave %d cleared", "第 %d 波完成", "第 %d 波クリア", "%d번째 파도 완료"],
 	"h_field": ["[F] starts a chain combo — kills restore armour. Hold [Ctrl] for support", "[F] 開始連段，打倒會回護甲。按住 [Ctrl] 呼叫支援", "[F] で連撃開始——表示キーで次の敵へ", "[F]로 연격 시작 — 표시된 키로 다음 적에게"],

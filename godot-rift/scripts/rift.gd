@@ -376,7 +376,7 @@ func tick(rdt: float) -> void:
 	if auto_play:
 		_auto(rdt)
 	qte.step(rdt)
-	duel.step(rdt * (.10 if stop_t > 0 else 1.0))
+	duel.step(rdt)   # 停格由 rift_duel.gd 自己管（打的人和被打的停住，鏡頭與火星繼續動）
 	_parry()
 	if not duel.on and not mission.cine and not hud.dead:
 		pl.step(dt)
@@ -496,6 +496,14 @@ func _events(e: PackedFloat32Array) -> void:
 			18:   # 隊友急停：腳下揚塵
 				for k in range(6):
 					fx.puff(p + FxCore.rdir() * Vector3(.5, 0, .5), q * randf_range(2, 5) + Vector3(0, 1, 0), world.dust_c, randf_range(.4, .8), randf_range(.6, 1.1), 1.8, 1.8)
+			21:   # 屍體撞上岩石、工事：先黏住再彈開
+				if p.distance_squared_to(pl.pos) < 6400.0:
+					for k in range(9):
+						fx.puff(p, FxCore.half(q) * randf_range(3, 9), world.dust_c, randf_range(.3, .7), randf_range(.5, .9), 2.2, 1.6)
+					deb.gibs(p, q * 6.0, int(e[i + 1]), 3, .6)
+					sfx3("rift_slam", p, -2.0, .06)
+					sfx3("rift_hit", p, 2.0, .04)
+				brk.blast(p, 2.2, 10.0)
 			16:   # 斷肢
 				if p.distance_squared_to(pl.pos) < 4900.0:
 					deb.gibs(p, q * .5, int(e[i + 2]), 2, [.5, .5, .6, 1.1, 1.7][int(e[i + 2])])
