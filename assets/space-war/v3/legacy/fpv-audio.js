@@ -22,7 +22,7 @@
   const VER = (document.currentScript && new URL(document.currentScript.src).search) || '';   // 版號：音檔換了就不會沿用瀏覽器快取
   let ctx = null, master = null, sfxBus = null, cineBus = null, quiet = false, rvSend = null, buffers = {}, loading = null, eng = null, mus = null;
   let musGain = 1, musicOn = true, muted = false, voices = 0, refScale = 1;
-  const perName = {}, lastT = {}; let vSrc = null, rSrc = null, rTok = 0, pBus = null, pLoop = null, br = []; const pLoad = {}, pLive = new Set(); const vBuf = {};
+  const perName = {}, lastT = {}; let vSrc = null, tSrc = null, rSrc = null, rTok = 0, pBus = null, pLoop = null, br = []; const pLoad = {}, pLive = new Set(); const vBuf = {};
   const L = { x: 0, y: 0, z: 0, q: null };
   const MAX_VOICES = 160, CAP_K = 5;       // 總上限；各音效上限＝原值 × CAP_K
   const PRI = { kill_confirm: 9, hit_tick: 8, capital_death: 8, beam_fire: 5, lance: 9, respawn: 9, alarm: 9, lock_acquired: 9, lock_tick: 8, hit_hull: 8, explosion_big: 8, afterburner: 7, explosion_med: 6, missile_launch: 5, shield_hit: 5, cannon: 5, explosion_small: 4, flyby: 4, blaster: 2, enemy_blaster: 1 };
@@ -218,7 +218,7 @@
     missile(pos) { if (!pos) return play('missile_launch', { vol: 1, wet: 0.12 }); if (rate('msl', 0.12)) play('missile_launch', { pos, vol: 0.8, ref: 260, wet: 0.12, max: 2 }); },   // 有位置＝艦隊的飛彈，依距離衰減
     lance(pos) { play('lance', { vol: 1, wet: 0.45, max: 2, cinema: true }); },
     battleFade(sec) {   // 把戰鬥音效（砲火、爆炸、引擎…）在 sec 秒內淡出並停止，只留音樂與台詞；劇情演出音效不受影響
-      if (!ctx || quiet) return; quiet = true; A.radioStop(); const t = ctx.currentTime; sfxBus.gain.cancelScheduledValues(t); sfxBus.gain.setValueAtTime(sfxBus.gain.value, t); sfxBus.gain.linearRampToValueAtTime(0, t + (sec || 1.5));
+      if (!ctx || quiet) return; quiet = true; A.radioStop(); A.themeStop(); const t = ctx.currentTime; sfxBus.gain.cancelScheduledValues(t); sfxBus.gain.setValueAtTime(sfxBus.gain.value, t); sfxBus.gain.linearRampToValueAtTime(0, t + (sec || 1.5));
     },
     alarm() { if (rate('alarm', 1.4)) play('alarm', { vol: 0.5, wet: 0.08 }); },
     lock(acquired) { play(acquired ? 'lock_acquired' : 'lock_tick', { vol: 0.8, wet: 0.1 }); },
@@ -241,6 +241,14 @@
     pilotCut(sec) { if (!ctx || !pBus) return; br = []; const t = ctx.currentTime, b = pBus; b.gain.setTargetAtTime(0, t, Math.max(0.01, sec / 3)); for (const s of pLive) { try { s.stop(t + sec + 0.05); } catch (e) {} } pLive.clear(); pBus = ctx.createGain(); pBus.connect(voiceBus); },
     pilotLoop(url, vol) { if (!ctx) return; if (!url) { if (pLoop) { pLoop.g.gain.setTargetAtTime(0, ctx.currentTime, 0.05); try { pLoop.s.stop(ctx.currentTime + 0.3); } catch (e) {} pLoop = null; } return; } if (!vBuf[url] || muted) return; if (!pLoop) { pLoop = { s: ctx.createBufferSource(), g: ctx.createGain() }; pLoop.s.buffer = vBuf[url]; pLoop.s.loop = true; pLoop.g.gain.value = 0; pLoop.s.connect(pLoop.g); pLoop.g.connect(sfxBus); pLoop.s.start(); } pLoop.g.gain.setTargetAtTime(vol, ctx.currentTime, 0.1); },
     radioStop() { rTok++; if (rSrc) { rSrc.g.gain.setTargetAtTime(0, ctx.currentTime, 0.03); try { rSrc.s.stop(ctx.currentTime + 0.15); } catch (e) {} rSrc = null; } },
+    /* 主題台詞專用頻道（build 107）：與太空站管制同級、可重疊，管制與劇情台詞都不會切斷它（劇情台詞響起時只壓低）。on(秒數)＝開始念、on(0)＝念完或失敗 */
+    theme(url, vol, pan, on) {
+      if (!ctx || ctx.state !== 'running' || muted || quiet) return false;
+      const go = (buf) => { if (quiet) return on(0); const s = ctx.createBufferSource(), g = ctx.createGain(), p = ctx.createStereoPanner ? ctx.createStereoPanner() : null; s.buffer = buf; g.gain.value = vSrc ? vol * .35 : vol; s.connect(g); if (p) { p.pan.value = pan || 0; g.connect(p); p.connect(voiceBus); } else g.connect(voiceBus); const me = tSrc = { s, g, vol }; s.onended = () => { if (tSrc === me) tSrc = null; on(0); }; s.start(); on(buf.duration); };
+      if (vBuf[url]) go(vBuf[url]); else fetch(url + VER).then((r) => r.arrayBuffer()).then((ab) => ctx.decodeAudioData(ab)).then((b) => { vBuf[url] = b; go(b); }).catch((e) => { console.warn('主題台詞載入失敗', url, e); on(0); }); return true;
+    },
+    themeDuck(k) { if (tSrc) tSrc.g.gain.setTargetAtTime(tSrc.vol * k, ctx.currentTime, .12); },
+    themeStop() { if (tSrc) { tSrc.g.gain.setTargetAtTime(0, ctx.currentTime, .3); try { tSrc.s.stop(ctx.currentTime + 1.2); } catch (e) {} } },
     /* 無線電通話：走台詞匯流排（語音滑桿、不受爆炸壓縮影響）；一次只有一句 */
     radio(url, vol, pan) {
       if (!ctx || ctx.state !== 'running' || muted || quiet || vSrc) return false; A.radioStop(); const tok = rTok;
@@ -250,8 +258,8 @@
     voice(url) {   // 台詞（人聲）：不經空間化，直接進主匯流排
       if (!ctx) return; A.radioStop(); const go = (buf) => {
         if (vSrc) { try { vSrc.stop(); } catch (e) {} }
-        const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = buf; g.gain.value = 1.15; src.connect(g); g.connect(voiceBus); vSrc = src;
-        src.onended = () => { if (vSrc === src) vSrc = null; }; src.start();
+        const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = buf; g.gain.value = 1.15; src.connect(g); g.connect(voiceBus); vSrc = src; A.themeDuck(.35);
+        src.onended = () => { if (vSrc === src) { vSrc = null; A.themeDuck(1); } }; src.start();
       };
       if (vBuf[url]) return go(vBuf[url]);
       fetch(url).then((r) => r.arrayBuffer()).then((ab) => ctx.decodeAudioData(ab)).then((b) => { vBuf[url] = b; go(b); }).catch((e) => console.warn('台詞載入失敗', url, e));
