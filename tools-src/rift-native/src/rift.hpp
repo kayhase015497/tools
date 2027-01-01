@@ -91,7 +91,7 @@ class RiftCore : public RefCounted {
 	static int key(int x, int z) { return ((x * 73856093) ^ (z * 83492791)) & (HN - 1); } static int ci(float v) { return (int)std::floor(v / C); }
 	void grid() { head.assign(HN, -1); nxt.resize(B.size()); for (int i = 0; i < (int)B.size(); i++) { const int k = key(ci(B[i].p.x), ci(B[i].p.z)); nxt[i] = head[k]; head[k] = i; } }
 	void E(float t, float a, float b, const Vector3 &p, const Vector3 &q) { const float r[9] = { t, a, b, p.x, p.y, p.z, q.x, q.y, q.z }; ev.insert(ev.end(), r, r + 9); }
-	void die(Bug &b, const Vector3 &push, int how) { if (b.s == 9) return; b.s = 9; b.t = 0; b.hp = 0; kills++; b.v = b.v * .3f + push; E(1, b.k, how, b.p, push); if (b.k == 1) E(2, b.id, 0, b.p, Vector3()); }
+	void die(Bug &b, const Vector3 &push, int how) { if (b.s == 9) return; b.s = 9; b.t = 0; b.hp = 0; b.cd = 0; b.mv = 0; kills++; b.v = b.v * .3f + push; E(1, b.k, how, b.p, push); if (b.k == 1) E(2, b.id, 0, b.p, Vector3()); }
 protected:
 	static void _bind_methods() {
 		ClassDB::bind_method(D_METHOD("setup", "heights", "blocks"), &RiftCore::setup); ClassDB::bind_method(D_METHOD("clear"), &RiftCore::clear); ClassDB::bind_method(D_METHOD("ground", "x", "z"), &RiftCore::ground); ClassDB::bind_method(D_METHOD("normal", "x", "z"), &RiftCore::normal);
@@ -251,7 +251,13 @@ public:
 		Array r; for (int g = 0; g < 34; g++) r.push_back(O[g]); PackedInt32Array c; c.push_back(n[0]); c.push_back(n[1]); r.push_back(c); return r;
 	}
 	int spawn(int k, Vector3 p, Vector3 v) { Bug b; b.p = p; b.v = v; b.d = v.length_squared() > .1f ? v.normalized() : Vector3(0, 0, 1); b.up = Vector3(0, 1, 0); b.hp = spec(k).hp; b.po = spec(k).poise; b.t = 0; b.cd = rr(.4f, 2.0f); b.ph = rf(); b.age = 0; b.fl = 0; b.id = nid++; b.tg = -1; b.k = k; b.s = 0; b.mv = 0; ix[b.id] = (int)B.size(); B.push_back(b); nxt.push_back(-1); return b.id; }
-	// 事件：1 死亡(品種,方式) 2 自爆(編號) 3 咬到玩家(傷害,品種) 4 噴毒(品種) 5 咬到隊友(序號) 6 破防(編號,品種) 7 預備攻擊(品種) 8 落地重擊(品種)
+	// 被打飛的屍體（R40）：撞上岩石、工事先黏住震動再彈開；沿路撞倒別的小蟲
+	void fling_(Bug &b, const Spec &q, float gy) {
+		if (b.mv == 0 && b.p.y - gy < 6) { const Vector3 s = solid(b.p, q.rad * .5f); Vector3 n(s.x - b.p.x, 0, s.z - b.p.z); if (n.length() > .03f) { n.normalize(); b.mv = 1; b.cd = .26f; const Vector3 w = b.v; b.p = s; b.v = n * rr(3, 6) + Vector3(0, rr(1, 3), 0); E(21, b.k, w.length(), b.p, n); return; } }
+		if (b.v.length_squared() < 150) return;
+		for (auto &o : B) { if (&o == &b || o.k > 2 || o.s == 9 || o.s == 5 || o.s == 7 || o.s == 6) continue; const float r = q.rad + spec(o.k).rad; if (o.p.distance_squared_to(b.p) > r * r * .8f) continue;
+			const Vector3 w = b.v; b.v *= .72f; o.fl = 1; o.hp -= 1.5f; if (o.hp <= 0) die(o, w * .55f + Vector3(0, 3, 0), 0); else { o.v = w * .6f + Vector3(0, 4, 0); o.s = 6; o.t = 0; } return; } }
+	// 事件：21 屍體撞牆(品種,速度；方向＝牆面法線) 1 死亡(品種,方式) 2 自爆(編號) 3 咬到玩家(傷害,品種) 4 噴毒(品種) 5 咬到隊友(序號) 6 破防(編號,品種) 7 預備攻擊(品種) 8 落地重擊(品種)
 	PackedFloat32Array step(float dt, Vector3 pp, Vector3 pv, bool alive, const PackedVector3Array &al) {
 		time += dt; grid(); int melee = 0, spit = 0; for (auto &b : B) if (b.tg == -1 && (b.s == 1 || b.s == 2)) (b.mv ? spit : melee)++;
 		const int mm = (int)(4 * aggr + .5f), ms = (int)(2.5f * aggr + .5f);
@@ -259,6 +265,8 @@ public:
 			Bug &b = B[i]; const Spec &q = spec(b.k); b.age += dt; b.t += dt; b.cd -= dt; b.fl = std::max(0.0f, b.fl - dt * 5);
 			if (b.s == 5) continue; const float gy = ground(b.p.x, b.p.z);
 			if (b.s == 7) { if (b.t > 1.3f) b.s = 0; continue; }   // 被隊友鎖定
+			if (b.s == 9 && b.cd > 0) { b.p.x += std::sin(b.t * 190) * .025f; b.p.y += std::cos(b.t * 230) * .02f; continue; }
+			if (b.s == 9 && b.v.length_squared() > 64 && b.t < 2.5f) fling_(b, q, gy);
 			if (b.s == 9) { b.v.y -= 22 * dt; b.p += b.v * dt; const float h = gy + q.len * .16f; if (b.p.y < h) { b.p.y = h; b.v *= std::exp(-dt * 7); } else b.d = b.d.rotated(Vector3(0, 1, 0), dt * 3); if (b.t > 7) b.p.y -= (b.t - 7) * dt * 2; continue; }
 			if (b.s == 6) { b.v.y -= 24 * dt; b.p += b.v * dt; if (b.p.y < gy + q.rad * .5f) { b.p.y = gy + q.rad * .5f; b.s = 3; b.t = 0; b.cd = .9f; E(8, b.k, 0, b.p, Vector3()); } continue; }
 			if (b.s == 4) { b.v *= std::exp(-dt * 5); b.p += b.v * dt; const float h = gy + q.rad * .55f; b.p.y += (h - b.p.y) * std::min(1.0f, dt * 6); if (b.t > 6.5f) { b.s = 0; b.po = q.poise; b.cd = 1; } continue; }

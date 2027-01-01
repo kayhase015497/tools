@@ -47,6 +47,7 @@ void fragment() {
 		if (hard) EMISSION = irid * mix(vec3(0.5), c / max(max(c.r, c.g), max(c.b, 0.02)), 0.6) * pow(1.0 - ndv, 2.2) * 0.035 * ridge; else { BACKLIGHT = vec3(0.35, 0.07, 0.05) * 0.7; SSS_STRENGTH = 0.35; }
 		if (id == 5 || id == 6) EMISSION += c * gl * glow_k * (id == 5 ? ember * 0.9 : 1.1); else EMISSION += c * gl * glow_k * 0.25;
 	}
+	EMISSION += vec3(1.5, 1.35, 1.2) * smoothstep(0.17, 0.30, v_i.z) * (0.25 + 1.6 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 1.5));
 	EMISSION += pal[k + 6] * v_i.z * 1.2; if (id == 6 || id == 4) EMISSION *= 1.0 + charge * (id == 4 ? 7.0 : 2.5);
 	EMISSION = EMISSION * (1.0 - dead * 0.985) + pal[k + 6] * stag * (0.08 + 0.18 * (0.5 + 0.5 * sin(TIME * 9.0))) * (id == 4 ? 4.0 : 1.0);   // 屍體熄滅、破防時脈動
 }

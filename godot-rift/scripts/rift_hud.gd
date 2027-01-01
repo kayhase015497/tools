@@ -143,6 +143,9 @@ func _chain(W: float, H: float, u: float) -> void:   # 連段數：越打越大�
 	var z := (70.0 + minf(d.chain, 30) * 1.6 + 46.0 * k) * u
 	_tx(f1, Vector2(W * .70, H * .30), "%d" % d.chain, z, Color(c, .95))
 	_tx(fn, Vector2(W * .70, H * .30 + 38 * u), T("chain"), 24 * u, Color(1, 1, 1, .85))
+	if counter_t > 0.0:   # 反擊：蟲正要出手時被搶先
+		var a := clampf(counter_t / .5, 0, 1)
+		_tx(f1, Vector2(W * .70, H * .30 - 84 * u), T("counter"), (40 + 34 * clampf((counter_t - .7) * 5.0, 0, 1)) * u, Color(1, .88, .45, a))
 	_keys(Vector2(W * .70 + 40 * u, H * .30 + 74 * u), T("leave"), 17 * u, .4 if d.leave else .85, TEAL)
 func say_raw(s: String, who: String, d: float) -> void:
 	sub_s = s
@@ -156,7 +159,9 @@ func objective(k: String) -> void:
 	ob_s = T(k)
 	ob_t = g.time
 
+var counter_t := 0.0
 func _process(_dt: float) -> void:
+	counter_t = maxf(0.0, counter_t - _dt)
 	queue_redraw()
 
 func _tx(f: Font, p: Vector2, s: String, sz: float, c: Color, al := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
