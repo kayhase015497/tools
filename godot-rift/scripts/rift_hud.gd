@@ -197,6 +197,7 @@ func _draw() -> void:
 	var low := clampf(1.0 - P.hp / 38.0, 0, 1)
 	if not clean and not dead:
 		_vignette(W, H, low, t)
+		_drops(W, H)
 		_cross(W, H, u, P, C, t)
 		# 左下：裝甲、推進、焚燒
 		var o := Vector2(56 * u, H - 118 * u)
@@ -276,6 +277,20 @@ func _draw() -> void:
 			_tx(f1, Vector2(0, y2 - 34 * u), sub_w, 17 * u, Color(TEAL if sub_w.contains("26710") else WARM, sa), HORIZONTAL_ALIGNMENT_CENTER, W)
 		_tx(fn, Vector2(0, y2), sub_s, 29 * u, Color(1, 1, 1, sa), HORIZONTAL_ALIGNMENT_CENTER, W)
 
+func _drops(W: float, H: float) -> void:   # 濺到面甲邊緣的血（R53）：只在邊緣，幾秒就滑掉
+	if g.lens <= .01 or g.deb == null:
+		return
+	for i in range(9):
+		var k := clampf(g.lens * 2.2 - i * .14, 0, 1)
+		if k <= 0.0:
+			return
+		var s := H * (.10 + .09 * fmod(i * .37 + g.lens_i * .21, 1.0))
+		var e := fmod(i * .618 + g.lens_i * .31, 1.0)
+		var p := Vector2(W * (.02 if i % 2 else .98), H * (.12 + .8 * e)) if i % 3 else Vector2(W * (.15 + .7 * e), H * (.03 if i % 2 else .98))
+		p.y += (1.0 - g.lens) * H * .05
+		draw_set_transform(p, i * 2.1 + g.lens_i, Vector2.ONE)
+		draw_texture_rect(g.deb.tex_blood, Rect2(-s, -s, s * 2, s * 2), false, Color(1.6, 1, 1, .62 * k))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 func _vignette(W: float, H: float, low: float, t: float) -> void:   # 面甲內緣＋重傷時的紅邊
 	var a := .30 + low * (.35 + .12 * sin(t * 7.0))
 	var c := Color(.02, .0, .0).lerp(Color(.55, .02, .0), low)

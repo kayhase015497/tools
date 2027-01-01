@@ -20,6 +20,6 @@ void fragment() {
 	if (v_t == 0) {
 		float an = v_sd + v_k * 0.5; vec2 u = mat2(vec2(cos(an), sin(an)), vec2(-sin(an), cos(an))) * v_q; float n = n2(u * 4.0 + v_sd) * 0.55 + n2(u * 9.0 + v_sd * 1.7 - v_k) * 0.30 + n2(u * 21.0 + v_sd) * 0.15; a = smoothstep(0.18, 0.75, n * 1.25 + (1.0 - r) * 0.75 - 0.45) * smoothstep(1.0, 0.55, r) * smoothstep(0.0, 0.08, v_k) * pow(1.0 - v_k, 1.3) * 0.50;
 		vec3 nn = normalize(vec3(v_q * 2.0 + (n - 0.5) * 0.9, sqrt(max(1.0 - r * r, 0.05)))); c = v_c.rgb * (amb_c * 1.1 + key_c * 1.5 * clamp(dot(nn, v_sun) * 0.6 + 0.35, 0.0, 1.0)) * (0.65 + 0.6 * n);
-	} else { a = smoothstep(1.0, 0.72, r + (n2(v_q * 7.0 + v_sd) - 0.5) * 0.7) * (1.0 - v_k * v_k); float gl = smoothstep(0.35, 0.0, length(v_q - vec2(-0.12, 0.16))); c = v_c.rgb * (amb_c * 1.3 + key_c * 0.9) + gl * key_c * (v_t == 2 ? 0.5 : 0.16); if (v_t == 2) a *= 0.6; }
+	} else { a = smoothstep(1.0, 0.72, r + (n2(v_q * 7.0 + v_sd) - 0.5) * 0.7) * (1.0 - v_k * v_k); float gl = smoothstep(0.35, 0.0, length(v_q - vec2(-0.12, 0.16))); if (v_t == 2) { c = v_c.rgb * (amb_c * 1.3 + key_c * 0.9) + gl * key_c * 0.5; a *= 0.6; } else { float th = smoothstep(0.0, 0.9, r); c = v_c.rgb * mix(0.45, 1.0, th) * (amb_c * 0.55 + key_c * 0.5) + smoothstep(0.22, 0.0, length(v_q - vec2(-0.14, 0.18))) * key_c * 0.28; } }   // 體液：中心厚而暗、邊緣透一點、有一個濕亮的反光點（R53）
 	ALBEDO = c; ALPHA = a * soft * v_c.a;
 }
