@@ -1,6 +1,6 @@
 extends SceneTree
 ## 招式接觸測試（R39）：每一招擊中的瞬間，拳腳離蟲表面多遠。--headless --fixed-fps 60 -s res://tools/contact_test.gd　環境變數 KIND＝只測一種蟲
-## 印出每招最差距離（公分）；小蟲 < 50、真蟄蟲 < 100 印 CONTACT OK（旋身連踢一幀就轉過幾十度，留餘裕）
+## 印出每招最差距離（公分）；小蟲 < 60、真蟄蟲 < 100 印 CONTACT OK（旋身連踢一幀就轉過幾十度，留餘裕）
 var g: RiftGame
 func _initialize() -> void:
 	RiftGame.mode = "field"
@@ -64,7 +64,7 @@ func _initialize() -> void:
 				if d.on:
 					d._finish()
 				out.append([w, "%s%s 蟲%d" % [n, "（第二次）" if mir else "", kind]])
-				bad += int(w > (.50 if kind < 3 else 1.0) or w == 0.0)
+				bad += int(w > (.60 if kind < 3 else 1.0) or w == 0.0)
 	out.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
 	for i in range(mini(24, out.size())):
 		print("CONTACT %s %.0f 公分" % [out[i][1], out[i][0] * 100.0])

@@ -92,7 +92,7 @@ tools/
   - 素材管線在 `tools-src/rift/`：`sfx/`（CC0 錄音）、`tex/`（CC0 掃描材質）、`music/score.py`、`squad_lines.py`、`forest.py`、`veg.py`；來源記在 `docs/rift/*-CREDITS.md`，新增素材要補。材質陣列由 `RiftKit.pbr()` 讀 `assets/pbr/`。
   - **移動與動作**（使用者 2027-01-02 試玩 R35 後指定）：主角與隊友的移動速度＝正常人類奧運選手水準（主角小跑 6、衝刺 11；隊友最高 9.6 公尺／秒），走跑一律用 Ajian Motion 的真人動作。低姿態起跑衝刺與跨欄都試過，使用者覺得醜，不要再做。高機動力只表現在閃避、QTE 連段與隊友連段。
   - **隊友會自動連段**（同日指定，要熱鬧）：rift.hpp 的狀態 9（`chain_`），招式由 `RiftMotion.moves()` 在啟動時從 `rift_moves.gd` 取樣；同時人數 `set_chain`。玩家連段中按跳躍鍵可收招。
-  - **QTE 不可有連打**（2027-01-02：鍵盤太吵）：一律用按住蓄力（`hold`）。F 肉搏依情況挑招（`rift_duel.gd` 的 HIGH／DASH／NEAR），拳頭不可佔多數；新招要過 `contact_test.gd`（擊中瞬間拳腳要貼到蟲）。
+  - **QTE 不可有連打**（2027-01-02：鍵盤太吵）：一律用按住蓄力（`hold`）。F 肉搏依情況挑招（`rift_duel.gd` 的 HIGH／DASH／NEAR），拳頭不可佔多數；新招要過 `contact_test.gd`（擊中瞬間拳腳要貼到蟲）。**招式以真人武術為主**（R41，使用者同意導入 CMU 動捕）：`tools-src/rift/motion/kungfu.py` 的 `PICK` 挑片段 → `data/rift/kungfu.bin`，名稱 `k_` 開頭；先用 `find` 看人偶圖再挑；授權說明在 `MOTION-CREDITS.md`，原始 BVH 不可提交。真人動作的角度要用四元數融合（`RiftSam._mix`），直接內插會亂甩。
   - **打擊感是第二輪的主軸**（2027-01-02 指定）：規格在 `ROADMAP-2.md`「重點：打擊感」，做任何招式、受擊、音效都要對照。
   - **隊友要主動接敵**，不可站著等（同日指定）；機器人會印「發呆」「近戰」比例。
   - **隊友語音**（同日指定）：編號用無線電呼號（洞么兩三四五六拐八勾），不圍著主角轉，語氣是「大家都是砲灰」。台詞在 `tools-src/rift/squad_lines.py`；改台詞要重錄四語，沒錄好的語言不要列進 `rift_vox.gd` 的 `READY`（目前中、英，日韓錄製中，先只有字幕）。

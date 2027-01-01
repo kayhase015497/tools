@@ -3,7 +3,7 @@ extends RefCounted
 ## 「超推進力功夫」招式庫：每一招都由推進器帶動，做得出人類做不到的加速、急停、迴旋與空中變向
 ## w＝蓄勢停留的時刻（等 QTE）；k＝姿勢時間軸；root＝位移 [時刻, 前進, 側移, 離地]；turn＝旋身（度，可超過 360）；lie＝翻滾 [時刻, 前後, 側滾]
 ## hit＝[時刻, 部位, 威力, 擊飛]；jet＝[噴口, 起, 迄]；plant＝[腳, 起, 迄] 踩定；out＝收招姿勢
-const M := {
+static var M := {
 	"jet_straight": {"w": .16, "end": .62, "k": [[.14, "r_wind"], [.30, "r_punch"], [.44, "r_punch"], [.62, "guard"]], "root": [[.16, -.9, 0, 0], [.30, .75, 0, .10], [.44, .80, 0, 0], [.62, .2, 0, 0]], "hit": [[.33, "r_farm", 1.0, 0]], "jet": [["r_farm", .15, .40], ["back", .16, .34]]},
 	"jet_double": {"w": .14, "end": .78, "k": [[.12, "r_wind"], [.24, "r_punch"], [.34, "l_wind"], [.46, "l_hook"], [.58, "l_hook"], [.78, "guard"]], "root": [[.14, -.7, 0, 0], [.24, .55, 0, .06], [.34, .45, 0, .04], [.46, .85, 0, .06], [.78, .2, 0, 0]], "hit": [[.27, "r_farm", .7, 0], [.49, "l_farm", 1.0, 0]], "jet": [["r_farm", .13, .28], ["l_farm", .34, .52], ["back", .14, .24], ["back", .34, .46]]},
 	"jet_hook": {"w": .15, "end": .60, "k": [[.14, "l_wind"], [.30, "l_hook"], [.42, "l_hook"], [.60, "guard"]], "root": [[.15, -.5, .3, 0], [.30, .70, -.2, .05], [.60, .1, 0, 0]], "turn": [[.15, 26], [.30, -34], [.42, -30], [.60, 0]], "hit": [[.33, "l_farm", 1.0, 0]], "jet": [["l_farm", .14, .40], ["l_wing", .15, .32]]},
@@ -43,6 +43,27 @@ const M := {
 	"f_hundred": {"w": .12, "end": 1.62, "k": [[.12, "r_wind"], [.22, "r_punch"], [.31, "l_hook"], [.40, "r_punch"], [.49, "l_hook"], [.58, "r_punch"], [.67, "l_hook"], [.76, "r_punch"], [.86, "l_wind"], [1.06, "palms_wind"], [1.20, "palms"], [1.42, "palms"], [1.62, "guard"]], "root": [[.12, -.3, 0, 0], [.22, .6, 0, .05], [.76, .9, 0, .05], [1.06, .2, 0, 0], [1.20, 1.0, 0, 0], [1.62, .2, 0, 0]], "hit": [[.24, "r_farm", .4, 0], [.33, "l_farm", .4, 0], [.42, "r_farm", .4, 0], [.51, "l_farm", .4, 0], [.60, "r_farm", .4, 0], [.69, "l_farm", .4, 0], [.78, "r_farm", .5, 0], [1.22, "r_farm", 2.2, 3]], "jet": [["r_farm", .12, .80], ["l_farm", .2, .75], ["back", 1.04, 1.4]]},
 	"f_meteor": {"w": .30, "end": 1.36, "k": [[.14, "duck"], [.30, "hammer_up"], [.62, "fly_punch"], [.78, "hammer"], [1.06, "hammer"], [1.36, "guard"]], "root": [[.14, .2, 0, 0], [.30, -.4, 0, 5.5], [.62, .2, 0, 3.0], [.78, .6, 0, 0], [1.36, 0, 0, 0]], "hit": [[.78, "r_farm", 2.4, 3]], "jet": [["back", .10, .78], ["r_farm", .50, .82], ["l_shin", .10, .7], ["r_shin", .10, .7], ["l_wing", .5, .78], ["r_wing", .5, .78]], "plant": [["l_", .82, 1.30]]},
 	"f_cyclone": {"w": .14, "end": 1.46, "k": [[.14, "duck"], [.30, "upper"], [.52, "kick"], [.92, "kick"], [1.10, "axe_up"], [1.24, "axe"], [1.46, "guard"]], "root": [[.14, .2, 0, 0], [.30, .7, 0, .8], [.52, .4, 0, 1.6], [.92, .5, 0, 2.4], [1.10, .3, 0, 3.0], [1.24, .4, 0, .1], [1.46, 0, 0, 0]], "turn": [[.14, 0], [.30, 40], [.92, 1420], [1.10, 1440], [1.46, 1440]], "hit": [[.30, "r_farm", .6, 1], [.56, "r_shin", .5, 1], [.70, "r_shin", .5, 1], [.84, "r_shin", .6, 1], [1.24, "r_shin", 2.3, 3]], "jet": [["back", .14, .5], ["r_shin", .4, 1.26], ["l_wing", .3, 1.24], ["r_wing", .3, 1.24]]}}
+## 真人武術（R41）：CMU 動作捕捉，由 tools-src/rift/motion/kungfu.py 轉檔，授權說明在 docs/rift/MOTION-CREDITS.md
+## clip＝[起幀, 幀數]；每幀 64 個 int16：高度、側移、前進、離地、15 個關節四元數（60 fps）
+static var clip := PackedByteArray()
+static func _static_init() -> void:
+	var f := FileAccess.open("res://data/rift/kungfu.bin", FileAccess.READ)
+	if f == null:
+		return
+	var J: Dictionary = JSON.parse_string(f.get_buffer(f.get_32()).get_string_from_utf8())
+	clip = f.get_buffer(int(J["z"])).decompress(int(J["frames"]) * 128, FileAccess.COMPRESSION_DEFLATE)
+	for k in J["moves"]:
+		var m: Dictionary = J["moves"][k]
+		m["clip"] = [int(m["at"]), int(m["n"])]
+		for h in m["hit"]:
+			h[3] = int(h[3])
+		var r: Array = []
+		for i in range(int(m["n"])):
+			var o := (int(m["at"]) + i) * 128
+			r.append([i / 60.0, clip.decode_s16(o + 4) * .003 + .3, clip.decode_s16(o + 2) * .003, clip.decode_s16(o + 6) * .001])
+		m["root"] = r
+		M[k] = m
+
 # 左右鏡像：同一招換另一邊打（R39）
 static var _mir := {}
 static func flip(s: String) -> String:
@@ -72,7 +93,11 @@ static func of(k: String, mir := false) -> Dictionary:
 static func pick(n: int, avoid: Array) -> Array:   # 每場隨機抽，不重複、也盡量不跟上一場重複
 	var a: Array = M.keys().filter(func(k: String) -> bool: return not k.begins_with("f_"))
 	a.shuffle()
-	a.sort_custom(func(x: String, y: String) -> bool: return int(avoid.has(x)) < int(avoid.has(y)))
+	# 真人武術為主，手排的推進器招式點綴；上一場用過的往後排
+	var w := {}
+	for k in a:
+		w[k] = randf() * (1.0 if (M[k] as Dictionary).has("clip") else .45) - (1.0 if avoid.has(k) else 0.0)
+	a.sort_custom(func(x: String, y: String) -> bool: return w[x] > w[y])
 	return a.slice(0, n)
 static func finisher() -> String:
 	return ["f_hundred", "f_meteor", "f_cyclone"][randi() % 3]

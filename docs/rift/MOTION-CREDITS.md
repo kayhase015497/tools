@@ -31,3 +31,11 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## 真人武術（R41）：CMU Graphics Lab Motion Capture Database
+
+- 原始資料：mocap.cs.cmu.edu；BVH 轉檔：Bruce Hahne（cgspeed.com），取自 github.com/una-dinosauria/cmu-mocap
+- 使用條款（摘自資料庫網站）："This data is free for use in research and commercial projects worldwide." 可放進作品、可商用，但**不可把資料本身（含轉檔）拿去賣**。Bruce Hahne 對轉檔不另加限制。
+- 本專案只收 23 小段、已轉到鐵騎骨架（`godot-rift/data/rift/kungfu.bin`），原始檔不放進 repo。
+- 致謝文字（依對方要求）：The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+- 用到的檔：13_17、14_01、74_04、74_06、75_16、86_06、87_01、87_03、88_06、90_05、90_07、135_01、135_04、135_07、135_09、135_10、135_11、141_14、143_24、144_09

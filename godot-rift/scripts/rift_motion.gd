@@ -75,7 +75,7 @@ static func moves(host: Node) -> Array:
 	var T := PackedFloat32Array()
 	var at := int(H["frames"])
 	for k in RiftMoves.M:
-		if (k as String).begins_with("f_"):
+		if (k as String).begins_with("f_") or not ((RiftMoves.M[k] as Dictionary).has("clip") or k in RiftDuel.HIGH or k in RiftDuel.DASH or k in RiftDuel.NEAR):
 			continue
 		var m: Dictionary = RiftMoves.M[k]
 		s.pose("guard", 0.0)

@@ -152,10 +152,13 @@ static func full(p: String) -> Dictionary:
 static func _e(d: Vector3) -> Basis:
 	return Basis.from_euler(d * (PI / 180.0))
 
+var qb := false                # 正從真人動作的姿勢融合回來
 func pose(p: String, dur := .18) -> void:
+	var mv_clip: bool = mv.has("clip")
 	mv = {}
 	from = ang.duplicate() if not ang.is_empty() else full(p)
 	to = full(p)
+	qb = qb and bt < 1.0 or mv_clip
 	bd = maxf(dur, .001)
 	bt = 1.0 if dur <= .001 else 0.0
 	plant.clear()
@@ -169,6 +172,9 @@ func play(m: Dictionary) -> void:
 	hold = float(m.get("w", -1.0))
 	hold_t = 0.0
 	from = ang.duplicate()
+	if qb and m.has("k"):   # 前一招是真人動作、這一招是手排的：角度換成最接近的寫法
+		_near_all(from, full(m["k"][0][1]))
+	qb = false
 	plant.clear()
 func release() -> void:
 	hold = -1.0
@@ -212,7 +218,63 @@ static func _slope(k: Array, i: int, _d: Vector3) -> Vector3:   # Fritsch–Carl
 static func _lag(n: String) -> float:
 	return float(LAG.get(n.trim_prefix("l_").trim_prefix("r_"), 0.0))
 
+static func _near(e: Vector3, r: Vector3) -> Vector3:   # 同一個旋轉有兩種角度寫法，取離 r 最近的，銜接時才不會亂甩
+	var a := _wrap(e - r)
+	var b := _wrap(Vector3(180.0 - e.x, e.y + 180.0, e.z + 180.0) - r)
+	return r + (a if a.length_squared() <= b.length_squared() else b)
+static func _near_all(o: Dictionary, r: Dictionary) -> void:
+	for n in o:
+		if not n in ["drop", "wing", "lie", "turn"]:
+			o[n] = _near(o[n], r.get(n, Vector3.ZERO))
+	var l: Vector3 = r.get("lie", Vector3.ZERO)
+	var v := _near(Vector3(o["lie"].x, o["turn"].y, o["lie"].z), Vector3(l.x, (r.get("turn", Vector3.ZERO) as Vector3).y, l.z))
+	o["lie"] = Vector3(v.x, 0, v.z)
+	o["turn"] = Vector3(0, v.y, 0)
+static func _mix(a: Dictionary, b: Dictionary, w: float) -> Dictionary:   # 兩個姿勢用四元數融合（真人動作的角度範圍大，直接內插角度會亂甩）
+	var o := {"wing": (a.get("wing", Vector3.ZERO) as Vector3).lerp(b["wing"], w), "drop": (a.get("drop", Vector3.ZERO) as Vector3).lerp(b["drop"], w)}
+	for n in b:
+		if not n in ["drop", "wing", "lie", "turn"]:
+			o[n] = _e(a.get(n, Vector3.ZERO)).get_rotation_quaternion().slerp(_e(b[n]).get_rotation_quaternion(), w).get_euler() * (180.0 / PI)
+	var q: Array = []
+	for p in [a, b]:
+		q.append(_e(Vector3((p["lie"] as Vector3).x, (p["turn"] as Vector3).y, (p["lie"] as Vector3).z)).get_rotation_quaternion())
+	var v := (q[0] as Quaternion).slerp(q[1], w).get_euler() * (180.0 / PI)
+	o["lie"] = Vector3(v.x, 0, v.z)
+	o["turn"] = Vector3(0, v.y, 0)
+	return o
+func _clip(t: float) -> Dictionary:   # 真人武術片段：取樣、鏡像、和前一個姿勢銜接
+	if not mv.has("_c"):
+		mv = mv.duplicate()
+		mv["_c"] = {"_r": (mv["root"] as Array).map(func(q: Array) -> Array: return [q[0], Vector3(q[1], q[2], q[3])])}
+	var C: Array = mv["clip"]
+	var x := clampf(t * 60.0, 0.0, float(C[1]) - 1.001)
+	var a := (int(C[0]) + int(x)) * 128
+	var u := x - int(x)
+	var mir: bool = mv.has("mir")
+	var D := RiftMoves.clip
+	var o := {"wing": Vector3(0, 0, 14), "drop": Vector3(0, lerpf(D.decode_s16(a), D.decode_s16(a + 128), u) * .001, 0)}
+	for i in range(15):
+		var k := a + 8 + i * 8
+		var q := Quaternion(D.decode_s16(k), D.decode_s16(k + 2), D.decode_s16(k + 4), D.decode_s16(k + 6)).normalized()
+		k += 128
+		q = q.slerp(Quaternion(D.decode_s16(k), D.decode_s16(k + 2), D.decode_s16(k + 4), D.decode_s16(k + 6)).normalized(), u)
+		var n: String = JN[i]
+		if mir:
+			q = Quaternion(q.x, -q.y, -q.z, q.w)
+			n = RiftMoves.flip(n)
+		var e := q.get_euler() * (180.0 / PI)
+		if i == 0:   # 骨盆的朝向走「旋身、翻滾」，才會繞著骨盆轉
+			o["hip"] = Vector3.ZERO
+			o["turn"] = Vector3(0, e.y, 0)
+			o["lie"] = Vector3(e.x, 0, e.z)
+		else:
+			o[n] = e
+	var w := smoothstep(0.0, .11, t)
+	return o if w >= 1.0 else _mix(from, o, w)
+
 func _sample(t: float) -> Dictionary:
+	if mv.has("clip"):
+		return _clip(t)
 	if not mv.has("_c") or int(mv["_f"]) != from.hash():   # 每個關節一條曲線；第一格＝目前姿勢
 		var c := {}
 		for n in JN:
@@ -265,14 +327,19 @@ func step(dt: float) -> void:
 			from["lie"] = _wrap(from["lie"])
 			from["turn"] = _wrap(from["turn"])
 			to = full(str(mv.get("out", "guard")))
+			qb = mv.has("clip")
 			bt = 0.0
 			bd = .22
 			mv = {}
 	else:
 		bt = minf(1.0, bt + dt / bd)
 		var k := bt * bt * (3.0 - 2.0 * bt)
-		for n in JN:
-			P[n] = (from.get(n, Vector3.ZERO) as Vector3).lerp(to[n], k)
+		if qb and k < 1.0:
+			P = _mix(from, to, k)
+		else:
+			qb = false
+			for n in JN:
+				P[n] = (from.get(n, Vector3.ZERO) as Vector3).lerp(to[n], k)
 		P["torso"] += Vector3(sin(idle_t * 1.8) * 1.1, 0, 0)
 		if speed > .05 and core != null:
 			var g: PackedFloat32Array = core.loco(maxf(speed, .6), gait_f)
@@ -305,9 +372,16 @@ func _spring(P: Dictionary, dt: float) -> void:   # 慣性：關節不會瞬間�
 		P[n] = x
 var spring := true
 func _apply(P: Dictionary, dt: float) -> void:
-	_spring(P, minf(dt, .02))
+	var free: bool = mv.has("clip") or qb   # 真人動作：不套彈簧、不夾角度
+	if free:
+		spx.clear()
+	else:
+		_spring(P, minf(dt, .02))
 	for n in JN:
 		if n in ["drop", "lie", "turn", "wing"]:
+			continue
+		if free:
+			(j[n] as Node3D).rotation_degrees = P[n]
 			continue
 		var l: Array = LIMIT[(n as String).trim_prefix("l_").trim_prefix("r_")]
 		var a: Vector3 = l[0]
@@ -325,7 +399,7 @@ func _apply(P: Dictionary, dt: float) -> void:
 	var r := j["root"] as Node3D
 	var piv := Vector3(0, 1.12, 0)   # 翻滾、旋身繞著骨盆轉
 	var b2 := Basis.from_euler(Vector3((P["lie"] as Vector3).x, (P["turn"] as Vector3).y, (P["lie"] as Vector3).z) * (PI / 180.0))
-	var flat := absf((P["lie"] as Vector3).x) < .5
+	var flat := absf((P["lie"] as Vector3).x) < .5 and absf((P["lie"] as Vector3).z) < .5
 	r.transform = Transform3D(b2, (P["drop"] as Vector3) + (Vector3.ZERO if flat else piv - b2 * piv))
 	ang = P
 	_plant()
