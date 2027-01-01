@@ -86,10 +86,13 @@ def sword():   # 焰刃本體（火焰外層由著色器畫）：握柄在原點
 PAL = [[[.60, .60, .62], [.040, .044, .052], [.52, .33, .10], [.17, .175, .19], [.04, .85, .68], [.35, .36, .38], [1., .30, .05], [.12, .09, .085]], [[.075, .06, .058], [.018, .015, .015], [.11, .06, .025], [.045, .038, .038], [.004, .02, .018], [.05, .04, .04], [.25, .04, .01], [.12, .09, .085]]]
 if __name__ == '__main__':
     M = []
-    def add(n, f, low=True): L = []; [(setattr(K, 'Q', q), L.append(f())) for q in ((1.7, .85, .4) if n[:2] == 's_' and n != 's_crown' else (1., .45) if low else (1.4,))]; K.Q = 1.; M.append((n, L))
+    def add(n, f, low=True): L = []; [(setattr(K, 'Q', q), L.append(f())) for q in ((1.7, .85, .4) if n[0] == 's' and n[1:3] in ('_', 'h_', 'r_', 'c_') or n[:2] == 's_' and n != 's_crown' else (1., .45) if low else (1.4,))]; K.Q = 1.; M.append((n, L))
     for i in range(4): add(f'rock{i}', lambda: rock(10 + i, [(1, .75, .9), (1, .55, 1.2), (.8, 1, .8), (1.2, .5, .8)][i]))
     for n in ('spire', 'wall', 'barrier', 'pylon', 'girder', 'ruin'): add(n, globals()[n])
     for n in ('torso', 'hip', 'head', 'wing', 'uarm', 'farm', 'hand', 'thigh', 'shin', 'foot'): add('s_' + n, getattr(SM, n))
+    import sam2 as S2
+    for v in 'hrc': [add(f's{v}_{n}', getattr(S2, f'{v}_{n}')) for n in S2.PARTS]
+    add('sc_cannon', S2.c_cannon)
     for n, f in (('s_crown', SM.crown), ('cape', SM.cape), ('tail', SM.tail), ('blade_sword', SM.blade_sword)): add(n, f, False)
     add('hand_fire', lambda: hand((-6, 10, 12), (12, 16, 14)), False); add('hand_grip', lambda: hand((62, 72, 50), (30, 44, 40)), False); add('fp_arm', fp_forearm, False); add('emitter', emitter, False); add('buster', buster, False); add('petal', petal, False); add('sword', sword, False)
     # 位置以 ±1.6 為滿刻度：大件先縮小，倍率寫在表頭

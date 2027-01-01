@@ -627,7 +627,7 @@ func _impact(h: Array, end_hit: bool, last: bool) -> void:
 		g.sfx("sub_hit", {"mid": -7.0, "heavy": -2.0, "last": 2.0, "counter": 2.0}[cls])
 	if cls in ["last", "counter"]:
 		g.sfx("explosion_med", -6.0, .52)
-	if end_hit and not last:   # 停格一開始就先出下一個按鍵
+	if end_hit and (small or not last):   # 小蟲只有一拍，也要出。停格一開始就先出下一個按鍵
 		if small:
 			pre_id = -1 if leave or g.mission.cut_chain() else _find()
 			if pre_id >= 0 and int((g.core.info(pre_id) as PackedFloat32Array)[3]) < 3:
