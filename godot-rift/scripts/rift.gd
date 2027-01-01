@@ -816,7 +816,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			if c == KEYS["code"]:
 				mission.code_open(false)
 			return
-		if c == KEY_F8:
+		if c == KEY_F4:   # 不用 F8：那是 Godot 編輯器的「停止執行」
 			bench.toggle()
 			return
 		if c == KEY_F3:
@@ -884,7 +884,7 @@ func pause(on: bool) -> void:
 		sl.custom_minimum_size = Vector2(230, 30)
 		sl.value_changed.connect(func(x: float) -> void: _set_opt(q[1], x))
 		h.add_child(sl)
-	for q in [["p_resume", func() -> void: pause(false)], ["p_retry", func() -> void: pause(false); mission.on_down()], ["p_quit", _quit]]:
+	for q in [["p_resume", func() -> void: pause(false)], ["p_bench", func() -> void: pause(false); bench.toggle()], ["p_retry", func() -> void: pause(false); mission.on_down()], ["p_quit", _quit]]:
 		var b := Button.new()
 		b.text = RiftText.t(q[0], lang)
 		b.custom_minimum_size = Vector2(340, 54)

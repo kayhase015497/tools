@@ -92,7 +92,7 @@ tools/
   - 素材管線在 `tools-src/rift/`：`sfx/`（CC0 錄音）、`tex/`（CC0 掃描材質）、`music/score.py`、`squad_lines.py`、`forest.py`、`veg.py`；來源記在 `docs/rift/*-CREDITS.md`，新增素材要補。材質陣列由 `RiftKit.pbr()` 讀 `assets/pbr/`。
   - **穿薩姆裝甲的人跑步一律是百米起跑的低姿態爆發衝刺**（使用者 2027-01-02 指定：都是極限體能，前傾壓低、手腳大開大合；不要慢跑姿勢）：`gait_` 的 `drv`、動作庫的 `LowBurst`。跨欄式跳躍試做過，使用者覺得醜，先不要。
   - 人體動作庫（R33，使用者 2027-01-02 指定導入）：Ajian Motion 200 段（MIT，`docs/rift/MOTION-CREDITS.md` 的授權全文要保留；「阿笺」角色是非商業授權，不可放進來）。`tools-src/rift/motion/bake.py` 轉到鐵騎骨架 → `data/rift/motion.bin`；遊戲用哪幾段在 `rift_motion.gd` 的 `ACTS`（順序＝rift.hpp 的 `A_*`）；改完跑 `tools/motion_test.gd`（`MOTION OK`），截圖用 `motion_view.gd`。
-  - 岩石走虛擬幾何（`rift_vgeo.gd`、`vg_rock.gdshader`，外觀與 `rift_prop.gdshader` 的岩石同一套，兩邊一起改；`--no-vg`／`--no-occ` 可關）。改 `rock()` 外形要重跑 `rocks_hi.py`＋`build_vgeo.mjs`。**實機 FPS 看使用者按 F8 的結果**，拿到後記進 `docs/rift/ROADMAP-AAA.md`。
+  - 岩石走虛擬幾何（`rift_vgeo.gd`、`vg_rock.gdshader`，外觀與 `rift_prop.gdshader` 的岩石同一套，兩邊一起改；`--no-vg`／`--no-occ` 可關）。改 `rock()` 外形要重跑 `rocks_hi.py`＋`build_vgeo.mjs`。**實機 FPS 看使用者按 F4（或暫停選單「效能測試」）的結果**，拿到後記進 `docs/rift/ROADMAP-AAA.md`。
   - `KaijuC_Ref/`（使用者要的參考 repo，只在本機、已忽略）沒有授權，只學做法，筆記在 `docs/rift/KAIJU-NOTES.md`。
   - `RiftGame.opt` 只讀得到預設字典裡有的鍵，新增設定一定要補預設值（難度曾因此沒生效）。無限連段會擋住劇情，推進條件要寫進 `cut_chain()`。
   - **QTE 連段**（使用者覺得很好玩，是核心）：`rift_duel.gd`。按鍵只用 QWER／ASDF；幼蟄蟲、次蟄蟲、蝕蟲一鍵一隻，真蟄蟲維持四拍；打完自動衝向下一隻；逾時只是結束、按錯才受傷。
