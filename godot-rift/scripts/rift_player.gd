@@ -129,9 +129,9 @@ func key(a: String) -> bool:
 		"charge":
 			return Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 		"run":
-			return Input.is_physical_key_pressed(KEY_SHIFT)
+			return Input.is_physical_key_pressed(RiftGame.KEYS["run"])
 		"jump":
-			return Input.is_physical_key_pressed(KEY_SPACE)
+			return Input.is_physical_key_pressed(RiftGame.KEYS["jump"])
 	return false
 
 func look(rel: Vector2) -> void:
@@ -441,13 +441,15 @@ func fire(lv: int) -> void:
 	var r: PackedFloat32Array = g.core.ray(cam.global_position, d, far, .3)
 	var tp := cam.global_position + d * maxf(r[1], 4.0)
 	d = (tp - o).normalized()
+	if g.mission is RiftField:
+		(g.mission as RiftField).boss.shot(o, aim(), lv)
 	var sp: float = [190.0, 170.0, 150.0][lv]
 	shots.append([o, d * sp, lv, 0.0, {}])
 	rec = [.45, .9, 1.3][lv]
 	kick_v += Vector2([.55, 1.9, 3.6][lv] * randf_range(.85, 1.15), [2.2, 5.0, 9.0][lv])
 	fire_cd = .105 if over > 0 else .125
 	var c: Color = g.C_FLAME if over > 0 else g.C_TEAL
-	g.fx.emit(o, d * 2.0, c * [2.2, 3.0, 4.0][lv], [.30, .8, 1.5][lv], .09, 0.0, 1)
+	g.fx.emit(o, d * 2.0, c * [2.2, 2.2, 2.4][lv], [.30, .55, .8][lv], .07, 0.0, 1)
 	if lv > 0:
 		g.fx.emit(o, d * 3.0, c * 1.2, .3, .35, 0.0, 2, [3.0, 6.0][lv - 1])
 		shake = maxf(shake, [.25, .5][lv - 1])
@@ -456,7 +458,7 @@ func fire(lv: int) -> void:
 			g.fx.emit(o, d * randf_range(6, 26) + FxCore.rdir() * 5.0, c * 1.8, .09, .3, 3.0, 3)
 	g.sfx(["rift_shot", "rift_shot_mid", "rift_shot_big"][lv], [-5.0, -1.0, 1.0][lv])
 	lamp.light_color = c
-	lamp.light_energy = [2.0, 5.0, 10.0][lv]
+	lamp.light_energy = [1.0, 1.8, 2.6][lv]
 
 func _shots(dt: float) -> void:
 	var c: Color = g.C_TEAL
@@ -494,7 +496,8 @@ func _shots(dt: float) -> void:
 			g.fx.beam(p - d * 1.1, p + d * minf(len_, wall + .2), c * 2.6, .045, .045)
 			g.fx.emit(p + d * minf(len_, wall), Vector3.ZERO, c * 1.5, .26, .04)
 		else:
-			g.fx.beam(p - d * 5.0, e, c * (1.6 + lv), .10 * lv, .16)
+			var near := clampf((float(s[3]) - 2.0) / 14.0, 0, 1)   # 剛出膛貼著鏡頭：細一點、暗一點，不刷白畫面
+			g.fx.beam(p - d * 5.0 if s[3] > 6.0 else p + d * 1.2, e, c * (1.6 + lv) * (.35 + .65 * near), .10 * lv * (.35 + .65 * near), .16)
 			g.fx.emit(e, Vector3.ZERO, Color(2, 2, 2) + c * 2.0, .6 * lv, .05)
 			g.fx.emit(e, Vector3.ZERO, c * 1.3, 1.5 * lv, .06)
 			for k in range(2 * lv):

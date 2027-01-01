@@ -23,12 +23,18 @@ var mood := 0                  # 0 累積 1 高潮 2 喘息
 var mood_t := 30.0
 var ship: Node3D
 var support: RiftSupport
+var boss: RiftBoss
+var music: RiftMusic
+var boss_wait := -1.0
+var test := ""
 
 func setup(game) -> void:
 	lv = clampi(int(game.opt.get("rift_diff", 1)), 0, 2)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--rift-diff="):
 			lv = clampi(int(a.get_slice("=", 1)), 0, 2)
+		if a.begins_with("--rift-test="):
+			test = a.get_slice("=", 1)
 	C = DIFF[lv]
 	dmg_k = float(C["dmg"])
 	skill = float(C["skill"])
@@ -37,6 +43,9 @@ func setup(game) -> void:
 	support = RiftSupport.new()
 	g.add_child(support)
 	support.setup(g)
+	boss = RiftBoss.new()
+	g.add_child(boss)
+	boss.setup(g, self)
 
 func jump(_p: int) -> void:
 	pass
@@ -53,7 +62,9 @@ func enter(p: int) -> void:
 	var s: Vector3 = g.world.start
 	g.pl.pos = Vector3(s.x, g.core.ground(s.x, s.z), s.z)
 	_army(int(C["army"]), s.z + 10.0, false)
-	_loop(bgm, "bgm", -9.0)
+	music = RiftMusic.new()
+	g.add_child(music)
+	music.setup(g)
 	var spots: Array = g.world.spots.duplicate()
 	spots.shuffle()
 	for i in range(3):
@@ -137,7 +148,15 @@ func _done(o: Dictionary) -> void:
 		g.hud.objective_raw(RiftText.t("ob_next", g.lang) % n)
 	mood = 2   # 完成目標後讓玩家喘口氣
 	mood_t = 9.0
+	if n == 2:
+		boss_wait = 14.0
 	_aim_goal()
+func cut_chain() -> bool:
+	return ended > 0
+func audio_pause(on: bool) -> void:
+	super(on)
+	if music != null:
+		music.p.stream_paused = on
 
 # ───────────── 導演 ─────────────
 func _director(dt: float) -> void:
@@ -188,10 +207,24 @@ func _director(dt: float) -> void:
 
 func step(dt: float, rdt: float) -> void:
 	t += dt
+	if music != null:
+		var near: int = g.core.near_ids(g.pl.pos, 32.0, 12).size()
+		music.step(rdt, 1.0 if g.duel.on else near / 9.0, ended == 0 and (boss.alive() or boss.king or exit_t > 0.0 or (mood == 1 and near > 5) or g.duel.chain >= 12 and g.duel.on), ended > 0)
 	if ended > 0:
 		end_t += rdt
 		return
 	support.step(dt, rdt)
+	boss.step(dt)
+	if test != "" and t > 2.0:   # 測試參數 --rift-test=boss／king
+		if test == "boss":
+			boss.begin()
+		else:
+			boss.king_begin()
+		test = ""
+	if boss_wait > 0.0:
+		boss_wait -= dt
+		if boss_wait <= 0.0:
+			boss.begin()
 	if g.hud.dead:
 		return
 	_far_war(dt)
@@ -209,10 +242,8 @@ func step(dt: float, rdt: float) -> void:
 		var q: Vector3 = g.pl.pos + Vector3(randf_range(-45, 45), 0, randf_range(-30, 40))
 		q.z = clampf(q.z, g.world.zlo + 10.0, 800)
 		g.core.army_add(Vector3(q.x, g.core.ground(q.x, q.z) + 260.0, q.z), q.x, true)
-	if g.boss_id >= 0:
-		var i: PackedFloat32Array = g.core.info(g.boss_id)
-		if i.is_empty() or i[4] == 9:
-			g.boss_id = -1
+	if not boss.alive():
+		g.boss_id = -1
 	_objectives(dt)
 	front = g.goal
 
@@ -263,6 +294,8 @@ func _objectives(dt: float) -> void:
 					exit_t = 60.0 + 10.0 * lv
 					g.hud.warn("exit")
 					g.vox.say("exit")
+					if lv > 0:
+						boss.king_begin()
 					g.sfx("rift_radio", 2.0)
 				elif exit_t <= 0.0 and exit_t > -.5 and d < 11.0:
 					_finish(1)
@@ -293,9 +326,26 @@ func _finish(k: int) -> void:
 	end_t = 0.0
 	done = true
 	g.god = true
-	g.hud.report = {"win": k == 1, "time": t, "kills": g.score, "chain": g.duel.best, "deaths": deaths, "fallen": g.fallen}
+	g.hud.report = {"win": k == 1, "time": t, "kills": g.score, "chain": g.duel.best, "deaths": deaths, "fallen": g.fallen, "big": boss.beaten}
+	_grade(k == 1)
 	g.sfx("rift_limit" if k == 1 else "rift_down", 2.0)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+func _grade(win: bool) -> void:   # 評價＝連段、沒倒下、擊退巨型蟲、時間；只有成功才記最佳
+	var p := minf(g.duel.best, 50) * 1.0 + 20.0 * boss.beaten + 25.0 - deaths * 12.0 + clampf((600.0 - t) / 12.0, 0, 25)
+	var r := "D" if not win else ("S" if p >= 100.0 else "A" if p >= 75.0 else "B" if p >= 50.0 else "C")
+	g.hud.report["grade"] = r
+	if not win or g.auto_play:
+		return
+	var cf := ConfigFile.new()
+	cf.load("user://settings.cfg")
+	var bk := "%s%d" % [g.world.level, lv]
+	var old: Array = cf.get_value("best", bk, [])
+	var rank := "SABCD"
+	if old.size() != 3 or rank.find(r) < rank.find(str(old[0])) or (r == str(old[0]) and t < float(old[1])):
+		cf.set_value("best", bk, [r, t, g.duel.best])
+		cf.save("user://settings.cfg")
+		g.hud.report["best"] = true
 
 func on_down() -> void:   # 倒下：扣一次空降次數，在附近重新降落
 	deaths += 1
@@ -328,6 +378,8 @@ func slow_() -> bool:
 var _bt := 0.0
 func bot(dt: float) -> void:   # 測試機器人：隔一陣子叫支援；蟲巢用集氣砲打
 	_bt += dt
+	if boss.open() and beam_t < 1.2 and randf() < dt * .8:   # 機器人：有時候打得斷王蟲
+		boss.cut()
 	if _bt > 9.0 and not g.duel.on:
 		_bt = 0.0
 		for n in RiftSupport.L:

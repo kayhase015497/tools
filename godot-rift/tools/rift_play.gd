@@ -8,6 +8,8 @@ func _initialize() -> void:
 	for a_ in OS.get_cmdline_user_args():
 		if a_.begins_with("--rift-level="):
 			RiftGame.level = a_.get_slice("=", 1)
+		if a_.begins_with("--rift-mode="):
+			RiftGame.mode = a_.get_slice("=", 1)
 	ats = Array(OS.get_environment("AT").split(",", false))
 	game = (load("res://rift.tscn") as PackedScene).instantiate()
 	root.add_child(game)

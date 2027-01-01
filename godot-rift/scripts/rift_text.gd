@@ -12,6 +12,12 @@ const D := {
 	"s_orbital": ["Orbital", "軌道砲", "軌道砲", "궤도포"], "s_supply": ["Supply", "補給", "補給", "보급"], "s_squad": ["Squad", "增援小隊", "増援", "증원"], "s_turret": ["Turret", "砲塔", "砲塔", "포탑"],
 	"h_code": ["Hold [Ctrl] for support", "按住 [Ctrl] 呼叫支援", "[Ctrl] 長押しで支援要請", "[Ctrl] 길게 눌러 지원 요청"],
 	"w_breach": ["BUG BREACH", "蟲洞湧出！", "群れの噴出！", "벌레 굴 분출!"], "w_exit": ["EXTRACTION CALLED — HOLD THE ZONE", "已呼叫撤離——守住這裡", "脱出要請——この場を死守せよ", "탈출 요청 — 이곳을 사수하라"],
+	"w_boss": ["TITAN STING — BREAK IT, THEN [F]", "完整體出現——打到破防，再按 F 處決", "完全体出現——よろけたら F で処刑", "완전체 출현 — 비틀거리면 F로 처형"],
+	"w_rage1": ["PHASE 2 — VENOM RAIN", "第二階段——毒液彈雨，離開紅圈", "第二段階——毒液の雨、赤い円から離れろ", "2단계 — 독액 비, 붉은 원에서 벗어나라"],
+	"w_rage2": ["PHASE 3 — JUMP THE SHOCKWAVE", "第三階段——震地，跳過衝擊波", "第三段階——衝撃波を跳び越えろ", "3단계 — 충격파를 뛰어넘어라"],
+	"w_king": ["THE SWARM MOTHER IS HERE", "母蟲來了——蓄力時用集氣砲打牠的嘴", "母蟲襲来——チャージ中の口を溜め撃ちで撃て", "모충 출현 — 충전 중인 입을 차지 샷으로 쏴라"],
+	"w_cut": ["BEAM INTERRUPTED", "光束打斷！", "ビーム阻止！", "광선 저지!"],
+	"bn4": ["TITAN STING", "完整體真蟄蟲", "完全体", "완전체"], "bnk": ["SWARM MOTHER", "母蟲", "母蟲", "모충"], "mouth": ["CHARGED SHOT", "集氣砲打這裡", "溜め撃ちで撃て", "차지 샷"],
 	"unlock": ["UNLOCK", "解鎖", "解錠", "잠금 해제"],
 	"r_win": ["MISSION COMPLETE", "任務完成", "任務完了", "임무 완료"], "r_lose": ["MISSION FAILED", "任務失敗", "任務失敗", "임무 실패"],
 	"r_time": ["Time", "時間", "時間", "시간"], "r_kills": ["Swarm killed", "擊殺", "撃破", "처치"], "r_chain": ["Best chain", "最長連段", "最長連撃", "최장 연격"], "r_deaths": ["Times down", "倒下次數", "戦闘不能", "쓰러진 횟수"], "r_fallen": ["Squadmates lost", "隊友陣亡", "味方の損失", "전사한 동료"],
@@ -79,10 +85,12 @@ const D := {
 	"release": ["RELEASE LIMITERS", "解除限制", "リミッター解除", "제한 해제"],
 	"alive": ["CAVALRY", "鐵騎存活", "鉄騎", "철기"],
 	"kills": ["KILLS", "擊殺", "撃破", "격파"],
+	"p_sens": ["Mouse", "滑鼠", "マウス", "마우스"], "p_music": ["Music", "音樂", "音楽", "음악"], "p_sfx": ["Effects", "音效", "効果音", "효과음"], "p_voice": ["Voices", "語音", "ボイス", "음성"],
+	"r_grade": ["Grade", "評價", "評価", "평가"], "r_big": ["Titans and Mother driven off", "擊退巨型蟲", "巨大種撃退", "거대 개체 격퇴"], "r_best": ["NEW BEST", "新紀錄", "新記録", "신기록"],
 	"p_resume": ["Resume", "繼續", "再開", "계속"],
 	"p_retry": ["Restart from checkpoint", "從檢查點重來", "チェックポイントから", "체크포인트에서 재시작"],
 	"p_quit": ["Back to title", "返回標題", "タイトルへ", "타이틀로"],
 	"p_title": ["PAUSED", "暫停", "一時停止", "일시정지"]}
 const L := {"en": 0, "zh": 1, "ja": 2, "ko": 3}
 static func t(k: String, lang: String) -> String:
-	return str(D[k][int(L.get(lang, 0))]) if D.has(k) else k
+	return RiftGame.keytext(str(D[k][int(L.get(lang, 0))])) if D.has(k) else k

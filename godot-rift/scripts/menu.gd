@@ -1,12 +1,17 @@
 class_name RiftMenu
 extends Control
-## 標題選單（R1：獨立專案）。R27 會重做外觀；現在只求清楚、四語、設定存得住
+## 標題選單（R27）：主頁（場景、難度、最佳紀錄）、設定、按鍵。四語；設定存在 user://settings.cfg
 const T := {
 	"title": ["EMBERS OF GLAMOTH", "格拉默的餘燼", "グラモスの残り火", "글라모스의 잔불"],
-	"sub": ["Ground assault · mechanics test", "陸戰・機制驗證版", "陸戦・メカニクス検証版", "지상전 · 메커니즘 검증판"],
+	"sub": ["Iron Cavalry ground assault", "鐵騎陸戰", "鉄騎・地上戦", "철기 지상전"],
+	"best": ["Best  %s   %d:%02d   chain %d", "最佳　%s　%d:%02d　連段 %d", "ベスト　%s　%d:%02d　連撃 %d", "최고  %s   %d:%02d   연격 %d"],
+	"settings": ["Settings", "設定", "設定", "설정"], "back": ["Back", "返回", "戻る", "뒤로"], "keybind": ["Controls", "操作與按鍵", "操作・キー", "조작·키"], "reset": ["Reset keys", "恢復預設按鍵", "初期設定に戻す", "키 초기화"],
+	"auto_res": ["Auto resolution (60 FPS)", "自動解析度（守 60 FPS）", "自動解像度（60 FPS）", "자동 해상도(60 FPS)"], "res": ["Resolution scale", "解析度比例", "解像度スケール", "해상도 배율"],
+	"inv": ["Invert Y", "上下反轉", "上下反転", "상하 반전"], "shake": ["Camera shake", "畫面晃動", "画面の揺れ", "화면 흔들림"], "voice": ["Voices", "語音", "ボイス", "음성"],
+	"k_run": ["Boost", "推進", "ブースト", "추진"], "k_jump": ["Jump / jet", "跳／噴射", "跳躍／噴射", "점프/분사"], "k_dash": ["Dodge", "閃避", "回避", "회피"], "k_melee": ["Chain combo", "連段格鬥", "連撃", "연격"], "k_slam": ["Meteor slam", "天火墜擊", "メテオ", "메테오"], "k_code": ["Support (hold)", "支援（按住）", "支援（長押し）", "지원(길게)"],
 	"plains": ["Scorched Plains", "焦土平原", "焦土の平原", "초토 평원"], "forest": ["Moonlit Forest", "森林草原・夜戰", "月夜の森", "달빛 숲"],
 	"field_d": ["Three objectives in any order, then hold for extraction.", "三個目標順序任選，完成後守到撤離。", "3つの目標を達成し、脱出まで持ちこたえろ。", "세 가지 목표를 완료하고 탈출까지 버텨라."],
-	"story": ["Full mission (old)", "完整流程（舊版）", "フルミッション（旧版）", "전체 임무(구버전)"],
+	"story": ["Story: Rift Valley", "劇情・裂谷", "ストーリー・リフトバレー", "스토리 · 리프트 밸리"],
 	"diff": ["Difficulty", "難度", "難易度", "난이도"],
 	"d0": ["Easy", "簡單", "易しい", "쉬움"], "d1": ["Normal", "一般", "普通", "보통"], "d2": ["Hard", "困難", "難しい", "어려움"],
 	"gfx": ["Graphics", "畫質", "画質", "그래픽"],
@@ -17,7 +22,7 @@ const T := {
 	"legal": ["Unofficial fan work, non-commercial.", "非官方同人作品，非營利。", "非公式ファン作品・非営利。", "비공식 팬 작품, 비영리."],
 }
 const LANGS := ["en", "zh", "ja", "ko"]
-const BUILD := 4
+const BUILD := 30
 var cf := ConfigFile.new()
 var lang := "zh"
 var fn: SystemFont
@@ -56,31 +61,72 @@ func _ready() -> void:
 		if a.begins_with("--rift-mode="):
 			go(a.get_slice("=", 1))
 
+var page := "main"             # main／set／keys
+var bg: TextureRect
+var bind := ""                 # 正在等新按鍵的動作
 func _build() -> void:
 	for c in get_children():
 		c.queue_free()
-	var bg := ColorRect.new()
-	bg.color = Color(.022, .018, .026)
+	var b0 := ColorRect.new()
+	b0.color = Color(.022, .018, .026)
+	b0.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(b0)
+	bg = TextureRect.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	add_child(bg)
+	_pic(str(opt("last", "plains")))
+	var sh := TextureRect.new()   # 左側壓暗，字才清楚
+	var gr := Gradient.new()
+	gr.colors = PackedColorArray([Color(.01, .01, .015, .94), Color(.01, .01, .015, .72), Color(.01, .01, .015, .05)])
+	gr.offsets = PackedFloat32Array([0, .42, .8])
+	var gt := GradientTexture2D.new()
+	gt.gradient = gr
+	sh.texture = gt
+	sh.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	sh.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(sh)
 	box = VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_LEFT_WIDE)
 	box.offset_left = 110
-	box.offset_right = 860
+	box.offset_right = 900
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 11)
 	add_child(box)
-	_label(S("title"), 54, Color(1, .96, .9))
+	if page == "main":
+		_main()
+	elif page == "set":
+		_settings()
+	else:
+		_keys()
+
+func _pic(l: String) -> void:
+	var f := "res://assets/ui/%s.webp" % l
+	if ResourceLoader.exists(f):
+		bg.texture = load(f)
+func _main() -> void:
+	_label(S("title"), 58, Color(1, .96, .9))
 	_label(S("sub"), 20, Color(.35, 1, .84))
-	_button(S("plains"), func() -> void: go("field", "plains"), 26)
-	_button(S("forest"), func() -> void: go("field", "forest"), 26)
+	for l in ["plains", "forest"]:
+		var b := _button(S(l), func() -> void: go("field", l), 27)
+		b.mouse_entered.connect(_pic.bind(l))
+		b.focus_entered.connect(_pic.bind(l))
+		var r: Array = cf.get_value("best", "%s%d" % [l, int(opt("rift_diff", 1))], [])
+		if r.size() == 3:
+			_label(S("best") % [r[0], int(r[1] / 60.0), int(r[1]) % 60, r[2]], 16, Color(1, .82, .4))
 	_label(S("field_d"), 17, Color(1, 1, 1, .6))
-	_button(S("story"), func() -> void: go("story"), 20)
-	_pick("diff", ["d0", "d1", "d2"], "rift_diff", 1)
-	_pick("gfx", ["g0", "g1", "g2"], "preset", 1)
-	_slide("sens", "mouse_sens", .2, 3.0, 1.0)
-	_slide("music", "music", 0.0, 1.5, 1.0)
-	_slide("sfx", "sfx", 0.0, 1.5, 1.0)
+	_pick("diff", ["d0", "d1", "d2"], "rift_diff", 1, true)
+	_button(S("story"), func() -> void: go("story"), 18)
+	_button(S("settings"), func() -> void: _go_page("set"), 18)
+	_lang()
+	_button(S("quit"), func() -> void: get_tree().quit(), 18)
+	_label(S("legal") + "   build R%d" % BUILD, 14, Color(1, 1, 1, .45))
+func _go_page(p: String) -> void:
+	page = p
+	bind = ""
+	_build()
+func _lang() -> void:
 	var r := HBoxContainer.new()
 	r.add_theme_constant_override("separation", 10)
 	box.add_child(r)
@@ -93,9 +139,56 @@ func _build() -> void:
 			put("lang", lang, "ui")
 			_build())
 		r.add_child(b)
+func _settings() -> void:
+	_label(S("settings"), 40, Color(1, .96, .9))
+	_pick("gfx", ["g0", "g1", "g2"], "preset", 1)
+	_check("auto_res", "auto_res", true)
+	_slide("res", "res_scale", .5, 1.0, 1.0)
+	_slide("sens", "mouse_sens", .2, 3.0, 1.0)
+	_check("inv", "invert_y", false)
+	_slide("shake", "pov_shake", 0.0, 1.5, 1.0)
+	_slide("music", "music", 0.0, 1.5, 1.0)
+	_slide("sfx", "sfx", 0.0, 1.5, 1.0)
+	_slide("voice", "voice", 0.0, 1.5, 1.0)
+	_button(S("keybind"), func() -> void: _go_page("keys"), 18)
+	_button(S("back"), func() -> void: _go_page("main"), 20)
+func _keys() -> void:
+	_label(S("keybind"), 40, Color(1, .96, .9))
 	_label(S("keys"), 16, Color(1, 1, 1, .72))
-	_button(S("quit"), func() -> void: get_tree().quit(), 18)
-	_label(S("legal") + "   build R%d" % BUILD, 14, Color(1, 1, 1, .45))
+	RiftGame.load_keys(cf)
+	for a in RiftGame.KEYS0:
+		var h := _row("k_" + a)
+		var b := Button.new()
+		b.text = "…" if bind == a else OS.get_keycode_string(RiftGame.KEYS[a])
+		b.custom_minimum_size = Vector2(190, 40)
+		b.pressed.connect(func() -> void:
+			bind = a
+			_build())
+		h.add_child(b)
+	_button(S("reset"), func() -> void:
+		for a in RiftGame.KEYS0:
+			put(a, RiftGame.KEYS0[a], "keys")
+		_go_page("keys"), 18)
+	_button(S("back"), func() -> void: _go_page("set"), 20)
+func _input(e: InputEvent) -> void:
+	if bind == "" or not e is InputEventKey or not (e as InputEventKey).pressed:
+		return
+	get_viewport().set_input_as_handled()
+	var k := e as InputEventKey
+	var c := k.physical_keycode if k.physical_keycode != 0 else k.keycode
+	var a := bind
+	bind = ""
+	if c != KEY_ESCAPE and not c in [KEY_W, KEY_A, KEY_S, KEY_D]:   # 移動鍵固定；撞鍵就互換
+		for o in RiftGame.KEYS0:
+			if RiftGame.KEYS[o] == c:
+				put(o, RiftGame.KEYS[a], "keys")
+		put(a, c, "keys")
+	_build()
+func _check(k: String, key: String, d: bool) -> void:
+	var b := CheckButton.new()
+	b.button_pressed = bool(opt(key, d))
+	b.toggled.connect(func(v: bool) -> void: put(key, v))
+	_row(k).add_child(b)
 
 func _label(s: String, sz: int, c: Color) -> void:
 	var l := Label.new()
@@ -104,7 +197,7 @@ func _label(s: String, sz: int, c: Color) -> void:
 	l.add_theme_font_size_override("font_size", sz)
 	l.add_theme_color_override("font_color", c)
 	box.add_child(l)
-func _button(s: String, f: Callable, sz: int) -> void:
+func _button(s: String, f: Callable, sz: int) -> Button:
 	var b := Button.new()
 	b.text = s
 	b.custom_minimum_size = Vector2(420, 52)
@@ -112,16 +205,17 @@ func _button(s: String, f: Callable, sz: int) -> void:
 	b.add_theme_font_size_override("font_size", sz)
 	b.pressed.connect(f)
 	box.add_child(b)
+	return b
 func _row(k: String) -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
 	var l := Label.new()
 	l.text = S(k)
-	l.custom_minimum_size = Vector2(160, 0)
+	l.custom_minimum_size = Vector2(250, 0)
 	h.add_child(l)
 	box.add_child(h)
 	return h
-func _pick(k: String, L: Array, key: String, d: int) -> void:
+func _pick(k: String, L: Array, key: String, d: int, redo := false) -> void:
 	var h := _row(k)
 	var g := ButtonGroup.new()
 	for i in range(L.size()):
@@ -131,7 +225,10 @@ func _pick(k: String, L: Array, key: String, d: int) -> void:
 		b.button_group = g
 		b.button_pressed = int(opt(key, d)) == i
 		b.custom_minimum_size = Vector2(110, 40)
-		b.pressed.connect(func() -> void: put(key, i))
+		b.pressed.connect(func() -> void:
+			put(key, i)
+			if redo:
+				_build.call_deferred())
 		h.add_child(b)
 func _slide(k: String, key: String, a: float, z: float, d: float) -> void:
 	var s := HSlider.new()
@@ -146,4 +243,7 @@ func _slide(k: String, key: String, a: float, z: float, d: float) -> void:
 func go(m: String, lv := "plains") -> void:
 	RiftGame.mode = m
 	RiftGame.level = lv
+	if m == "field":
+		put("last", lv)
+	RiftGame.load_keys(cf)
 	get_tree().change_scene_to_file.call_deferred("res://rift.tscn")

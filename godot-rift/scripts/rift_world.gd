@@ -726,6 +726,7 @@ var king_charge := 0.0
 var king_sway := 0.0
 const KING_SC := 520.0
 const KING_AT := Vector3(10, 236, -830)
+var king_at := KING_AT
 
 func add_king() -> void:
 	king = Node3D.new()
@@ -779,7 +780,7 @@ func king_step(dt: float, t: float) -> void:
 	if king == null or not king.visible:
 		return
 	king_sway += dt
-	king.transform = Transform3D(Basis(Vector3.UP, sin(t * .11) * .06) * Basis(Vector3.RIGHT, .16 + sin(t * .17) * .025) * Basis.from_scale(Vector3.ONE * KING_SC), KING_AT + Vector3(sin(t * .13) * 10.0, king_y + sin(t * .31) * 6.0, 0))
+	king.transform = Transform3D(Basis(Vector3.UP, sin(t * .11) * .06) * Basis(Vector3.RIGHT, .16 + sin(t * .17) * .025) * Basis.from_scale(Vector3.ONE * KING_SC), king_at + Vector3(sin(t * .13) * 10.0, king_y + sin(t * .31) * 6.0, 0))
 	for q in king_parts:
 		var n: MeshInstance3D = q[0]
 		var sx: float = q[3]

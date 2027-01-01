@@ -70,8 +70,9 @@ func _ready() -> void:
 		bl.append(Vector3(b[0], b[2], b[1]))
 	core.setup(world.phys(), bl)
 	world.add_flock(int([3800, 2600, 1300][clampi(int(opt["preset"]), 0, 2)] * (1.0 if world.level == "plains" else .35)))
-	if mode != "field":
-		world.add_king()
+	world.add_king()
+	if mode == "field":   # 壓在撤離點的北方天邊
+		world.king_at = Vector3(world.exit_at.x * .4, 236, world.exit_at.z - 1180.0)
 	fx = FxCore.new()
 	add_child(fx)
 	fx.sun = Vector3(.45, .62, -1.0).normalized()
@@ -127,14 +128,26 @@ func _ready() -> void:
 		if s.begins_with("--rift-phase="):
 			mission.jump(int(s.get_slice("=", 1)))
 
+const KEYS0 := {"run": KEY_SHIFT, "jump": KEY_SPACE, "dash": KEY_Q, "melee": KEY_F, "slam": KEY_E, "code": KEY_CTRL}
+static var KEYS := KEYS0.duplicate()
+static func load_keys(cf: ConfigFile) -> void:
+	for k in KEYS0:
+		KEYS[k] = int(cf.get_value("keys", k, KEYS0[k]))
+static func keytext(s: String) -> String:   # 提示文字裡的預設按鍵換成玩家設定的
+	for q in [["run", ["Shift"]], ["jump", ["Space", "空白鍵"]], ["dash", ["Q"]], ["melee", ["F"]], ["slam", ["E"]], ["code", ["Ctrl"]]]:
+		if KEYS[q[0]] != KEYS0[q[0]]:
+			for w in q[1]:
+				s = s.replace("[%s]" % w, "[\u0001%s]" % OS.get_keycode_string(KEYS[q[0]]))
+	return s.replace("\u0001", "")
 func _settings() -> void:
-	opt = {"preset": 1, "mouse_sens": 1.0, "invert_y": false, "pov_shake": 1.0, "pov_head": 1.0, "pov_fov": 1.0, "sfx": 1.0, "music": 1.0, "voice": 1.0, "aa": 1, "res_scale": 1.0, "vsync": false, "bloom": true}
+	opt = {"preset": 1, "mouse_sens": 1.0, "invert_y": false, "pov_shake": 1.0, "pov_head": 1.0, "pov_fov": 1.0, "sfx": 1.0, "music": 1.0, "voice": 1.0, "aa": 1, "res_scale": 1.0, "vsync": false, "bloom": true, "rift_diff": 1, "auto_res": true}
 	var cf := ConfigFile.new()
 	if cf.load("user://settings.cfg") == OK:
 		for k in opt.keys():
 			if cf.has_section_key("g", k):
 				opt[k] = cf.get_value("g", k)
 		lang = str(cf.get_value("ui", "lang", "zh"))
+		load_keys(cf)
 	for s in OS.get_cmdline_user_args():
 		if s.begins_with("--lang="):
 			lang = s.substr(7)
@@ -147,6 +160,25 @@ func _settings() -> void:
 	vp.msaa_3d = Viewport.MSAA_2X if aa == 3 else (Viewport.MSAA_4X if aa == 4 else Viewport.MSAA_DISABLED)
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if aa >= 3 or (aa == 1 and int(opt["preset"]) == 2) else Viewport.SCREEN_SPACE_AA_DISABLED
 	vp.scaling_3d_scale = clampf(float(opt["res_scale"]), .5, 1.0)
+	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
+
+# 自動解析度（R26）：顯示卡跑不到 60 就一格一格降，行有餘力再升回來；至少隔 3 秒才動，避免忽大忽小
+var gpu_ms := 0.0
+var res_t := 6.0
+func _auto_res(d: float) -> void:
+	var vp := get_viewport()
+	gpu_ms = lerpf(gpu_ms, RenderingServer.viewport_get_measured_render_time_gpu(vp.get_viewport_rid()), .05)
+	res_t -= d
+	if not bool(opt["auto_res"]) or res_t > 0.0 or gpu_ms <= .01:
+		return
+	var s := vp.scaling_3d_scale
+	var top := clampf(float(opt["res_scale"]), .5, 1.0)
+	if gpu_ms > 15.0 and s > .6:
+		vp.scaling_3d_scale = maxf(.6, s - .1)
+		res_t = 3.0
+	elif gpu_ms < 9.5 and s < top:
+		vp.scaling_3d_scale = minf(top, s + .1)
+		res_t = 8.0
 
 # ───────────── 聲音 ─────────────
 func _audio() -> void:
@@ -260,6 +292,7 @@ func phase_safe() -> bool:
 func _process(delta: float) -> void:
 	if core == null or paused:
 		return
+	_auto_res(delta)
 	tick(minf(delta, .05))
 
 func tick(rdt: float) -> void:
@@ -727,10 +760,13 @@ func _unhandled_input(e: InputEvent) -> void:
 		var nm := OS.get_keycode_string(c)
 		if not k.pressed:
 			qte.release(nm)
-			if c == KEY_CTRL:
+			if c == KEYS["code"]:
 				mission.code_open(false)
 			return
-		if c == KEY_CTRL:
+		if c == KEY_F3:
+			hud.perf = not hud.perf
+			return
+		if c == KEYS["code"]:
 			mission.code_open(true)
 			return
 		if qte.press(nm):
@@ -741,13 +777,9 @@ func _unhandled_input(e: InputEvent) -> void:
 			mission.key(nm)
 			return
 		if can_act():
-			match c:
-				KEY_Q:
-					pl.press("dash")
-				KEY_F:
-					pl.press("melee")
-				KEY_E:
-					pl.press("slam")
+			for a in ["dash", "melee", "slam"]:
+				if c == KEYS[a]:
+					pl.press(a)
 
 func pause(on: bool) -> void:
 	paused = on
@@ -779,6 +811,23 @@ func pause(on: bool) -> void:
 	l.add_theme_font_override("font", hud.fn)
 	l.add_theme_font_size_override("font_size", 40)
 	v.add_child(l)
+	for q in [["p_sens", "mouse_sens", .2, 3.0], ["p_music", "music", 0.0, 1.5], ["p_sfx", "sfx", 0.0, 1.5], ["p_voice", "voice", 0.0, 1.5]]:
+		var h := HBoxContainer.new()
+		v.add_child(h)
+		var lb := Label.new()
+		lb.text = RiftText.t(q[0], lang)
+		lb.custom_minimum_size = Vector2(130, 0)
+		lb.add_theme_font_override("font", hud.fn)
+		lb.add_theme_font_size_override("font_size", 19)
+		h.add_child(lb)
+		var sl := HSlider.new()
+		sl.min_value = q[2]
+		sl.max_value = q[3]
+		sl.step = .05
+		sl.value = float(opt[q[1]])
+		sl.custom_minimum_size = Vector2(230, 30)
+		sl.value_changed.connect(func(x: float) -> void: _set_opt(q[1], x))
+		h.add_child(sl)
 	for q in [["p_resume", func() -> void: pause(false)], ["p_retry", func() -> void: pause(false); mission.on_down()], ["p_quit", _quit]]:
 		var b := Button.new()
 		b.text = RiftText.t(q[0], lang)
@@ -790,6 +839,15 @@ func pause(on: bool) -> void:
 	menu = bg
 	menu.tree_exited.connect(cl.queue_free)
 
+func _set_opt(k: String, x: float) -> void:
+	opt[k] = x
+	var b := AudioServer.get_bus_index({"music": "Music", "sfx": "SFX", "voice": "Voice"}.get(k, ""))
+	if b >= 0:
+		AudioServer.set_bus_volume_db(b, linear_to_db(maxf(.0001, x)))
+	var cf := ConfigFile.new()
+	cf.load("user://settings.cfg")
+	cf.set_value("g", k, x)
+	cf.save("user://settings.cfg")
 func _quit() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().change_scene_to_file("res://menu.tscn")

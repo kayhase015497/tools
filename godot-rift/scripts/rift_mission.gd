@@ -75,6 +75,13 @@ func code_open(_on: bool) -> void:
 	pass
 func slow_() -> bool:
 	return false
+func cut_chain() -> bool:
+	match ph:
+		PUSH1, PUSH2, PUSH3:
+			return g.boss_id < 0 and g.mine - base >= need
+		COVER:
+			return t > 42.0
+	return false
 func audio_pause(on: bool) -> void:
 	bgm.stream_paused = on
 	amb.stream_paused = on
