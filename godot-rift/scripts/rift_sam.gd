@@ -111,6 +111,14 @@ func _build(w: RiftWorld, lod: int) -> void:
 	from = to
 	_apply(to.duplicate(), 0.0)
 
+func play_clip(id: int, t: float) -> Vector3:   # 直接套動作庫的一段（動作展示用），回傳骨盆的水平位置
+	var d: PackedFloat32Array = core.motion_pose(id, t)
+	if d.is_empty():
+		return Vector3.ZERO
+	(j["root"] as Node3D).transform = Transform3D(Basis(Vector3.UP, d[3]), Vector3(d[1], d[0], d[2]))
+	for i in range(15):
+		(j[JN[i]] as Node3D).quaternion = Quaternion(d[4 + i * 4], d[5 + i * 4], d[6 + i * 4], d[7 + i * 4])
+	return Vector3(d[1], 0, d[2])
 # 補齊姿勢：腳掌自動放平或下壓；踩地的姿勢把骨盆高度調到腳底剛好貼地
 const AIR := ["fly", "fly_punch", "hover", "dead", "slam_up", "chamber", "flykick", "sidekick", "knee", "axe_up", "tuck", "flip_kick", "hammer_up", "kick_wind", "kick", "upper"]
 static func full(p: String) -> Dictionary:
@@ -257,7 +265,7 @@ func step(dt: float) -> void:
 			P[n] = (from.get(n, Vector3.ZERO) as Vector3).lerp(to[n], k)
 		P["torso"] += Vector3(sin(idle_t * 1.8) * 1.1, 0, 0)
 		if speed > .05 and core != null:
-			var g: PackedFloat32Array = core.gait(maxf(speed, .6), gait_f)
+			var g: PackedFloat32Array = core.loco(maxf(speed, .6), gait_f)
 			gait_f = fposmod(gait_f + dt * speed / g[57 + 4], 1.0)
 			var w := clampf(speed / 1.2, 0, 1)
 			for i in range(JN.size()):

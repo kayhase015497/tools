@@ -71,6 +71,8 @@ func _ready() -> void:
 	for b in world.block:
 		bl.append(Vector3(b[0], b[2], b[1]))
 	core.setup(world.phys(), bl)
+	RiftMotion.setup(core)
+	core.set_vault(RiftMotion.vaults(world.J))
 	world.add_flock(int([3800, 2600, 1300][clampi(int(opt["preset"]), 0, 2)] * (1.0 if world.level == "plains" else .35)))
 	world.add_king()
 	if mode == "field":   # 壓在撤離點的北方天邊
@@ -453,6 +455,12 @@ func _events(e: PackedFloat32Array) -> void:
 			14:   # 重砲：粗曳光＋爆破
 				fx.beam(p, q, Color(3.2, 1.5, .5), .14, clampf(p.distance_to(q) / 300.0, .05, .25), 12.0, 0.0, 3.0)
 				boom(q, 3.6, -5.0)
+			17:   # 隊友翻越障礙：背後噴口推一把
+				for k in range(5):
+					fx.emit(p + Vector3(0, 1.3, 0) - q * .3, -q * randf_range(4, 9) + FxCore.rdir() * 2.0, C_FLAME * 1.5, .16, .25, 2.0)
+			18:   # 隊友急停：腳下揚塵
+				for k in range(6):
+					fx.puff(p + FxCore.rdir() * Vector3(.5, 0, .5), q * randf_range(2, 5) + Vector3(0, 1, 0), world.dust_c, randf_range(.4, .8), randf_range(.6, 1.1), 1.8, 1.8)
 			16:   # 斷肢
 				if p.distance_squared_to(pl.pos) < 4900.0:
 					deb.gibs(p, q * .5, int(e[i + 2]), 2, [.5, .5, .6, 1.1, 1.7][int(e[i + 2])])
