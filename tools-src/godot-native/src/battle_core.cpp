@@ -15,7 +15,6 @@
 #include <unordered_map>
 #include <vector>
 #include "swarm.hpp"
-#include "rift.hpp"
 using namespace godot;
 
 class BattleCore : public RefCounted {
@@ -357,7 +356,7 @@ public:
 	}
 };
 
-static void init(ModuleInitializationLevel l) { if (l == MODULE_INITIALIZATION_LEVEL_SCENE) { GDREGISTER_CLASS(BattleCore); GDREGISTER_CLASS(rift::RiftCore); } }
+static void init(ModuleInitializationLevel l) { if (l == MODULE_INITIALIZATION_LEVEL_SCENE) { GDREGISTER_CLASS(BattleCore); } }
 static void fini(ModuleInitializationLevel) {}
 extern "C" GDExtensionBool GDE_EXPORT battle_core_init(GDExtensionInterfaceGetProcAddress a, const GDExtensionClassLibraryPtr l, GDExtensionInitialization *r) {
 	GDExtensionBinding::InitObject o(a, l, r); o.register_initializer(init); o.register_terminator(fini); o.set_minimum_library_initialization_level(MODULE_INITIALIZATION_LEVEL_SCENE); return o.init();

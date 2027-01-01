@@ -843,9 +843,7 @@
    "hintSwarm": "Thousands of Stings pour out of the void. Hold the Herta Space Station until the Swarm King shows itself — then kill it.",
    "objSwarm": "Hold off the Swarm · protect the HSS",
    "objSwarmKing": "Kill the Starcrusher Swarm King · protect the HSS",
-   "winSwarm": "The Swarm King is dead. The Swarm is breaking apart.",
-   "rift": "The Embers of Glamoth · Ground",
-   "hintRift": "Drop into Rift Valley in SAM armour. Thruster kung fu, an arm cannon, an army beside you."
+   "winSwarm": "The Swarm King is dead. The Swarm is breaking apart."
   },
   "zh": {
    "objLabel": "任務目標",
@@ -944,9 +942,7 @@
    "hintSwarm": "成千上萬的蟄蟲自虛空湧出。守住黑塔空間站，撐到碎星王蟲現身，擊殺牠。",
    "objSwarm": "抵擋蟲群・保護黑塔空間站",
    "objSwarmKing": "擊殺碎星王蟲・保護黑塔空間站",
-   "winSwarm": "碎星王蟲已死，蟲群開始潰散。",
-   "rift": "格拉默的餘燼・陸戰",
-   "hintRift": "穿上薩姆裝甲空降裂谷，以超高速推進格鬥與鐵騎部隊衝鋒。"
+   "winSwarm": "碎星王蟲已死，蟲群開始潰散。"
   },
   "ja": {
    "objLabel": "目標",
@@ -1045,9 +1041,7 @@
    "hintSwarm": "無数の蟄虫が虚空から押し寄せる。砕星王虫が姿を現すまで宇宙ステーションを守り抜き、撃破せよ。",
    "objSwarm": "スウォームを食い止め、ステーションを守れ",
    "objSwarmKing": "砕星王虫を撃破し、ステーションを守れ",
-   "winSwarm": "砕星王虫を撃破。スウォームが崩壊していく。",
-   "rift": "グラモスの残り火・陸戦",
-   "hintRift": "サムの装甲で降下。超高速の推進格闘で鉄騎部隊と突撃せよ。"
+   "winSwarm": "砕星王虫を撃破。スウォームが崩壊していく。"
   },
   "ko": {
    "objLabel": "목표",
@@ -1146,9 +1140,7 @@
    "hintSwarm": "수천 마리의 칩충이 허공에서 쏟아진다. 별을 부수는 왕벌레가 나타날 때까지 우주 정거장을 지키고 처치하라.",
    "objSwarm": "곤충 떼를 막고 정거장을 지켜라",
    "objSwarmKing": "왕벌레를 처치하고 정거장을 지켜라",
-   "winSwarm": "왕벌레가 죽었다. 곤충 떼가 무너지고 있다.",
-   "rift": "글라모스의 잔불 · 지상전",
-   "hintRift": "샘 장갑으로 강하해 초고속 추진 격투로 철기 부대와 돌격하라."
+   "winSwarm": "왕벌레가 죽었다. 곤충 떼가 무너지고 있다."
   }
  },
  "VOICE_NAMES": [
