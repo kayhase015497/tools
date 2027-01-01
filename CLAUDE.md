@@ -94,8 +94,8 @@ tools/
   - **隊友會自動連段**（同日指定，要熱鬧）：rift.hpp 的狀態 9（`chain_`），招式由 `RiftMotion.moves()` 在啟動時從 `rift_moves.gd` 取樣；同時人數 `set_chain`。玩家連段中按跳躍鍵可收招。
   - **QTE 不可有連打**（2027-01-02：鍵盤太吵）：一律用按住蓄力（`hold`）。F 肉搏依情況挑招（`rift_duel.gd` 的 HIGH／DASH／NEAR），拳頭不可佔多數；新招要過 `contact_test.gd`（擊中瞬間拳腳要貼到蟲）。**招式以真人武術為主**（R41，使用者同意導入 CMU 動捕）：`tools-src/rift/motion/kungfu.py` 的 `PICK` 挑片段 → `data/rift/kungfu.bin`，名稱 `k_` 開頭；先用 `find` 看人偶圖再挑；授權說明在 `MOTION-CREDITS.md`，原始 BVH 不可提交。真人動作的角度要用四元數融合（`RiftSam._mix`），直接內插會亂甩。
   - **站姿要配合地形**（R42，使用者 2027-01-02 指定：斜坡上不可浮空立正或空中跑步）：隊友在 rift.hpp 的 `feet_`，主角第三人稱在 `RiftSam.feet`，兩邊一起改；地面著色器的頂點要對準高度圖像素中心（`rift_terrain.gdshader` 的 +0.5），否則畫面與物理地面會差幾公分。改完跑 `slope_test.gd`（`SLOPE OK`）。
-  - **太陡的坡**（R44，使用者指定）：往下用棒球盜壘姿勢滑（姿勢 `steal`，rift.hpp 狀態 10、`rift_player.gd` 的 `slide`）＋揚塵（`RiftGame.slide_dust`）；往上隊友開噴射飛上去，不可在陡坡上用走的。
-  - **打擊感是第二輪的主軸**（2027-01-02 指定）：規格在 `ROADMAP-2.md`「重點：打擊感」，做任何招式、受擊、音效都要對照。
+  - **太陡的坡**（R44，使用者指定）：往下用棒球盜壘姿勢滑（`steal`、`steal_hand` 側身撐地、`steal_squat` 半蹲，隨機混用，**都要腳先到，不可頭朝前撲壘**；rift.hpp 狀態 10、`rift_player.gd` 的 `slide`）＋揚塵（`RiftGame.slide_dust`）；往上隊友開噴射飛上去，不可在陡坡上用走的。
+  - **打擊感是第二輪的主軸**（2027-01-02 指定）：規格在 `ROADMAP-2.md`「重點：打擊感」，做任何招式、受擊、音效都要對照；細則是同檔的「打擊感規則」（R45，使用者提供的 Capcom 規格），改完跑 `feel_test.gd`（`FEEL OK`）。
   - **隊友要主動接敵**，不可站著等（同日指定）；機器人會印「發呆」「近戰」比例。
   - **隊友語音**（同日指定）：編號用無線電呼號（洞么兩三四五六拐八勾），不圍著主角轉，語氣是「大家都是砲灰」。台詞在 `tools-src/rift/squad_lines.py`；改台詞要重錄四語，沒錄好的語言不要列進 `rift_vox.gd` 的 `READY`（目前四語都已錄好）。
   - **蟲要多**（兩度指定再增加）：`DIFF` 的 alive 320／460／600，圍著玩家生（`_spot`），太遠的會搬回來；難度用傷害與積極度調，不要減蟲。

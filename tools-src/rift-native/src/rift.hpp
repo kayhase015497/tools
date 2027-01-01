@@ -234,7 +234,7 @@ public:
 			a.jc -= dt;
 			if ((a.s == 0 || a.s == 1) && a.jc <= 0) {
 				const Vector3 nn = normal(a.p.x, a.p.z); const float gr = std::sqrt(nn.x * nn.x + nn.z * nn.z) / nn.y, wl = want.length(); const Vector3 wd = wl > .1f ? want / wl : Vector3();
-				if (gr > .80f) { const Vector3 dn = Vector3(nn.x, 0, nn.z).normalized(); if (wd.dot(dn) > .25f || gr > 1.25f) { a.s = 10; a.t = 0; a.du = 0; a.v.y = 0; a.cf = dn; a.v = dn * std::max(4.5f, a.v.dot(dn)); ps(a, 13, .14f); continue; } }
+				if (gr > .80f) { const Vector3 dn = Vector3(nn.x, 0, nn.z).normalized(); if (wd.dot(dn) > .25f || gr > 1.25f) { a.s = 10; a.t = 0; a.du = 0; a.v.y = 0; a.cf = dn; a.v = dn * std::max(4.5f, a.v.dot(dn)); ps(a, 13 + (int)(rf() * 2.999f), .14f); continue; } }   // 三種滑法隨機（都是腳先到；頭朝前的撲壘使用者說好笑，不要）
 				if (wl > 3 && ground(a.p.x + wd.x * 5, a.p.z + wd.z * 5) - gy > 3.7f) {
 					float top = gy, td = 0, last = gy; for (float d = 2; d <= 40; d += 2) { const float h = ground(a.p.x + wd.x * d, a.p.z + wd.z * d); if (h > top) { top = h; td = d; } if (d > 5 && h - last < .9f) break; last = h; }
 					const float dh = top - gy; if (dh > 2.5f && dh < 30) { const float vy = std::sqrt(48 * (dh + 2.6f)), T = vy / 24 + std::sqrt(5.2f / 24); hop(a, i, wd, vy, std::min(20.0f, (td + 2.5f) / T)); a.jc = T + 1.6f; a.du = 0; continue; } } }
