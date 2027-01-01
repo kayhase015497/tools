@@ -71,7 +71,7 @@ func _ready() -> void:
 	for b in world.block:
 		bl.append(Vector3(b[0], b[2], b[1]))
 	core.setup(world.phys(), bl)
-	RiftMotion.setup(core)
+	RiftMotion.setup(core, self)
 	core.set_vault(RiftMotion.vaults(world.J))
 	world.add_flock(int([3800, 2600, 1300][clampi(int(opt["preset"]), 0, 2)] * (1.0 if world.level == "plains" else .35)))
 	world.add_king()
