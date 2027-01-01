@@ -6,7 +6,7 @@ const REST := {"hip": Vector3(0, 1.12, 0), "torso": Vector3(0, .08, 0), "head": 
 const JN := ["hip", "torso", "head", "l_uarm", "r_uarm", "l_farm", "r_farm", "l_hand", "r_hand", "l_thigh", "r_thigh", "l_shin", "r_shin", "l_foot", "r_foot", "drop", "lie", "turn", "wing"]
 ## 關節上限（度）[最小, 最大]：機甲比人稍寬，但不反折。手腕側偏 ±20、屈伸 ±60；肘 0～148；膝 0～142
 const LIMIT := {
-	"hip": [Vector3(-40, -40, -22), Vector3(40, 40, 22)], "torso": [Vector3(-42, -75, -38), Vector3(62, 75, 38)], "head": [Vector3(-60, -72, -28), Vector3(42, 72, 28)],
+	"hip": [Vector3(-56, -40, -22), Vector3(40, 40, 22)], "torso": [Vector3(-42, -75, -38), Vector3(62, 75, 38)], "head": [Vector3(-60, -72, -28), Vector3(42, 72, 28)],
 	"uarm": [Vector3(-182, -40, -14), Vector3(62, 40, 112)], "farm": [Vector3(-148, -25, -8), Vector3(0, 25, 8)], "hand": [Vector3(-60, -30, -20), Vector3(60, 30, 20)],
 	"thigh": [Vector3(-128, -45, -28), Vector3(48, 45, 104)], "shin": [Vector3(0, -8, -6), Vector3(142, 8, 6)], "foot": [Vector3(-42, -31, -26), Vector3(58, 31, 26)]}
 ## 近端帶動遠端：骨盆→軀幹→肩→肘→腕（秒）
@@ -38,6 +38,7 @@ const POSE := {
 	"head_back": {"drop": Vector3(0, -.08, -.12), "torso": Vector3(-30, 0, 0), "head": Vector3(-34, 0, 0), "l_uarm": Vector3(-92, 0, 22), "l_farm": Vector3(-44, 0, 0), "r_uarm": Vector3(-92, 0, -22), "r_farm": Vector3(-44, 0, 0), "l_thigh": Vector3(-44, 0, 8), "l_shin": Vector3(54, 0, 0), "r_thigh": Vector3(18, 0, -10), "r_shin": Vector3(40, 0, 0), "wing": Vector3(0, 0, 22)},
 	"headbutt": {"drop": Vector3(0, -.14, .58), "hip": Vector3(14, 0, 0), "torso": Vector3(44, 0, 0), "head": Vector3(14, 0, 0), "l_uarm": Vector3(-64, 0, 40), "l_farm": Vector3(-104, 0, 0), "r_uarm": Vector3(-64, 0, -40), "r_farm": Vector3(-104, 0, 0), "l_thigh": Vector3(-82, 0, 8), "l_shin": Vector3(66, 0, 0), "r_thigh": Vector3(24, 0, -10), "r_shin": Vector3(20, 0, 0), "wing": Vector3(0, 0, 4)},
 	"stomp": {"drop": Vector3(0, .30, .1), "lie": Vector3(-20, 0, 0), "torso": Vector3(26, 0, 0), "head": Vector3(14, 0, 0), "r_thigh": Vector3(-34, 0, -6), "r_shin": Vector3(8, 0, 0), "r_foot": Vector3(-14, 0, 0), "l_thigh": Vector3(-34, 0, 6), "l_shin": Vector3(8, 0, 0), "l_foot": Vector3(-14, 0, 0), "l_uarm": Vector3(10, 0, 74), "l_farm": Vector3(-50, 0, 0), "r_uarm": Vector3(10, 0, -74), "r_farm": Vector3(-50, 0, 0), "wing": Vector3(0, 0, 30)},
+	"steal": {"drop": Vector3(0, -.95, .0), "hip": Vector3(-54, 0, 12), "torso": Vector3(-24, 14, 8), "head": Vector3(42, -12, -10), "r_thigh": Vector3(-42, 0, -6), "r_shin": Vector3(6, 0, 0), "r_foot": Vector3(-26, 0, 0), "l_thigh": Vector3(-26, 0, 56), "l_shin": Vector3(126, 0, 0), "l_foot": Vector3(30, 0, 0), "l_uarm": Vector3(58, 0, 40), "l_farm": Vector3(-10, 0, 0), "l_hand": Vector3(-50, 0, 0), "r_uarm": Vector3(-110, 0, -40), "r_farm": Vector3(-40, 0, 0), "wing": Vector3(0, 0, 30)},
 	"slide": {"drop": Vector3(0, -.70, .3), "hip": Vector3(-34, 0, 0), "torso": Vector3(-6, 24, 0), "head": Vector3(34, -18, 0), "r_thigh": Vector3(-52, 0, -4), "r_shin": Vector3(4, 0, 0), "r_foot": Vector3(-20, 0, 0), "l_thigh": Vector3(-50, 0, 30), "l_shin": Vector3(128, 0, 0), "l_uarm": Vector3(40, 0, 44), "l_farm": Vector3(-30, 0, 0), "r_uarm": Vector3(-46, 0, -34), "r_farm": Vector3(-60, 0, 0), "wing": Vector3(0, 0, 24)},
 	"idle": {"torso": Vector3(4, 0, 0), "l_uarm": Vector3(-6, 0, 12), "r_uarm": Vector3(-6, 0, -12), "l_farm": Vector3(-24, 0, 0), "r_farm": Vector3(-24, 0, 0), "l_thigh": Vector3(-6, 0, 5), "r_thigh": Vector3(8, 0, -5), "l_shin": Vector3(8, 0, 0), "r_shin": Vector3(8, 0, 0)},
 	"guard": {"drop": Vector3(0, -.12, 0), "torso": Vector3(10, -22, 0), "head": Vector3(0, 18, 0), "l_uarm": Vector3(-62, 0, 16), "l_farm": Vector3(-88, 0, 0), "r_uarm": Vector3(-34, 0, -24), "r_farm": Vector3(-108, 0, 0), "l_thigh": Vector3(-38, 0, 8), "l_shin": Vector3(42, 0, 0), "r_thigh": Vector3(26, 0, -12), "r_shin": Vector3(34, 0, 0), "wing": Vector3(0, 0, 8)},
@@ -130,7 +131,7 @@ func play_clip(id: int, t: float) -> Vector3:   # 直接套動作庫的一段（
 		(j[JN[i]] as Node3D).quaternion = Quaternion(d[4 + i * 4], d[5 + i * 4], d[6 + i * 4], d[7 + i * 4])
 	return Vector3(d[1], 0, d[2])
 # 補齊姿勢：腳掌自動放平或下壓；踩地的姿勢把骨盆高度調到腳底剛好貼地
-const AIR := ["fly", "fly_punch", "hover", "dead", "slam_up", "chamber", "flykick", "sidekick", "knee", "axe_up", "tuck", "stomp", "flip_kick", "hammer_up", "kick_wind", "kick", "upper"]
+const AIR := ["steal", "fly", "fly_punch", "hover", "dead", "slam_up", "chamber", "flykick", "sidekick", "knee", "axe_up", "tuck", "stomp", "flip_kick", "hammer_up", "kick_wind", "kick", "upper"]
 static func full(p: String) -> Dictionary:
 	if _full.has(p):
 		return _full[p]
