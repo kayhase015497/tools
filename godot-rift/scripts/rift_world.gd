@@ -53,6 +53,7 @@ func build(q: int) -> void:
 		hf[i] = (hi[i * 3] * 256 + hi[i * 3 + 1]) / 65535.0 * 260.0 - 48.0
 	_terrain(dir)
 	far_ground()
+	_occluder()
 	if forest:
 		_veg()
 	_props()
@@ -267,6 +268,30 @@ func _terrain(dir: String) -> void:
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if k < 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				add_child(mi)
 
+func _occluder() -> void:   # 遮擋剔除（R26）：粗地形（取低值，寧可少擋不可誤擋）給引擎，山後面的地塊與物件不畫
+	var st := 16.0
+	var nx := int(W / st)
+	var nz := int(L / st)
+	var V := PackedVector3Array()
+	var I := PackedInt32Array()
+	for j in range(nz + 1):
+		for i in range(nx + 1):
+			var x := X0 + i * st
+			var z := Z0 + j * st
+			var lo := 1e9
+			for b in range(-16, 17, 8):
+				for a in range(-16, 17, 8):
+					lo = minf(lo, height(clampf(x + a, X0, X0 + W), clampf(z + b, Z0, Z0 + L)))
+			V.append(Vector3(x, lo - 1.5, z))
+	for j in range(nz):
+		for i in range(nx):
+			var a := j * (nx + 1) + i
+			I.append_array([a, a + 1, a + nx + 1, a + 1, a + nx + 2, a + nx + 1])
+	var oc := ArrayOccluder3D.new()
+	oc.set_arrays(V, I)
+	var oi := OccluderInstance3D.new()
+	oi.occluder = oc
+	add_child(oi)
 func far_ground() -> void:   # 地圖外的大地：空降時從高空看才不會看到邊界
 	var mi := MeshInstance3D.new()
 	var p := PlaneMesh.new()
@@ -320,6 +345,7 @@ func _multi(mesh: Mesh, mat: Material, xf: Array, cu: Array, far := 0.0) -> Mult
 	add_child(mi)
 	return mm
 
+var vg: RiftVGeo
 var breaks: Array = []         # 可打垮的工事 [種類, 位置, MultiMesh, 格, 編號, 變換]
 var _ch := {}
 func chunk_mesh(s: Vector3) -> ArrayMesh:   # 碎塊：方塊，頂點資料格式與其他物件相同（CUSTOM0＝色票、明暗、發光、部位）
@@ -344,8 +370,13 @@ func _props() -> void:
 	var mat := prop_mat()
 	# 依模型與 128 公尺區塊分組，視野外整組不畫
 	var G := {}
+	var R := {}
+	var hi := RenderingServer.get_rendering_device() != null and not "--no-vg" in OS.get_cmdline_user_args()
 	for q in J["place"]:
 		if veg.has(q[0]):
+			continue
+		if hi and (str(q[0]).begins_with("rock") or q[0] == "spire"):   # 岩石走虛擬幾何
+			(R.get_or_add(q[0], []) as Array).append(Transform3D(Basis.from_euler(Vector3(q[5], q[4], q[6])).scaled(Vector3.ONE * float(q[7])), Vector3(q[1], height(q[1], q[2]) - float(q[3]), q[2])))
 			continue
 		var k := "%s|%d|%d" % [q[0], floori(float(q[1]) / 128.0), floori(float(q[2]) / 128.0)]
 		var s: float = float(q[7]) * float(scales[q[0]])
@@ -360,6 +391,22 @@ func _props() -> void:
 		if RiftDebris.PART.has(nm):
 			for i in range((G[k][0] as Array).size()):
 				breaks.append([nm, (G[k][0][i] as Transform3D).origin, mm, i, breaks.size(), G[k][0][i]])
+	if hi:
+		vg = RiftVGeo.new()
+		add_child(vg)
+		var rm := ShaderMaterial.new()
+		rm.shader = load("res://shaders/vg_rock.gdshader")
+		for k in ["dust", "t_rock", "moss"]:
+			var v: Variant = mat.get_shader_parameter(k)
+			if v != null:
+				rm.set_shader_parameter(k, v)
+		RiftKit.bind(rm)
+		if not vg.setup("res://data/rift/rocks.vg", R, rm):
+			for k in R:
+				var cu: Array = []
+				for t in R[k]:
+					cu.append(Color(0, randf(), 0, 0))
+				_multi(models[k][0], mat, (R[k] as Array).map(func(t: Transform3D) -> Transform3D: return Transform3D(t.basis * float(scales[k]), t.origin)), cu)
 	# 屍骸：蟲殼翻倒半埋、鐵騎零件散落
 	var B := [[], [], []]
 	var C := [[], [], []]

@@ -35,6 +35,7 @@ var goal_k := -1.0
 var boss_id := -1
 var deb: RiftDebris
 var vox: RiftVox
+var bench: RiftBench
 var ear := 0.0                 # 近爆後的耳鳴
 var zmin := -430.0
 var bmm: Array = []
@@ -104,6 +105,9 @@ func _ready() -> void:
 	vox = RiftVox.new()
 	add_child(vox)
 	vox.setup(self)
+	bench = RiftBench.new()
+	add_child(bench)
+	bench.setup(self)
 	qte = RiftQte.new()
 	qte.sfx = func(n: String) -> void: sfx(n)
 	pl = RiftPlayer.new()
@@ -161,6 +165,7 @@ func _settings() -> void:
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if aa >= 3 or (aa == 1 and int(opt["preset"]) == 2) else Viewport.SCREEN_SPACE_AA_DISABLED
 	vp.scaling_3d_scale = clampf(float(opt["res_scale"]), .5, 1.0)
 	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
+	vp.use_occlusion_culling = not "--no-occ" in OS.get_cmdline_user_args()
 
 # 自動解析度（R26）：顯示卡跑不到 60 就一格一格降，行有餘力再升回來；至少隔 3 秒才動，避免忽大忽小
 var gpu_ms := 0.0
@@ -267,6 +272,32 @@ func sfx3(n: String, at: Vector3, db := 0.0, every := .05, unit := 14.0) -> void
 	var s := _stream(n)
 	if s == null:
 		return
+	var far := at.distance_to(pl.pos) if pl != null else 0.0
+	if db >= 0.0 and pl != null:   # 大聲的事件：遠的晚到（音速 343 公尺／秒），再從附近的山壁彈一次回來
+		_echo(s, at, db, unit)
+		if far > 40.0:
+			wait_s.append([rt + far / 343.0, s, at, db, unit, 9000.0])
+			return
+	_play3(s, at, db, unit, 9000.0)
+var wait_s: Array = []         # 還在路上的聲音 [時間, 音檔, 位置, 音量, 單位距離, 高頻上限]
+func _echo(s: AudioStream, at: Vector3, db: float, unit: float) -> void:
+	var best := 1e9
+	var hit := Vector3.ZERO
+	var a0 := randf() * TAU
+	var o := at + Vector3(0, 1.5, 0)
+	for k in range(5):
+		var d := Vector3(cos(a0 + k * 1.257), .03, sin(a0 + k * 1.257))
+		var l: float = core.march(o, d, 130.0)
+		if l < 12.0 or l > 128.0:
+			continue
+		var q := o + d * (l - 1.0)
+		var way := l + q.distance_to(pl.pos)
+		if way < best:
+			best = way
+			hit = q
+	if best < 260.0 and wait_s.size() < 24:
+		wait_s.append([rt + best / 343.0, s, hit, db - 8.0 - best * .04, unit, 2200.0])
+func _play3(s: AudioStream, at: Vector3, db: float, unit: float, top: float) -> void:
 	var p: AudioStreamPlayer3D = pool3[pi3]
 	pi3 = (pi3 + 1) % pool3.size()
 	p.global_position = at
@@ -277,7 +308,7 @@ func sfx3(n: String, at: Vector3, db := 0.0, every := .05, unit := 14.0) -> void
 	var dv := at - e
 	var l := dv.length()
 	var hid: bool = l > 6.0 and core.march(e, dv / l, l) < l - 3.0
-	p.attenuation_filter_cutoff_hz = 1500 if hid else 9000
+	p.attenuation_filter_cutoff_hz = 1500.0 if hid else top
 	if hid:
 		p.volume_db = db - 5.0
 	p.pitch_scale = randf_range(.92, 1.08)
@@ -355,6 +386,8 @@ func _draw_all() -> void:
 		if c[g] > 0:
 			(bmm[g] as MultiMesh).buffer = r[g]
 	army.draw(core, cam.global_position, P)
+	if world.vg != null:
+		world.vg.step(cam, get_viewport().get_visible_rect().size.y * get_viewport().scaling_3d_scale)
 
 func _events(e: PackedFloat32Array) -> void:
 	for i in range(0, e.size(), 9):
@@ -491,6 +524,11 @@ func boom(p: Vector3, r: float, db := 0.0) -> void:   # 官方動畫那種黃白
 # ───────────── 聽覺（R23）：近爆後耳朵悶住、音樂讓路 ─────────────
 func _hearing(rdt: float) -> void:
 	ear = maxf(0.0, ear - rdt * .45)
+	for i in range(wait_s.size() - 1, -1, -1):
+		var w: Array = wait_s[i]
+		if rt >= float(w[0]):
+			_play3(w[1], w[2], w[3], w[4], w[5])
+			wait_s.remove_at(i)
 	if lp_ != null:
 		var c := lerpf(20000.0, 900.0, pow(ear, .6)) if ear > .02 else 20000.0
 		if slow < .5:
@@ -762,6 +800,9 @@ func _unhandled_input(e: InputEvent) -> void:
 			qte.release(nm)
 			if c == KEYS["code"]:
 				mission.code_open(false)
+			return
+		if c == KEY_F8:
+			bench.toggle()
 			return
 		if c == KEY_F3:
 			hud.perf = not hud.perf

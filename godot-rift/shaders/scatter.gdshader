@@ -24,6 +24,6 @@ void vertex() {
 	v_h = UV.y; vec3 w = vec3(p.x, y - 0.03, p.y) + v; v_w = w; v_n = kind == 0 ? n : normalize(mat3(MODEL_MATRIX) * NORMAL); VERTEX = (inverse(MODEL_MATRIX) * vec4(w, 1.0)).xyz;
 }
 void fragment() {
-	if (kind == 0) { vec3 c = mix(col_a, col_b, v_h * (0.55 + 0.6 * v_r)); ALBEDO = c; ROUGHNESS = 0.55; SPECULAR = 0.3; BACKLIGHT = c * 0.6; AO = mix(0.35, 1.0, v_h); NORMAL = normalize((VIEW_MATRIX * vec4(v_n, 0.0)).xyz + NORMAL * 0.25); }
+	if (kind == 0) { vec3 c = mix(col_a, col_b, v_h * (0.55 + 0.6 * v_r)); ALBEDO = c; ROUGHNESS = 0.8; SPECULAR = 0.08; BACKLIGHT = c * 0.6; AO = mix(0.35, 1.0, v_h); NORMAL = normalize((VIEW_MATRIX * vec4(v_n, 0.0)).xyz + NORMAL * 0.25); }
 	else { vec3 n = normalize(v_n); Surf s = surf(v_w * 0.9, n, 1.0); ALBEDO = tint(s.c * (0.6 + 0.7 * v_r), t_rock, 0.6); ROUGHNESS = 0.9; NORMAL = normalize((VIEW_MATRIX * vec4(normalize(n + s.dn), 0.0)).xyz); }
 }

@@ -122,7 +122,7 @@ func _field(W: float, H: float, u: float, C: Color, t: float) -> void:   # 目�
 var perf := false
 func _perf(H: float, u: float) -> void:   # F3
 	var R := RenderingServer
-	var s := "FPS %d   GPU %.1f ms   %d%%   sim %.2f ms   draw %d   tri %.1fM   bugs %d" % [Engine.get_frames_per_second(), g.gpu_ms, roundi(get_viewport().scaling_3d_scale * 100.0), g.core_ms, R.get_rendering_info(R.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), R.get_rendering_info(R.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, g.core.count()]
+	var s := "FPS %d   GPU %.1f ms   %d%%   sim %.2f ms   draw %d   hidden %d   bugs %d" % [Engine.get_frames_per_second(), g.gpu_ms, roundi(get_viewport().scaling_3d_scale * 100.0), g.core_ms, R.get_rendering_info(R.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), g.core.get_occ(), g.core.count()]
 	_tx(f1, Vector2(20 * u, H - 12 * u), "R%d  " % RiftMenu.BUILD + s, 15 * u, Color(.7, 1, .8, .95))
 func _report(W: float, H: float, u: float) -> void:   # 戰報
 	draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, .68))

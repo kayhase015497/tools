@@ -22,7 +22,7 @@ const T := {
 	"legal": ["Unofficial fan work, non-commercial.", "非官方同人作品，非營利。", "非公式ファン作品・非営利。", "비공식 팬 작품, 비영리."],
 }
 const LANGS := ["en", "zh", "ja", "ko"]
-const BUILD := 30
+const BUILD := 31
 var cf := ConfigFile.new()
 var lang := "zh"
 var fn: SystemFont
