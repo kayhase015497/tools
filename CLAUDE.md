@@ -102,6 +102,7 @@ tools/
 - **Bilibili Toy 上傳包**：`tools-src/toy/`（`npm i` 後 `node build_toy.mjs <輸出夾>`，再跑 `test_toy.mjs`）。上限 50 MB。劇情角色配音與音樂都放（使用者 2026-12-26 決定，非營利）；官方若要求移除，用 `--no-story-voice`／`--no-bgm` 重新出包。不得加入收費功能；`node_modules` 不要提交。
   - **已上架**（2026-12-26）：`https://www.bilibili.com/toy/Amphoreusfinale/index.html`，後綴 `Amphoreusfinale` 不可改。更新由使用者在自己電腦跑 `toy update <編號> <zip>`（官方 CLI，說明在 github.com/bilibili/toy），不要新建作品。使用者上傳的檔名是 b75、內容為 build 74，所以從 **build 76** 起，每包都要換新版號。最近一包是 build 107（2027-01-01，49.0 MB，幾乎到上限；再加東西前要先瘦身；不放蟲群配樂，使用者指定）。包內有簡繁兩套腳本（預設簡體，語言選單可換繁體，使用者 2026-12-29 指定），換的時候會重新整理，戰鬥中則等回主選單才套用；改完跑 `test_hant.mjs`。影片頁小視窗不能鎖滑鼠，操作走 `shim.js`：小視窗＝搖桿式，全螢幕＝原本滑鼠操作（碰邊續轉），Esc 離開全螢幕換回搖桿式（使用者 2026-12-27 指定；`test_toy.mjs nolock` 測）。
   - 使用者忘記 toy 指令時，查 `docs/space-war/TOY-CLI.md` 回答（綁影片、更新、看流量）。
+- **iPad 平板模式**（陀螺儀操作戰機）：只有構想，使用者 2027-01-01 說先不做、存著；等使用者開口再動工，見 `docs/space-war/TABLET-PLAN.md`。
 - 規劃與進度：`docs/space-war/ROADMAP-AAA.md`（Godot：`GODOT-AAA-PLAN.md`）；網頁 v2 凍結為基準，不改動。
 
 ## 專用 Agents（`.claude/agents/`）
