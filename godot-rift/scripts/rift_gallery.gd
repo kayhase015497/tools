@@ -22,7 +22,7 @@ func _ready() -> void:
 	li = maxi(0, ["en", "zh", "ja", "ko"].find(str(cf.get_value("ui", "lang", "zh"))))
 	RiftMotion.read()
 	core = ClassDB.instantiate("RiftCore")
-	RiftMotion.setup(core)
+	RiftMotion.setup(core, self)
 	RiftSam.core = core
 	var w := RiftWorld.new()
 	w.models = RiftKit.load_models("res://data/rift/rift.bin")

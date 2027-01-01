@@ -30,7 +30,7 @@ static func read() -> bool:
 	for c in H["clips"]:
 		names.append(c[0])
 	return true
-static func setup(core: RefCounted) -> void:
+static func setup(core: RefCounted, host: Node) -> void:   # host：已在場景裡的節點，取樣招式時機甲要暫時放進去（腳踩定的 IK 要讀世界座標）
 	if not read():
 		return
 	var C := PackedInt32Array()
@@ -43,7 +43,7 @@ static func setup(core: RefCounted) -> void:
 	for k in ["walk", "run", "sprint"]:
 		var c: Array = H["cyc"][k]
 		Y.append_array([float(names.find(c[0])), c[1], c[2], c[3], c[4]])
-	var mv := moves()
+	var mv := moves(host)
 	for c in mv[1]:
 		C.append_array(c)
 	core.motion_load(raw + (mv[0] as PackedByteArray), C, A, Y)
@@ -60,13 +60,15 @@ static func vaults(J: Dictionary) -> PackedVector2Array:   # 翻得過的障礙�
 
 ## 功夫招式（rift_moves.gd）取樣成同一種格式，接在動作庫後面給隊友連段用。回傳 [資料, [[起點, 幀數]…], [動作編號, 命中秒, 結束秒]…]
 static var _mv: Array = []
-static func moves() -> Array:
+static func moves(host: Node) -> Array:
 	if not _mv.is_empty():
 		return _mv
 	var w := RiftWorld.new()
 	w.pals = [[]]
 	var s := RiftSam.make(w)
 	w.free()
+	host.add_child(s)
+	s.visible = false
 	s.spring = false
 	var D := PackedByteArray()
 	var C: Array = []
@@ -106,6 +108,7 @@ static func moves() -> Array:
 		T.append_array([float(names.size() + C.size()), float(m["hit"][0][0]), float(m["end"])])
 		C.append([at, n])
 		at += n
+	host.remove_child(s)
 	s.free()
 	_mv = [D, C, T]
 	return _mv

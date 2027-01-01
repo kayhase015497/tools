@@ -4,7 +4,8 @@ func _initialize() -> void:
 	var w := RiftWorld.new()
 	w.pals = [[]]
 	var core = ClassDB.instantiate("RiftCore")
-	RiftMotion.setup(core)
+	await process_frame
+	RiftMotion.setup(core, root)
 	RiftSam.core = core
 	var s := RiftSam.make(w)
 	root.add_child(s)
