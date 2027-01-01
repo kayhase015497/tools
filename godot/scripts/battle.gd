@@ -6,7 +6,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 107   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 108   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -2022,39 +2022,22 @@ func _make_pools() -> void:
 	beam_mm = MultiMesh.new()
 	beam_mm.transform_format = MultiMesh.TRANSFORM_3D
 	beam_mm.use_colors = true
-	beam_mm.mesh = _beam_mesh()
+	var bq := QuadMesh.new()
+	bq.size = Vector2.ONE
+	beam_mm.mesh = bq
 	beam_mm.instance_count = BEAM_MAX
 	beam_mm.visible_instance_count = 0
 	beam_mm.custom_aabb = AABB(Vector3.ONE * -60000.0, Vector3.ONE * 120000.0)
 	var bi := MultiMeshInstance3D.new()
 	bi.multimesh = beam_mm
 	var bmat := ShaderMaterial.new()
-	bmat.shader = load("res://shaders/beam.gdshader")
+	bmat.shader = load("res://shaders/ship_beam.gdshader")
 	bi.material_override = bmat
 	bi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(bi)
 
-const BEAM_MAX := 192
+const BEAM_MAX := 512
 var beam_mm: MultiMesh
-func _beam_mesh() -> ArrayMesh:   # 兩片交叉的長條（沿 Y，長寬各 1）
-	var v := PackedVector3Array()
-	var uv := PackedVector2Array()
-	var ix := PackedInt32Array()
-	for k in range(2):
-		var d := Vector3(0.5, 0, 0) if k == 0 else Vector3(0, 0, 0.5)
-		var o := v.size()
-		v.append_array([-d - Vector3(0, .5, 0), d - Vector3(0, .5, 0), d + Vector3(0, .5, 0), -d + Vector3(0, .5, 0)])
-		uv.append_array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
-		ix.append_array([o, o + 1, o + 2, o, o + 2, o + 3])
-	var a := []
-	a.resize(Mesh.ARRAY_MAX)
-	a[Mesh.ARRAY_VERTEX] = v
-	a[Mesh.ARRAY_TEX_UV] = uv
-	a[Mesh.ARRAY_INDEX] = ix
-	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-	return m
-
 func _make_cockpit() -> void:
 	cabin = Cabin.new()
 	add_child(cabin)
@@ -4353,6 +4336,9 @@ func _fire_beam(s: BShip, tg: BShip, spec: Dictionary) -> void:
 	bb.col = col
 	bb.dmg = float(spec["dmg"]) * BEAM_TICK / BEAM_DUR
 	bb.off = off
+	var me := hull_ext(s) if s.hp_max > 1000.0 else Vector3.ONE * s.rad * .3   # Build 108：砲口分散在艦身上（網頁是輪流用各個砲口），光束才會扇形張開
+	for q in range(2):
+		bb.mz.append(Vector3((-1.0 if (q + bbeams.size()) % 2 else 1.0) * rr(.35, .8) * me.x, rr(-.5, .7) * me.y, rr(-.5, .75) * me.z))
 	if tg.bug:   # Build 100：打蟲的光束固定方向、慢慢掃；巡洋艦級打穿兩三隻，旗艦級（主砲）打穿路徑上一整排
 		bb.sw = swarm.t_beam if s.d["cls"] == "cap" else 3
 		bb.off = tg.pos
@@ -4384,6 +4370,7 @@ class BBeam:   # Build 94：光束（原本是字典，每幀查十幾次欄位�
 	var sw := 0                # Build 100：還能打穿幾隻蟲（0＝不是打蟲的光束）
 	var drift := Vector3.ZERO
 	var fx_t := 0.0
+	var mz: PackedVector3Array = []   # 砲口（艦身座標）
 
 func _step_beams(dt: float) -> void:
 	var cp := cam.global_position
@@ -4427,11 +4414,12 @@ func _step_beams(dt: float) -> void:
 		var dv := tp - gp
 		var l := dv.length()
 		var dir := dv / maxf(l, 0.001)
-		if n < BEAM_MAX:
-			var up := Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT
-			var lb := Basis.looking_at(dir, up)
-			var w := b.w * k * (1.0 + sin(gt * 40.0 + s.id) * 0.12)
-			beam_mm.set_instance_transform(n, Transform3D(Basis(lb.x * w, lb.z * l, -lb.y * w), gp + dv * 0.5))
+		var sb := basis_of(s)
+		for q in range(b.mz.size()):   # 每發兩道，從不同砲口射向同一點；傷害照舊只算一次
+			if n >= BEAM_MAX:
+				break
+			var m0 := s.pos + sb * b.mz[q]
+			beam_mm.set_instance_transform(n, Transform3D(Basis(tp - m0, Vector3(b.w * (.62 if q == 0 else .3) * k * (1.0 + sin(gt * 40.0 + s.id) * 0.12), 1.0, 0), Vector3.ZERO), m0))
 			beam_mm.set_instance_color(n, b.col)
 			n += 1
 		b.fx_t -= dt
