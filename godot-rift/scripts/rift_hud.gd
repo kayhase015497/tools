@@ -51,6 +51,73 @@ func say(k: String, who := "", d := 4.2) -> void:
 	sub_w = who
 	sub_t = g.rt
 	sub_d = d
+var warn_s := ""
+var warn_t := -9.0
+var report := {}
+func warn(k: String) -> void:   # 中央警告：蟲洞、撤離
+	warn_s = T("w_" + k)
+	warn_t = g.time
+func _field(W: float, H: float, u: float, C: Color, t: float) -> void:   # 目標標記、支援面板、警告
+	var M: RiftField = g.mission
+	var P: RiftPlayer = g.pl
+	for i in range(M.obj.size()):
+		var o: Dictionary = M.obj[i]
+		var w: Vector3 = (o["pos"] as Vector3) + Vector3(0, 6.0, 0)
+		var col := Color(.5, .5, .5, .5) if o["done"] else ([Color(1, .42, .3), Color(.35, .9, 1), Color(1, .8, .35), Color(.45, 1, .6)][int(o["kind"])] as Color)
+		if not o["done"]:
+			var v := P.cam.unproject_position(w) if not P.cam.is_position_behind(w) else Vector2(-1, -1)
+			v.x = clampf(v.x, 70 * u, W - 70 * u) if v.x >= 0 else (60 * u if (w - P.pos).dot(Vector3(cos(P.yaw), 0, -sin(P.yaw))) < 0 else W - 60 * u)
+			v.y = clampf(v.y, H * .27, H * .62)
+			var z := 11 * u
+			draw_colored_polygon(PackedVector2Array([v + Vector2(0, -z), v + Vector2(z, 0), v + Vector2(0, z), v + Vector2(-z, 0)]), Color(col, .9))
+			_tx(fn, v + Vector2(-100 * u, -18 * u), T("o%d" % int(o["kind"])), 17 * u, Color(1, 1, 1, .85), HORIZONTAL_ALIGNMENT_CENTER, 200 * u)
+			_tx(f1, v + Vector2(-60 * u, 30 * u), "%d m" % int(P.pos.distance_to(o["pos"])), 14 * u, Color(col, .9), HORIZONTAL_ALIGNMENT_CENTER, 120 * u)
+		var y := (126 + i * 27) * u
+		draw_rect(Rect2(74 * u, y - 12 * u, 12 * u, 12 * u), Color(col, .9), o["done"])
+		_tx(fn, Vector2(96 * u, y), T("o%d" % int(o["kind"])), 18 * u, Color(1, 1, 1, .45 if o["done"] else .9))
+		if not o["done"] and float(o["k"]) > 0.0:
+			_bar(Vector2(210 * u, y - 9 * u), 90 * u, 5 * u, float(o["k"]), col)
+	_tx(fn, Vector2(74 * u, (134 + M.obj.size() * 27) * u), T("lives") % maxi(0, M.lives), 16 * u, Color(1, 1, 1, .6))
+	# 支援：平時縮成一列小圖示，按住 Ctrl 展開
+	var S := M.support
+	var n := 0
+	for k in RiftSupport.L:
+		var c: Color = RiftSupport.L[k][2]
+		var ready: bool = float(S.cd[k]) <= 0.0
+		if S.open:
+			var y := H * .36 + n * 62 * u
+			draw_rect(Rect2(W * .5 + 110 * u, y - 24 * u, 430 * u, 52 * u), Color(.02, .03, .04, .72))
+			draw_rect(Rect2(W * .5 + 110 * u, y - 24 * u, 5 * u, 52 * u), Color(c, 1.0 if ready else .3))
+			_tx(fn, Vector2(W * .5 + 130 * u, y + 8 * u), T("s_" + k), 21 * u, Color(1, 1, 1, 1.0 if ready else .4))
+			if ready:
+				var code := str(RiftSupport.L[k][0])
+				var ok := code.begins_with(S.buf)
+				for q in range(4):
+					_cap(Vector2(W * .5 + (340 + q * 46) * u, y + 2 * u), code[q], 34 * u, 1.0 if ok else .25, c, ok and q < S.buf.length())
+			else:
+				_tx(f1, Vector2(W * .5 + 420 * u, y + 8 * u), "%d s" % ceili(S.cd[k]), 19 * u, Color(1, 1, 1, .5))
+		else:
+			var x := W - 366 * u + n * 78 * u
+			var q := 1.0 - float(S.cd[k]) / float(RiftSupport.L[k][1])
+			_bar(Vector2(x, H - 72 * u), 66 * u, 6 * u, q, c if ready else Color(c, .45))
+			_tx(fn, Vector2(x, H - 46 * u), T("s_" + k), 13 * u, Color(1, 1, 1, .85 if ready else .4))
+		n += 1
+	if not S.open:
+		_keys(Vector2(W - 210 * u, H - 24 * u), T("h_code"), 14 * u, .7, C)
+	var wa := clampf(3.2 - (t - warn_t), 0, 1)
+	if wa > 0.0:
+		var b := .5 + .5 * sin(t * 16.0)
+		draw_rect(Rect2(0, H * .20, W, 54 * u), Color(.55, .05, .02, .35 * wa))
+		_tx(fn, Vector2(0, H * .20 + 38 * u), warn_s, 32 * u, Color(1, .75 + .25 * b, .6 + .3 * b, wa), HORIZONTAL_ALIGNMENT_CENTER, W)
+func _report(W: float, H: float, u: float) -> void:   # 戰報
+	draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, .68))
+	_tx(fn, Vector2(0, H * .25), T("r_win" if report["win"] else "r_lose"), 58 * u, Color(.45, 1, .75) if report["win"] else Color(1, .4, .3), HORIZONTAL_ALIGNMENT_CENTER, W)
+	var y := H * .37
+	for k in [["r_time", "%d:%02d" % [int(report["time"] / 60.0), int(report["time"]) % 60]], ["r_kills", str(report["kills"])], ["r_chain", str(report["chain"])], ["r_deaths", str(report["deaths"])], ["r_fallen", str(report["fallen"])]]:
+		_tx(fn, Vector2(W * .36, y), T(k[0]), 25 * u, Color(1, 1, 1, .7))
+		_tx(f1, Vector2(W * .36, y), k[1], 27 * u, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_RIGHT, W * .28)
+		y += 48 * u
+	_keys(Vector2(W * .5, H * .80), T("r_keys"), 22 * u, 1.0, TEAL)
 func _chain(W: float, H: float, u: float) -> void:   # 連段數：越打越大，剛增加時彈一下
 	var d: RiftDuel = g.duel
 	var k := clampf(1.0 - (g.rt - d.chain_t) * 4.0, 0, 1)
@@ -99,8 +166,9 @@ func _draw() -> void:
 		_cross(W, H, u, P, C, t)
 		# 左下：裝甲、推進、焚燒
 		var o := Vector2(56 * u, H - 118 * u)
-		_tx(f1, o + Vector2(0, -10 * u), "SAM · AR-26710", 17 * u, Color(C, .9))
-		_bar(o, 330 * u, 15 * u, P.hp / 100.0, C.lerp(Color(1, .25, .18), low), 10)
+		_tx(f1, o + Vector2(0, -50 * u), "SAM · AR-26710", 17 * u, Color(C, .9))
+		_bar(o - Vector2(0, 0), 330 * u, 15 * u, P.hp / 100.0, C.lerp(Color(1, .25, .18), low), 10)
+		_bar(o - Vector2(0, 40 * u), 330 * u, 9 * u, P.armor / 100.0, Color(.55, .78, 1.0), 10)
 		_bar(o + Vector2(0, 24 * u), 220 * u, 7 * u, P.fuel, Color(C, .75))
 		_bar(o + Vector2(0, 40 * u), 330 * u, 9 * u, P.burn, Color(1, .62, .22) if P.burn >= 1.0 and fmod(t, .5) < .3 else WARM)
 		# 右下：手砲集氣
@@ -132,6 +200,8 @@ func _draw() -> void:
 				_bar(Vector2(W * .5 - 260 * u, 86 * u), 520 * u, 5 * u, inf[11], Color(1, .8, .35))
 		_compass(W, u, P, C)
 		_lock(P, u, C, t)
+		if g.mission is RiftField:
+			_field(W, H, u, C, t)
 		for h in hits:
 			var a2 := 1.0 - (t - float(h[1])) / .9
 			if a2 > 0:
@@ -149,6 +219,8 @@ func _draw() -> void:
 		_qte(W, H, u, t)
 	if g.duel.on and g.duel.chain > 0:
 		_chain(W, H, u)
+	if not report.is_empty():
+		_report(W, H, u)
 	if white > .001:
 		draw_rect(Rect2(0, 0, W, H), Color(1, 1, .97, white))
 	if fade > .001:
@@ -183,9 +255,9 @@ func _cross(W: float, H: float, u: float, P: RiftPlayer, C: Color, t: float) -> 
 	if k > .02:
 		draw_arc(c, 34 * u, -PI / 2, -PI / 2 + TAU * k, 48, Color(1, 1, 1, .95) if k >= 1 and fmod(t, .14) < .07 else Color(C, .95), 4 * u, true)
 		draw_arc(c, 34 * u, 0, TAU, 48, Color(C, .22), 1.5 * u, true)
-	var m := 1.0 - (t - mark_t) / .22
+	var m := 1.0 - (t - mark_t) / (.22 if mark_k != 1 else .32)
 	if m > 0:
-		var mc: Color = [Color(1, 1, 1), Color(1, .35, .2), Color(1, .8, .3)][mark_k]
+		var mc: Color = [Color(1, 1, 1), Color(1, .35, .2), Color(1, .8, .3), Color(.55, .6, .7), Color(1, .9, .2)][mark_k]
 		for q in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 			draw_line(c + q * (9 + 5 * m) * u, c + q * (20 + 6 * m) * u, Color(mc, m), 3 * u, true)
 

@@ -66,6 +66,15 @@ func _loop(p: AudioStreamPlayer, n: String, db: float) -> void:
 	p.stream = s
 	p.volume_db = db
 	p.play()
+# 平原戰才有的功能，這裡是空的
+func hurt_nest(_p: Vector3, _r: float, _d: float) -> void:
+	pass
+func code(_k: String) -> bool:
+	return false
+func code_open(_on: bool) -> void:
+	pass
+func slow_() -> bool:
+	return false
 func audio_pause(on: bool) -> void:
 	bgm.stream_paused = on
 	amb.stream_paused = on

@@ -43,6 +43,124 @@ func build(q: int) -> void:
 	_props()
 	_light()
 
+var start := Vector3(4, 0, 690)        # 平原戰：出生點、目標候選位置、撤離點、活動範圍下緣
+var spots := [Vector3(-170, 0, 560), Vector3(150, 0, 540), Vector3(-20, 0, 440), Vector3(-190, 0, 360), Vector3(180, 0, 350), Vector3(10, 0, 300)]
+var exit_at := Vector3(70, 0, 660)
+var zlo := 230.0
+func _mi(par: Node3D, m: Mesh, mat: Material, p := Vector3.ZERO, r := Vector3.ZERO, s := Vector3.ONE) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.material_override = mat
+	mi.position = p
+	mi.rotation = r
+	mi.scale = s
+	par.add_child(mi)
+	return mi
+func _std(c: Color, rough := .7, met := 0.0, em := Color.BLACK, ek := 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = rough
+	m.metallic = met
+	if ek > 0.0:
+		m.emission_enabled = true
+		m.emission = em
+		m.emission_energy_multiplier = ek
+	return m
+func _model(par: Node3D, n: String, p := Vector3.ZERO, r := Vector3.ZERO, s := 1.0) -> void:
+	_mi(par, models[n][0], prop_mat(0.0), p, r, Vector3.ONE * s * float(scales.get(n, 1.0)))
+func make_nest() -> Node3D:   # 卵巢：肉質土丘＋發光卵囊
+	var n := Node3D.new()
+	var sp := SphereMesh.new()
+	sp.radial_segments = 24
+	sp.rings = 12
+	_mi(n, sp, _std(Color(.10, .035, .045), .35), Vector3(0, .2, 0), Vector3.ZERO, Vector3(5.2, 3.8, 5.2))
+	var egg := _std(Color(.35, .06, .05), .18, 0.0, Color(1, .22, .06), 1.6)
+	for i in range(11):
+		var a := i * 2.4
+		var q := sqrt(i / 11.0)
+		_mi(n, sp, egg, Vector3(cos(a) * 2.1 * q, 2.0 - 1.5 * q * q, sin(a) * 2.1 * q), Vector3(cos(a) * .3, 0, sin(a) * .3), Vector3(.8, 1.15, .8) * randf_range(.75, 1.2))
+	return n
+func make_beacon() -> Node3D:
+	var n := Node3D.new()
+	_model(n, "pylon")
+	var o := OmniLight3D.new()
+	o.light_color = Color(.3, .9, 1)
+	o.light_energy = 4.0
+	o.omni_range = 26.0
+	o.position.y = 5.0
+	n.add_child(o)
+	var tr := TorusMesh.new()   # 守備範圍
+	tr.inner_radius = 14.7
+	tr.outer_radius = 15.0
+	_mi(n, tr, _std(Color.BLACK, 1.0, 0.0, Color(.2, .8, 1), 2.0), Vector3(0, .5, 0))
+	return n
+func make_wreck() -> Node3D:
+	var n := Node3D.new()
+	_model(n, "ruin", Vector3.ZERO, Vector3(.1, .4, .2), 1.5)
+	_model(n, "girder", Vector3(1.6, 0, 1.0), Vector3(.3, 1.2, .1), 1.3)
+	var o := OmniLight3D.new()
+	o.light_color = Color(1, .7, .25)
+	o.light_energy = 4.0
+	o.omni_range = 16.0
+	o.position.y = 2.6
+	n.add_child(o)
+	return n
+func make_pod() -> Node3D:
+	var n := Node3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = .55
+	c.bottom_radius = .8
+	c.height = 2.4
+	c.radial_segments = 8
+	_mi(n, c, _std(Color(.20, .22, .23), .45, .7), Vector3(0, 1.0, 0), Vector3(.1, 0, .06))
+	var b := BoxMesh.new()
+	b.size = Vector3(.12, 1.2, 1.3)
+	_mi(n, b, _std(Color.BLACK, .5, 0.0, Color(.2, 1, .7), 3.0), Vector3(0, 1.3, 0))
+	return n
+func make_turret() -> Node3D:
+	var n := Node3D.new()
+	var mt := _std(Color(.22, .22, .21), .45, .75)
+	var c := CylinderMesh.new()
+	c.top_radius = .28
+	c.bottom_radius = .75
+	c.height = 1.3
+	c.radial_segments = 6
+	_mi(n, c, mt, Vector3(0, .65, 0))
+	var gun := Node3D.new()
+	gun.name = "gun"
+	gun.position.y = 1.7
+	n.add_child(gun)
+	var b := BoxMesh.new()
+	b.size = Vector3(.62, .5, .9)
+	_mi(gun, b, mt)
+	for sx in [-.17, .17]:
+		var t := CylinderMesh.new()
+		t.top_radius = .06
+		t.bottom_radius = .08
+		t.height = 1.3
+		_mi(gun, t, _std(Color(.08, .08, .08), .4, .9), Vector3(sx, .02, -.95), Vector3(PI / 2, 0, 0))
+	return n
+func make_ship() -> Node3D:   # 撤離運輸艦
+	var n := Node3D.new()
+	var mt := _std(Color(.26, .27, .28), .42, .7)
+	for q in [[Vector3(4.6, 2.8, 12.0), Vector3(0, 3.2, 0)], [Vector3(3.2, 1.6, 4.0), Vector3(0, 3.4, -7.4)], [Vector3(13.0, .5, 3.4), Vector3(0, 4.6, 1.6)], [Vector3(.5, 3.0, 2.6), Vector3(2.0, 5.8, 5.0)], [Vector3(.5, 3.0, 2.6), Vector3(-2.0, 5.8, 5.0)], [Vector3(3.6, .3, 4.0), Vector3(0, 1.0, 7.4)]]:
+		var b := BoxMesh.new()
+		b.size = q[0]
+		_mi(n, b, mt, q[1])
+	for sx in [-1, 1]:
+		for z in [-2.0, 4.6]:
+			var c := CylinderMesh.new()
+			c.top_radius = 1.0
+			c.bottom_radius = 1.2
+			c.height = 1.8
+			_mi(n, c, mt, Vector3(5.2 * sx, 3.9, z))
+	var o := OmniLight3D.new()
+	o.light_color = Color(.4, 1, .8)
+	o.light_energy = 6.0
+	o.omni_range = 30.0
+	n.add_child(o)
+	return n
+
 func height(x: float, z: float) -> float:
 	var u := clampf(x - X0 - .5, 0.0, W - 1.001)
 	var v := clampf(z - Z0 - .5, 0.0, L - 1.001)

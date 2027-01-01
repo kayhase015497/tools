@@ -22,6 +22,8 @@ var auto := -1.0        # 測試：剩餘比例低於此值就自動按對
 var human := -1.0       # 測試：平均反應秒數（隨機加減），並有 4% 按錯
 var h_rt := .4
 var sfx: Callable
+var tag := ""            # 這次 QTE 屬於誰；結束時寫到 result
+var result := ""
 
 func start(k: String, d: float, n := 1, lab := "", fixed := "") -> void:
 	on = true
@@ -34,6 +36,7 @@ func start(k: String, d: float, n := 1, lab := "", fixed := "") -> void:
 	sum = 0
 	held = false
 	wrong = false
+	tag = ""
 	label = lab
 	keys = []
 	at = Vector2(randf_range(.40, .60), randf_range(.54, .66))
@@ -119,6 +122,7 @@ func release(k: String) -> void:
 
 func _end(gr: int) -> void:
 	grade = gr
+	result = tag
 	state = 2 if gr > 0 else 3
 	t = 0.0
 	if sfx.is_valid():

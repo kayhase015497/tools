@@ -185,7 +185,7 @@ public:
 	// 事件：1 死亡(品種,方式) 2 自爆(編號) 3 咬到玩家(傷害,品種) 4 噴毒(品種) 5 咬到隊友(序號) 6 破防(編號,品種) 7 預備攻擊(品種) 8 落地重擊(品種)
 	PackedFloat32Array step(float dt, Vector3 pp, Vector3 pv, bool alive, const PackedVector3Array &al) {
 		time += dt; grid(); int melee = 0, spit = 0; for (auto &b : B) if (b.tg == -1 && (b.s == 1 || b.s == 2)) (b.mv ? spit : melee)++;
-		const int mm = (int)(3 * aggr + .5f), ms = (int)(2 * aggr + .5f);
+		const int mm = (int)(4 * aggr + .5f), ms = (int)(2.5f * aggr + .5f);
 		for (int i = 0; i < (int)B.size(); i++) {
 			Bug &b = B[i]; const Spec &q = spec(b.k); b.age += dt; b.t += dt; b.cd -= dt; b.fl = std::max(0.0f, b.fl - dt * 5);
 			if (b.s == 5) continue; const float gy = ground(b.p.x, b.p.z);
@@ -193,7 +193,7 @@ public:
 			if (b.s == 6) { b.v.y -= 24 * dt; b.p += b.v * dt; if (b.p.y < gy + q.rad * .5f) { b.p.y = gy + q.rad * .5f; b.s = 3; b.t = 0; b.cd = .9f; E(8, b.k, 0, b.p, Vector3()); } continue; }
 			if (b.s == 4) { b.v *= std::exp(-dt * 5); b.p += b.v * dt; const float h = gy + q.rad * .55f; b.p.y += (h - b.p.y) * std::min(1.0f, dt * 6); if (b.t > 6.5f) { b.s = 0; b.po = q.poise; b.cd = 1; } continue; }
 			// 目標：玩家優先；離隊友近得多就打隊友
-			if ((i + (int)(time * 4)) % 7 == 0 || b.tg >= al.size()) { float bd = alive ? b.p.distance_to(pp) * .72f : 1e9f; int bt = -1; for (int a = 0; a < al.size(); a++) { const float d = b.p.distance_to(al[a]) + (a % 3) * 3; if (d < bd) { bd = d; bt = a; } } if (b.s == 0) b.tg = bt; }
+			if ((i + (int)(time * 4)) % 7 == 0 || b.tg >= al.size()) { float bd = alive ? b.p.distance_to(pp) * (.80f - .14f * aggr) : 1e9f; int bt = -1; for (int a = 0; a < al.size(); a++) { const float d = b.p.distance_to(al[a]) + (a % 3) * 3; if (d < bd) { bd = d; bt = a; } } if (b.s == 0) b.tg = bt; }
 			const Vector3 T = b.tg < 0 ? pp + Vector3(0, 1.0f, 0) : al[b.tg] + Vector3(0, 1, 0), tv = b.tg < 0 ? pv : Vector3(); Vector3 to = T - b.p; const float dist = to.length(); const Vector3 flat = Vector3(to.x, 0, to.z); const float fd = std::max(flat.length(), .01f); const Vector3 fn = flat / fd; Vector3 want; float sp = q.spd;
 			if (b.s == 0) {
 				const float w = std::sin(time * .9f + b.ph * 40) * std::min(1.0f, fd / 14); const Vector3 side(-fn.z, 0, fn.x); const float keep = b.k == 3 ? 11 + 7 * b.ph : b.k == 4 ? 6 : 0, ring = b.tg < 0 && melee >= mm && b.k != 1 ? 7 + 6 * b.ph : keep;
@@ -201,7 +201,7 @@ public:
 				if (b.cd <= 0) {
 					if (b.k == 1) { if (fd < 30) { b.s = 1; b.t = 0; b.mv = 0; E(7, b.k, b.id, b.p, T); } }
 					else if (b.k >= 3 && dist > 8 && dist < 46 && (b.tg >= 0 || spit < ms) && rf() < dt * 1.6f) { b.s = 1; b.t = 0; b.mv = 1; if (b.tg < 0) spit++; E(7, b.k, b.id, b.p, T); }
-					else if (dist < (b.k == 4 ? 15 : b.k == 3 ? 17 : b.k == 2 ? 13 : 7) && (b.tg >= 0 || melee < mm) && rf() < dt * 5) { b.s = 1; b.t = 0; b.mv = 0; if (b.tg < 0) melee++; E(7, b.k, b.id, b.p, T); }
+					else if (dist < (b.k == 4 ? 15 : b.k == 3 ? 17 : b.k == 2 ? 13 : 7) && (b.tg >= 0 || melee < mm) && rf() < dt * (3 + 3 * aggr)) { b.s = 1; b.t = 0; b.mv = 0; if (b.tg < 0) melee++; E(7, b.k, b.id, b.p, T); }
 				}
 			} else if (b.s == 1) {   // 預備：停住、對準、發光（玩家看得到要躲）
 				b.v *= std::exp(-dt * 6); const float wu = b.k == 4 ? .95f : b.k == 3 ? .75f : b.k == 1 ? .55f : .45f; if (b.t > wu) { b.s = 2; b.t = 0; if (b.mv) { E(4, b.k, 0, b.p + b.d * q.len * .42f + Vector3(0, q.len * .05f, 0), T + tv * std::min(1.0f, dist / 34) * .8f); b.s = 3; b.cd = rr(2.2f, 4.2f) / aggr; } else { const float js = b.k == 1 ? 30 : b.k == 4 ? 21 : b.k == 3 ? 24 : 17; const float ft = dist / js; Vector3 a = T + tv * ft * .45f - b.p; b.v = a.normalized() * js; if (!q.fly) b.v.y += 5.5f + ft * 6; } }

@@ -9,6 +9,9 @@ var vel := Vector3.ZERO
 var yaw := 0.0                         # 0＝面向 −Z
 var pitch := 0.0
 var hp := 100.0
+var armor := 50.0                      # 護甲：先扛七成傷害；只能靠連段、補給、完成目標取得
+var kick_p := Vector2.ZERO             # 後座彈簧：[上抬角, 後退]
+var kick_v := Vector2.ZERO
 var hurt_t := 9.0
 var fuel := 1.0
 var dash_t := 0.0
@@ -235,7 +238,7 @@ func _wish() -> Vector3:
 	var w := Vector2.ZERO
 	if cast.has("move"):
 		w = cast["move"]
-	elif g.can_act():
+	elif g.can_act() and not g.mission.slow_():
 		w = Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)), float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S)))
 	var f := fwd()
 	return (f * w.y + Vector3(-f.z, 0, f.x) * w.x).limit_length(1.0)
@@ -246,11 +249,18 @@ func blast_hurt(d: float, from: Vector3) -> void:   # 爆炸：半秒內的第�
 	hurt(d * g.mission.dmg_k * (.2 if blast_t < .5 else 1.0), from)
 	blast_t = 0.0
 func hurt(d: float, from: Vector3) -> void:
+	if g.duel.on and g.duel.small and not g.god:   # 小蟲連段中不是完全無敵，但也不會因此倒下
+		hp = maxf(minf(hp, 12.0), hp - d * .35)
+		g.hud.hit_from(from)
+		return
 	if g.god or g.phase_safe():
 		return
 	d *= .55 if over > 0 else 1.0
 	d = minf(d, maxf(0.0, 42.0 - dmg_win))   # 一秒內最多掉 42：滿血不可能瞬間倒下
 	dmg_win += d
+	var ab := minf(armor, d * .7)
+	armor -= ab
+	d -= ab
 	hp -= d
 	hurt_t = 0.0
 	shake = minf(1.0, shake + .25 + d * .02)
@@ -424,6 +434,7 @@ func fire(lv: int) -> void:
 	var sp: float = [190.0, 170.0, 150.0][lv]
 	shots.append([o, d * sp, lv, 0.0, {}])
 	rec = [.45, .9, 1.3][lv]
+	kick_v += Vector2([.55, 1.9, 3.6][lv] * randf_range(.85, 1.15), [2.2, 5.0, 9.0][lv])
 	fire_cd = .105 if over > 0 else .125
 	var c: Color = g.C_FLAME if over > 0 else g.C_TEAL
 	g.fx.emit(o, d * 2.0, c * [2.2, 3.0, 4.0][lv], [.30, .8, 1.5][lv], .09, 0.0, 1)
@@ -505,6 +516,9 @@ func _view(dt: float, run: bool, hs: float) -> void:
 	shake = maxf(0.0, shake - dt * 2.6)
 	lines = lerpf(lines, clampf((vel.length() - 28.0) / 70.0, 0, 1), minf(1.0, dt * 10.0))
 	rec = maxf(0.0, rec - dt * (4.5 if rec > .5 else 6.0))
+	for s_ in 2:   # 阻尼彈簧，略欠阻尼：槍會往後頂、再回彈一點
+		kick_v += (-kick_p * 420.0 - kick_v * 26.0) * dt * .5
+		kick_p += kick_v * dt * .5
 	sway = sway.lerp(Vector2.ZERO, minf(1.0, dt * 9.0))
 	lamp.light_energy = maxf(0.0, lamp.light_energy - dt * 60.0)
 	if charge > .2:
@@ -514,14 +528,15 @@ func _view(dt: float, run: bool, hs: float) -> void:
 	var k: float = shake * shake * float(g.opt.get("pov_shake", 1.0))
 	var b := Vector3(sin(bob) * .022, -absf(cos(bob)) * .035, 0) * clampf(hs / 16.0, 0.0, 1.0) * (1.0 if ground else 0.0) * (.25 if run else 1.0) * float(g.opt.get("pov_head", 1.0))
 	cam.position = pos + Vector3(0, EYE, 0) + b + Vector3(sin(t * 61.0), sin(t * 73.0 + 1.0), sin(t * 57.0 + 2.0)) * k * .07
-	cam.rotation = Vector3(pitch + sin(t * 47.0) * k * .03 + rec * .010, yaw + sin(t * 53.0) * k * .03, -clampf(vel.dot(cam.global_transform.basis.x), -40, 40) * .0024 + sin(t * 41.0) * k * .03)
+	cam.rotation = Vector3(pitch + sin(t * 47.0) * k * .03 + rec * .004 + kick_p.x * .30, yaw + sin(t * 53.0) * k * .03, -clampf(vel.dot(cam.global_transform.basis.x), -40, 40) * .0024 + sin(t * 41.0) * k * .03)
 	fov_k = lerpf(fov_k, (13.0 if run and hs > 20 else 0.0) + (24.0 if dash_t > 0 or slam == 2 or lunge >= 0 else 0.0) + (4.0 if over > 0 else 0.0) - minf(charge, 1.4) * 3.0, minf(1.0, dt * 8.0))
 	cam.fov = 80.0 + fov_k * float(g.opt.get("pov_fov", 1.0))
 	# 右臂：手砲
 	var rb := Vector3(sin(bob) * .010, -absf(cos(bob)) * .012, 0) * clampf(hs / 16.0, 0, 1) * (1.0 if ground else 0.0) * (.25 if run else 1.0)
 	var ck := clampf(charge / 1.35, 0.0, 1.0)
 	var o := Vector3(.265, -.245, -.44) + rb + Vector3(sway.x, sway.y, 0) + Vector3(0, .018, .085) * rec + Vector3(-.035, .02, .02) * ck + Vector3(sin(t * 57.0), sin(t * 71.0), 0) * .0035 * ck
-	var rx := -.10 * rec
+	o += Vector3(0, kick_p.y * .05, kick_p.y * .55)
+	var rx := -.10 * rec - kick_p.x * .9
 	var ry := .10
 	var bz := Basis.from_euler(Vector3(rx, PI + ry, .0))
 	var sw_r := _swing_arm(1.0, hs)
