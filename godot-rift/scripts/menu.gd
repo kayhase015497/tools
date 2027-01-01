@@ -15,6 +15,7 @@ const T := {
 	"story": ["Story: Rift Valley", "劇情・裂谷", "ストーリー・リフトバレー", "스토리 · 리프트 밸리"],
 	"diff": ["Difficulty", "難度", "難易度", "난이도"],
 	"d0": ["Easy", "簡單", "易しい", "쉬움"], "d1": ["Normal", "一般", "普通", "보통"], "d2": ["Hard", "困難", "難しい", "어려움"],
+	"skin": ["Your armour", "你的裝甲", "自機の装甲", "내 장갑"], "sk0": ["Type-IV", "Type-IV", "Type-IV", "Type-IV"], "sk1": ["Heavy", "重裝甲", "重装甲", "중장갑"], "sk2": ["Type-V", "Type-V", "Type-V", "Type-V"], "sk3": ["Shoulder cannon", "肩砲", "肩部砲", "견포"],
 	"gfx": ["Graphics", "畫質", "画質", "그래픽"],
 	"g0": ["High", "高", "高", "높음"], "g1": ["Balanced", "平衡", "標準", "균형"], "g2": ["Low", "低", "低", "낮음"],
 	"sens": ["Mouse", "滑鼠靈敏度", "マウス感度", "마우스 감도"], "music": ["Music", "音樂", "音楽", "음악"], "sfx": ["Effects", "音效", "効果音", "효과음"],
@@ -23,7 +24,7 @@ const T := {
 	"legal": ["Unofficial fan work, non-commercial. Human motion: Ajian Motion (MIT), CMU mocap (mocap.cs.cmu.edu).", "非官方同人作品，非營利。人體動作：Ajian Motion（MIT）、CMU 動作捕捉（mocap.cs.cmu.edu）。", "非公式ファン作品・非営利。モーション：Ajian Motion（MIT）、CMU モーションキャプチャ（mocap.cs.cmu.edu）。", "비공식 팬 작품, 비영리. 모션: Ajian Motion(MIT), CMU 모션 캡처(mocap.cs.cmu.edu)."],
 }
 const LANGS := ["en", "zh", "ja", "ko"]
-const BUILD := 46
+const BUILD := 47
 var cf := ConfigFile.new()
 var lang := "zh"
 var fn: SystemFont
@@ -118,6 +119,7 @@ func _main() -> void:
 			_label(S("best") % [r[0], int(r[1] / 60.0), int(r[1]) % 60, r[2]], 16, Color(1, .82, .4))
 	_label(S("field_d"), 17, Color(1, 1, 1, .6))
 	_pick("diff", ["d0", "d1", "d2"], "rift_diff", 1, true)
+	_pick("skin", ["sk0", "sk1", "sk2", "sk3"], "skin", 0)
 	_button(S("story"), func() -> void: go("story"), 18)
 	_button(S("gallery"), func() -> void: get_tree().change_scene_to_file.call_deferred("res://gallery.tscn"), 18)
 	_button(S("settings"), func() -> void: _go_page("set"), 18)

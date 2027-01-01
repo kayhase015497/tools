@@ -80,6 +80,7 @@ func setup(game) -> void:
 	mat = g.world.prop_mat(0.0)
 	mat.set_shader_parameter("fixed_i", Vector4(.06, .3, 0, 0))
 	mat.set_shader_parameter("wear_k", .55)
+	RiftSam.skin_mat(mat, int(g.opt["skin"]))   # 第一人稱的手臂也跟著換色
 	var M: Dictionary = g.world.models
 	var put := func(par: Node3D, nm: String, at := Vector3.ZERO, flip := false) -> MeshInstance3D:
 		var mi := MeshInstance3D.new()
@@ -117,7 +118,7 @@ func setup(game) -> void:
 		swords.append(sw)
 	grip_r = put.call(arm_r, "hand_grip", Vector3.ZERO, true)
 	grip_r.visible = false
-	legs = RiftSam.make(g.world, 0)
+	legs = RiftSam.make(g.world, 0, int(g.opt["skin"]))
 	legs.spring = false
 	legs.visible = false
 	for q in ["torso", "head", "l_thigh"]:   # 只留伸直的那條腿

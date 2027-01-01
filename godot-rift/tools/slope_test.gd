@@ -25,7 +25,7 @@ func _initialize() -> void:
 		if i < 300 or i % 20:
 			continue
 		var r: Array = g.core.army_draw(g.pl.pos + Vector3(0, 400, 0), far, 160, 1e6)
-		var n: int = r[34][0]
+		var n: int = r[136][0]
 		for k in range(n):
 			var p: Array = []
 			for q in [0, 15, 16]:

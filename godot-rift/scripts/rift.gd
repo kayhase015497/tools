@@ -179,7 +179,7 @@ func _warm() -> void:
 	get_tree().create_timer(1.0).timeout.connect(c.queue_free)
 
 func _settings() -> void:
-	opt = {"preset": 1, "mouse_sens": 1.0, "invert_y": false, "pov_shake": 1.0, "pov_head": 1.0, "pov_fov": 1.0, "sfx": 1.0, "music": 1.0, "voice": 1.0, "aa": 1, "res_scale": 1.0, "vsync": false, "bloom": true, "rift_diff": 1, "auto_res": true}
+	opt = {"preset": 1, "mouse_sens": 1.0, "invert_y": false, "pov_shake": 1.0, "pov_head": 1.0, "pov_fov": 1.0, "sfx": 1.0, "music": 1.0, "voice": 1.0, "aa": 1, "res_scale": 1.0, "vsync": false, "bloom": true, "rift_diff": 1, "skin": 0, "auto_res": true}
 	var cf := ConfigFile.new()
 	if cf.load("user://settings.cfg") == OK:
 		for k in opt.keys():

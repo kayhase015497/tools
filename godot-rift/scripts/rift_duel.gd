@@ -105,7 +105,7 @@ var rim_l: OmniLight3D
 
 func setup(game) -> void:
 	g = game
-	sam = RiftSam.make(g.world, 0)
+	sam = RiftSam.make(g.world, 0, int(g.opt["skin"]))
 	add_child(sam)
 	ghost = RiftSam.make(g.world, 1)
 	ghost.spring = false
@@ -775,7 +775,7 @@ func _place(_dt: float) -> void:
 	var by := rest
 	if ph in [1, 2] and not con.is_empty():   # 蟲的身體迎向這一招的高度；空中連擊時被一路帶上去
 		var za: float = con_air[hi]
-		by = clampf((con[hi] as Vector3).y - za, .5 if small else rest - .7, 2.5 if small else rest + .5)
+		by = clampf((con[hi] as Vector3).y - (za if con.size() > 1 or not small else 0.0), .5 if small else rest - .7, 2.9 if small else rest + .5)   # 單下的騰空招（後空翻踢）沒有「帶上去」，蟲要直接迎到腳的高度
 		if za > .4 and con.size() > 1 and ph == 2:
 			lift = lerpf(lift, za, minf(1.0, _dt * 14.0))
 			lift_v = 0.0
