@@ -48,6 +48,23 @@ func setup(w: RiftWorld, core) -> void:
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(mi)
 			mms.append(mm)
+	shade = MultiMesh.new()   # 腳底接觸陰影
+	shade.transform_format = MultiMesh.TRANSFORM_3D
+	shade.use_custom_data = true
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(2, 2)
+	shade.mesh = pm
+	shade.instance_count = SHADE
+	shade.visible_instance_count = 0
+	shade.custom_aabb = AABB(Vector3(-500, -100, -800), Vector3(1000, 900, 1800))
+	var si := MultiMeshInstance3D.new()
+	si.multimesh = shade
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/rift_contact.gdshader")
+	sm.render_priority = -10
+	si.material_override = sm
+	si.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(si)
 	var P := PackedFloat32Array()
 	for p in POSES:
 		var d: Dictionary = RiftSam.full(p)
@@ -56,6 +73,9 @@ func setup(w: RiftWorld, core) -> void:
 			P.append_array([v.x, v.y, v.z])
 	core.army_setup(P)
 
+const SHADE := 400
+var shade: MultiMesh
+var solo: RiftSam              # 連段中的主角
 func draw(core, cam: Vector3, pl: PackedFloat32Array) -> void:
 	var r: Array = core.army_draw(cam, pl, CAP, 26.0)
 	if r.is_empty():
@@ -66,3 +86,11 @@ func draw(core, cam: Vector3, pl: PackedFloat32Array) -> void:
 		(mms[i] as MultiMesh).visible_instance_count = n
 		if n > 0:
 			(mms[i] as MultiMesh).buffer = r[i]
+	var s: PackedFloat32Array = r[35]
+	if solo != null and solo.is_visible_in_tree():
+		s.append_array(core.blobs(PackedVector3Array([(solo.j["l_foot"] as Node3D).global_position, (solo.j["r_foot"] as Node3D).global_position, (solo.j["hip"] as Node3D).global_position])))
+	var k := mini(int(s.size() / 16.0), SHADE)
+	s.resize(SHADE * 16)
+	shade.visible_instance_count = k
+	if k > 0:
+		shade.buffer = s

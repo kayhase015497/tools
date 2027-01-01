@@ -403,11 +403,47 @@ func _apply(P: Dictionary, dt: float) -> void:
 	r.transform = Transform3D(b2, (P["drop"] as Vector3) + (Vector3.ZERO if flat else piv - b2 * piv))
 	ang = P
 	_plant()
+	if terrain:
+		feet(dt)
 	if dt > 0.0:
 		for n in ["l_farm", "r_farm", "l_shin", "r_shin"]:
 			var q := tip(n)
 			tv[n] = (q - (tips.get(n, q) as Vector3)) / dt
 			tips[n] = q
+
+# 配合地形（R42，和 rift.hpp 的 feet_ 同一套）：骨盆下沉、兩腳各自踩到坡面、腳掌貼坡；騰空時只保證腳不插進地裡
+var terrain := false           # 站在戰場上的才開（替身、展示頁不開）
+var sink := 0.0
+func feet(dt: float) -> void:
+	if core == null:
+		return
+	var o := global_position
+	var g0: float = core.ground(o.x, o.z)
+	var air := o.y - g0 > .30
+	var need := 0.0
+	var T := {}
+	for s in ["l_", "r_"]:
+		var f := j[s + "foot"] as Node3D
+		var A := f.global_position
+		var gy: float = core.ground(A.x, A.z)
+		var n := Vector3(core.ground(A.x - .5, A.z) - core.ground(A.x + .5, A.z), 1.0, core.ground(A.x, A.z - .5) - core.ground(A.x, A.z + .5)).normalized()
+		var hf := maxf(.10, A.y - o.y)
+		var cw := 1.0 - smoothstep(.16, .40, hf if not air else A.y - gy)
+		var y := maxf(A.y, gy + .10) if air else gy + (o.y - g0) + hf + .105 * (1.0 / n.y - 1.0) * cw
+		var d := Vector3(A.x, y, A.z) - (j[s + "thigh"] as Node3D).global_position
+		if not air and cw > .3:
+			need = minf(need, d.y + sqrt(maxf(.01, .945 - d.x * d.x - d.z * d.z)))
+		T[s] = [Vector3(A.x, y, A.z), n, cw]
+	var gn := Vector2(core.ground(o.x + 1, o.z) - core.ground(o.x - 1, o.z), core.ground(o.x, o.z + 1) - core.ground(o.x, o.z - 1)).length() * .5
+	need = maxf(-.6, need - (0.0 if air else .15 * smoothstep(.15, .85, gn)))   # 坡越陡膝蓋越彎
+	sink = lerpf(sink, need, minf(1.0, dt * 16.0)) if dt > 0.0 and not air else (0.0 if air else sink)
+	(j["root"] as Node3D).global_position.y += sink
+	for s in T:
+		var f := j[s + "foot"] as Node3D
+		var c := Vector3.UP.cross(T[s][1])
+		if c.length() > .001:
+			f.global_basis = Basis(c.normalized(), asin(minf(1.0, c.length())) * (.3 + .7 * float(T[s][2]))) * f.global_basis
+		_leg_ik(s, (T[s][0] as Vector3) + f.global_basis * Vector3(0, -.105, .13))
 
 func ball(s: String) -> Vector3:
 	return (j[s + "foot"] as Node3D).global_transform * Vector3(0, -.105, .13)

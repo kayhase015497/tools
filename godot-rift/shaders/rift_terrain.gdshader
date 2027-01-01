@@ -18,7 +18,8 @@ uniform float alt_k = 1.0;
 varying vec3 v_w;
 const vec2 ORG = vec2(-384.0, -672.0), SZ = vec2(768.0, 1536.0);
 float hh(vec2 p) { return texture(height_tex, (p - ORG) / SZ).r; }
-void vertex() { vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; float sk = VERTEX.y; w.y = textureLod(height_tex, (w.xz - ORG) / SZ, 0.0).r + sk; v_w = w; VERTEX = (inverse(MODEL_MATRIX) * vec4(w, 1.0)).xyz; NORMAL = vec3(0, 1, 0); }
+// 頂點對準高度圖的像素中心（＋0.5）：畫出來的地面才和 rift.hpp 的 ground() 一致，角色不會浮空或陷地
+void vertex() { vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; w.xz += 0.5; float sk = VERTEX.y; w.y = textureLod(height_tex, (w.xz - ORG) / SZ, 0.0).r + sk; v_w = w; VERTEX = (inverse(MODEL_MATRIX) * vec4(w, 1.0)).xyz; NORMAL = vec3(0, 1, 0); }
 void fragment() {
 	vec2 q = v_w.xz; float e = 0.75, d = length(VERTEX); vec3 n = normalize(vec3(hh(q - vec2(e, 0)) - hh(q + vec2(e, 0)), 2.0 * e, hh(q - vec2(0, e)) - hh(q + vec2(0, e))));
 	vec4 m = texture(mask_tex, (q - ORG) / SZ); float big = rfbm(q * 0.035), mid = rfbm(q * 0.21 + 3.0), steep = smoothstep(0.80, 0.60, n.y + (mid - 0.5) * 0.14);

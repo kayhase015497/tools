@@ -91,6 +91,7 @@ func setup(game) -> void:
 	ghost.spring = false
 	ghost.visible = false
 	add_child(ghost)
+	g.army.solo = sam
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
@@ -673,6 +674,7 @@ func _place(_dt: float) -> void:
 	sp.y = maxf(g.core.ground(sp.x, sp.z), P.y - .4) + rr.z + alt + (maxf((tc[0] as Vector3).y, -rr.z) if rr.z > .12 or alt > .5 else 0.0)
 	if ph != 5:
 		sam.global_transform = Transform3D(Basis(Vector3.UP, atan2(F.x, F.z)), sp)
+		sam.feet(_dt)
 	var o := P + F * (1.35 + rad * .8 + off)
 	var h: float = g.core.ground(o.x, o.z) + body_y + alt + lift + sin(g.rt * 3.1) * .06
 	carry = 0.0
