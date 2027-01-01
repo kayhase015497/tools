@@ -1230,7 +1230,6 @@ const MENU_SC := {
 	"free": [Vector3(-900, 330, 9900), Vector3(900, 60, 8000), 0.36, 44.0, Vector2(260, 90)],
 	"clash": [Vector3(-1500, 700, 10000), Vector3(900, 0, 6900), 0.34, 48.0, Vector2(300, 110)],
 	"swarm": [Vector3(-520, -120, 8900), Vector3(0, 40, 7900), 0.30, 44.0, Vector2(120, 60)],
-	"rift": [Vector3(-760, -330, 8650), Vector3(0, 60, 7900), 0.34, 40.0, Vector2(70, 40)],
 }
 var menu_sc := ""
 var menu_fire := 0.0
@@ -1258,7 +1257,7 @@ func menu_scene(k: String) -> void:
 	menu_sc = k
 	menu_t = 0.0
 	menu_fire = 0.6
-	_set_stage(k == "script", k in ["clash", "swarm", "rift"])
+	_set_stage(k == "script", k in ["clash", "swarm"])
 	match k:
 		"script":
 			_menu_ship("cruis", Vector3(-960, 1190, 9850), PI - 0.5, 10.0)
@@ -1271,7 +1270,7 @@ func menu_scene(k: String) -> void:
 			_menu_ship("cruis", Vector3(3300, 700, 5600), 1.2, 8.0)
 			_menu_ship("ipc", Vector3(500, -900, 5600), 1.1, 8.0)
 			_menu_ship("cruis", Vector3(1500, 1100, 4300), 1.2, 8.0)
-		"swarm", "rift":
+		"swarm":
 			_menu_swarm()
 		"clash":
 			_menu_ship("xzd", Vector3(60, 60, 7300), 1.75)
