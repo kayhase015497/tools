@@ -524,6 +524,16 @@ func _events(e: PackedFloat32Array) -> void:
 				for k in range(8):
 					fx.emit(p, q * 8.0 + FxCore.rdir() * 7.0, C_FLAME * 1.8, .07, .4, 2.0, 3)
 				sfx3("rift_punch", p, -5.0, .08)
+			25:   # 隊友倒下（還救得起來）：紅色信號光
+				fx.beam(p, p + Vector3(0, 9, 0), Color(2.2, .25, .15), .05, 2.5)
+				fx.puff(p + Vector3(0, .5, 0), Vector3(0, 1.5, 0), Color(.12, .11, .11), .6, 1.4, 1.0)
+			26:   # 被拉起來
+				fx.emit(p + Vector3(0, 1, 0), Vector3.ZERO, C_TEAL * 1.4, .3, .4, 0.0, 2, 2.4)
+				sfx3("rift_ready", p, -8.0, .2)
+			27:   # 手砲過熱排氣
+				for k in range(5):
+					fx.puff(p + Vector3(0, 1.45, 0) + q * .35, Vector3(randf_range(-1, 1), randf_range(1.5, 3.5), randf_range(-1, 1)), Color(.55, .58, .6), .16, .7, .5)
+				fx.emit(p + Vector3(0, 1.45, 0) + q * .35, Vector3.ZERO, C_FLAME * 1.5, .22, .5)
 			24:   # 部位破壞：翅膀斷裂墜地、毒腺爆開
 				var pt := int(e[i + 2])
 				deb.gibs(p + Vector3(0, 1, 0), q * -4.0 + Vector3(0, 6, 0), 3, 5, 1.3)
