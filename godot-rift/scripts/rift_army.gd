@@ -29,21 +29,29 @@ static func flip(m: ArrayMesh) -> ArrayMesh:   # 左右鏡射（MultiMesh 不能
 func setup(w: RiftWorld, core) -> void:
 	mat = w.prop_mat()
 	mat.set_shader_parameter("glow_k", 4.0)
-	for g in range(2):
+	for u in range(8):   # 款式×2＋細節級
+		var g := u % 2
+		var skin := int(u / 2.0)
+		var ma := mat
+		if skin > 0:
+			ma = w.prop_mat()
+			ma.set_shader_parameter("glow_k", 4.0)
+			RiftSam.skin_mat(ma, skin)
 		for q in range(17):
-			var me: ArrayMesh = w.models[PART[q]][g + 1]
+			var nm := RiftSam.skin_mesh(PART[q], skin) if skin != 3 or q != 3 else "sc_cannon"
+			var me: ArrayMesh = w.models[nm][g + 1]
 			if q >= 4 and q % 2 == 0:
 				me = flip(me)
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.use_custom_data = true
 			mm.mesh = me
-			mm.instance_count = CAP
+			mm.instance_count = [CAP, 40, 40, 64][skin]   # 和 rift.hpp 的 CP 一致
 			mm.visible_instance_count = 0
 			mm.custom_aabb = AABB(Vector3(-500, -100, -800), Vector3(1000, 900, 1800))
 			var mi := MultiMeshInstance3D.new()
 			mi.multimesh = mm
-			mi.material_override = mat
+			mi.material_override = ma
 			if g == 1:
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(mi)
@@ -80,13 +88,13 @@ func draw(core, cam: Vector3, pl: PackedFloat32Array) -> void:
 	var r: Array = core.army_draw(cam, pl, CAP, 26.0)
 	if r.is_empty():
 		return
-	var c: PackedInt32Array = r[34]
-	for i in range(34):
+	var c: PackedInt32Array = r[136]
+	for i in range(136):
 		var n: int = c[int(i / 17.0)]
 		(mms[i] as MultiMesh).visible_instance_count = n
 		if n > 0:
 			(mms[i] as MultiMesh).buffer = r[i]
-	var s: PackedFloat32Array = r[35]
+	var s: PackedFloat32Array = r[137]
 	if solo != null and solo.is_visible_in_tree():
 		s.append_array(core.blobs(PackedVector3Array([(solo.j["l_foot"] as Node3D).global_position, (solo.j["r_foot"] as Node3D).global_position, (solo.j["hip"] as Node3D).global_position])))
 	var k := mini(int(s.size() / 16.0), SHADE)

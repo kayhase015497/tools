@@ -88,8 +88,33 @@ var tv := {}
 var base_y := 0.0
 static var _full := {}
 
-static func make(w: RiftWorld, lod := 0) -> RiftSam:
+## 裝甲款式（R47）：0 Type-IV（原本的薩姆）、1 重裝甲型、2 Type-V（最新型）、3 肩砲型。零件在 tools-src/rift/sam2.py，骨架與動作完全共用
+const SKIN := ["s_", "sh_", "sr_", "sc_"]
+const SKIN_PAL := [{}, 
+	{0: Vector3(.66, .69, .72), 2: Vector3(.58, .40, .10), 5: Vector3(.46, .49, .53), 6: Vector3(1.0, .10, .05)},
+	{0: Vector3(.165, .172, .20), 2: Vector3(.58, .37, .08), 3: Vector3(.065, .07, .085), 5: Vector3(.105, .11, .135), 6: Vector3(.95, .02, .03)},
+	{0: Vector3(.34, .37, .41), 2: Vector3(.20, .21, .23), 3: Vector3(.085, .093, .11), 5: Vector3(.165, .185, .215), 6: Vector3(1.0, .09, .05)}]
+const SKIN_K := [1.0, 1.16, 1.03, 1.06]   # 身高倍率
+static func skin_mesh(part: String, k_: int) -> String:
+	return str(SKIN[k_]) + part.trim_prefix("s_")
+static func skin_mat(m: ShaderMaterial, k_: int) -> void:
+	if k_ == 0:
+		return
+	var p: PackedVector3Array = m.get_shader_parameter("pal")
+	for k in SKIN_PAL[k_]:
+		p[k] = SKIN_PAL[k_][k]
+		if k != 6:
+			p[8 + k] = (SKIN_PAL[k_][k] as Vector3) * .13
+	m.set_shader_parameter("pal", p)
+var skin := 0
+var gun: MeshInstance3D
+const GUN_STOW := Vector3(108, 0, -14)
+func aim_gun(k: float) -> void:
+	if gun != null:
+		gun.rotation_degrees = GUN_STOW * (1.0 - smoothstep(0.0, 1.0, k))
+static func make(w: RiftWorld, lod := 0, skin_ := 0) -> RiftSam:
 	var s := RiftSam.new()
+	s.skin = skin_
 	s._build(w, lod)
 	return s
 
@@ -97,6 +122,7 @@ func _build(w: RiftWorld, lod: int) -> void:
 	var m := w.prop_mat(0.0)
 	m.set_shader_parameter("fixed_i", Vector4(.05, randf(), 0, 0))
 	m.set_shader_parameter("wear_k", .6)
+	skin_mat(m, skin)
 	mats = [m]
 	var pv := Node3D.new()
 	add_child(pv)
@@ -107,7 +133,11 @@ func _build(w: RiftWorld, lod: int) -> void:
 		par.add_child(n)
 		if not w.models.is_empty():
 			var mi := MeshInstance3D.new()
-			mi.mesh = w.models[mesh][mini(lod, w.models[mesh].size() - 1)]
+			var mn := skin_mesh(mesh, skin) if nm != "l_wing" or skin != 3 else "sc_cannon"
+			mi.mesh = w.models[mn][mini(lod, w.models[mn].size() - 1)]
+			if mn == "sc_cannon":   # 肩砲：平時往後收起，開火時才轉到前方
+				gun = mi
+				aim_gun(0.0)
 			mi.material_override = m
 			if flip:
 				mi.scale.x = -1.0

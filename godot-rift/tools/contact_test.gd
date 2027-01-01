@@ -66,7 +66,10 @@ func _initialize() -> void:
 				if d.on:
 					d._finish()
 				out.append([w, "%s%s 蟲%d" % [n, "（第二次）" if mir else "", kind]])
-				bad += int(w > (.60 if kind < 3 else 1.0) or w == 0.0)
+				var no := w > (.60 if kind < 3 else 1.0) or w == 0.0
+				bad += int(no)
+				if no:
+					print("CONTACT 不合格：%s%s 蟲%d %.0f 公分（%s）" % [n, "（第二次）" if mir else "", kind, w * 100.0, "沒打到" if w == 0.0 else "太遠"])
 	out.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
 	for i in range(mini(24, out.size())):
 		print("CONTACT %s %.0f 公分" % [out[i][1], out[i][0] * 100.0])
