@@ -59,6 +59,7 @@ function uiEnd() { setVeil('#000', 1, 2.2); FPVAudio.music(false); const e = $('
 function hudShow(on) { document.body.classList.toggle('hud-off', !on); }
 
 /* ═════════ 無線電（飛行員模式，右側）：隨機呼號與台詞 ═════════ */
+function radioTrim() { while (radioEl.children.length > 6) { const k = [...radioEl.children].find((c) => !c.dataset.hold); if (!k) break; k.remove(); } }   // 最多 6 則；主題台詞還沒講完前不會被擠掉
 const radioLast = {}; let radioGate = 0;
 function radioSay(u, cat, force) {
   if (G.role !== 'pilot' || !G.started || G.doom > 0 || !player.ship) return;
@@ -75,8 +76,9 @@ function radioSay(u, cat, force) {
   if (cat === 'final') d.children[0].textContent = '✕ ' + u.cs;
   if (!sw) voxSay(u, cat, li, dist);
   { const tr = sayTr(line[0]); d.dataset.en = line[0]; d.dataset.zh = line[1]; d.dataset.ja = tr.ja; d.dataset.ko = tr.ko; }
-  radioEl.appendChild(d); while (radioEl.children.length > 6) radioEl.firstChild.remove();
-  setTimeout(() => d.classList.add('out'), life); setTimeout(() => d.remove(), life + 1400);
+  radioEl.appendChild(d); if (sw) d.dataset.hold = 1; radioTrim();
+  const off = (ms) => { setTimeout(() => { delete d.dataset.hold; d.classList.add('out'); }, ms); setTimeout(() => d.remove(), ms + 1400); };
+  if (sw && sw.voiced) { const t0 = performance.now(); let once = false; sw.done = () => { if (once) return; once = true; off(Math.max(2500, 9000 - (performance.now() - t0))); }; setTimeout(sw.done, 60000); } else off(life);   // 主題台詞：語音真的講完才退場（60 秒是保險）
 }
 
 /* ═════════ 語言、選單、狀態列 ═════════ */

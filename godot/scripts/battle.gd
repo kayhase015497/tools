@@ -6,7 +6,7 @@ extends "res://scripts/spike.gd"
 ## 艦艇資料表 DEF、AI（戰機／主力艦）、武器（機炮、光束砲、飛彈、光束泡）、護盾、傷害、增援、預警機資料鏈皆依網頁版移植。
 const Lighting = preload("res://scripts/lighting.gd")
 
-const BUILD := 106   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
+const BUILD := 107   # 畫面上顯示的版號（HUD 右上、標題選單）；每一批更新 +1，回報問題時請附上
 const TOMB_POS := Vector3(0, 1500, -15500)
 const TOMB_SCALE_W := 34.0
 const TOMB_AURA := 4200.0
@@ -2077,10 +2077,18 @@ func walking() -> bool:
 	return walk != null and walk.on
 func dying() -> bool:
 	return death != null and death.on
+func _radio_trim() -> void:   # 最多 6 則；主題台詞還沒講完前不會被擠掉
+	var now := Time.get_ticks_msec() / 1000.0
+	var i := 0
+	while radio_lines.size() > 6 and i < radio_lines.size():
+		var r: Dictionary = radio_lines[i]
+		if r.has("hold") and now - float(r["t"]) < float(r["life"]):
+			i += 1
+		else:
+			radio_lines.remove_at(i)
 func radio_push(cs: String, text: String) -> void:
 	radio_lines.append({"t": Time.get_ticks_msec() / 1000.0, "cs": cs, "text": text, "cat": "ctrl", "life": 8.0})
-	while radio_lines.size() > 6:
-		radio_lines.pop_front()
+	_radio_trim()
 
 func cabin_hide() -> void:
 	if cabin != null and cabin.on:
@@ -2326,6 +2334,9 @@ func _hum_ships(dt: float) -> void:
 func _audio_tick(dt: float) -> void:
 	_hum_ships(dt)
 	var talking: bool = voice_player != null and voice_player.playing
+	if theme_p != null and theme_p.playing:   # 字幕等語音真的講完才退場；劇情台詞響起時只壓低、不切斷
+		theme_p.volume_db = move_toward(theme_p.volume_db, theme_db - (9.0 if talking else 0.0), dt * 40.0)
+		theme_row["life"] = maxf(float(theme_row["life"]), Time.get_ticks_msec() / 1000.0 - float(theme_row["t"]) + 2.5)
 	duck = move_toward(duck, 1.0 if talking else 0.0, dt / (0.2 if talking else 0.6))
 	_hum_fill(dt)
 	if cp_lp != null:   # 駕駛艙視點：外部音效悶一些（自己的武器／引擎仍是 2D 聲，同樣走 SFX 匯流排但感覺像艙內回音）
@@ -2503,8 +2514,7 @@ func radio_say(u: BShip, cat: String, force: bool = false) -> void:
 	var line: Array = arr[li]
 	radio_lines.append({"t": now, "cs": ("✕ " if cat == "final" else "") + u.cs, "text": str(line[maxi(["en", "zh", "ja", "ko"].find(lang), 0)]), "cat": cat, "life": 11.0 if cat == "final" else 8.0})
 	_vox_say(u, cat, li, dist)
-	while radio_lines.size() > 6:
-		radio_lines.pop_front()
+	_radio_trim()
 
 # ── 主題台詞（Build 106，使用者 2026-12-31 提供）：蟲群一套、鐵墓篇（故事、自由、會戰）一套，各分存護（公司）與仙舟（雲騎）。
 # 句子長，語音有空才說；每類洗牌輪流，不會一直重複同一句。標記：m＝要有螺絲星、t＝要有已現身的鐵墓、s＝大艦也能說
@@ -2536,12 +2546,14 @@ func _theme_line(u: BShip, cat: String, dist: float) -> bool:
 	var now := Time.get_ticks_msec() / 1000.0
 	var must := cat == "launch"
 	var story_talk := voice_player != null and voice_player.playing
+	if theme_p != null and theme_p.playing:   # 上一句還沒講完
+		return false
 	if not must:
 		if now < sw_next or story_talk:
 			return false
-		if vox_on and vox_lang() != "off" and vox_p != null and vox_p.playing:
+		if vox_gen and vox_p != null and vox_p.playing:   # 等通用句講完；太空站管制可以重疊
 			return false
-	if _cue_soon(12.0):
+	if _cue_soon(6.0):
 		return false
 	var f: String = THEME_F[u.kind]
 	var big := not is_fg(u.kind)
@@ -2567,19 +2579,38 @@ func _theme_line(u: BShip, cat: String, dist: float) -> bool:
 		bag.shuffle()
 	if i < 0:
 		return false
-	sw_said[key + str(i)] = now
 	var line: Array = arr[i]
-	var dur := 7.0
-	if vox_on and vox_lang() != "off" and not story_talk and _vox_play("%s_%s_%s%d_%d" % ["sw" if st == "swarm" else "tb", f, c, i, u.id % 2], (-1.0 if must or c == "final" else -2.0) - 3.0 * clampf(dist / 9000.0, 0.0, 1.0)):
-		dur = vox_p.stream.get_length()
+	var dur := 2.0 + str(line[1]).length() * 0.2
+	var snd: AudioStream = null
+	if vox_on and vox_lang() != "off" and not story_talk:
+		var path := "res://assets/voice/radio/%s/%s_%s_%s%d_%d.mp3" % [vox_lang(), "sw" if st == "swarm" else "tb", f, c, i, u.id % 2]
+		if ResourceLoader.exists(path):
+			snd = load(path)
+			dur = snd.get_length()
+	if _cue_soon(dur):   # 講不完就留到下次，不和劇情台詞撞在一起
+		bag.append(i)
+		return false
+	sw_said[key + str(i)] = now
+	var row := {"t": now, "cs": ("✕ " if c == "final" else "") + u.cs, "text": str(line[maxi(["en", "zh", "ja", "ko"].find(lang), 0)]), "cat": "final" if c == "final" else ("hit" if c == "hit" else "lock"), "life": maxf(9.0, dur + 2.5), "hold": true}
+	if snd != null:
+		if theme_p == null:
+			theme_p = AudioStreamPlayer.new()
+			theme_p.bus = "Voice"
+			add_child(theme_p)
+		if vox_gen and vox_p != null and vox_p.playing:
+			vox_p.stop()
+		theme_row = row
+		theme_db = -2.0 * clampf(dist / 9000.0, 0.0, 1.0)
+		theme_p.stream = snd
+		theme_p.volume_db = theme_db
+		theme_p.play()
 		theme_busy = now + dur
 		vox_next = now + dur + randf_range(2.5, 5.0)
 		if c == "final":
 			vox_final = now + dur + randf_range(6.0, 10.0)
 	sw_next = now + dur + randf_range(4.0, 9.0)
-	radio_lines.append({"t": now, "cs": ("✕ " if c == "final" else "") + u.cs, "text": str(line[maxi(["en", "zh", "ja", "ko"].find(lang), 0)]), "cat": "final" if c == "final" else ("hit" if c == "hit" else "lock"), "life": maxf(9.0, dur + 2.0)})
-	while radio_lines.size() > 6:
-		radio_lines.pop_front()
+	radio_lines.append(row)
+	_radio_trim()
 	return true
 
 ## 出擊詞：開場與增援時由玩家附近的僚機（三次有一次是大艦）喊，兩個陣營輪流，至少隔 40 秒
@@ -2588,7 +2619,7 @@ func theme_rally(delay: float) -> void:
 	fxc.later(delay, func():
 		if not started or doom > 0 or role != "pilot" or pl.is_empty() or pl["dead"] or result != "" or gt < rally_next or (game_mode == "script" and not revealed):
 			return
-		if Time.get_ticks_msec() / 1000.0 < theme_busy or (voice_player != null and voice_player.playing) or _cue_soon(12.0):
+		if (theme_p != null and theme_p.playing) or (voice_player != null and voice_player.playing) or _cue_soon(6.0):
 			theme_rally(3.0)
 			return
 		rally_next = gt + 40.0
@@ -2620,6 +2651,10 @@ func _ship_talk() -> void:   # 友艦平常也會開口（原本只有中彈與�
 # ── 僚機無線電語音（Build 50；網頁 v3 build 55 的情感演出，Qwen3-TTS）──
 var vox_on := true
 var vox_p: AudioStreamPlayer
+var vox_gen := false              # vox_p 現在念的是通用句（不是太空站管制）
+var theme_p: AudioStreamPlayer   # 主題台詞專用（build 107）：與太空站管制同級，可重疊、不會被切斷
+var theme_db := 0.0
+var theme_row := {}
 var vox_next := 0.0
 var vox_final := 0.0
 var vox_last: Array[String] = []
@@ -2643,6 +2678,8 @@ func _vox_say(u: BShip, cat: String, i: int, dist: float) -> void:
 		return
 	var now := Time.get_ticks_msec() / 1000.0
 	var fin := cat == "final"
+	if now < theme_busy:
+		return
 	if (now < vox_final or now < vox_next - 5.0) if fin else now < vox_next:
 		return
 	var key := cat + str(i)
@@ -2650,6 +2687,7 @@ func _vox_say(u: BShip, cat: String, i: int, dist: float) -> void:
 		return
 	if not _vox_play("%s_%d" % [key, u.id % 5], (-1.0 if fin else (-2.0 if cat == "hit" else -3.0)) - 4.0 * clampf(dist / 9000.0, 0.0, 1.0)):
 		return
+	vox_gen = true
 	vox_last.append(key)
 	if vox_last.size() > 8:
 		vox_last.pop_front()
@@ -2659,6 +2697,7 @@ func _vox_say(u: BShip, cat: String, i: int, dist: float) -> void:
 func vox_control(k: String) -> void:   # 太空站管制
 	if vox_on and vox_lang() != "off" and not (voice_player != null and voice_player.playing):
 		_vox_play("ctrl_" + k, 0.0)
+		vox_gen = false
 		vox_next = maxf(vox_next, Time.get_ticks_msec() / 1000.0 + 4.5)
 
 func mk_ship(kind: String, pos: Vector3, h: float = 0.0, k: float = 1.0) -> BShip:
@@ -5277,7 +5316,7 @@ func _update_subs() -> void:
 				if str(c2["voice"]) != "" and voice_sel != "off":
 					var st = load("res://assets/voice/" + str(c2["voice"]))
 					if st != null:
-						if vox_p != null and vox_p.playing:   # 劇情台詞優先
+						if vox_p != null and vox_p.playing:   # 劇情台詞優先（主題台詞不切，只壓低）
 							vox_p.stop()
 						voice_player.stream = st
 						voice_player.play()
