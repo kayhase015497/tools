@@ -32,6 +32,13 @@ const POSE := {
 	"hammer": {"drop": Vector3(0, -.42, .55), "torso": Vector3(56, 22, 0), "head": Vector3(-38, -14, 0), "r_uarm": Vector3(-58, 0, -4), "r_farm": Vector3(-4, 0, 0), "l_uarm": Vector3(44, 0, 44), "l_farm": Vector3(-50, 0, 0), "l_thigh": Vector3(-92, 0, 14), "l_shin": Vector3(104, 0, 0), "r_thigh": Vector3(6, 0, -14), "r_shin": Vector3(84, 0, 0), "wing": Vector3(0, 0, -20)},
 	"cannon": {"drop": Vector3(0, -.14, .42), "torso": Vector3(10, 42, 0), "head": Vector3(-4, -38, 0), "r_uarm": Vector3(-92, 0, 2), "r_farm": Vector3(-2, 0, 0), "l_uarm": Vector3(-84, 0, -26), "l_farm": Vector3(-60, 0, 0), "l_thigh": Vector3(-56, 0, 8), "l_shin": Vector3(58, 0, 0), "r_thigh": Vector3(38, 0, -8), "r_shin": Vector3(14, 0, 0), "wing": Vector3(0, 0, -10)},
 	"hurl": {"drop": Vector3(0, -.10, -.1), "torso": Vector3(44, -58, 0), "head": Vector3(-20, 20, 0), "l_uarm": Vector3(-70, 0, 6), "l_farm": Vector3(-20, 0, 0), "r_uarm": Vector3(-84, 0, -10), "r_farm": Vector3(-20, 0, 0), "l_thigh": Vector3(-60, 0, 14), "l_shin": Vector3(70, 0, 0), "r_thigh": Vector3(10, 0, -20), "r_shin": Vector3(50, 0, 0), "wing": Vector3(0, 0, -16)},
+	"chamber_g": {"drop": Vector3(0, .0, -.05), "torso": Vector3(8, -24, 0), "head": Vector3(0, 22, 0), "r_thigh": Vector3(-112, 0, -6), "r_shin": Vector3(122, 0, 0), "l_thigh": Vector3(-8, 0, 6), "l_shin": Vector3(18, 0, 0), "l_uarm": Vector3(-62, 0, 20), "l_farm": Vector3(-98, 0, 0), "r_uarm": Vector3(-20, 0, -28), "r_farm": Vector3(-100, 0, 0), "wing": Vector3(0, 0, 12)},
+	"push": {"drop": Vector3(0, .0, .34), "hip": Vector3(-16, 0, 0), "torso": Vector3(-12, -22, 0), "head": Vector3(20, 20, 0), "r_thigh": Vector3(-82, 0, -4), "r_shin": Vector3(4, 0, 0), "r_foot": Vector3(-30, 0, 0), "l_thigh": Vector3(30, 0, 6), "l_shin": Vector3(12, 0, 0), "l_uarm": Vector3(-48, 0, 34), "l_farm": Vector3(-92, 0, 0), "r_uarm": Vector3(32, 0, -40), "r_farm": Vector3(-64, 0, 0), "wing": Vector3(0, 0, 20)},
+	"mule": {"drop": Vector3(0, -.02, -.1), "hip": Vector3(40, 0, 0), "torso": Vector3(34, 0, 0), "head": Vector3(-30, 40, 0), "r_thigh": Vector3(46, 0, -8), "r_shin": Vector3(4, 0, 0), "r_foot": Vector3(-34, 0, 0), "l_thigh": Vector3(-62, 0, 8), "l_shin": Vector3(34, 0, 0), "l_uarm": Vector3(-70, 0, 34), "l_farm": Vector3(-76, 0, 0), "r_uarm": Vector3(-60, 0, -34), "r_farm": Vector3(-84, 0, 0), "wing": Vector3(0, 0, -16)},
+	"head_back": {"drop": Vector3(0, -.08, -.12), "torso": Vector3(-30, 0, 0), "head": Vector3(-34, 0, 0), "l_uarm": Vector3(-92, 0, 22), "l_farm": Vector3(-44, 0, 0), "r_uarm": Vector3(-92, 0, -22), "r_farm": Vector3(-44, 0, 0), "l_thigh": Vector3(-44, 0, 8), "l_shin": Vector3(54, 0, 0), "r_thigh": Vector3(18, 0, -10), "r_shin": Vector3(40, 0, 0), "wing": Vector3(0, 0, 22)},
+	"headbutt": {"drop": Vector3(0, -.14, .58), "hip": Vector3(14, 0, 0), "torso": Vector3(44, 0, 0), "head": Vector3(14, 0, 0), "l_uarm": Vector3(-64, 0, 40), "l_farm": Vector3(-104, 0, 0), "r_uarm": Vector3(-64, 0, -40), "r_farm": Vector3(-104, 0, 0), "l_thigh": Vector3(-82, 0, 8), "l_shin": Vector3(66, 0, 0), "r_thigh": Vector3(24, 0, -10), "r_shin": Vector3(20, 0, 0), "wing": Vector3(0, 0, 4)},
+	"stomp": {"drop": Vector3(0, .30, .1), "lie": Vector3(-20, 0, 0), "torso": Vector3(26, 0, 0), "head": Vector3(14, 0, 0), "r_thigh": Vector3(-34, 0, -6), "r_shin": Vector3(8, 0, 0), "r_foot": Vector3(-14, 0, 0), "l_thigh": Vector3(-34, 0, 6), "l_shin": Vector3(8, 0, 0), "l_foot": Vector3(-14, 0, 0), "l_uarm": Vector3(10, 0, 74), "l_farm": Vector3(-50, 0, 0), "r_uarm": Vector3(10, 0, -74), "r_farm": Vector3(-50, 0, 0), "wing": Vector3(0, 0, 30)},
+	"slide": {"drop": Vector3(0, -.70, .3), "hip": Vector3(-34, 0, 0), "torso": Vector3(-6, 24, 0), "head": Vector3(34, -18, 0), "r_thigh": Vector3(-52, 0, -4), "r_shin": Vector3(4, 0, 0), "r_foot": Vector3(-20, 0, 0), "l_thigh": Vector3(-50, 0, 30), "l_shin": Vector3(128, 0, 0), "l_uarm": Vector3(40, 0, 44), "l_farm": Vector3(-30, 0, 0), "r_uarm": Vector3(-46, 0, -34), "r_farm": Vector3(-60, 0, 0), "wing": Vector3(0, 0, 24)},
 	"idle": {"torso": Vector3(4, 0, 0), "l_uarm": Vector3(-6, 0, 12), "r_uarm": Vector3(-6, 0, -12), "l_farm": Vector3(-24, 0, 0), "r_farm": Vector3(-24, 0, 0), "l_thigh": Vector3(-6, 0, 5), "r_thigh": Vector3(8, 0, -5), "l_shin": Vector3(8, 0, 0), "r_shin": Vector3(8, 0, 0)},
 	"guard": {"drop": Vector3(0, -.12, 0), "torso": Vector3(10, -22, 0), "head": Vector3(0, 18, 0), "l_uarm": Vector3(-62, 0, 16), "l_farm": Vector3(-88, 0, 0), "r_uarm": Vector3(-34, 0, -24), "r_farm": Vector3(-108, 0, 0), "l_thigh": Vector3(-38, 0, 8), "l_shin": Vector3(42, 0, 0), "r_thigh": Vector3(26, 0, -12), "r_shin": Vector3(34, 0, 0), "wing": Vector3(0, 0, 8)},
 	"aim": {"torso": Vector3(4, 28, 0), "head": Vector3(0, -24, 0), "r_uarm": Vector3(-88, 0, -4), "r_farm": Vector3(-4, 0, 0), "l_uarm": Vector3(-20, 0, 24), "l_farm": Vector3(-40, 0, 0), "l_thigh": Vector3(-20, 0, 8), "l_shin": Vector3(22, 0, 0), "r_thigh": Vector3(18, 0, -8), "r_shin": Vector3(14, 0, 0), "drop": Vector3(0, -.05, 0)},
@@ -120,7 +127,7 @@ func play_clip(id: int, t: float) -> Vector3:   # 直接套動作庫的一段（
 		(j[JN[i]] as Node3D).quaternion = Quaternion(d[4 + i * 4], d[5 + i * 4], d[6 + i * 4], d[7 + i * 4])
 	return Vector3(d[1], 0, d[2])
 # 補齊姿勢：腳掌自動放平或下壓；踩地的姿勢把骨盆高度調到腳底剛好貼地
-const AIR := ["fly", "fly_punch", "hover", "dead", "slam_up", "chamber", "flykick", "sidekick", "knee", "axe_up", "tuck", "flip_kick", "hammer_up", "kick_wind", "kick", "upper"]
+const AIR := ["fly", "fly_punch", "hover", "dead", "slam_up", "chamber", "flykick", "sidekick", "knee", "axe_up", "tuck", "stomp", "flip_kick", "hammer_up", "kick_wind", "kick", "upper"]
 static func full(p: String) -> Dictionary:
 	if _full.has(p):
 		return _full[p]
@@ -212,7 +219,7 @@ func _sample(t: float) -> Dictionary:
 			var k: Array = [[0.0, from.get(n, Vector3.ZERO)]]
 			for q in mv["k"]:
 				if float(q[0]) > .001:
-					k.append([float(q[0]), full(q[1])[n]])
+					k.append([float(q[0]), _flip(full(q[1]), n) if mv.has("mir") else full(q[1])[n]])
 			if n == "turn" and mv.has("turn"):
 				k = [[0.0, _wrap(from.get(n, Vector3.ZERO))]] + (mv["turn"] as Array).map(func(q: Array) -> Array: return [q[0], Vector3(0, q[1], 0)])
 			if n == "lie" and mv.has("lie"):
@@ -230,6 +237,9 @@ func _sample(t: float) -> Dictionary:
 	for n in JN:
 		o[n] = _curve(c2[n], maxf(0.0, t - _lag(n)))
 	return o
+static func _flip(p: Dictionary, n: String) -> Vector3:   # 鏡像姿勢的某個關節
+	var v: Vector3 = p[RiftMoves.flip(n)]
+	return Vector3(-v.x, v.y, v.z) if n == "drop" else (v if n == "wing" else Vector3(v.x, -v.y, -v.z))
 static func _wrap(v: Vector3) -> Vector3:
 	return Vector3(wrapf(v.x, -180, 180), wrapf(v.y, -180, 180), wrapf(v.z, -180, 180))
 func root_at() -> Vector3:   # 招式的位移：x＝前進、y＝側移、z＝離地

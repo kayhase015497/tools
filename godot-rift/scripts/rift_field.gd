@@ -2,9 +2,9 @@ class_name RiftField
 extends RiftMission
 ## 平原戰任務（R6～R8）：三個目標任選順序 → 撤離。蟲巢要炸掉、信標要守住、殘骸要輸入序列回收。導演系統控制壓力起伏。
 const DIFF := [   # aggr 蟲的積極度、alive 同時在場、dmg 玩家受傷倍率、army 隊友數、skill 隊友實力、lives 可重新空降次數、hold 守信標秒數
-	{"aggr": .80, "alive": 230, "dmg": .45, "army": 60, "skill": .75, "lives": 8, "hold": 35.0},
-	{"aggr": 1.25, "alive": 330, "dmg": .64, "army": 50, "skill": .58, "lives": 5, "hold": 45.0},
-	{"aggr": 1.9, "alive": 430, "dmg": 1.15, "army": 40, "skill": .48, "lives": 3, "hold": 55.0},
+	{"aggr": .80, "alive": 320, "dmg": .38, "army": 60, "skill": .75, "lives": 8, "hold": 35.0},
+	{"aggr": 1.25, "alive": 460, "dmg": .50, "army": 50, "skill": .58, "lives": 5, "hold": 45.0},
+	{"aggr": 1.9, "alive": 600, "dmg": .74, "army": 40, "skill": .48, "lives": 3, "hold": 55.0},
 ]
 enum { NEST, BEACON, WRECK, EXIT }
 var lv := 1
@@ -40,7 +40,7 @@ func setup(game) -> void:
 	skill = float(C["skill"])
 	lives = int(C["lives"])
 	super.setup(game)
-	g.core.set_chain([7, 6, 5][lv])   # 同時連段的隊友數
+	g.core.set_chain([12, 11, 10][lv])   # 同時連段的隊友數
 	support = RiftSupport.new()
 	g.add_child(support)
 	support.setup(g)
@@ -112,7 +112,7 @@ func _spawn(dt: float) -> void:
 	var c := _spot(randf() < .55)
 	var r := randf()
 	var big := .05 + g.diff * .07
-	for i in range(randi_range(4, 9)):
+	for i in range(randi_range(6, 12)):
 		var k := 0 if r < .44 else (2 if r < .74 else 1)
 		if r > 1.0 - big:
 			k = 3 if i == 0 else 0
@@ -216,13 +216,13 @@ func _director(dt: float) -> void:
 	if mood == 1 and heat > .75:   # 玩家快撐不住：提早進入喘息
 		mood = 2
 		mood_t = 9.0
-	var k: float = [.85, 1.15, .6][mood]   # 喘息時也要有東西打
+	var k: float = [.9, 1.2, .75][mood]   # 喘息時也要有東西打
 	var prog := 0.0
 	for o in obj:
 		prog += .2 * float(o["k"])
 	if exit_t >= 0.0:
-		k = 1.35
-	alive = mini(int(float(C["alive"]) * k * (1.0 + prog * .6)), 620)
+		k = 1.1
+	alive = mini(int(float(C["alive"]) * k * (1.0 + prog * .6)), 860)
 	g.diff = clampf(.15 + prog + .15 * lv, 0, 1)
 	g.core.set_aggr(float(C["aggr"]) * [.9, 1.2, .6][mood])
 	breach_t -= dt * (1.0 if mood != 2 else .3)

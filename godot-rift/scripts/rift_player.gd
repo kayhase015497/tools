@@ -555,7 +555,8 @@ func _view(dt: float, run: bool, hs: float) -> void:
 	# 右臂：手砲
 	var rb := Vector3(sin(bob) * .010, -absf(cos(bob)) * .012, 0) * clampf(hs / 16.0, 0, 1) * (1.0 if ground else 0.0) * (.25 if run else 1.0)
 	var ck := clampf(charge / 1.35, 0.0, 1.0)
-	var o := Vector3(.315, -.275, -.33) + rb   # 收在右下角、斜斜指向準心（前縮），不是整隻手伸直 + Vector3(sway.x, sway.y, 0) + Vector3(0, .018, .085) * rec + Vector3(-.035, .02, .02) * ck + Vector3(sin(t * 57.0), sin(t * 71.0), 0) * .0035 * ck
+	# 收在右下角、斜斜指向準心（前縮），不是整隻手伸直
+	var o := Vector3(.315, -.275, -.33) + rb + Vector3(sway.x, sway.y, 0) + Vector3(0, .018, .085) * rec + Vector3(-.035, .02, .02) * ck + Vector3(sin(t * 57.0), sin(t * 71.0), 0) * .0035 * ck
 	o += Vector3(0, kick_p.y * .05, kick_p.y * .55)
 	var rx := -.10 * rec - kick_p.x * .9 - .16
 	var ry := .30
