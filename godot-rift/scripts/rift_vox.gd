@@ -15,6 +15,14 @@ func setup(game) -> void:
 	p = AudioStreamPlayer.new()
 	p.bus = "Voice"
 	add_child(p)
+var keep: Array = []
+func preload_all() -> void:   # 先讀進記憶體，喊話時不會卡
+	for c in L:
+		for i in range((L[c] as Array).size()):
+			for v in range(3):
+				var f := "res://assets/voice/%s/%s%d_%d.mp3" % [g.lang, c, i, v]
+				if ResourceLoader.exists(f):
+					keep.append(load(f))
 func step(dt: float) -> void:
 	mute -= dt
 	if not p.playing:

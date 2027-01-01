@@ -143,6 +143,7 @@ func _chain(W: float, H: float, u: float) -> void:   # 連段數：越打越大�
 	var z := (70.0 + minf(d.chain, 30) * 1.6 + 46.0 * k) * u
 	_tx(f1, Vector2(W * .70, H * .30), "%d" % d.chain, z, Color(c, .95))
 	_tx(fn, Vector2(W * .70, H * .30 + 38 * u), T("chain"), 24 * u, Color(1, 1, 1, .85))
+	_keys(Vector2(W * .70 + 40 * u, H * .30 + 74 * u), T("leave"), 17 * u, .4 if d.leave else .85, TEAL)
 func say_raw(s: String, who: String, d: float) -> void:
 	sub_s = s
 	sub_w = who

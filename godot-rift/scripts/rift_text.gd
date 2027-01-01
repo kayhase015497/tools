@@ -22,6 +22,7 @@ const D := {
 	"r_win": ["MISSION COMPLETE", "任務完成", "任務完了", "임무 완료"], "r_lose": ["MISSION FAILED", "任務失敗", "任務失敗", "임무 실패"],
 	"r_time": ["Time", "時間", "時間", "시간"], "r_kills": ["Swarm killed", "擊殺", "撃破", "처치"], "r_chain": ["Best chain", "最長連段", "最長連撃", "최장 연격"], "r_deaths": ["Times down", "倒下次數", "戦闘不能", "쓰러진 횟수"], "r_fallen": ["Squadmates lost", "隊友陣亡", "味方の損失", "전사한 동료"],
 	"r_keys": ["[Enter] again   [Backspace] menu", "[Enter] 再來一場　[Backspace] 回選單", "[Enter] もう一度　[Backspace] メニュー", "[Enter] 다시   [Backspace] 메뉴"],
+	"leave": ["[Space] break off", "[空白鍵] 收招脫離", "[Space] 離脱", "[Space] 이탈"],
 	"chain": ["CHAIN", "連段", "連撃", "연격"],
 	"ob_wave": ["Wave %d — clear the swarm", "第 %d 波——清剿蟲群", "第 %d 波——群れを掃討", "%d번째 파도 — 벌레 떼 소탕"],
 	"ob_clear": ["Wave %d cleared", "第 %d 波完成", "第 %d 波クリア", "%d번째 파도 완료"],

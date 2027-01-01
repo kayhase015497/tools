@@ -145,18 +145,18 @@ func enter(p: int) -> void:
 			g.hud.objective("ob_push")
 			g.note("move", 7.0)
 			need = 150
-			alive = 95
+			alive = 165
 		PUSH2:
 			say("l_push2", "SQUAD 04")
 			g.hud.objective("ob_push")
 			g.note("melee", 8.0)
 			need = 185
-			alive = 115
+			alive = 200
 		PUSH3:
 			say("l_push3", "SQUAD 01")
 			g.hud.objective("ob_push")
 			need = 205
-			alive = 100
+			alive = 180
 			elite_t = 7.0
 		KING:
 			g.world.king.visible = true
@@ -178,7 +178,7 @@ func enter(p: int) -> void:
 		CROSS:
 			g.world.king_y = 0.0
 			g.hud.objective("ob_king")
-			alive = 70
+			alive = 120
 			beam_t = 2.0
 			beam_ph = 0
 			if g.core.army_alive() < 34:
@@ -187,7 +187,7 @@ func enter(p: int) -> void:
 			_hand_begin()
 		COVER:
 			g.hud.objective("ob_cover")
-			alive = 95
+			alive = 165
 			beam_t = 5.0
 			beam_ph = 0
 			_ally_fly()
@@ -203,7 +203,7 @@ func enter(p: int) -> void:
 			g.hud.objective("ob_limit")
 			g.note("final", 9.0)
 			need = 430
-			alive = 150
+			alive = 250
 			beam_t = 7.0
 			beam_ph = 0
 			_loop(bgm, "bgm", -5.0)

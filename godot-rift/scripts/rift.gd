@@ -52,7 +52,7 @@ var parry_id := -1
 var menu: Control
 var core_ms := 0.0
 var auto_play := false         # 測試：自動操作
-const CAPS := [26, 22, 18, 70, 60, 44, 1200]
+const CAPS := [40, 36, 22, 130, 110, 60, 1400]
 
 func _ready() -> void:
 	randomize()
@@ -131,6 +131,7 @@ func _ready() -> void:
 	hud.qte = qte
 	mission = RiftField.new() if mode == "field" else RiftMission.new()
 	mission.setup(self)
+	_warm()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	var a := OS.get_cmdline_user_args()
 	auto_play = "--rift-auto" in a
@@ -149,6 +150,33 @@ static func keytext(s: String) -> String:   # 提示文字裡的預設按鍵換�
 			for w in q[1]:
 				s = s.replace("[%s]" % w, "[\u0001%s]" % OS.get_keycode_string(KEYS[q[0]]))
 	return s.replace("\u0001", "")
+# 預熱：第一次播的音效、第一次出現的特效都會卡一下（森林實機 1% 低點曾掉到 14）。進場就把音檔讀好、每種材質先畫幾幀
+func _warm() -> void:
+	for f in ResourceLoader.list_directory("res://assets/sfx"):
+		if f.ends_with(".mp3"):
+			var n := f.trim_suffix(".mp3")
+			var k := n.rfind("_")
+			_stream(n.left(k) if k > 0 and n.substr(k + 1).is_valid_int() else n)
+	vox.preload_all()
+	if DisplayServer.get_name() == "headless":
+		return
+	var c := Node3D.new()
+	pl.cam.add_child(c)
+	c.position = Vector3(0, 0, -6)
+	c.scale = Vector3.ONE * .004
+	for n in [world.make_ship(), world.make_pod(), world.make_turret(), RiftSam.make(world), brk.sample()]:
+		c.add_child(n)
+	for i in range(8):   # 粒子、火球、煙塵、水花、光束各種都畫過
+		var p: Vector3 = pl.cam.global_transform * Vector3(0, 0, -6)
+		for t in range(6):
+			fx.emit(p, Vector3.ZERO, Color(1, .9, .8) * .02, .01, .4, 0.0, t, 0.0, i * .05)
+			fx.puff(p, Vector3.ZERO, Color(.02, .02, .02), .01, .4, 0.0, 0.0, t % 3, i * .05)
+		for t in range(3):
+			fx.boom(p, Vector3.ZERO, .01, .4, t, i * .05, .01)
+		fx.beam(p, p + Vector3(.01, 0, 0), Color(.02, .02, .02), .005, .4, 0.0, i * .05)
+	deb.warm(pl.cam.global_transform * Vector3(0, 0, -8))
+	get_tree().create_timer(1.0).timeout.connect(c.queue_free)
+
 func _settings() -> void:
 	opt = {"preset": 1, "mouse_sens": 1.0, "invert_y": false, "pov_shake": 1.0, "pov_head": 1.0, "pov_fov": 1.0, "sfx": 1.0, "music": 1.0, "voice": 1.0, "aa": 1, "res_scale": 1.0, "vsync": false, "bloom": true, "rift_diff": 1, "auto_res": true}
 	var cf := ConfigFile.new()
@@ -365,6 +393,9 @@ func tick(rdt: float) -> void:
 		hud.bars = move_toward(hud.bars, .55 if duel.on and not duel.small and duel.ph != 5 else 0.0, rdt * 5.0)
 	core.set_near(2.7 if duel.on else .25)
 	fx.update(rdt if duel.on or mission.cine else dt)
+	var fpv: bool = get_viewport().get_camera_3d() == pl.cam and not duel.on   # 第三人稱演出時，第一人稱的手臂要收起來，不然會浮在半空
+	pl.arm_r.visible = fpv
+	pl.arm_l.visible = fpv
 	deb.step(dt)
 	brk.step(dt)
 	vox.step(rdt)
@@ -419,7 +450,7 @@ func _events(e: PackedFloat32Array) -> void:
 				venom.append([p, d * 38.0, 2.4])
 				sfx3("rift_spit", p, -2.0)
 			5:
-				core.army_hurt(a, e[i + 2] * 2.6)
+				core.army_hurt(a, e[i + 2] * 1.3)
 			6:
 				if not stag.has(a):
 					stag.append(a)
@@ -455,6 +486,10 @@ func _events(e: PackedFloat32Array) -> void:
 			14:   # 重砲：粗曳光＋爆破
 				fx.beam(p, q, Color(3.2, 1.5, .5), .14, clampf(p.distance_to(q) / 300.0, .05, .25), 12.0, 0.0, 3.0)
 				boom(q, 3.6, -5.0)
+			20:   # 隊友連段衝刺的推進火焰
+				fx.emit(p + Vector3(0, 1.0, 0) - q * .5, -q * 5.0 + FxCore.rdir() * 1.5, C_FLAME * 1.7, .34, .30, 2.0, 4)
+				if p.distance_squared_to(pl.pos) < 2500.0:
+					fx.beam(p + Vector3(0, 1.1, 0) - q * 2.2, p + Vector3(0, 1.1, 0), C_FLAME * 1.2, .10, .14)
 			17:   # 隊友翻越障礙：背後噴口推一把
 				for k in range(5):
 					fx.emit(p + Vector3(0, 1.3, 0) - q * .3, -q * randf_range(4, 9) + FxCore.rdir() * 2.0, C_FLAME * 1.5, .16, .25, 2.0)
@@ -472,6 +507,7 @@ func _events(e: PackedFloat32Array) -> void:
 				sfx3("rift_dash", p, -11.0, .12)
 			12:
 				fb(p, q * 4.0, 2.0, .5, 0, 0.0, 1.2)
+				fx.emit(p, Vector3.ZERO, C_FLAME * 1.3, .5, .28, 0.0, 2, 7.0)
 				for k in range(8):
 					fx.emit(p, q * 8.0 + FxCore.rdir() * 7.0, C_FLAME * 1.8, .07, .4, 2.0, 3)
 				sfx3("rift_punch", p, -5.0, .08)
@@ -724,6 +760,7 @@ func on_chain(n: int, kind: int) -> void:   # 連段每打倒一隻：回血、�
 	pl.dash_n = 3.0
 	pl.fuel = 1.0
 	hud.hitmark(1)
+	mission.hurt_nest(duel.P, 13.0, 16.0)   # 在蟲巢邊連段也會傷到卵巢
 	if n in [8, 18, 30]:
 		vox.say("chain")
 	if n % 10 == 0:   # 每十隻：震開周圍，氣勢也換口氣
@@ -825,6 +862,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		if c == KEYS["code"]:
 			mission.code_open(true)
 			return
+		if duel.on and c == KEYS["jump"]:   # 連段中按跳躍鍵：打完這隻就收招
+			duel.leave = true
+			sfx("rift_tick", -4.0)
+			return
 		if qte.press(nm):
 			return
 		if mission.code(nm):
@@ -917,6 +958,8 @@ func _auto(dt: float) -> void:
 		qte.human = .45
 	else:
 		qte.auto = .5
+	if duel.on and duel.chain >= 12:
+		duel.leave = true
 	if mission.cine or duel.on:
 		pl.cast = {"fire": false, "charge": false, "run": false, "jump": false, "move": Vector2.ZERO}
 		return
@@ -931,7 +974,7 @@ func _auto(dt: float) -> void:
 	pl.yaw = lerp_angle(pl.yaw, atan2(-to.x, -to.z), minf(1.0, dt * 8.0))
 	pl.pitch = lerpf(pl.pitch, clampf(atan2(to.y, Vector2(to.x, to.z).length()), -.6, .8) if id >= 0 else 0.0, minf(1.0, dt * 8.0))
 	pl.cast = {"fire": fmod(_at, 6.0) < 3.0, "charge": fmod(_at, 6.0) > 4.2, "run": id < 0, "jump": fmod(_at, 9.0) > 8.2, "move": Vector2(sin(_at * .8) * .5, 1.0 if id < 0 or to.length() > 12 else -.3)}
-	if fmod(_at, .55) < dt and (qte.human < 0.0 or fmod(_at, 16.0) > 9.0):
+	if fmod(_at, .55) < dt and not (mission is RiftField and (mission as RiftField).cur >= 0 and int((mission as RiftField).obj[(mission as RiftField).cur]["kind"]) >= 2) and (qte.human < 0.0 or fmod(_at, 16.0) > 9.0):
 		pl.press("melee")
 	if fmod(_at, 3.1) < dt:
 		pl.press("dash")

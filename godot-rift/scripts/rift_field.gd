@@ -2,9 +2,9 @@ class_name RiftField
 extends RiftMission
 ## 平原戰任務（R6～R8）：三個目標任選順序 → 撤離。蟲巢要炸掉、信標要守住、殘骸要輸入序列回收。導演系統控制壓力起伏。
 const DIFF := [   # aggr 蟲的積極度、alive 同時在場、dmg 玩家受傷倍率、army 隊友數、skill 隊友實力、lives 可重新空降次數、hold 守信標秒數
-	{"aggr": .80, "alive": 105, "dmg": .55, "army": 60, "skill": .75, "lives": 8, "hold": 35.0},
-	{"aggr": 1.45, "alive": 150, "dmg": 1.0, "army": 50, "skill": .58, "lives": 5, "hold": 45.0},
-	{"aggr": 2.4, "alive": 200, "dmg": 1.6, "army": 40, "skill": .48, "lives": 3, "hold": 55.0},
+	{"aggr": .80, "alive": 230, "dmg": .45, "army": 60, "skill": .75, "lives": 8, "hold": 35.0},
+	{"aggr": 1.25, "alive": 330, "dmg": .64, "army": 50, "skill": .58, "lives": 5, "hold": 45.0},
+	{"aggr": 1.9, "alive": 430, "dmg": 1.15, "army": 40, "skill": .48, "lives": 3, "hold": 55.0},
 ]
 enum { NEST, BEACON, WRECK, EXIT }
 var lv := 1
@@ -40,6 +40,7 @@ func setup(game) -> void:
 	skill = float(C["skill"])
 	lives = int(C["lives"])
 	super.setup(game)
+	g.core.set_chain([7, 6, 5][lv])   # 同時連段的隊友數
 	support = RiftSupport.new()
 	g.add_child(support)
 	support.setup(g)
@@ -65,8 +66,7 @@ func enter(p: int) -> void:
 	music = RiftMusic.new()
 	g.add_child(music)
 	music.setup(g)
-	var spots: Array = g.world.spots.duplicate()
-	spots.shuffle()
+	var spots := _near_spots()
 	for i in range(3):
 		var q: Vector3 = spots[i]
 		q.y = g.core.ground(q.x, q.z)
@@ -75,6 +75,54 @@ func enter(p: int) -> void:
 	g.note("field", 10.0)
 	g.hud.objective_raw(RiftText.t("ob_field", g.lang))
 	_aim_goal()
+
+# 奧運速度下不能跑太遠：挑路程最短的幾組，隨機一組
+func _near_spots() -> Array:
+	var S: Array = g.world.spots
+	var L: Array = []
+	for a in S:
+		for b in S:
+			for c in S:
+				if a != b and b != c and a != c:
+					L.append([(g.world.start as Vector3).distance_to(a) + (a as Vector3).distance_to(b) + (b as Vector3).distance_to(c) + (c as Vector3).distance_to(g.world.exit_at), [a, b, c]])
+	L.sort_custom(func(p: Array, q: Array) -> bool: return p[0] < q[0])
+	return (L[randi() % mini(8, L.size())][1] as Array).duplicate()
+
+# 蟲圍著玩家生：一半在視線前方的中距離，其餘四面八方；跑太遠的蟲搬回戰場
+var far_t := 0.0
+func _spot(ahead: bool) -> Vector3:
+	var P: Vector3 = g.pl.pos
+	var a: float = g.pl.yaw + PI + (randf_range(-.9, .9) if ahead else randf_range(-PI, PI))
+	var d := randf_range(38, 78) if ahead else randf_range(30, 62)
+	var q := Vector3(clampf(P.x + sin(a) * d, -350, 350), 0, clampf(P.z + cos(a) * d, g.world.zlo + 6.0, 805))
+	return g.core.solid(q, 1.5)
+func _spawn(dt: float) -> void:
+	far_t -= dt
+	if far_t <= 0.0:
+		far_t = .5
+		for id in g.core.far_bugs(g.pl.pos, 105.0, 10):
+			var k := int((g.core.info(id) as PackedFloat32Array)[3])
+			var q := _spot(randf() < .6)
+			q.y = g.core.ground(q.x, q.z) + (randf_range(18, 40) if k in [1, 3] else .6)
+			g.core.place(id, q, (g.pl.pos - q).normalized())
+	spawn_t -= dt
+	if spawn_t > 0.0 or g.core.count() >= alive:
+		return
+	spawn_t = .15
+	var c := _spot(randf() < .55)
+	var r := randf()
+	var big := .05 + g.diff * .07
+	for i in range(randi_range(4, 9)):
+		var k := 0 if r < .44 else (2 if r < .74 else 1)
+		if r > 1.0 - big:
+			k = 3 if i == 0 else 0
+		var fly_ := k in [1, 3]
+		var q := c + Vector3(randf_range(-7, 7), 0, randf_range(-7, 7))
+		q.y = g.core.ground(q.x, q.z) + (randf_range(18, 40) if fly_ else .6)
+		g.core.spawn(k, q, Vector3(0, -2 if fly_ else 7, 0) + (g.pl.pos - q).normalized() * 6.0)
+		if not fly_ and i < 4:   # 從地裡鑽出來
+			for j in range(3):
+				g.fx.emit(q, Vector3(randf_range(-3, 3), randf_range(4, 10), randf_range(-3, 3)), Color(.11, .05, .04), 1.4, 1.2, 1.2, 0, 2.0)
 
 # ───────────── 目標物件 ─────────────
 func _build(o: Dictionary) -> void:
@@ -168,13 +216,13 @@ func _director(dt: float) -> void:
 	if mood == 1 and heat > .75:   # 玩家快撐不住：提早進入喘息
 		mood = 2
 		mood_t = 9.0
-	var k: float = [.75, 1.15, .35][mood]
+	var k: float = [.85, 1.15, .6][mood]   # 喘息時也要有東西打
 	var prog := 0.0
 	for o in obj:
 		prog += .2 * float(o["k"])
 	if exit_t >= 0.0:
 		k = 1.35
-	alive = mini(int(float(C["alive"]) * k * (1.0 + prog)), 260)
+	alive = mini(int(float(C["alive"]) * k * (1.0 + prog * .6)), 620)
 	g.diff = clampf(.15 + prog + .15 * lv, 0, 1)
 	g.core.set_aggr(float(C["aggr"]) * [.9, 1.2, .6][mood])
 	breach_t -= dt * (1.0 if mood != 2 else .3)
@@ -238,7 +286,7 @@ func step(dt: float, rdt: float) -> void:
 		g.vox.say("low")
 	drop_t -= dt
 	if drop_t <= 0.0 and g.core.army_alive() < int(C["army"]):
-		drop_t = 1.6
+		drop_t = 1.6 if g.core.army_alive() > int(C["army"]) * .6 else .6
 		var q: Vector3 = g.pl.pos + Vector3(randf_range(-45, 45), 0, randf_range(-30, 40))
 		q.z = clampf(q.z, g.world.zlo + 10.0, 800)
 		g.core.army_add(Vector3(q.x, g.core.ground(q.x, q.z) + 260.0, q.z), q.x, true)
@@ -268,7 +316,7 @@ func _objectives(dt: float) -> void:
 						g.core.spawn(0 if randf() < .7 else 2, (o["nodes"][j] as Node3D).position + Vector3(0, 2.4, 0), Vector3(randf_range(-6, 6), 8, randf_range(-6, 6)))
 			BEACON:
 				if d < 15.0:
-					o["k"] = minf(1.0, float(o["k"]) + dt / float(C["hold"]))
+					o["k"] = minf(1.0, float(o["k"]) + dt / maxf(g.slow, .3) / float(C["hold"]))   # 連段的慢動作不拖慢進度
 					g.vox.say("hold")
 					mood = 1 if float(o["k"]) < .95 else mood
 					mood_t = maxf(mood_t, 2.0)
@@ -300,7 +348,7 @@ func _objectives(dt: float) -> void:
 				elif exit_t <= 0.0 and exit_t > -.5 and d < 11.0:
 					_finish(1)
 	if exit_t > 0.0:
-		exit_t = maxf(0.0, exit_t - dt)
+		exit_t = maxf(0.0, exit_t - dt / maxf(g.slow, .3))
 		g.hud.objective_raw(RiftText.t("ob_hold" if exit_t > 0.0 else "ob_board", g.lang) % ([ceili(exit_t)] if exit_t > 0.0 else []))
 		g.goal_k = 1.0 - exit_t / (60.0 + 10.0 * lv)
 		if exit_t < 9.0 and ship == null:

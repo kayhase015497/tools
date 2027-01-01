@@ -156,7 +156,7 @@ func press(a: String) -> void:   # 單次動作
 					w = fwd()
 				lunge = -1
 				dash_n -= 1.0
-				dash_v = w.normalized() * (118.0 if over > 0 else 95.0)
+				dash_v = w.normalized() * (60.0 if over > 0 else 42.0)
 				dash_t = .15
 				dash_cd = .16
 				g.sfx("rift_dash")
@@ -183,7 +183,7 @@ func press(a: String) -> void:   # 單次動作
 				vel = aim() * 70.0 + Vector3(0, 9.0, 0)
 				g.sfx("rift_dash")
 			else:
-				vel += aim() * 26.0
+				vel += aim() * 9.0
 				_swing()
 		"slam":
 			if burn >= 1.0 and slam == 0:
@@ -291,14 +291,14 @@ func step(dt: float) -> void:
 	# 移動
 	var w := _wish()
 	var run := key("run") and w.dot(fwd()) > .3
-	var sp := 16.0
+	var sp := 6.0   # 奧運選手水準（使用者 2027-01-02 指定）：小跑 6、全力衝刺 11 公尺／秒；高機動力留給閃避和連段
 	if run:
-		sp = 36.0
+		sp = 11.0
 	if over > 0.0:
 		sp *= 1.35
 	if charge > .2:
 		sp *= .82
-	var a := 10.0 if ground else 5.0
+	var a := (7.0 if not run else 4.5) if ground else 2.5
 	var h := Vector3(vel.x, 0, vel.z).lerp(w * sp, minf(1.0, dt * a))
 	vel.x = h.x
 	vel.z = h.z
@@ -314,11 +314,11 @@ func step(dt: float) -> void:
 				g.fx.emit(eye() + FxCore.rdir() * .8, Vector3(0, 24, 0), g.C_FLAME * 1.6, .45, .4, 1.0, 4)
 	elif key("jump"):
 		if ground:
-			vel.y = 14.0
+			vel.y = 9.0
 			ground = false
 			air_t = 0.0
 			g.sfx("rift_jump")
-		elif fuel > 0.02 and vel.y < 19.0 and air_t > .10:   # 推進器：按住空白鍵
+		elif fuel > 0.02 and vel.y < 11.0 and air_t > .10:   # 推進器：按住空白鍵
 			vel.y += 72.0 * dt
 			fuel -= dt * (.18 if over > 0 else .42)
 			if randf() < dt * 60.0:
@@ -358,7 +358,7 @@ func step(dt: float) -> void:
 		ground = true
 		air_t = 0.0
 		vel.y = maxf(vel.y, 0.0) if vel.y > 0.5 else 0.0
-		if run and hs0 > 20.0:   # 推進滑行：貼地噴焰、捲起煙塵
+		if over > 0 and run and hs0 > 12.0:   # 推進滑行：貼地噴焰、捲起煙塵
 			for k in range(2):
 				g.fx.emit(pos + Vector3(randf_range(-.3, .3), .15, randf_range(-.3, .3)) - vel * .02, -vel * .12 + Vector3(0, randf_range(.5, 3), 0), (g.C_OVER if over > 0 else g.C_FLAME) * .9, .3, .4, 2.0, 4)
 			g.fx.emit(pos - vel * .03, Vector3(randf_range(-3, 3), 2, randf_range(-3, 3)), Color(.10, .045, .035), 1.6, 1.0, 1.5, 0, 2.0)
@@ -382,7 +382,7 @@ func step(dt: float) -> void:
 	if ground and hs > 1.0:
 		bob += dt * minf(hs, 16.0) * .75
 		var f0 := gait_f
-		gait_f = fposmod(gait_f + dt * minf(hs, 26.0) / float(g.core.gait(minf(hs, 22.0), 0.0)[61]), 1.0)
+		gait_f = fposmod(gait_f + dt * minf(hs, 26.0) / float(g.core.loco(clampf(hs, .6, 12.0), 0.0)[61]), 1.0)
 		if hs0 < 26.0 and (f0 > gait_f or (f0 < .5 and gait_f >= .5)):   # 腳步聲踩在著地的瞬間
 			g.sfx("step", -7.0)
 			if g.world.forest and pos.y < .0:
@@ -550,15 +550,15 @@ func _view(dt: float, run: bool, hs: float) -> void:
 	var b := Vector3(sin(bob) * .022, -absf(cos(bob)) * .035, 0) * clampf(hs / 16.0, 0.0, 1.0) * (1.0 if ground else 0.0) * (.25 if run else 1.0) * float(g.opt.get("pov_head", 1.0))
 	cam.position = pos + Vector3(0, EYE + dip, 0) + b + Vector3(sin(t * 61.0), sin(t * 73.0 + 1.0), sin(t * 57.0 + 2.0)) * k * .07
 	cam.rotation = Vector3(pitch + sin(t * 47.0) * k * .03 + rec * .004 + kick_p.x * .30, yaw + sin(t * 53.0) * k * .03, -clampf(vel.dot(cam.global_transform.basis.x), -40, 40) * .0024 + sin(t * 41.0) * k * .03)
-	fov_k = lerpf(fov_k, (13.0 if run and hs > 20 else 0.0) + (24.0 if dash_t > 0 or slam == 2 or lunge >= 0 else 0.0) + (4.0 if over > 0 else 0.0) - minf(charge, 1.4) * 3.0, minf(1.0, dt * 8.0))
+	fov_k = lerpf(fov_k, (7.0 if run and hs > 8 else 0.0) + (24.0 if dash_t > 0 or slam == 2 or lunge >= 0 else 0.0) + (4.0 if over > 0 else 0.0) - minf(charge, 1.4) * 3.0, minf(1.0, dt * 8.0))
 	cam.fov = 80.0 + fov_k * float(g.opt.get("pov_fov", 1.0))
 	# 右臂：手砲
 	var rb := Vector3(sin(bob) * .010, -absf(cos(bob)) * .012, 0) * clampf(hs / 16.0, 0, 1) * (1.0 if ground else 0.0) * (.25 if run else 1.0)
 	var ck := clampf(charge / 1.35, 0.0, 1.0)
-	var o := Vector3(.265, -.245, -.44) + rb + Vector3(sway.x, sway.y, 0) + Vector3(0, .018, .085) * rec + Vector3(-.035, .02, .02) * ck + Vector3(sin(t * 57.0), sin(t * 71.0), 0) * .0035 * ck
+	var o := Vector3(.315, -.275, -.33) + rb   # 收在右下角、斜斜指向準心（前縮），不是整隻手伸直 + Vector3(sway.x, sway.y, 0) + Vector3(0, .018, .085) * rec + Vector3(-.035, .02, .02) * ck + Vector3(sin(t * 57.0), sin(t * 71.0), 0) * .0035 * ck
 	o += Vector3(0, kick_p.y * .05, kick_p.y * .55)
-	var rx := -.10 * rec - kick_p.x * .9
-	var ry := .10
+	var rx := -.10 * rec - kick_p.x * .9 - .16
+	var ry := .30
 	var bz := Basis.from_euler(Vector3(rx, PI + ry, .0))
 	var sw_r := _swing_arm(1.0, hs)
 	var sw_l := _swing_arm(-1.0, hs)
@@ -579,9 +579,9 @@ func _view(dt: float, run: bool, hs: float) -> void:
 	# 左臂：平時收在左下，格鬥時出拳；舉砲集氣時扶住砲管
 	var ol := sw_l.origin + Vector3(sway.x, sway.y, 0)
 	var bl := sw_l.basis
-	if charge > .15:
-		ol = Vector3(.05, -.33, -.40) + Vector3(sin(t * 57.0), sin(t * 71.0), 0) * .0035 * ck
-		bl = Basis.from_euler(Vector3(.15, PI - .95, -.9))
+	# 舉砲時左手也抬起來，擺在左下角（雙手施法的構圖）
+	ol = ol.lerp(Vector3(-.285, -.275, -.40) + rb * 1.3 + Vector3(sway.x, sway.y, 0) + Vector3(sin(t * 57.0), sin(t * 71.0), 0) * .0035 * ck + Vector3(0, .012, .03) * rec, ak)
+	bl = bl.orthonormalized().slerp(Basis.from_euler(Vector3(-.30, PI - .34, .35)), ak)
 	if melee_i == 1:
 		ol = ol.lerp(Vector3(-.02, -.12, -.72), _punch_curve())
 		bl = bl.orthonormalized().slerp(Basis.from_euler(Vector3(.0, PI - .18, 1.2)), _punch_curve())
@@ -598,18 +598,16 @@ func _view(dt: float, run: bool, hs: float) -> void:
 
 func _swing_arm(s: float, hs: float) -> Transform3D:   # 跑步擺臂：肩、肘、腕角度取自步態，換算到鏡頭座標（s＝1 右手）
 	var v := clampf(hs, 0.0, 22.0)
-	var G: PackedFloat32Array = g.core.gait(maxf(v, .6), gait_f)
+	var G: PackedFloat32Array = g.core.loco(clampf(v, .6, 12.0), gait_f)
 	var k := clampf(v / 3.0, 0, 1) * (1.0 if ground else .35)
 	var i := 1 if s > 0 else 0
-	var dv := smoothstep(2.2, 5.0, v)   # 衝刺的擺臂很大，第一人稱照抄會擋住準心：視角內收小、整體放低
-	var ux := lerpf(G[(3 + i) * 3], (G[(3 + i) * 3] + 23.0) * .56 + 4.0, dv)
-	var up := Vector3(lerpf(8.0, ux, k), 0, lerpf(9.0 * -s, G[(3 + i) * 3 + 2], k))
+	var up := Vector3(lerpf(8.0, G[(3 + i) * 3], k), 0, lerpf(9.0 * -s, G[(3 + i) * 3 + 2], k))
 	var lo := Vector3(lerpf(-52.0, G[(5 + i) * 3] - 6.0, k), 0, 0)
 	if not ground:   # 騰空：手臂微張保持平衡
 		up.x = lerpf(up.x, 14.0, .6)
 	var Ru := RiftSam._e(up)
 	var Rf := Ru * RiftSam._e(lo + Vector3(0, 0, 0))
-	var sh := Vector3(-.215 * s, -.17, .06)
+	var sh := Vector3(-.215 * s, -.17, .06) + Vector3(0, .07, .06) * smoothstep(4.0, 9.0, v)   # 衝刺時抬高一點，看得到雙手交替
 	var w := sh + Ru * Vector3(0, -.30, 0) + Rf * Vector3(0, -.225, 0)
 	var z := Rf * Vector3(0, -1, 0)
 	var y := (Rf * Vector3(-s, 0, 0) + Rf * Vector3(0, 0, .45)).normalized()

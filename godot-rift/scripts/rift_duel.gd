@@ -90,6 +90,7 @@ func start(bug_id: int) -> void:
 	if (g.core.info(bug_id) as PackedFloat32Array).is_empty():
 		return
 	on = true
+	leave = false
 	visible = true
 	chain = 0
 	since_big = 0
@@ -170,8 +171,9 @@ func _find() -> int:   # 下一隻：近的、正前方的優先；每三隻小�
 			b = k
 	return b
 
+var leave := false
 func _link() -> void:   # 打倒一隻 → 接下一隻
-	if g.mission.cut_chain():   # 劇情要往下走：打完這隻就收
+	if leave or g.mission.cut_chain():   # 玩家按空白鍵收招；或 劇情要往下走：打完這隻就收
 		_finish()
 		return
 	chain += 1
