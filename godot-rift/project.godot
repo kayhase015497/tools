@@ -1,0 +1,31 @@
+; Godot 4.7 專案：格拉默的餘燼・陸戰 FPS。用 Godot 4.7 以上開啟 godot-rift/ 資料夾。太空戰在 godot/，兩邊互不引用。
+config_version=5
+
+[application]
+
+config/name="Embers of Glamoth FPS"
+run/main_scene="res://menu.tscn"
+config/features=PackedStringArray("4.7", "Forward Plus")
+
+[display]
+
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/vsync/vsync_mode=0
+
+[physics]
+
+3d/physics_engine="Jolt Physics"
+
+[rendering]
+
+renderer/rendering_method="forward_plus"
+rendering_device/driver.windows="d3d12"
+environment/defaults/default_clear_color=Color(0.0, 0.0, 0.01, 1)
+
+[shader_globals]
+
+soft_k={
+"type": "float",
+"value": 1.0
+}

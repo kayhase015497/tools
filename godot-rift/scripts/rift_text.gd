@@ -2,6 +2,10 @@ class_name RiftText
 extends RefCounted
 ## 裂谷陸戰的四國語言（en／zh／ja／ko）。台詞為本作自行撰寫，情節依官方動畫〈格拉默的餘燼〉
 const D := {
+	"chain": ["CHAIN", "連段", "連撃", "연격"],
+	"ob_wave": ["Wave %d — clear the swarm", "第 %d 波——清剿蟲群", "第 %d 波——群れを掃討", "%d번째 파도 — 벌레 떼 소탕"],
+	"ob_clear": ["Wave %d cleared", "第 %d 波完成", "第 %d 波クリア", "%d번째 파도 완료"],
+	"h_field": ["[F] starts a chain combo — press the key shown to strike the next one", "按 [F] 開始連段，照著畫面按鍵就會衝向下一隻", "[F] で連撃開始——表示キーで次の敵へ", "[F]로 연격 시작 — 표시된 키로 다음 적에게"],
 	"title": ["RIFT VALLEY — GLAMOTH", "裂谷・格拉默", "リフトバレー・グラモス", "리프트 밸리 · 글라모스"],
 	"ob_drop": ["Orbital drop", "空降中", "降下中", "강하 중"],
 	"ob_push": ["Advance with the Iron Cavalry", "與鐵騎部隊一同推進", "鉄騎部隊とともに前進", "철기 부대와 함께 전진"],

@@ -3,9 +3,9 @@ extends SceneTree
 func _initialize() -> void:
 	var A := OS.get_cmdline_user_args()
 	var w := RiftWorld.new()
-	w.detail = Cabin.mip("res://assets/tex/detail.png")
-	w.models = SwarmFx.load_models("res://data/rift/rift.bin")
-	w.pals = SwarmFx.PALS.duplicate(true)
+	w.detail = RiftKit.mip("res://assets/tex/detail.png")
+	w.models = RiftKit.load_models("res://data/rift/rift.bin")
+	w.pals = RiftKit.PALS.duplicate(true)
 	var r := Node3D.new()
 	root.add_child(r)
 	var e := Environment.new()

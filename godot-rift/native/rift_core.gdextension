@@ -1,0 +1,8 @@
+[configuration]
+entry_symbol = "rift_core_init"
+compatibility_minimum = "4.7"
+reloadable = true
+
+[libraries]
+windows.x86_64 = "res://native/bin/rift_core.x86_64.dll"
+linux.x86_64 = "res://native/bin/rift_core.x86_64.so"
