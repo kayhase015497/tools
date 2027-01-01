@@ -1,8 +1,7 @@
 class_name RiftDebris
 extends Node3D
-## 碎塊、地面印記、可打垮的工事（R20、R21）。工事平時是批次繪製的靜態模型；被重擊時換成一組 Jolt 剛體，底部的支撐件打掉，上面就垮下來
+## 蟲的碎塊與地面印記（R20、R21）。工事破壞在 rift_break.gd
 const GIB := 150
-const BODY := 110
 var g: RiftGame
 var gib: Array = []            # 每種兩批：[MultiMesh, 下一格]
 var st: Array = []             # 碎塊狀態 [位置, 速度, 轉軸, 角速, 尺寸, 基底, 時間, 批, 格, 品種]
@@ -10,11 +9,6 @@ var dec: Array = []
 var di := 0
 var tex_burn: ImageTexture
 var tex_blood: ImageTexture
-var bodies: Array = []         # [RigidBody3D, 剩餘秒數]
-var hm: StaticBody3D
-var hm_at := Vector2(1e9, 0)
-var shape: HeightMapShape3D
-var broken := {}
 
 func setup(game) -> void:
 	g = game
@@ -44,14 +38,6 @@ func setup(game) -> void:
 		d.lower_fade = .3
 		add_child(d)
 		dec.append(d)
-	shape = HeightMapShape3D.new()
-	shape.map_width = 65
-	shape.map_depth = 65
-	hm = StaticBody3D.new()
-	var cs := CollisionShape3D.new()
-	cs.shape = shape
-	hm.add_child(cs)
-	add_child(hm)
 
 static func _splat(sd: int, burn: bool) -> ImageTexture:   # 程序生成焦痕／血跡
 	var n := FastNoiseLite.new()
@@ -130,71 +116,3 @@ func step(dt: float) -> void:
 		var sink := maxf(0.0, float(s[6]) - 8.0) * .5
 		mm.set_instance_transform(s[8], Transform3D((s[5] as Basis).scaled(Vector3.ONE * float(s[4])), p - Vector3(0, sink, 0)))
 		mm.set_instance_custom_data(s[8], Color(3.0 + s[8], float(s[9]), 0, 9.0))
-	for b in range(bodies.size() - 1, -1, -1):
-		var e: Array = bodies[b]
-		e[1] = float(e[1]) - dt
-		if float(e[1]) < 0.0:
-			(e[0] as Node).queue_free()
-			bodies.remove_at(b)
-
-# ───────────── 工事破壞 ─────────────
-const PART := {   # 零件：[尺寸, 位置]；由下往上疊，下面的先被打飛，上面的自然垮
-	"wall": [[Vector3(1, 1.1, .55), Vector3(-2.5, .55, 0)], [Vector3(1, 1.1, .55), Vector3(-1.5, .55, 0)], [Vector3(1, 1.5, .55), Vector3(-.5, .75, 0)], [Vector3(1, .9, .55), Vector3(.5, .45, 0)], [Vector3(1, 1.5, .55), Vector3(1.5, .75, 0)], [Vector3(1, 1.1, .55), Vector3(2.5, .55, 0)], [Vector3(1, 1.1, .5), Vector3(-2.5, 1.7, 0)], [Vector3(1, 1.1, .5), Vector3(-1.5, 1.7, 0)], [Vector3(1, 1.0, .5), Vector3(2.5, 1.65, 0)]],
-	"barrier": [[Vector3(.24, 1.25, .3), Vector3(-1, .6, 0)], [Vector3(.24, 1.25, .3), Vector3(1, .6, 0)], [Vector3(2.7, .2, .2), Vector3(0, 1.0, 0)], [Vector3(2.5, .5, .1), Vector3(0, .5, .35)]],
-	"pylon": [[Vector3(.35, 3.3, .35), Vector3(-1.2, 1.65, -1.2)], [Vector3(.35, 3.3, .35), Vector3(1.2, 1.65, -1.2)], [Vector3(.35, 3.3, .35), Vector3(-1.2, 1.65, 1.2)], [Vector3(.35, 3.3, .35), Vector3(1.2, 1.65, 1.2)], [Vector3(2.6, .2, 2.6), Vector3(0, 3.4, 0)], [Vector3(.3, 3.0, .3), Vector3(-.9, 5.0, -.9)], [Vector3(.3, 3.0, .3), Vector3(.9, 5.0, -.9)], [Vector3(.3, 3.0, .3), Vector3(-.9, 5.0, .9)], [Vector3(.3, 3.0, .3), Vector3(.9, 5.0, .9)], [Vector3(2.2, .25, 2.2), Vector3(0, 6.6, 0)], [Vector3(1.0, 1.5, 1.1), Vector3(.5, 7.5, .3)]],
-	"ruin": [[Vector3(2.0, .9, .45), Vector3(0, .45, 0)], [Vector3(1.0, .6, .5), Vector3(1.2, .3, .5)], [Vector3(.7, .8, .36), Vector3(-.8, 1.3, .1)]],
-	"girder": [[Vector3(.4, .6, 2.6), Vector3(0, .3, -1.3)], [Vector3(.4, .6, 2.6), Vector3(0, .3, 1.3)]],
-}
-func blast(p: Vector3, r: float) -> void:
-	var n := 0
-	for q in g.world.breaks:   # [種類, 位置, 變換, MultiMesh, 格, 障礙物編號…]
-		if broken.has(q[4]) or (q[1] as Vector3).distance_squared_to(p) > pow(r + 2.2, 2):
-			continue
-		broken[q[4]] = true
-		n += 1
-		_shatter(q, p, r)
-		if n >= 3:
-			return
-
-func _shatter(q: Array, p: Vector3, r: float) -> void:
-	(q[2] as MultiMesh).set_instance_transform(q[3], Transform3D(Basis.from_scale(Vector3.ONE * .0001), Vector3(0, -900, 0)))
-	g.core.unblock((q[1] as Vector3).x, (q[1] as Vector3).z, 4.0)   # 路也通了
-	var c := Vector2(roundf(p.x / 8.0) * 8.0, roundf(p.z / 8.0) * 8.0)
-	if c != hm_at:   # 附近 64 公尺的地面碰撞，需要時才更新
-		hm_at = c
-		var d := PackedFloat32Array()
-		d.resize(65 * 65)
-		for j in range(65):
-			for i in range(65):
-				d[j * 65 + i] = g.core.ground(c.x + i - 32, c.y + j - 32)
-		shape.map_data = d
-		hm.position = Vector3(c.x, 0, c.y)
-	var T: Transform3D = q[5]
-	var m := g.world.prop_mat(0.0)
-	m.set_shader_parameter("fixed_i", Vector4(.45, randf(), 0, 0))
-	var base := T.basis.orthonormalized()
-	for e in PART[q[0]]:
-		if bodies.size() >= BODY:
-			(bodies[0][0] as Node).queue_free()
-			bodies.pop_front()
-		var b := RigidBody3D.new()
-		var cs := CollisionShape3D.new()
-		var bs := BoxShape3D.new()
-		bs.size = (e[0] as Vector3) * .96
-		cs.shape = bs
-		b.add_child(cs)
-		var mi := MeshInstance3D.new()
-		mi.mesh = g.world.chunk_mesh(e[0])
-		mi.material_override = m
-		b.add_child(mi)
-		b.mass = clampf((e[0] as Vector3).x * (e[0] as Vector3).y * (e[0] as Vector3).z * 900.0, 40.0, 1500.0)
-		add_child(b)
-		b.global_transform = Transform3D(base, (q[1] as Vector3) + base * (e[1] as Vector3))
-		var o := b.global_position - p
-		var k := clampf(1.3 - o.length() / (r + 2.5), 0.0, 1.0)
-		b.linear_velocity = (o.normalized() + Vector3(0, .35, 0)) * k * randf_range(8, 17)
-		b.angular_velocity = FxCore.rdir() * k * 7.0
-		bodies.append([b, randf_range(9.0, 13.0)])
-	for i in range(14):
-		g.fx.puff((q[1] as Vector3) + Vector3(randf_range(-2, 2), randf_range(.3, 2.5), randf_range(-1, 1)), FxCore.rdir() * 3.0 + Vector3(0, 2, 0), Color(.30, .25, .22), randf_range(1.2, 2.4), randf_range(1.2, 2.6), 1.2, 2.2)
-	g.sfx3("rift_land", q[1], 3.0, .05)

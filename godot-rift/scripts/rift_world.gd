@@ -346,25 +346,7 @@ func _multi(mesh: Mesh, mat: Material, xf: Array, cu: Array, far := 0.0) -> Mult
 	return mm
 
 var vg: RiftVGeo
-var breaks: Array = []         # 可打垮的工事 [種類, 位置, MultiMesh, 格, 編號, 變換]
-var _ch := {}
-func chunk_mesh(s: Vector3) -> ArrayMesh:   # 碎塊：方塊，頂點資料格式與其他物件相同（CUSTOM0＝色票、明暗、發光、部位）
-	if _ch.has(s):
-		return _ch[s]
-	var b := BoxMesh.new()
-	b.size = s
-	var a := b.get_mesh_arrays()
-	var n: int = (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
-	var c := PackedFloat32Array()
-	for i in range(n):
-		c.append_array([3.0, .72, 0.0, 0.0])
-	a[Mesh.ARRAY_CUSTOM0] = c
-	a[Mesh.ARRAY_TEX_UV] = null
-	a[Mesh.ARRAY_TANGENT] = null
-	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
-	_ch[s] = m
-	return m
+var breaks: Array = []         # 可打垮的工事 [種類, 位置, MultiMesh, 格, 編號, 變換, 外觀參數]
 func _props() -> void:
 	block = J["block"]
 	var mat := prop_mat()
@@ -384,13 +366,13 @@ func _props() -> void:
 		var o := Vector3(q[1], height(q[1], q[2]) - float(q[3]), q[2])
 		var e: Array = G.get_or_add(k, [[], []])
 		e[0].append(Transform3D(b, o))
-		e[1].append(Color(.55 if q[0] in ["wall", "barrier", "pylon", "girder", "ruin"] else 0.0, randf(), 0, 0))
+		e[1].append(Color(.45 if q[0] in ["wall", "barrier", "pylon", "girder", "ruin"] else 0.0, randf(), 0, 0))
 	for k in G:
 		var nm := (k as String).get_slice("|", 0)
 		var mm := _multi(models[nm][0], mat, G[k][0], G[k][1])
-		if RiftDebris.PART.has(nm):
+		if nm in ["wall", "barrier", "pylon", "girder", "ruin"]:
 			for i in range((G[k][0] as Array).size()):
-				breaks.append([nm, (G[k][0][i] as Transform3D).origin, mm, i, breaks.size(), G[k][0][i]])
+				breaks.append([nm, (G[k][0][i] as Transform3D).origin, mm, i, breaks.size(), G[k][0][i], G[k][1][i]])
 	if hi:
 		vg = RiftVGeo.new()
 		add_child(vg)

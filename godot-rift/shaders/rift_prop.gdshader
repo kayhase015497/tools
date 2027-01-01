@@ -12,11 +12,18 @@ uniform float wear_k = 1.0;
 uniform vec3 dust = vec3(0.23, 0.15, 0.12);   // 關卡的塵土顏色
 uniform vec3 t_rock = vec3(0.36, 0.33, 0.33);
 uniform float moss = 0.0;                       // 森林：朝上的岩面長苔
+instance uniform vec4 o_i = vec4(0.0, 0.0, 0.0, 1.0);   // 掉落的碎塊：把頂點換回原本的模型座標，貼圖不跳
 varying vec3 v_w; varying vec3 v_n; varying flat vec4 v_i; varying vec4 v_a; varying vec3 v_o; varying vec3 v_on; varying mat3 v_m;
-void vertex() { v_i = mix(fixed_i, INSTANCE_CUSTOM, use_custom); v_a = CUSTOM0; v_o = VERTEX; v_on = NORMAL; v_m = mat3(MODEL_MATRIX) / length(MODEL_MATRIX[1].xyz); v_w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; v_n = normalize(mat3(MODEL_MATRIX) * NORMAL); }
+void vertex() { v_i = mix(fixed_i, INSTANCE_CUSTOM, use_custom); v_a = CUSTOM0; v_o = VERTEX * o_i.w + o_i.xyz; v_on = NORMAL; v_m = mat3(MODEL_MATRIX) / length(MODEL_MATRIX[1].xyz); v_w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; v_n = normalize(mat3(MODEL_MATRIX) * NORMAL); }
 void fragment() {
 	int id = int(v_a.x + 0.5); float sh = v_a.y * 1.275, gl = v_a.z; vec3 n = normalize(v_n); float d = length(VERTEX), dmg = v_i.x;
-	if (id == 7) {
+	if (id == 8) {   // 混凝土斷面：骨材、氣孔、粉屑；裂縫深處較暗
+		Surf s = surf(v_o * 1.5, normalize(v_on), 2.0), b = surf(v_o * 0.5 + 2.0, normalize(v_on), 1.0); float k = smoothstep(0.35, 0.75, s.h);
+		vec3 c = mix(vec3(0.20, 0.185, 0.17), vec3(0.34, 0.32, 0.30), k) * mix(0.75, 1.2, b.h) * mix(vec3(1.0), s.c * 2.2, 0.45); c = mix(c, dust * (0.6 + 0.6 * s.h), 0.35 * smoothstep(0.3, 0.9, n.y));
+		ALBEDO = c; ROUGHNESS = 0.95; SPECULAR = 0.25; AO = mix(0.45, 1.0, min(s.cav, 1.0)); NORMAL = normalize((VIEW_MATRIX * vec4(normalize(n + v_m * (s.dn * 1.1 + b.dn * 0.6)), 0.0)).xyz);
+	} else if (id == 9) {   // 露出的鋼筋
+		Surf s = surf(v_o * 4.0, normalize(v_on), 7.0); ALBEDO = s.c * vec3(0.75, 0.52, 0.42); METALLIC = 0.45; ROUGHNESS = 0.7;
+	} else if (id == 7) {
 		Surf s = surf(v_w * 0.30, n, 1.0), b = surf(v_w * 0.07 + 3.0, n, 1.0); vec3 c = tint(s.c * mix(0.6, 1.3, b.h), t_rock, 0.6); vec3 nn = normalize(n + s.dn * 1.1 + b.dn * 0.8);
 		float mk = moss * smoothstep(0.35, 0.8, nn.y + s.h * 0.35 - 0.1); if (moss > 0.0) { Surf g = surf(v_w * 0.5, n, 3.0); c = mix(c, tint(g.c, vec3(0.10, 0.26, 0.20), 0.35), mk); } else c = mix(c, dust * (0.5 + 0.6 * s.h), 0.55 * smoothstep(0.55, 0.95, nn.y));
 		ALBEDO = c * mix(0.7, 1.1, s.cav * 0.5); ROUGHNESS = mix(clamp(s.r, 0.5, 1.0), 0.95, mk); SPECULAR = 0.4; NORMAL = normalize((VIEW_MATRIX * vec4(nn, 0.0)).xyz); AO = mix(0.6, 1.0, min(s.cav, 1.0));
