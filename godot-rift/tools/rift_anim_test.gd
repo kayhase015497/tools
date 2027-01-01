@@ -91,6 +91,7 @@ func _initialize() -> void:
 		s.release()
 		var dt := 1.0 / 240.0
 		var pa := {}
+		var pq := {}
 		var pv := {}
 		var mx := 0.0
 		var ja := 0.0
@@ -104,6 +105,12 @@ func _initialize() -> void:
 				if q in ["drop", "lie", "turn", "wing"]:
 					continue
 				var a: Vector3 = s.ang[q]
+				if (RiftMoves.M[n] as Dictionary).has("clip"):   # 真人動作：看實際旋轉速度（角度數值會跳 180 度，不能直接相減）
+					var qn: Quaternion = (s.j[q] as Node3D).quaternion
+					if pq.has(q):
+						mx = maxf(mx, rad_to_deg((pq[q] as Quaternion).angle_to(qn)) / dt)
+					pq[q] = qn
+					continue
 				if pa.has(q):
 					var va: Vector3 = (a - (pa[q] as Vector3)) / dt
 					mx = maxf(mx, va.length())

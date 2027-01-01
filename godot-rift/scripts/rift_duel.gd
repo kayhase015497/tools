@@ -2,9 +2,9 @@ class_name RiftDuel
 extends Node3D
 ## 格鬥與連段（R2）：第三人稱。小蟲一鍵一隻，真蟄蟲四拍＋處決；打完自動衝向下一隻，直到逾時、按錯或附近沒有蟲
 ## 動作參考官方動畫與使用者提供的二創：火焰直拳、勾拳、肘擊、迴旋踢、上勾、抓摔、重砸
-const HIGH := ["rocket_kick", "superman", "tornado", "flip_kick", "jet_knee", "spin_back", "roundhouse", "jet_elbow"]
-const DASH := ["rocket_kick", "iron_wall", "slide_kick", "jet_knee", "double_stomp", "push_kick", "superman", "jet_elbow", "headbutt"]
-const NEAR := ["roundhouse", "headbutt", "clinch_knee", "hook_kick", "mule_kick", "body_slam", "axe_fall", "jet_sweep", "push_kick", "double_stomp", "spin_back", "backfist_spin", "jet_hook", "jet_straight"]
+const HIGH := ["k_fly", "k_crescent", "k_crescent2", "k_butterfly", "k_butterfly2", "k_flash", "rocket_kick", "superman"]
+const DASH := ["k_fly", "k_punt", "k_punt2", "k_crescent", "k_butterfly2", "k_lunge", "iron_wall", "slide_kick", "double_stomp", "headbutt"]
+const NEAR := ["k_mawashi", "k_mae", "k_yoko", "k_bassai", "k_high", "k_low", "k_butterfly", "k_crescent2", "k_smash", "k_hook", "k_shuto", "k_kicks", "k_onetwo", "clinch_knee", "body_slam", "headbutt", "mule_kick"]
 const MESH := ["juvenile", "juvenile", "gnaw", "true", "true"]
 ## 打擊感（R40，規格在 docs/rift/ROADMAP-2.md）：所有停格、震動、鏡頭推進、慢動作只在這張表調
 ## stop＝停格秒數、shake＝鏡頭震動、zoom＝視角推進（度）、slow＝[慢動作秒數, 倍率]、pose＝受擊姿勢定格的幅度
