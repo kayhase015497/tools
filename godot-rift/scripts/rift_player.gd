@@ -36,6 +36,15 @@ var rec := 0.0                         # 後座
 var melee_t := 9.0
 var melee_i := 0
 var melee_hit := true
+var mode := 0                  # 手砲模式：0 速射、1 霰射、2 貫穿（數字鍵或滾輪）
+func set_mode(m: int) -> void:
+	m = posmod(m, 3)
+	if m == mode:
+		return
+	mode = m
+	rec = .8
+	g.sfx("rift_ready", -4.0)
+	g.note("mode")
 var slide := false             # 陡坡滑行
 var slide_t := 0.0
 var slide_d := 0.0
@@ -497,10 +506,19 @@ func fire(lv: int) -> void:
 	if g.mission is RiftField:
 		(g.mission as RiftField).boss.shot(o, aim(), lv)
 	var sp: float = [190.0, 170.0, 150.0][lv]
-	shots.append([o, d * sp, lv, 0.0, {}])
-	rec = [.45, .9, 1.3][lv]
+	if lv == 0 and mode == 1:   # 霰射：近距離七發，打幼蟲群與飛行的
+		for i in range(8):
+			shots.append([o, (d + FxCore.rdir() * .055).normalized() * sp, 0, 222.0, {}])
+	elif lv == 0 and mode == 2:   # 貫穿：慢、穿透，打甲殼與大隻
+		shots.append([o, d * 260.0, 1, 0.0, {}, .62])
+	else:
+		shots.append([o, d * sp, lv, 0.0, {}])
+	rec = [.45, .9, 1.3][lv] if mode == 0 or lv > 0 else 1.0
 	kick_v += Vector2([.55, 1.9, 3.6][lv] * randf_range(.85, 1.15), [2.2, 5.0, 9.0][lv])
-	fire_cd = .105 if over > 0 else .125
+	fire_cd = [.125, .52, .58][mode]
+	if mode > 0 and lv == 0:
+		kick_v += Vector2(1.6, 5.0)
+		shake = maxf(shake, .22)
 	var c: Color = g.C_FLAME if over > 0 else g.C_TEAL
 	g.fx.emit(o, d * 2.0, c * [2.2, 2.2, 2.4][lv], [.30, .55, .8][lv], .07, 0.0, 1)
 	if lv > 0:
@@ -509,7 +527,7 @@ func fire(lv: int) -> void:
 		vel -= d * [2.0, 5.0][lv - 1]
 		for i in range(14 * lv):
 			g.fx.emit(o, d * randf_range(6, 26) + FxCore.rdir() * 5.0, c * 1.8, .09, .3, 3.0, 3)
-	g.sfx(["rift_shot", "rift_shot_mid", "rift_shot_big"][lv], [-5.0, -1.0, 1.0][lv])
+	g.sfx(["rift_shot", "rift_shot_mid", "rift_shot_big"][lv if lv > 0 else mini(mode, 1)], [-5.0, -1.0, 1.0][lv] if lv > 0 or mode == 0 else -1.0, 1.0 if lv > 0 or mode != 1 else .82)
 	lamp.light_color = c
 	lamp.light_energy = [1.0, 1.8, 2.6][lv]
 
@@ -528,14 +546,14 @@ func _shots(dt: float) -> void:
 		var left := wall
 		var q := p
 		for k in range(1 if lv == 0 else 6):   # 集氣砲貫穿
-			var r: PackedFloat32Array = g.core.ray(q, d, left, [.22, .8, 1.7][lv])
+			var r: PackedFloat32Array = g.core.ray(q, d, left, [.42, .8, 1.7][lv])
 			if r[0] < 0:
 				break
 			var id := int(r[0])
 			var hpnt := q + d * r[1]
 			if not (s[4] as Dictionary).has(id):
 				s[4][id] = 1
-				g.shot_hit(id, hpnt, d, lv)
+				g.shot_hit(id, hpnt, d, lv, float(s[5]) if s.size() > 5 else 1.0)
 			if lv == 0:
 				dead = true
 				wall = 0.0

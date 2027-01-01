@@ -198,6 +198,8 @@ func _done(o: Dictionary) -> void:
 	mood_t = 9.0
 	if n == 2:
 		boss_wait = 14.0
+	elif n == 1:
+		ambush_t = 11.0
 	_aim_goal()
 func cut_chain() -> bool:
 	return ended > 0
@@ -213,6 +215,8 @@ func _director(dt: float) -> void:
 	if mood_t <= 0.0:
 		mood = [1, 2, 0][mood]
 		mood_t = [randf_range(22, 34), randf_range(16, 24), randf_range(8, 12)][mood]
+		if mood == 1 and not boss.alive():   # 高潮開始：真蟄蟲帶隊壓上
+			_elite_pack()
 	if mood == 1 and heat > .75:   # 玩家快撐不住：提早進入喘息
 		mood = 2
 		mood_t = 9.0
@@ -234,6 +238,7 @@ func _director(dt: float) -> void:
 		q.z = clampf(q.z, g.world.zlo + 10.0, 790)
 		q.y = g.core.ground(q.x, q.z)
 		breach.append([q, 16 + lv * 7, 0.0])
+		g.core.set_rally(q, 9.0)   # 突擊班去堵缺口
 		g.hud.warn("breach")
 		g.vox.say("breach")
 		g.sfx("rift_screech", 3.0, .6)
@@ -252,6 +257,38 @@ func _director(dt: float) -> void:
 				g.fx.emit(p, Vector3(randf_range(-4, 4), randf_range(6, 15), randf_range(-4, 4)), Color(.11, .05, .04), 1.6, 1.2, 1.2, 0, 2.0)
 			if int(b[1]) <= 0:
 				breach.remove_at(i)
+
+func _elite_pack() -> void:
+	var c := _spot(true)
+	for i in range(2 + lv):
+		var q := c + Vector3(randf_range(-9, 9), 0, randf_range(-9, 9))
+		q.y = g.core.ground(q.x, q.z) + randf_range(8, 16)
+		g.core.spawn(3, q, Vector3(0, -2, 0))
+	for i in range(10 + lv * 4):
+		var q := c + Vector3(randf_range(-12, 12), 0, randf_range(-12, 12))
+		q.y = g.core.ground(q.x, q.z) + .6
+		g.core.spawn(2 if i % 2 else 0, q, Vector3(0, 7, 0))
+	g.hud.warn("elite")
+	g.vox.say("big")
+var ambush_t := -1.0
+func _ambush(dt: float) -> void:   # 完成目標後過一會兒，四面同時鑽出來
+	if ambush_t < 0.0:
+		return
+	ambush_t -= dt
+	if ambush_t >= 0.0 or boss.alive():
+		return
+	g.hud.warn("ambush")
+	g.sfx("rift_screech", 3.0, .7)
+	g.vox.say("breach")
+	var n := 22 + lv * 8
+	for i in range(n):
+		var a := TAU * i / n
+		var q: Vector3 = g.pl.pos + Vector3(cos(a), 0, sin(a)) * randf_range(17, 23)
+		q = g.core.solid(q, 1.0)
+		q.y = g.core.ground(q.x, q.z) + .5
+		g.core.spawn(0 if i % 3 else 2, q, Vector3(0, randf_range(7, 11), 0))
+		for j in range(3):
+			g.fx.emit(q, Vector3(randf_range(-3, 3), randf_range(5, 12), randf_range(-3, 3)), Color(.11, .05, .04), 1.4, 1.1, 1.2, 0, 2.0)
 
 func step(dt: float, rdt: float) -> void:
 	t += dt
@@ -277,6 +314,7 @@ func step(dt: float, rdt: float) -> void:
 		return
 	_far_war(dt)
 	_director(dt)
+	_ambush(dt)
 	_spawn(dt)
 	if t > 1.5 and t < 2.0:
 		g.vox.say("start")

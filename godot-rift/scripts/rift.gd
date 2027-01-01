@@ -453,7 +453,7 @@ func _events(e: PackedFloat32Array) -> void:
 				venom.append([p, d * 38.0, 2.4])
 				sfx3("rift_spit", p, -2.0)
 			5:
-				core.army_hurt(a, e[i + 2] * 1.3)
+				core.army_hurt(a, e[i + 2] * .85)
 			6:
 				if not stag.has(a):
 					stag.append(a)
@@ -524,6 +524,19 @@ func _events(e: PackedFloat32Array) -> void:
 				for k in range(8):
 					fx.emit(p, q * 8.0 + FxCore.rdir() * 7.0, C_FLAME * 1.8, .07, .4, 2.0, 3)
 				sfx3("rift_punch", p, -5.0, .08)
+			24:   # 部位破壞：翅膀斷裂墜地、毒腺爆開
+				var pt := int(e[i + 2])
+				deb.gibs(p + Vector3(0, 1, 0), q * -4.0 + Vector3(0, 6, 0), 3, 5, 1.3)
+				for k in range(30):
+					fx.emit(p + Vector3(0, 1.2, 0), FxCore.half(Vector3.UP) * randf_range(4, 14), Color(.55, .02, .06) if pt == 0 else Color(.9, .25, 1.0) * 1.2, randf_range(.1, .3), randf_range(.5, 1.0), 1.0)
+				stop_t = maxf(stop_t, .05)
+				sfx("rift_claw", 2.0, .8)
+				sfx("rift_screech", -2.0, 1.2)
+				hud.hitmark(2)
+				hud.part_s = RiftText.t("part0" if pt == 0 else "part1", lang)
+				hud.part_t = 1.6
+				pl.armor = minf(100.0, pl.armor + 12.0)
+				pl.burn = minf(1.0, pl.burn + .10)
 			22:   # 隊友陡坡滑行：揚塵
 				if p.distance_squared_to(pl.pos) < 8100.0:
 					slide_dust(p, q)
@@ -687,23 +700,26 @@ func slash(o: Vector3, d: Vector3, k: int, heavy: bool) -> void:   # 最終形�
 		stop_t = .05 if not heavy else .08
 		hud.hitmark(1)
 
-func shot_hit(id: int, p: Vector3, d: Vector3, lv: int) -> void:
+func shot_hit(id: int, p: Vector3, d: Vector3, lv: int, mul := 1.0) -> void:
 	var inf: PackedFloat32Array = core.info(id)
-	var k := 1.0
+	var k := mul
 	var mk := 0
 	if inf.size() > 0:
 		var face := Vector3(inf[8], inf[9], inf[10])
 		var c := Vector3(inf[0], inf[1], inf[2])
 		var head := c + face * (float([2.0, 1.9, 2.4, 4.6, 7.0][int(inf[3])]) * .40)
 		if int(inf[3]) == 2 and lv == 0 and d.dot(face) < -.55:   # 蝕蟲正面甲殼硬：小子彈會彈開，要打側面、集氣或近戰
-			k = .3
+			k = .3 if pl.mode != 2 else 1.0
 			mk = 3
 			for i in range(4):
 				fx.emit(p, FxCore.half(-d) * randf_range(6, 15), Color(2.4, 1.9, 1.0), .05, .3, 1.0, 3)
 			sfx3("rift_claw", p, -14.0, .08)
 		elif int(inf[3]) >= 3 and p.distance_to(head) < inf[6] * .75:   # 大隻的弱點在頭
-			k = 2.5
+			k = 2.5 * mul
 			mk = 4
+			core.part(id, 1, [1.0, 7.0, 16.0][lv] * mul)   # 打頭：毒腺與角會碎
+		elif int(inf[3]) >= 3 and p.y > inf[1] + inf[6] * .1:   # 打背部上方：翅膀會斷
+			core.part(id, 0, [1.0, 6.0, 14.0][lv] * mul)
 	var r: int = core.hit(id, [1.0, 9.0, 26.0][lv] * k, d * [2.5, 14.0, 20.0][lv], [.8, 9.0, 22.0][lv] * k)
 	mine += (1.0 if r == 2 else 0.0)
 	hud.hitmark(1 if r == 2 else (2 if r == 3 else mk))
@@ -885,6 +901,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		pl.look((e as InputEventMouseMotion).relative)
 	elif e is InputEventMouseButton and e.pressed and not paused and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif e is InputEventMouseButton and e.pressed and can_act() and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		pl.set_mode(pl.mode + (1 if e.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1))
 	elif e is InputEventKey:
 		var k := e as InputEventKey
 		var c := k.physical_keycode if k.physical_keycode != 0 else k.keycode
@@ -907,6 +925,9 @@ func _unhandled_input(e: InputEvent) -> void:
 			return
 		if c == KEYS["code"]:
 			mission.code_open(true)
+			return
+		if c >= KEY_1 and c <= KEY_3 and not duel.on:
+			pl.set_mode(c - KEY_1)
 			return
 		if duel.on and c == KEYS["jump"]:   # 連段中按跳躍鍵：打完這隻就收招
 			duel.leave = true

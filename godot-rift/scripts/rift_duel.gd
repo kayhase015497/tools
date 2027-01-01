@@ -45,6 +45,11 @@ var zoom := 0.0
 var zoom_on := 0.0
 var jit := Vector3.ZERO
 var counter := false            # 蟲正要攻擊時被我們搶先
+var fin_q: Array = []           # 處決串剩下的招
+var rip := 0                    # 已經扯掉的部位
+var cu := ""                    # 特寫：impact 拳腳、face 面甲、eye 蟲頭、foot 踩地
+var cu_t := 0.0
+var cu_p := Vector3.ZERO
 var fat := false                # 這一擊要大擊飛
 var g: RiftGame
 var chain := 0                 # 這次連段打倒幾隻
@@ -166,8 +171,10 @@ func start(bug_id: int) -> void:
 	dutch = 0.0
 	push_in = 0.0
 	in_t = 0.0
-	var now := g.get_viewport().get_camera_3d()
-	in_x = now.global_transform if now != null else g.pl.cam.global_transform
+	cu = ""
+	cu_t = 0.0
+	var vc := g.get_viewport().get_camera_3d()
+	in_x = vc.global_transform if vc != null else g.pl.cam.global_transform
 	back_t = 9.0
 	pre_id = -1
 	_engage(bug_id, g.pl.pos, true)
@@ -182,6 +189,9 @@ func _engage(bug_id: int, from: Vector3, first := false) -> void:   # 鎖定一�
 	rad = i[6]
 	counter = small and int(i[4]) in [1, 2]
 	fat = small and (chain + 1) % FINISH_EVERY == 0
+	rip = 0
+	if small:
+		fin_q = []
 	len_ = [2.0, 1.9, 2.4, 4.6, 7.0][kind]
 	g.core.set_state(id, 5)
 	bug.multimesh.mesh = g.world.bugs[MESH[kind]][0]
@@ -200,7 +210,8 @@ func _engage(bug_id: int, from: Vector3, first := false) -> void:   # 鎖定一�
 	else:
 		beats = RiftMoves.pick((4 if kind == 3 else 7) - 1, used)   # 每場隨機抽招，最後一招一定是處決
 		used = beats.duplicate()
-		beats.append(RiftMoves.finisher())
+		fin_q = RiftMoves.finisher().duplicate()
+		beats.append(fin_q.pop_front())
 		since_big = 0
 		ok = 0
 	beat = 0
@@ -355,6 +366,8 @@ func step(dt: float) -> void:   # dt＝真實時間
 				g.sfx("rift_spool", -5.0)
 				if not pre:
 					_ask(beat, 0.0)
+				if not small and (last or randf() < .5):   # 蓄勢時切面甲、蟲頭或踩地的特寫；處決一定有
+					_close("face" if last else ["face", "eye", "foot"][randi() % 3], .62 if last else .42)
 		1:
 			off_v += (.25 - off) * 5.0 * dt
 			if last and q.kind == "hold" and buf == 0:   # 處決：按住蓄力，推進器越燒越亮
@@ -385,7 +398,9 @@ func step(dt: float) -> void:   # dt＝真實時間
 					wh = maxi(wh, struck) + 1
 					g.sfx("rift_swing", -3.0, randf_range(.92, 1.08))
 				while struck < H.size() and sam.mt >= float(H[struck][0]):
-					_impact(H[struck], struck == H.size() - 1, last)
+					_impact(H[struck], struck == H.size() - 1, last and fin_q.is_empty())
+					if struck == H.size() - 1 and last and RiftMoves.RIP.has(now):
+						_rip(int(RiftMoves.RIP[now]))
 					struck += 1
 					if hs > 0.0:
 						break
@@ -403,7 +418,15 @@ func step(dt: float) -> void:   # dt＝真實時間
 				return
 			# 招式快收尾就接下一招：連綿不斷
 			if not sam.playing() or (struck >= (m["hit"] as Array).size() and (sam.mt > float(m["end"]) - (.02 if last else .16) or (buf > 0 and sam.mt > float(m["hit"][-1][0]) + .09))):   # 先按好了就取消收招，直接接下一招
-				_next()
+				if last and not fin_q.is_empty():   # 處決：自動接下一段
+					struck = 0
+					shot = (shot + 1 + randi() % 5) % 7
+					st = 0.0
+					_play(fin_q.pop_front())
+					sam.release()
+					g.sfx("rift_dash", -2.0)
+				else:
+					_next()
 		3:
 			if struck >= 0 and t > .08:
 				struck = -1
@@ -455,7 +478,55 @@ func _ask_small(extra: float) -> void:
 	g.qte.start("tap", extra + lerpf(.95, .52, clampf(chain / 24.0 + g.diff * .25, 0, 1)), 1)
 	g.qte.at = Vector2(.5 + randf_range(-.04, .04), .62)
 
+var now := ""                   # 正在播的招式名稱
+func _rip(lv: int) -> void:   # 扯下翅膀、頭角、腳：斷口噴血、碎塊飛出
+	rip = maxi(rip, lv)
+	var p := bug_x * Vector3(0, .12, .05 if lv == 4 else .45)
+	g.deb.gibs(p, -F * 4.0 + Vector3(0, 6, 0), kind, 4, 1.2)
+	for i in range(34):
+		g.fx.emit(p + FxCore.rdir() * .3, FxCore.half(Vector3.UP) * randf_range(3, 12), Color(.55, .02, .06), randf_range(.08, .26), randf_range(.5, 1.0), 1.0)
+	for i in range(8):
+		g.fx.puff(p, FxCore.rdir() * randf_range(2, 6), Color(.22, .01, .018), randf_range(.1, .3), randf_range(.5, .9), .6, 0.0, 1)
+	g.sfx("rift_claw", 3.0, .8)
+	g.sfx("rift_screech", 0.0, 1.15)
+# 超近特寫（使用者 2027-01-03 指定多一點）：短短切一下就回來
+func _close(k: String, sec: float, p := Vector3.ZERO) -> void:
+	cu = k
+	cu_t = sec
+	cu_p = p
+func _close_cam() -> bool:
+	if cu == "":
+		return false
+	var s := F.cross(Vector3.UP) * side
+	var a := cu_p
+	var o := Vector3.ZERO
+	var f := 40.0
+	match cu:
+		"impact":
+			a = a.lerp(sam.tip(sam.mv["hit"][mini(struck, (sam.mv["hit"] as Array).size() - 1)][1]) if sam.mv.has("hit") else a, .5)
+			o = s * 1.25 - F * .75 + Vector3(0, .34, 0)
+		"face":
+			a = (sam.j["head"] as Node3D).global_transform * Vector3(0, .16, .05)
+			o = F * .78 + s * .42 - Vector3(0, .06, 0)
+			f = 34.0
+		"eye":
+			a = bug_x * Vector3(0, .06, .42)
+			o = -F * 1.5 + s * .9 + Vector3(0, .1, 0)
+			f = 40.0
+		"foot":
+			a = (sam.j["l_shin" if side > 0 else "r_shin"] as Node3D).global_position
+			o = s * .95 + F * .5 - Vector3(0, .42, 0)
+			f = 46.0
+	var p := a + o
+	p.y = maxf(p.y, g.core.ground(p.x, p.z) + .10)
+	var jj := Vector3(sin(g.rt * 83), sin(g.rt * 71 + 1), 0) * shake * shake * .05
+	cam.position = p + jj
+	cam.look_at(a + jj * .5, Vector3.UP)
+	cam.fov = f
+	return true
+
 func _play(k: String) -> void:
+	now = k
 	wh = 0
 	var mir := randf() < .5
 	_tune(k, mir)
@@ -537,7 +608,7 @@ var aimv := Vector3.ZERO
 
 func _power(k: float) -> void:
 	for m in sam.mats:
-		m.set_shader_parameter("glow_k", 3.2 + k * 9.0)
+		m.set_shader_parameter("glow_k", 3.2 + k * 3.2)
 	if k <= 0.0:
 		return
 	shake = maxf(shake, k * .34)
@@ -638,6 +709,8 @@ func _impact(h: Array, end_hit: bool, last: bool) -> void:
 			pre = true
 			buf = 0
 			_ask(beat + 1, hs + .25)
+	if cls in ["heavy", "last", "counter"] and (not small or cls != "heavy") and (cls != "heavy" or randf() < .55):   # 重擊的瞬間切到拳腳特寫
+		_close("impact", hs + .05, tp)
 	if cls == "counter":
 		counter = false
 		g.sfx("explosion_big", -5.0, .45)
@@ -773,7 +846,7 @@ func _place(_dt: float) -> void:
 			hi += 1
 	var rest := 1.15 if small else 1.55 if kind == 3 else 2.35
 	var by := rest
-	if ph in [1, 2] and not con.is_empty():   # 蟲的身體迎向這一招的高度；空中連擊時被一路帶上去
+	if ph in [1, 2] and not con.is_empty() and not sam.mv.has("stay"):   # stay＝爬到蟲身上的招，蟲不動。蟲的身體迎向這一招的高度；空中連擊時被一路帶上去
 		var za: float = con_air[hi]
 		by = clampf((con[hi] as Vector3).y - (za if con.size() > 1 or not small else 0.0), .5 if small else rest - .7, 2.9 if small else rest + .5)   # 單下的騰空招（後空翻踢）沒有「帶上去」，蟲要直接迎到腳的高度
 		if za > .4 and con.size() > 1 and ph == 2:
@@ -816,19 +889,24 @@ func _place(_dt: float) -> void:
 		b = b * Basis.from_scale(Vector3(1.07, 1.07, .84))
 	bug_x = Transform3D(b.scaled(Vector3.ONE * len_), Vector3(o.x, h, o.z) + jit)
 	bug.multimesh.set_instance_transform(0, bug_x)
-	bug.multimesh.set_instance_custom_data(0, Color(.37, float(kind), flash * .10 + white * .22, 1.0 if ph == 3 else 0.0))
+	bug.multimesh.set_instance_custom_data(0, Color(.37, float(kind) + rip * .1, flash * .10 + white * .22, 1.0 if ph == 3 else 0.0))
 
 const IN := .18                 # 進、出連段的鏡頭過渡秒數
 const OUT := .20
 func _camera(dt: float) -> void:
 	cam.fov += zoom_on
 	_cam(dt)
+	cu_t -= dt
+	if cu_t <= 0.0:
+		cu = ""
+	var tight := _close_cam()
+	key_l.visible = cu != "face"   # 貼臉時補光會把白甲打爆
 	# 防穿牆：鏡頭和角色之間有岩石就往前收；小蟲連段還會換到沒擋住的那一側
 	flip_t -= dt
 	var a := sam.global_position + Vector3(0, 1.3, 0)
 	var d := cam.global_position - a
 	var l := d.length()
-	if l > .6:
+	if l > .6 and not tight:
 		var free: float = g.core.march(a, d / l, l)
 		if free < l - .1:
 			cam.global_position = a + d * clampf((free - .35) / l, .30, 1.0)
@@ -840,7 +918,7 @@ func _camera(dt: float) -> void:
 		var m := a.lerp(cam.global_position, k_)
 		up = maxf(up, (g.core.ground(m.x, m.z) + .30 - m.y) / k_)
 	lift_c = lerpf(lift_c, minf(up, 3.0), minf(1.0, dt * 8.0))
-	if lift_c > .02:
+	if lift_c > .02 and not tight:
 		cam.global_position.y += lift_c
 		cam.look_at(a.lerp(clk, .5), Vector3.UP)
 	# 等按鍵時慢慢推近、微微傾斜；出手就回正
@@ -852,7 +930,7 @@ func _camera(dt: float) -> void:
 	if in_t < IN:
 		in_t += dt
 		cam.global_transform = in_x.interpolate_with(cam.global_transform, smoothstep(0.0, IN, in_t))
-	zoom_on = zoom + push_in
+	zoom_on = (zoom + push_in) * (.5 if tight else 1.0)
 	cam.fov = clampf(cam.fov - zoom_on, 20.0, 110.0)
 	zoom_on = minf(zoom_on, 90.0)
 
