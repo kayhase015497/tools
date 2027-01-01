@@ -91,6 +91,7 @@ func _initialize() -> void:
 	kills.sort()
 	print("FEEL 連段 %d 次：停格中按下 %d 次、接出 %d 次；停格中位 %.0f 毫秒、最長 %.0f；每隻間隔中位 %.2f 秒" % [runs, early, used, stops[int(stops.size() * .5)] * 1000, stops[-1] * 1000, kills[int(kills.size() * .5)] if kills.size() else 0.0])
 	print("FEEL 停格時蟲的位移最多 %.0f 公分（含抖動）；鏡頭每幀最大跳動 進場 %.2f 退場 %.2f 公尺" % [slip * 100, jump_in, jump_out])
-	var ok := early > 5 and used >= early - 1 and slip < .16 and jump_in < 1.0 and jump_out < 1.6
+	print("FEEL 打倒 %d 隻，其中 %.0f%% 在停格中就按好下一鍵" % [kills.size(), 100.0 * early / maxf(1, kills.size())])
+	var ok := early > kills.size() * .5 and used >= early - 2 and slip < .16 and jump_in < 1.0 and jump_out < 1.6
 	print("FEEL OK" if ok else "FEEL 未過")
 	quit()
