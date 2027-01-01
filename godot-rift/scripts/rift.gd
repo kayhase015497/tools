@@ -214,6 +214,8 @@ func tick(rdt: float) -> void:
 		want = .45 if duel.small or duel.ph == 5 else .12   # 連段時戰場繼續流動，蟲才會源源不絕
 	elif parry_id >= 0:
 		want = .22
+	elif mission.slow_():
+		want = .35
 	slow = lerpf(slow, want, minf(1.0, rdt * 14.0))
 	var dt := rdt * slow * (.04 if stop_t > 0 else 1.0)
 	time += dt
@@ -376,6 +378,7 @@ func quake(p: Vector3, r: float, dmg: float, by_me: bool) -> void:   # 墜擊／
 	var c := C_OVER if over else C_FLAME
 	p.y = core.ground(p.x, p.z) + .4
 	mine += core.blast(p, r, dmg, 26.0, 40.0)
+	mission.hurt_nest(p, r * .8, 110.0)
 	boom(p, r * .55, 4.0)
 	stop_t = .07
 	for k in range(3):
@@ -422,9 +425,29 @@ func slash(o: Vector3, d: Vector3, k: int, heavy: bool) -> void:   # 最終形�
 		hud.hitmark(1)
 
 func shot_hit(id: int, p: Vector3, d: Vector3, lv: int) -> void:
-	var r: int = core.hit(id, [1.0, 9.0, 26.0][lv], d * [2.5, 14.0, 20.0][lv], [.8, 9.0, 22.0][lv])
+	var inf: PackedFloat32Array = core.info(id)
+	var k := 1.0
+	var mk := 0
+	if inf.size() > 0:
+		var face := Vector3(inf[8], inf[9], inf[10])
+		var c := Vector3(inf[0], inf[1], inf[2])
+		var head := c + face * (float([2.0, 1.9, 2.4, 4.6, 7.0][int(inf[3])]) * .40)
+		if int(inf[3]) == 2 and lv == 0 and d.dot(face) < -.55:   # 蝕蟲正面甲殼硬：小子彈會彈開，要打側面、集氣或近戰
+			k = .3
+			mk = 3
+			for i in range(4):
+				fx.emit(p, FxCore.half(-d) * randf_range(6, 15), Color(2.4, 1.9, 1.0), .05, .3, 1.0, 3)
+			sfx3("rift_claw", p, -14.0, .08)
+		elif int(inf[3]) >= 3 and p.distance_to(head) < inf[6] * .75:   # 大隻的弱點在頭
+			k = 2.5
+			mk = 4
+	var r: int = core.hit(id, [1.0, 9.0, 26.0][lv] * k, d * [2.5, 14.0, 20.0][lv], [.8, 9.0, 22.0][lv] * k)
 	mine += (1.0 if r == 2 else 0.0)
-	hud.hitmark(1 if r == 2 else (2 if r == 3 else 0))
+	hud.hitmark(1 if r == 2 else (2 if r == 3 else mk))
+	if r == 2:
+		sfx("rift_tick", -9.0, .8)
+	if lv > 0:
+		stop_t = maxf(stop_t, [0.0, .03, .06][lv])
 	for i in range([5, 14, 26][lv]):
 		fx.emit(p, FxCore.half(-d) * randf_range(3, 12), C_TEAL * 1.7 if i % 2 else Color(.5, .02, .05), [.05, .08, .1][lv], .35, 2.0, 3 if i % 2 else 0)
 	sfx3("rift_hit", p, -6.0, .04)
@@ -436,6 +459,7 @@ func shot_wall(p: Vector3, d: Vector3, lv: int) -> void:
 	if lv == 2:
 		_burst(p)
 func _burst(p: Vector3) -> void:
+	mission.hurt_nest(p, 4.5, 55.0)
 	fb(p, Vector3.UP, 4.2, .6, 0, 0.0, 1.3)
 	fx.emit(p, Vector3.ZERO, C_TEAL * 2.0, .8, .4, 0.0, 2, 9.0)
 	mine += core.blast(p, 5.5, 8.0, 15.0, 9.0)
@@ -444,6 +468,7 @@ func _burst(p: Vector3) -> void:
 
 func punch(o: Vector3, d: Vector3, r: float, dmg := 6.0) -> int:
 	var n := 0
+	mission.hurt_nest(o + d * r * .6, r * .5, 22.0)
 	for id in core.near_ids(o, r + 2.6, 24):
 		var i: PackedFloat32Array = core.info(id)
 		var to := Vector3(i[0], i[1], i[2]) - pl.eye()
@@ -509,7 +534,9 @@ func duel_begin(id: int) -> void:
 func on_chain(n: int, kind: int) -> void:   # 連段每打倒一隻：回血、回燃料、量表，越長越多
 	mine += 1.0
 	var k := 1.0 + minf(n, 20) * .06
-	pl.hp = minf(100.0, pl.hp + (3.5 if kind < 3 else 22.0) * k)
+	var heal := (3.5 if kind < 3 else 22.0) * k
+	pl.armor = minf(100.0, pl.armor + maxf(0.0, pl.hp + heal - 100.0) + (1.5 if kind < 3 else 18.0) * k)   # 貼身處決＝護甲來源；滿血後溢出也轉成護甲
+	pl.hp = minf(100.0, pl.hp + heal)
 	pl.burn = minf(1.0, pl.burn + (.035 if kind < 3 else .30) * k)
 	pl.dash_n = 3.0
 	pl.fuel = 1.0
@@ -570,6 +597,8 @@ func _venom(dt: float) -> void:
 		else:
 			i += 1
 
+func restart() -> void:
+	get_tree().reload_current_scene()
 func player_down() -> void:
 	if hud.dead:
 		return
@@ -599,8 +628,15 @@ func _unhandled_input(e: InputEvent) -> void:
 		var nm := OS.get_keycode_string(c)
 		if not k.pressed:
 			qte.release(nm)
+			if c == KEY_CTRL:
+				mission.code_open(false)
+			return
+		if c == KEY_CTRL:
+			mission.code_open(true)
 			return
 		if qte.press(nm):
+			return
+		if mission.code(nm):
 			return
 		if mission.cine or mission.done:
 			mission.key(nm)
@@ -671,8 +707,11 @@ func _auto(dt: float) -> void:
 	if mission.cine or duel.on:
 		pl.cast = {"fire": false, "charge": false, "run": false, "jump": false, "move": Vector2.ZERO}
 		return
-	var id := lunge_target(60.0)
+	var far := Vector2(goal.x - pl.pos.x, goal.z - pl.pos.z).length()
+	var id := lunge_target(60.0) if far < 12.0 or fmod(_at, 20.0) > 13.0 else -1   # 一段時間趕路、一段時間打
 	var to := goal - pl.pos
+	if mission is RiftField:
+		(mission as RiftField).bot(dt)
 	if id >= 0:
 		var i: PackedFloat32Array = core.info(id)
 		to = Vector3(i[0], i[1], i[2]) - pl.eye()

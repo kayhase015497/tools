@@ -1,16 +1,28 @@
 class_name RiftField
 extends RiftMission
-## 平原戰（R1）：沒有劇情，一波接一波。用來驗證連段、隊友、難度；R6 會換成自由選擇的目標點
-const DIFF := [   # aggr 蟲的積極度、alive 同時在場、dmg 玩家受傷倍率、big 大隻比例、army 隊友數、skill 隊友實力
-	{"aggr": .80, "alive": 105, "dmg": .55, "army": 60, "skill": .75},
-	{"aggr": 1.2, "alive": 150, "dmg": .85, "army": 50, "skill": .58},
-	{"aggr": 1.7, "alive": 200, "dmg": 1.15, "army": 40, "skill": .48},
+## 平原戰任務（R6～R8）：三個目標任選順序 → 撤離。蟲巢要炸掉、信標要守住、殘骸要輸入序列回收。導演系統控制壓力起伏。
+const DIFF := [   # aggr 蟲的積極度、alive 同時在場、dmg 玩家受傷倍率、army 隊友數、skill 隊友實力、lives 可重新空降次數、hold 守信標秒數
+	{"aggr": .80, "alive": 105, "dmg": .55, "army": 60, "skill": .75, "lives": 8, "hold": 35.0},
+	{"aggr": 1.45, "alive": 150, "dmg": 1.0, "army": 50, "skill": .58, "lives": 5, "hold": 45.0},
+	{"aggr": 2.4, "alive": 200, "dmg": 1.6, "army": 40, "skill": .48, "lives": 3, "hold": 55.0},
 ]
+enum { NEST, BEACON, WRECK, EXIT }
 var lv := 1
-var wave := 0
-var rest := 0.0
-var deaths := 0
 var C: Dictionary
+var obj: Array = []            # {kind, pos, k 進度, done, nodes, hp}
+var cur := -1                  # 玩家正在處理的目標
+var exit_t := -1.0             # 撤離倒數；-1 還沒呼叫
+var ended := 0                 # 1 成功 2 失敗
+var end_t := 0.0
+var deaths := 0
+var lives := 5
+var breach_t := 55.0
+var breach: Array = []         # [位置, 剩餘隻數, 計時]
+var heat := 0.0                # 導演：最近的壓力 0～1
+var mood := 0                  # 0 累積 1 高潮 2 喘息
+var mood_t := 30.0
+var ship: Node3D
+var support: RiftSupport
 
 func setup(game) -> void:
 	lv = clampi(int(game.opt.get("rift_diff", 1)), 0, 2)
@@ -20,7 +32,11 @@ func setup(game) -> void:
 	C = DIFF[lv]
 	dmg_k = float(C["dmg"])
 	skill = float(C["skill"])
+	lives = int(C["lives"])
 	super.setup(game)
+	support = RiftSupport.new()
+	g.add_child(support)
+	support.setup(g)
 
 func jump(_p: int) -> void:
 	pass
@@ -34,74 +50,286 @@ func enter(p: int) -> void:
 	g.hud.clean = false
 	g.hud.fade = 0.0
 	g.pl.cam.make_current()
-	g.pl.pos = Vector3(4, 0, 640)
-	g.pl.pos.y = g.core.ground(4, 640)
-	front = Vector3(0, 0, 560)
-	g.goal = front
-	_army(int(C["army"]), 650.0, false)
+	var s: Vector3 = g.world.start
+	g.pl.pos = Vector3(s.x, g.core.ground(s.x, s.z), s.z)
+	_army(int(C["army"]), s.z + 10.0, false)
 	_loop(bgm, "bgm", -9.0)
+	var spots: Array = g.world.spots.duplicate()
+	spots.shuffle()
+	for i in range(3):
+		var q: Vector3 = spots[i]
+		q.y = g.core.ground(q.x, q.z)
+		obj.append({"kind": i, "pos": q, "k": 0.0, "done": false, "nodes": [], "hp": []})
+		_build(obj[i])
 	g.note("field", 10.0)
-	_wave()
+	g.hud.objective_raw(RiftText.t("ob_field", g.lang))
+	_aim_goal()
 
-func _wave() -> void:
-	wave += 1
-	base = g.mine
-	need = 70 + wave * 22
-	alive = mini(int(C["alive"]) + wave * 8, 260)
-	g.diff = clampf(.15 + wave * .08, 0, 1)
-	g.core.set_aggr(float(C["aggr"]) * (1.0 + wave * .04))
-	g.hud.objective_raw(RiftText.t("ob_wave", g.lang) % wave)
-	g.sfx("rift_radio", -6.0)
-	var z: float = [560.0, 470.0, 380.0, 640.0, 300.0][(wave - 1) % 5]   # 戰場會移動，不在同一個坑裡打
-	front = Vector3(randf_range(-90, 90), 0, z)
-	g.goal = front
-	if wave > 1:
-		for i in range(1 + int(wave / 3.0)):
-			_elite(4 if wave % 3 == 0 and i == 0 else 3)
+# ───────────── 目標物件 ─────────────
+func _build(o: Dictionary) -> void:
+	var P: Vector3 = o["pos"]
+	match int(o["kind"]):
+		NEST:   # 三座卵巢
+			for i in range(3):
+				var a := TAU * i / 3.0 + .4
+				var q := P + Vector3(cos(a), 0, sin(a)) * 8.5
+				q.y = g.core.ground(q.x, q.z)
+				var n: Node3D = g.world.make_nest()
+				g.add_child(n)
+				n.position = q
+				o["nodes"].append(n)
+				o["hp"].append(100.0)
+		BEACON, WRECK:
+			var n: Node3D = g.world.make_beacon() if int(o["kind"]) == BEACON else g.world.make_wreck()
+			g.add_child(n)
+			n.position = P
+			o["nodes"].append(n)
+
+func _aim_goal() -> void:   # 羅盤指向最近的未完成目標
+	var b := 1e9
+	for o in obj:
+		var d: float = (o["pos"] as Vector3).distance_to(g.pl.pos)
+		if not o["done"] and d < b:
+			b = d
+			g.goal = o["pos"]
+
+func hurt_nest(p: Vector3, r: float, d: float) -> void:   # 爆炸、重拳、集氣砲都會傷到卵巢
+	for o in obj:
+		if int(o["kind"]) != NEST or o["done"]:
+			continue
+		for i in range(3):
+			var n: Node3D = o["nodes"][i]
+			if float(o["hp"][i]) <= 0.0 or n.position.distance_to(p) > r + 2.6:
+				continue
+			o["hp"][i] = float(o["hp"][i]) - d
+			n.scale = Vector3.ONE * (.82 + .18 * clampf(float(o["hp"][i]) / 100.0, 0, 1))
+			g.hud.hitmark(2)
+			if float(o["hp"][i]) <= 0.0:
+				n.visible = false
+				g.big_boom(n.position + Vector3(0, 1.5, 0), 11.0)
+				g.sfx("rift_screech", 2.0, .7)
+				for k in range(30):
+					g.fx.emit(n.position + Vector3(0, 1.5, 0), FxCore.half(Vector3.UP) * randf_range(5, 17), Color(.5, .03, .07), randf_range(.2, .6), randf_range(.6, 1.3), 1.0)
+		var left := 0
+		for h in o["hp"]:
+			left += int(float(h) > 0.0)
+		o["k"] = 1.0 - left / 3.0
+		if left == 0:
+			_done(o)
+
+func _done(o: Dictionary) -> void:
+	o["done"] = true
+	o["k"] = 1.0
+	g.sfx("rift_qte_best", 3.0)
+	g.pl.hp = 100.0
+	g.pl.armor = minf(100.0, g.pl.armor + 50.0)
+	var n := 0
+	for q in obj:
+		n += int(q["done"])
+	if n >= 3 and exit_t < -.5:
+		var e: Vector3 = g.world.exit_at
+		e.y = g.core.ground(e.x, e.z)
+		obj.append({"kind": EXIT, "pos": e, "k": 0.0, "done": false, "nodes": [], "hp": []})
+		g.hud.objective_raw(RiftText.t("ob_exit", g.lang))
+		g.sfx("rift_radio", 0.0)
+	else:
+		g.hud.objective_raw(RiftText.t("ob_next", g.lang) % n)
+	mood = 2   # 完成目標後讓玩家喘口氣
+	mood_t = 9.0
+	_aim_goal()
+
+# ───────────── 導演 ─────────────
+func _director(dt: float) -> void:
+	heat = clampf(heat + (g.pl.dmg_win / 42.0 * .9 - .05) * dt, 0, 1)
+	mood_t -= dt
+	if mood_t <= 0.0:
+		mood = [1, 2, 0][mood]
+		mood_t = [randf_range(22, 34), randf_range(16, 24), randf_range(8, 12)][mood]
+	if mood == 1 and heat > .75:   # 玩家快撐不住：提早進入喘息
+		mood = 2
+		mood_t = 9.0
+	var k: float = [.75, 1.15, .35][mood]
+	var prog := 0.0
+	for o in obj:
+		prog += .2 * float(o["k"])
+	if exit_t >= 0.0:
+		k = 1.35
+	alive = mini(int(float(C["alive"]) * k * (1.0 + prog)), 260)
+	g.diff = clampf(.15 + prog + .15 * lv, 0, 1)
+	g.core.set_aggr(float(C["aggr"]) * [.9, 1.2, .6][mood])
+	breach_t -= dt * (1.0 if mood != 2 else .3)
+	if breach_t <= 0.0:   # 蟲洞湧出
+		breach_t = randf_range(50, 75) / (1.0 + .25 * lv)
+		var a := randf() * TAU
+		var q: Vector3 = g.pl.pos + Vector3(cos(a), 0, sin(a)) * randf_range(26, 40)
+		q.x = clampf(q.x, -340, 340)
+		q.z = clampf(q.z, g.world.zlo + 10.0, 790)
+		q.y = g.core.ground(q.x, q.z)
+		breach.append([q, 16 + lv * 7, 0.0])
+		g.hud.warn("breach")
+		g.sfx("rift_screech", 3.0, .6)
+		g.boom(q, 7.0, 2.0)
+	for i in range(breach.size() - 1, -1, -1):
+		var b: Array = breach[i]
+		b[2] = float(b[2]) - dt
+		if float(b[2]) <= 0.0:
+			b[2] = .24
+			b[1] = int(b[1]) - 1
+			var r := randf()
+			var kd := 3 if int(b[1]) % 9 == 0 else (0 if r < .5 else 2 if r < .82 else 1)
+			var p: Vector3 = (b[0] as Vector3) + Vector3(randf_range(-2, 2), .6, randf_range(-2, 2))
+			g.core.spawn(kd, p, Vector3(randf_range(-7, 7), randf_range(9, 14), randf_range(-7, 7)))
+			for j in range(5):
+				g.fx.emit(p, Vector3(randf_range(-4, 4), randf_range(6, 15), randf_range(-4, 4)), Color(.11, .05, .04), 1.6, 1.2, 1.2, 0, 2.0)
+			if int(b[1]) <= 0:
+				breach.remove_at(i)
 
 func step(dt: float, rdt: float) -> void:
 	t += dt
-	g.goal_k = clampf((g.mine - base) / float(need), 0, 1)
+	if ended > 0:
+		end_t += rdt
+		return
+	support.step(dt, rdt)
 	if g.hud.dead:
 		return
 	_far_war(dt)
-	if rest > 0.0:
-		rest -= rdt
-		if rest <= 0.0:
-			_wave()
-		return
+	_director(dt)
 	_spawn(dt)
 	drop_t -= dt
 	if drop_t <= 0.0 and g.core.army_alive() < int(C["army"]):
-		drop_t = 1.1
-		var q: Vector3 = g.pl.pos + Vector3(randf_range(-45, 45), 0, randf_range(-15, 45))
-		q.z = clampf(q.z, 230, 800)
+		drop_t = 1.6
+		var q: Vector3 = g.pl.pos + Vector3(randf_range(-45, 45), 0, randf_range(-30, 40))
+		q.z = clampf(q.z, g.world.zlo + 10.0, 800)
 		g.core.army_add(Vector3(q.x, g.core.ground(q.x, q.z) + 260.0, q.z), q.x, true)
 	if g.boss_id >= 0:
 		var i: PackedFloat32Array = g.core.info(g.boss_id)
 		if i.is_empty() or i[4] == 9:
 			g.boss_id = -1
-	if g.goal_k >= 1.0 and not g.duel.on:
-		rest = 6.0
-		g.pl.hp = 100.0
-		g.goal_k = 1.0
-		g.hud.objective_raw(RiftText.t("ob_clear", g.lang) % wave)
+	_objectives(dt)
+	front = g.goal
 
-func on_down() -> void:   # 倒下：原地重新空降，這一波的進度保留
+func _objectives(dt: float) -> void:
+	cur = -1
+	g.goal_k = -1.0
+	for i in range(obj.size()):
+		var o: Dictionary = obj[i]
+		if o["done"]:
+			continue
+		var d := Vector2(g.pl.pos.x - o["pos"].x, g.pl.pos.z - o["pos"].z).length()
+		if d > 24.0:
+			continue
+		cur = i
+		g.goal = o["pos"]
+		g.goal_k = float(o["k"])
+		match int(o["kind"]):
+			NEST:
+				if randf() < dt * 1.6 and g.core.count() < 240:   # 活著的卵巢一直孵
+					var j := randi() % 3
+					if float(o["hp"][j]) > 0.0:
+						g.core.spawn(0 if randf() < .7 else 2, (o["nodes"][j] as Node3D).position + Vector3(0, 2.4, 0), Vector3(randf_range(-6, 6), 8, randf_range(-6, 6)))
+			BEACON:
+				if d < 15.0:
+					o["k"] = minf(1.0, float(o["k"]) + dt / float(C["hold"]))
+					mood = 1 if float(o["k"]) < .95 else mood
+					mood_t = maxf(mood_t, 2.0)
+					if float(o["k"]) >= 1.0:
+						_done(o)
+			WRECK:
+				if d < 7.0 and not g.duel.on and not g.qte.on and g.parry_id < 0 and not support.open:   # 靠近就開始解鎖：四輪、每輪四鍵
+					if g.qte.result == "wreck":
+						g.qte.result = ""
+						if g.qte.grade > 0:
+							o["k"] = float(o["k"]) + .25
+							g.hud.mark_t = g.time
+							if float(o["k"]) >= .99:
+								_done(o)
+								return
+						o["wait"] = 1.1
+					o["wait"] = float(o.get("wait", .6)) - dt
+					if float(o["wait"]) <= 0.0:
+						g.qte.start("chain", 1.7, 4, "unlock")
+						g.qte.tag = "wreck"
+			EXIT:
+				if exit_t < -.5 and d < 14.0:
+					exit_t = 60.0 + 10.0 * lv
+					g.hud.warn("exit")
+					g.sfx("rift_radio", 2.0)
+				elif exit_t <= 0.0 and exit_t > -.5 and d < 11.0:
+					_finish(1)
+	if exit_t > 0.0:
+		exit_t = maxf(0.0, exit_t - dt)
+		g.hud.objective_raw(RiftText.t("ob_hold" if exit_t > 0.0 else "ob_board", g.lang) % ([ceili(exit_t)] if exit_t > 0.0 else []))
+		g.goal_k = 1.0 - exit_t / (60.0 + 10.0 * lv)
+		if exit_t < 9.0 and ship == null:
+			ship = g.world.make_ship()
+			g.add_child(ship)
+			g.sfx("rift_limit", -2.0)
+		if exit_t <= 0.0:
+			exit_t = 0.0
+	if ship != null:
+		var e: Vector3 = g.world.exit_at
+		var h := 90.0 * pow(clampf(exit_t / 9.0, 0, 1), 1.6)
+		ship.position = Vector3(e.x, g.core.ground(e.x, e.z) + 1.2 + h, e.z)
+		for k in range(4):
+			g.fx.emit(ship.position + Vector3(randf_range(-3, 3), .4, randf_range(-4, 4)), Vector3(0, -22, 0), g.C_TEAL * 1.6, .9, .35, 1.0, 4)
+	if cur < 0 and exit_t < 0.0:
+		_aim_goal()
+
+func _finish(k: int) -> void:
+	ended = k
+	end_t = 0.0
+	done = true
+	g.god = true
+	g.hud.report = {"win": k == 1, "time": t, "kills": g.score, "chain": g.duel.best, "deaths": deaths, "fallen": g.fallen}
+	g.sfx("rift_limit" if k == 1 else "rift_down", 2.0)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+func on_down() -> void:   # 倒下：扣一次空降次數，在附近重新降落
 	deaths += 1
+	lives -= 1
 	g.hud.dead = true
+	if lives < 0:
+		_finish(2)
+		return
 	g.fx.later(2.2, func() -> void:
 		g.hud.dead = false
 		g.pl.hp = 100.0
+		g.pl.armor = 50.0
 		g.pl.lunge = -1
 		g.pl.vel = Vector3.ZERO
 		g.qte.on = false
 		g.venom.clear()
-		g.pl.pos = Vector3(clampf(g.pl.pos.x, -250, 250), 0, clampf(g.pl.pos.z + 30.0, 240, 800))
-		g.pl.pos.y = g.core.ground(g.pl.pos.x, g.pl.pos.z) + 40.0
-		g.core.blast(g.pl.pos - Vector3(0, 40, 0), 16.0, 20.0, 22.0, 20.0))
+		var q := Vector3(clampf(g.pl.pos.x, -320, 320), 0, clampf(g.pl.pos.z + 18.0, g.world.zlo + 10.0, 790))
+		q.y = g.core.ground(q.x, q.z)
+		g.core.blast(q, 16.0, 20.0, 22.0, 20.0)
+		g.quake(q, 14.0, 20.0, true)
+		g.pl.pos = q)
 
+func code(k: String) -> bool:
+	return support.press(k)
+func code_open(on: bool) -> void:
+	support.set_open(on)
+func slow_() -> bool:
+	return support != null and support.open
+var _bt := 0.0
+func bot(dt: float) -> void:   # 測試機器人：隔一陣子叫支援；蟲巢用集氣砲打
+	_bt += dt
+	if _bt > 9.0 and not g.duel.on:
+		_bt = 0.0
+		for n in RiftSupport.L:
+			if float(support.cd[n]) <= 0.0 and (n != "supply" or g.pl.hp + g.pl.armor < 110.0):
+				support.call_(n)
+				break
+	if cur >= 0 and int(obj[cur]["kind"]) == NEST and fmod(t, 2.4) < dt:
+		for i in range(3):
+			if float(obj[cur]["hp"][i]) > 0.0:
+				g._burst((obj[cur]["nodes"][i] as Node3D).position + Vector3(0, 1.5, 0))
+				break
 func on_duel(_win: bool, _kind: int) -> void:
 	pass
-func key(_k: String) -> void:
-	pass
+func key(k: String) -> void:
+	if ended > 0 and end_t > 1.2:
+		if k == "Enter" or k == "Space":
+			g.restart()
+		elif k == "Backspace":
+			g._quit()

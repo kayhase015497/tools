@@ -1,0 +1,16 @@
+"""用音訊辨識模型 CLAP 從候選版本挑最好的：python choose.py <候選夾> → choice.json。分數＝像描述＋真實感；起音慢、破音扣分"""
+import glob,os,re,sys,json,numpy as np,torch,librosa,warnings; warnings.filterwarnings('ignore')
+from transformers import ClapModel,ClapProcessor; N='laion/clap-htsat-unfused'; m=ClapModel.from_pretrained(N).eval(); P=ClapProcessor.from_pretrained(N); f=lambda x:torch.nn.functional.normalize(x if torch.is_tensor(x) else x.pooler_output,dim=-1)
+D={'rift_shot':'a powerful heavy gun shot','rift_shot_mid':'a heavy cannon shot','rift_shot_big':'a huge cannon blast','rift_dash':'a rocket thruster burst','rift_swing':'a fast whoosh swing','rift_punch':'a heavy punch impact','rift_punch_big':'a massive explosive punch impact','rift_slam':'a huge ground slam explosion','rift_blade':'a sword slash','rift_land':'a heavy armored landing thud','rift_hurt':'metal armor being hit','rift_claw':'claws slashing','rift_screech':'a monster screeching','rift_stagger':'a monster groaning in pain','rift_spit':'a wet spit','rift_hit':'a bullet hitting flesh','rift_ally':'distant gunfire','explosion_small':'a grenade explosion','explosion_med':'a big explosion','explosion_big':'a massive explosion with rumble','swarm_die':'an insect monster being crushed','step':'a heavy footstep','king_roar':'a gigantic monster roar','king_hurt':'a giant monster roaring in pain','rift_amb':'wind on a battlefield with distant explosions','rift_charge':'an energy weapon charging up','rift_jump':'a short jet thrust','rift_duel':'a cinematic impact hit','rift_limit':'a power up followed by a huge explosion','rift_down':'a robot shutting down and crashing'}
+G=['a realistic high quality recorded sound effect from a blockbuster movie','a cheap 8-bit MIDI synthesizer sound effect']
+B={'rift_shot':5,'rift_shot_mid':3,'rift_shot_big':3,'rift_dash':4,'rift_jump':3,'rift_swing':4,'rift_punch':6,'rift_punch_big':4,'rift_slam':2,'rift_blade':4,'rift_land':3,'rift_hurt':4,'rift_claw':4,'rift_screech':6,'rift_stagger':3,'rift_spit':4,'rift_hit':6,'rift_ally':6,'explosion_small':10,'explosion_med':10,'explosion_big':10,'swarm_die':6,'step':6,'rift_duel':2}
+SLOW={'rift_charge','rift_limit','rift_duel','rift_amb','rift_blade','rift_claw','rift_swing','rift_screech','king_roar','king_hurt','rift_stagger'}
+O={}
+with torch.no_grad():
+    nm=list(D); t=f(m.get_text_features(**P(text=list(D.values())+G,return_tensors='pt',padding=True)))
+    for n in nm:
+        L=sorted(glob.glob(f'{sys.argv[1]}/{n}__*.mp3'),key=lambda p:int(p.split('__')[1][:-4])); ys=[librosa.load(p,sr=48000,mono=True,duration=10)[0] for p in L]; e=torch.cat([f(m.get_audio_features(**P(audio=ys[i:i+12],sampling_rate=48000,return_tensors='pt'))) for i in range(0,len(ys),12)]); q=e@t.T; sc=[]
+        for i,y in enumerate(ys):
+            ee=np.sqrt(np.convolve(y**2,np.ones(240)/240,'same')); on=np.argmax(ee>ee.max()*.5)/48; sc.append((float(q[i,nm.index(n)]+.5*(q[i,-2]-q[i,-1]))-(0 if n in SLOW else max(0,on-15)*.01),int(L[i].split('__')[1][:-4])))
+        sc.sort(reverse=True); O[n]=sorted(k for _,k in sc[:B.get(n,1)]); print(n,[round(s,2) for s,_ in sc[:3]],'…',round(sc[-1][0],2),O[n])
+json.dump(O,open(os.path.dirname(os.path.abspath(__file__))+'/choice.json','w'))

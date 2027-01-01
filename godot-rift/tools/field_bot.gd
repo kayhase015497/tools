@@ -25,8 +25,8 @@ func _process(_d: float) -> bool:
 	if not g.duel.on and last > 0:
 		chains.append(last)
 	last = g.duel.chain if g.duel.on else 0
-	var l := maxf(0.0, hp0 - g.pl.hp)   # 一秒內掉多少血
-	hp0 = g.pl.hp
+	var l := maxf(0.0, hp0 - g.pl.hp - g.pl.armor)   # 一秒內掉多少血
+	hp0 = g.pl.hp + g.pl.armor
 	hurt += l
 	win.append([g.rt, l])
 	while win.size() > 0 and g.rt - float(win[0][0]) > 1.0:
@@ -49,12 +49,12 @@ func _process(_d: float) -> bool:
 			if P[i].distance_to(prev_pos[i]) < .8:
 				stuck += 1
 		prev_pos = P
-	if g.rt > float(OS.get_environment("SEC") if OS.has_environment("SEC") else "90"):
+	if g.mission.ended > 0 or g.rt > float(OS.get_environment("SEC") if OS.has_environment("SEC") else "90"):
 		var F: RiftField = g.mission
 		var sum := 0
 		for c in chains:
 			sum += c
-		print("BOT 難度%d %.0f 秒｜波 %d｜倒下 %d｜受傷 %.0f（一秒最多 %.0f）｜擊殺 %d（玩家 %.0f）｜連段 %d 次 平均 %.1f 最長 %d｜隊友 %d 陣亡 %d｜卡住 %.2f%%（%d）｜模擬 %.2f ms" % [F.lv, g.rt, F.wave, F.deaths, hurt, worst, g.score, g.mine, chains.size(), sum / maxf(1, chains.size()), g.duel.best, g.core.army_alive(), g.fallen, 100.0 * stuck / maxf(1, moving), moving, g.core_ms])
+		print("BOT 難度%d %.0f 秒｜結果 %s 目標 %d/3 撤離 %.0f 支援 %d｜倒下 %d｜受傷 %.0f（一秒最多 %.0f）｜擊殺 %d（玩家 %.0f）｜連段 %d 次 平均 %.1f 最長 %d｜隊友 %d 陣亡 %d｜卡住 %.2f%%（%d）｜模擬 %.2f ms" % [F.lv, g.rt, ["進行中", "成功", "失敗"][F.ended], F.obj.filter(func(o: Dictionary) -> bool: return o["done"] and int(o["kind"]) != 3).size(), F.exit_t, F.support.used, F.deaths, hurt, worst, g.score, g.mine, chains.size(), sum / maxf(1, chains.size()), g.duel.best, g.core.army_alive(), g.fallen, 100.0 * stuck / maxf(1, moving), moving, g.core_ms])
 		print("BOT OK")
 		return true
 	return false
