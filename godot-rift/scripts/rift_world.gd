@@ -28,12 +28,12 @@ static func _img(p: String) -> Image:
 
 func build(q: int) -> void:
 	quality = q
-	detail = Cabin.mip("res://assets/tex/detail.png")
-	models = SwarmFx.load_models("res://data/rift/rift.bin")
-	pals = SwarmFx.PALS.duplicate(true)
+	detail = RiftKit.mip("res://assets/tex/detail.png")
+	models = RiftKit.load_models("res://data/rift/rift.bin")
+	pals = RiftKit.PALS.duplicate(true)
 	scales = JSON.parse_string(FileAccess.get_file_as_string("res://data/rift/rift_scale.json"))
-	bugs = SwarmFx.load_models()
-	bug_mat = SwarmFx.material()
+	bugs = RiftKit.load_models()
+	bug_mat = RiftKit.material()
 	var hi := _img("res://data/rift/height.dat").get_data()
 	hf.resize(W * L)
 	for i in range(W * L):
@@ -324,7 +324,7 @@ func add_king() -> void:
 		for i in range(mi.mesh.get_surface_count()):
 			var nm := str(mi.mesh.surface_get_material(i).resource_name)
 			if not seen.has(nm):
-				var m: StandardMaterial3D = SwarmFx.king_mat(nm).duplicate()
+				var m: StandardMaterial3D = RiftKit.king_mat(nm).duplicate()
 				m.disable_fog = true
 				if nm == "king_shell" or not nm in ["king_glow", "king_cheek"]:
 					m.albedo_color = Color(.30, .22, .26)
@@ -332,20 +332,20 @@ func add_king() -> void:
 				if nm in ["king_glow", "king_cheek"]:
 					king_glow.append([m, 1.0 if nm == "king_glow" else .35])
 			mi.set_surface_override_material(i, seen[nm])
-	king_rig = SwarmFx.material()
+	king_rig = RiftKit.material()
 	var sh := Shader.new()
 	sh.code = (king_rig.shader as Shader).code.replace("render_mode cull_disabled,", "render_mode fog_disabled, cull_disabled,")
 	king_rig.shader = sh
 	for i in range(1):
 		var p := PackedVector3Array()
-		for k in SwarmFx.PALS:
+		for k in RiftKit.PALS:
 			for c in k:
 				p.append(Vector3(c[0], c[1], c[2]))
 		king_rig.set_shader_parameter("pal", p)
 	king_rig.set_shader_parameter("view_kind", 5.0)
 	king_rig.set_shader_parameter("rate", .07)
 	king_rig.set_shader_parameter("shell_k", .22)
-	for q in SwarmFx.RIG:
+	for q in RiftKit.RIG:
 		for sx in ([1, -1] if (q[0] as String).begins_with("king_man") else [1]):
 			var mi := MeshInstance3D.new()
 			mi.mesh = bugs[q[0]][0]

@@ -51,6 +51,16 @@ func say(k: String, who := "", d := 4.2) -> void:
 	sub_w = who
 	sub_t = g.rt
 	sub_d = d
+func _chain(W: float, H: float, u: float) -> void:   # 連段數：越打越大，剛增加時彈一下
+	var d: RiftDuel = g.duel
+	var k := clampf(1.0 - (g.rt - d.chain_t) * 4.0, 0, 1)
+	var c := Color(1, .62, .22).lerp(Color(1, .25, .12), clampf(d.chain / 25.0, 0, 1))
+	var z := (70.0 + minf(d.chain, 30) * 1.6 + 46.0 * k) * u
+	_tx(f1, Vector2(W * .70, H * .30), "%d" % d.chain, z, Color(c, .95))
+	_tx(fn, Vector2(W * .70, H * .30 + 38 * u), T("chain"), 24 * u, Color(1, 1, 1, .85))
+func objective_raw(s: String) -> void:
+	ob_s = s
+	ob_t = g.time
 func objective(k: String) -> void:
 	ob_s = T(k)
 	ob_t = g.time
@@ -137,6 +147,8 @@ func _draw() -> void:
 		draw_rect(Rect2(0, H - H * .11 * bars, W, H * .11 * bars), Color.BLACK)
 	if qte != null and qte.on:
 		_qte(W, H, u, t)
+	if g.duel.on and g.duel.chain > 0:
+		_chain(W, H, u)
 	if white > .001:
 		draw_rect(Rect2(0, 0, W, H), Color(1, 1, .97, white))
 	if fade > .001:

@@ -1,7 +1,7 @@
 class_name RiftQte
 extends RefCounted
 ## 亂數按鍵 QTE：tap 單鍵、chain 連續多鍵、mash 連打、hold 按住。用真實時間計時，不受慢動作影響
-const POOL := ["Q", "W", "E", "R", "A", "S", "D", "F", "Z", "X", "C", "V"]
+const POOL := ["Q", "W", "E", "R", "A", "S", "D", "F"]   # 只用左手主鍵位（使用者 2027-01-01 指定）
 var on := false
 var state := 0          # 0 閒置 1 等按鍵 2 成功 3 失敗
 var kind := "tap"
@@ -13,11 +13,14 @@ var sweet := .3         # 縮圈剩這麼多時按下＝完美
 var grade := 0          # 0 失手 1 成功 2 完美
 var fill := 0.0
 var held := false
+var wrong := false       # 失敗原因：true 按錯、false 逾時
 var label := ""
 var at := Vector2(.5, .62)
 var last := ""
 var sum := 0            # 連鍵中完美的次數
 var auto := -1.0        # 測試：剩餘比例低於此值就自動按對
+var human := -1.0       # 測試：平均反應秒數（隨機加減），並有 4% 按錯
+var h_rt := .4
 var sfx: Callable
 
 func start(k: String, d: float, n := 1, lab := "", fixed := "") -> void:
@@ -30,6 +33,7 @@ func start(k: String, d: float, n := 1, lab := "", fixed := "") -> void:
 	fill = 0.0
 	sum = 0
 	held = false
+	wrong = false
 	label = lab
 	keys = []
 	at = Vector2(randf_range(.40, .60), randf_range(.54, .66))
@@ -53,7 +57,11 @@ func step(dt: float) -> void:
 		return
 	t += dt
 	if state == 1:
-		if auto >= 0.0 and (left() < auto or kind in ["mash", "hold"]):
+		if human > 0.0 and kind in ["tap", "chain"]:
+			if t >= h_rt:
+				h_rt = maxf(.2, randfn(human, .09))
+				press(keys[idx] if randf() > .04 else ("Q" if keys[idx] != "Q" else "W"))
+		elif (auto >= 0.0 or human > 0.0) and (left() < auto or kind in ["mash", "hold"]):
 			press(keys[idx])
 		if kind == "mash":
 			fill = maxf(0.0, fill - dt * .22)
@@ -89,6 +97,9 @@ func press(k: String) -> bool:   # 回傳是否由 QTE 吃掉這個鍵
 				held = true
 		_:
 			if k != keys[idx]:
+				if t < .09:   # 上一鍵的殘留輸入不算錯
+					return true
+				wrong = true
 				_end(0)
 				return true
 			if left() < sweet:

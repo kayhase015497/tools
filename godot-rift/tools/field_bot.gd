@@ -1,0 +1,60 @@
+extends SceneTree
+## 平原戰機器人：--headless --fixed-fps 60 -s res://tools/field_bot.gd -- --rift-auto --rift-mortal [--rift-diff=0..2]　環境變數 SEC＝秒、SD＝種子
+## 印出：每分鐘死亡、連段長度、隊友擊殺佔比、隊友卡住比例。最後印 BOT OK
+var g: RiftGame
+var last := 0
+var chains: Array = []
+var prev := 0
+var prev_pos: PackedVector3Array = []
+var stuck := 0
+var moving := 0
+var tick_t := 0.0
+var hurt := 0.0
+var hp0 := 100.0
+var worst := 0.0
+var win: Array = []
+func _initialize() -> void:
+	seed(int(OS.get_environment("SD")) if OS.has_environment("SD") else 1)
+	RiftGame.mode = "field"
+	g = (load("res://rift.tscn") as PackedScene).instantiate()
+	root.add_child(g)
+	root.disable_3d = true
+func _process(_d: float) -> bool:
+	if g.mission == null:
+		return false
+	if not g.duel.on and last > 0:
+		chains.append(last)
+	last = g.duel.chain if g.duel.on else 0
+	var l := maxf(0.0, hp0 - g.pl.hp)   # 一秒內掉多少血
+	hp0 = g.pl.hp
+	hurt += l
+	win.append([g.rt, l])
+	while win.size() > 0 and g.rt - float(win[0][0]) > 1.0:
+		win.pop_front()
+	var s1 := 0.0
+	for w in win:
+		s1 += float(w[1])
+	worst = maxf(worst, s1)
+	if g.time - tick_t > 1.0:   # 每秒檢查隊友：想走（目標還遠）卻沒動＝卡住
+		tick_t = g.time
+		var P: PackedVector3Array = g.core.army_pos()
+		for i in range(mini(P.size(), prev_pos.size())):
+			if P[i].y < -999.0 or prev_pos[i].y < -999.0:
+				continue
+			if g.core.has_method("army_want") and not g.core.army_want(i):
+				continue
+			if not g.core.has_method("army_want") and Vector2(P[i].x - g.mission.front.x, P[i].z - g.mission.front.z).length() < 45.0:
+				continue
+			moving += 1
+			if P[i].distance_to(prev_pos[i]) < .8:
+				stuck += 1
+		prev_pos = P
+	if g.rt > float(OS.get_environment("SEC") if OS.has_environment("SEC") else "90"):
+		var F: RiftField = g.mission
+		var sum := 0
+		for c in chains:
+			sum += c
+		print("BOT 難度%d %.0f 秒｜波 %d｜倒下 %d｜受傷 %.0f（一秒最多 %.0f）｜擊殺 %d（玩家 %.0f）｜連段 %d 次 平均 %.1f 最長 %d｜隊友 %d 陣亡 %d｜卡住 %.2f%%（%d）｜模擬 %.2f ms" % [F.lv, g.rt, F.wave, F.deaths, hurt, worst, g.score, g.mine, chains.size(), sum / maxf(1, chains.size()), g.duel.best, g.core.army_alive(), g.fallen, 100.0 * stuck / maxf(1, moving), moving, g.core_ms])
+		print("BOT OK")
+		return true
+	return false

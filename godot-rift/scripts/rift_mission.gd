@@ -9,6 +9,7 @@ var cine := true
 var done := false
 var front := Vector3(0, 0, 740)
 var skill := 1.0
+var dmg_k := 1.0              # 玩家受到的傷害倍率（難度）
 var base := 0.0                  # 本段開始時的擊殺數
 var need := 1
 var alive := 0

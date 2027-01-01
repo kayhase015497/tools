@@ -163,7 +163,10 @@ func press(a: String) -> void:   # 單次動作
 				return
 			var id: int = g.lunge_target(48.0)
 			if id >= 0:
-				_lunge(id, 0)
+				if over <= 0.0 and int((g.core.info(id) as PackedFloat32Array)[3]) < 3:   # 小蟲：直接進連段
+					g.duel_begin(id)
+				else:
+					_lunge(id, 0)
 			elif over > 0.0:   # 最終形態：飛踢，落地爆炸
 				kick = 1
 				air_t = 0.0
@@ -237,10 +240,18 @@ func _wish() -> Vector3:
 	var f := fwd()
 	return (f * w.y + Vector3(-f.z, 0, f.x) * w.x).limit_length(1.0)
 
+var dmg_win := 0.0                     # 最近一秒受到的傷害（會隨時間消退）
+var blast_t := 9.0
+func blast_hurt(d: float, from: Vector3) -> void:   # 爆炸：半秒內的第二發之後只剩兩成，一群次蟄蟲同時炸也不會秒殺
+	hurt(d * g.mission.dmg_k * (.2 if blast_t < .5 else 1.0), from)
+	blast_t = 0.0
 func hurt(d: float, from: Vector3) -> void:
 	if g.god or g.phase_safe():
 		return
-	hp -= d * (.55 if over > 0 else 1.0)
+	d *= .55 if over > 0 else 1.0
+	d = minf(d, maxf(0.0, 42.0 - dmg_win))   # 一秒內最多掉 42：滿血不可能瞬間倒下
+	dmg_win += d
+	hp -= d
 	hurt_t = 0.0
 	shake = minf(1.0, shake + .25 + d * .02)
 	g.hud.hit_from(from)
@@ -251,6 +262,8 @@ func hurt(d: float, from: Vector3) -> void:
 
 func step(dt: float) -> void:
 	hurt_t += dt
+	blast_t += dt
+	dmg_win = maxf(0.0, dmg_win - dt * 42.0)
 	dash_cd -= dt
 	fire_cd -= dt
 	melee_t += dt

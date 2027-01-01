@@ -1,10 +1,11 @@
 class_name RiftGame
 extends Node3D
-## 裂谷陸戰〈格拉默的餘燼〉：獨立場景。從標題選單進入，結束後回到 battle.tscn
+## 裂谷陸戰〈格拉默的餘燼〉：獨立場景。從標題選單進入，結束後回到 menu.tscn
 const C_TEAL := Color(.12, 1.0, .82)
 const C_FLAME := Color(1.0, .34, .07)
 const C_OVER := Color(.16, 1.0, .62)
 const DUEL_R := 40.0
+static var mode := "field"      # field 平原戰、story 舊的完整流程
 var world: RiftWorld
 var core                       # RiftCore（C++）
 var fx: FxCore
@@ -24,6 +25,7 @@ var paused := false
 var diff := 0.0                # 0～1，隨任務推進
 var god := false
 var score := 0
+var fallen := 0                # 陣亡的隊友
 var mine := 0.0                # 玩家自己的戰果（隊友擊殺只算兩成）
 var lost: Array = []
 var stag: Array = []
@@ -102,7 +104,7 @@ func _ready() -> void:
 	cl.add_child(hud)
 	hud.setup(self)
 	hud.qte = qte
-	mission = RiftMission.new()
+	mission = RiftField.new() if mode == "field" else RiftMission.new()
 	mission.setup(self)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	var a := OS.get_cmdline_user_args()
@@ -209,7 +211,7 @@ func tick(rdt: float) -> void:
 	stop_t = maxf(0.0, stop_t - rdt)
 	var want := 1.0
 	if duel.on:
-		want = .12
+		want = .45 if duel.small or duel.ph == 5 else .12   # 連段時戰場繼續流動，蟲才會源源不絕
 	elif parry_id >= 0:
 		want = .22
 	slow = lerpf(slow, want, minf(1.0, rdt * 14.0))
@@ -230,6 +232,9 @@ func tick(rdt: float) -> void:
 	_venom(dt)
 	mission.step(dt, rdt)
 	world.king_step(dt, time)
+	if not mission.cine:   # 電影黑邊只給大隻的格鬥
+		hud.bars = move_toward(hud.bars, .55 if duel.on and not duel.small and duel.ph != 5 else 0.0, rdt * 5.0)
+	core.set_near(1.9 if duel.on else .25)
 	fx.update(rdt if duel.on or mission.cine else dt)
 	_draw_all()
 	var i := 0
@@ -266,19 +271,20 @@ func _events(e: PackedFloat32Array) -> void:
 				_gore(p, q, a, int(e[i + 2]))
 			2:   # 次蟄蟲自爆
 				boom(p, 4.5)
-				if p.distance_to(pl.eye()) < 5.0:
-					pl.hurt(24.0 * (1.0 - p.distance_to(pl.eye()) / 7.0), p)
-				core.army_blast(p, 4.0, 42.0)
+				if p.distance_to(pl.eye()) < 4.2:
+					pl.blast_hurt(13.0 * (1.0 - p.distance_to(pl.eye()) / 8.0), p)
+				core.army_blast(p, 3.4, 20.0)
+				mine += core.blast(p, 4.6, 3.0, 15.0, 4.0) * .5   # 也會炸到其他蟲：在蟲堆裡打爆牠最划算
 			3:
 				if a >= 0 and parry_id < 0:
-					pl.hurt(e[i + 1] * lerpf(.8, 1.15, diff), p)
+					pl.hurt(e[i + 1] * lerpf(.8, 1.15, diff) * mission.dmg_k, p)
 					sfx("rift_claw", -4.0)
 			4:
 				var d := (q - p).normalized()
 				venom.append([p, d * 38.0, 2.4])
 				sfx3("rift_spit", p, -2.0)
 			5:
-				core.army_hurt(a, e[i + 2] * 3.2)
+				core.army_hurt(a, e[i + 2] * 2.6)
 			6:
 				if not stag.has(a):
 					stag.append(a)
@@ -303,10 +309,18 @@ func _events(e: PackedFloat32Array) -> void:
 					fx.emit(p, Vector3.ZERO, Color(3, 1.3, .5), .45, .06, 0.0, 1)
 				sfx3("rift_ally", p, -9.0, .045)
 			11:
+				fallen += 1
 				lost.append([a, time])
 				if lost.size() > 9:
 					lost.pop_front()
 				boom(p + Vector3(0, 1, 0), 2.6)
+			14:   # 重砲：粗曳光＋爆破
+				fx.beam(p, q, Color(3.2, 1.5, .5), .14, clampf(p.distance_to(q) / 300.0, .05, .25), 12.0, 0.0, 3.0)
+				boom(q, 3.6, -5.0)
+			15:   # 噴射：閃避、起跳
+				for k in range(7):
+					fx.emit(p + Vector3(0, .7, 0) + FxCore.rdir() * .3, -q * .25 + FxCore.rdir() * 1.5, C_FLAME * 1.5, .24, .3, 2.0, 4)
+				sfx3("rift_dash", p, -11.0, .12)
 			12:
 				fb(p, q * 4.0, 2.0, .5, 0, 0.0, 1.2)
 				for k in range(8):
@@ -334,7 +348,7 @@ func fb(p: Vector3, v: Vector3, r: float, life: float, style := 0, delay := 0.0,
 	var c := get_viewport().get_camera_3d()
 	if c != null and not mission.cine:
 		var d := c.global_position.distance_to(p)
-		var m := maxf(.25, d * (.30 if not duel.on else .5))
+		var m := maxf(.25, d * (.30 if not duel.on else (.16 if duel.small or duel.ph == 5 else .34)))
 		if r > m:
 			life *= .65
 			amp *= .8
@@ -347,7 +361,7 @@ func boom(p: Vector3, r: float, db := 0.0) -> void:   # 官方動畫那種黃白
 	fx.emit(p, Vector3.ZERO, Color(3, 2.1, 1.0), minf(r * 1.1, cd * .35), .09, 0.0, 1)
 	for i in range(int(10 + r * 3)):
 		fx.emit(p, FxCore.half(Vector3.UP) * randf_range(4, 9 + r * 2.4), C_FLAME * randf_range(1.2, 2.6), randf_range(.05, .13), randf_range(.4, 1.0), 1.0, 3)
-	for i in range(int(4 + r * .8)):
+	for i in range(int(4 + r * .8) if cd > 16.0 else 0):   # 近處不放濃煙，免得遮住視線
 		fx.emit(p + FxCore.rdir() * r * .4, Vector3(randf_range(-3, 3), randf_range(2, 7), randf_range(-3, 3)), Color(.075, .035, .032), r * randf_range(.4, .8), randf_range(1.2, 2.4), 1.0, 0, 2.0)
 	sfx3("explosion_small" if r < 4 else ("explosion_med" if r < 10 else "explosion_big"), p, db, .06, 30.0 if r > 6 else 16.0)
 	var d := p.distance_to(pl.pos)
@@ -489,11 +503,19 @@ func duel_begin(id: int) -> void:
 	parry_id = -1
 	qte.on = false
 	hud.clean = true
-	hud.bars = 1.0
 	duel.start(id)
 	if not duel.on:
 		hud.clean = false
-		hud.bars = 0.0
+func on_chain(n: int, kind: int) -> void:   # 連段每打倒一隻：回血、回燃料、量表，越長越多
+	mine += 1.0
+	var k := 1.0 + minf(n, 20) * .06
+	pl.hp = minf(100.0, pl.hp + (3.5 if kind < 3 else 22.0) * k)
+	pl.burn = minf(1.0, pl.burn + (.035 if kind < 3 else .30) * k)
+	pl.dash_n = 3.0
+	pl.fuel = 1.0
+	hud.hitmark(1)
+	if n % 10 == 0:   # 每十隻：震開周圍，氣勢也換口氣
+		big_boom(duel.P + Vector3(0, 1, 0), 12.0)
 func duel_end(win: bool, kind: int) -> void:
 	hud.clean = false
 	hud.bars = 0.0
@@ -635,14 +657,17 @@ func pause(on: bool) -> void:
 
 func _quit() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	get_tree().change_scene_to_file("res://battle.tscn")
+	get_tree().change_scene_to_file("res://menu.tscn")
 
 # ───────────── 自動試玩（測試用）：往目標跑、射擊、格鬥、QTE 自動按 ─────────────
 var _at := 0.0
 func _auto(dt: float) -> void:
 	_at += dt
 	god = not "--rift-mortal" in OS.get_cmdline_user_args()
-	qte.auto = .22
+	if "--rift-human" in OS.get_cmdline_user_args():
+		qte.human = .45
+	else:
+		qte.auto = .5
 	if mission.cine or duel.on:
 		pl.cast = {"fire": false, "charge": false, "run": false, "jump": false, "move": Vector2.ZERO}
 		return
@@ -654,7 +679,7 @@ func _auto(dt: float) -> void:
 	pl.yaw = lerp_angle(pl.yaw, atan2(-to.x, -to.z), minf(1.0, dt * 8.0))
 	pl.pitch = lerpf(pl.pitch, clampf(atan2(to.y, Vector2(to.x, to.z).length()), -.6, .8) if id >= 0 else 0.0, minf(1.0, dt * 8.0))
 	pl.cast = {"fire": fmod(_at, 6.0) < 3.0, "charge": fmod(_at, 6.0) > 4.2, "run": id < 0, "jump": fmod(_at, 9.0) > 8.2, "move": Vector2(sin(_at * .8) * .5, 1.0 if id < 0 or to.length() > 12 else -.3)}
-	if fmod(_at, .55) < dt:
+	if fmod(_at, .55) < dt and (qte.human < 0.0 or fmod(_at, 16.0) > 9.0):
 		pl.press("melee")
 	if fmod(_at, 3.1) < dt:
 		pl.press("dash")
