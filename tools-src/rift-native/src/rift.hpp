@@ -76,7 +76,7 @@ class RiftCore : public RefCounted {
 	void set_moves(const PackedFloat32Array &m, int lim) { MV.clear(); for (int i = 0; i + 2 < m.size(); i += 3) MV.push_back({ (int)m[i], m[i + 1], m[i + 2] }); maxchain = lim; }
 	void set_chain(int n) { maxchain = n; } int get_chain() const { return nchain; }
 	int IDLE = -1; void set_idle(int c) { IDLE = c; }
-	enum { A_STOP, A_LAND, A_VA, A_VB, A_VC, A_TRIP, A_SAVEL, A_SAVEH, A_REVL, A_REVR, A_START, A_KNEEL, A_RUNLAND };
+	enum { A_STOP, A_LAND, A_VA, A_VB, A_VC, A_TRIP, A_SAVEL, A_SAVEH, A_REVL, A_REVR, A_START, A_KNEEL, A_RUNLAND, A_HERO };
 	bool act(Sam &a, int k, float k_, float rate, float yaw) { if (k >= (int)AC.size()) return false; a.s = 8; a.t = 0; a.ac = k; a.af = AC[k].a; a.ak = k_; a.ar = rate; a.ay = yaw; a.a0 = a.p; return true; }
 	GDCLASS(RiftCore, RefCounted)
 	float ncut = .25f; void set_near(float v) { ncut = v; }   // 離鏡頭太近的蟲不畫，免得擋住連段的視線
@@ -130,7 +130,7 @@ public:
 	PackedInt32Array far_bugs(Vector3 p, float r, int n) const { PackedInt32Array o; for (auto &b : B) if ((b.s == 0) && b.k < 4 && b.am == 1 && b.p.distance_squared_to(p) > r * r) { o.push_back(b.id); if (o.size() >= n) break; } return o; }   // 離玩家太遠、幫不上戰鬥的蟲
 	int link_(const Sam &a, const Vector3 &pl) const {   // 連段的下一隻：近、沒人抓著、不是玩家正要處決的
 		int id = -1; float bs = 1e9f; for (auto &b : B) { if (b.s == 9 || b.s == 5 || b.s == 7 || b.k > 3 || b.am < 1) continue; const Vector3 o = b.p - a.p; const float d = o.length(); if (d > 24 || o.y > 9) continue; if (b.s == 4 && b.p.distance_squared_to(pl) < 400) continue; if (b.p.distance_squared_to(pl) < 12) continue; const float sc = d + (b.k == 3 ? 5 : 0); if (sc < bs) { bs = sc; id = b.id; } } return id; }
-	bool grab_(Sam &a, int i, int id) { auto it = ix.find(id); if (it == ix.end()) return false; Bug &b = B[it->second]; a.ct = id; b.s = 7; b.t = 0; b.v = Vector3(); a.ac = -1; a.t = 0; a.cl = 0; a.hit = 0; const Vector3 o = b.p - a.p; E(15, a.id, i, a.p, o.normalized() * 30); ps(a, 11, .06f); return true; }
+	bool grab_(Sam &a, int i, int id) { auto it = ix.find(id); if (it == ix.end()) return false; Bug &b = B[it->second]; a.ct = id; b.s = 7; b.t = 0; b.v = Vector3(); a.ac = -1; a.t = 0; a.cl = 0; a.hit = 0; const Vector3 o = b.p - a.p; E(15, a.id, i, a.p, o.normalized() * 30); ps(a, rf() < .45f ? 12 : 11, .06f); return true; }
 	void chain_end(Sam &a) { auto it = ix.find(a.ct); if (it != ix.end() && B[it->second].s == 7) { B[it->second].s = 0; } a.ct = -1; a.ccd = rr(2.5f, 5.5f); const float gy = ground(a.p.x, a.p.z); a.p = solid(a.p, .55f); if (a.p.y > gy + .6f) { a.s = 6; a.v = a.cf * 5; a.v.y = 1; ps(a, 9, .12f); } else { a.p.y = gy; a.s = 0; ps(a, 0, .2f); } a.t = 0; a.yaw = std::atan2(a.cf.x, a.cf.z); a.lp = a.p; }
 	void chain_(Sam &a, int i, float dt, const Vector3 &pl) {   // 隊友的連段（使用者指定要熱鬧）：推進器衝到蟲面前 → 功夫招式 → 打倒 → 衝向下一隻
 		auto it = ix.find(a.ct); Bug *b = it != ix.end() && B[it->second].s == 7 ? &B[it->second] : nullptr; nchain++; a.ht = std::max(a.ht, 1.0f); a.wk = 0;
@@ -171,7 +171,7 @@ public:
 		for (int i = 0; i < (int)A.size(); i++) {
 			Sam &a = A[i]; a.t += dt; a.cd -= dt; a.dcd -= dt; a.hv -= dt; a.ht += dt; a.bt -= dt; a.bl = std::min(1.0f, a.bl + dt * a.pb); a.mw = false; const float gy = ground(a.p.x, a.p.z);
 			if (a.s == 4) { a.wk = 0; a.p.y += (gy - a.p.y) * std::min(1.0f, dt * 9); continue; }
-			if (a.s == 5) { a.v.y = std::max(a.v.y - 16 * dt, a.p.y - gy < 22 ? -7.0f : -46.0f); if (a.p.y - gy < 22 && a.v.y < -8) a.v.y += 90 * dt; a.p += a.v * dt; if (a.p.y <= gy) { a.p.y = gy; a.s = 0; a.t = 0; a.v = Vector3(); ps(a, 0, .3f); act(a, A_LAND, .5f, 1.1f, a.yaw); E(13, a.id, i, a.p, Vector3()); } continue; }
+			if (a.s == 5) { a.v.y = std::max(a.v.y - 16 * dt, a.p.y - gy < 22 ? -7.0f : -46.0f); if (a.p.y - gy < 22 && a.v.y < -8) a.v.y += 90 * dt; a.p += a.v * dt; if (a.p.y <= gy) { a.p.y = gy; a.s = 0; a.t = 0; a.v = Vector3(); ps(a, 0, .3f); if (rf() < .55f && (int)AC.size() > A_HERO) act(a, A_HERO, 1, 1, a.yaw); else act(a, A_LAND, .5f, 1.1f, a.yaw); E(13, a.id, i, a.p, Vector3()); } continue; }
 			if (a.ht > 4) a.hp = std::min(100.0f, a.hp + 7 * dt); a.acd -= dt; a.ccd -= dt;
 			if (a.s == 9) { chain_(a, i, dt, pl); continue; }
 			if (a.ccd <= 0 && (a.s == 0 || a.s == 1) && !MV.empty() && chains + fresh < maxchain && a.p.distance_squared_to(pl) < 80 * 80) { const int id = link_(a, pl); if (id >= 0 && grab_(a, i, id)) { a.s = 9; a.cn = 3 + (int)(rf() * 4); fresh++; continue; } a.ccd = .3f; }
@@ -180,7 +180,7 @@ public:
 				const bool va = a.ac >= A_VA && a.ac <= A_VC; a.p += d; if (!va) a.p = solid(a.p, .55f); a.p.x = std::min(std::max(a.p.x, X0 + 6), X0 + W - 6.0f); a.p.y = ground(a.p.x, a.p.z); if (dt > 1e-5f) a.v = d / dt; a.v.y = 0; a.yaw = a.ay + r2[3] - r0[3]; a.wk = std::min(1.0f, Vector2(a.v.x, a.v.z).length() / 6.0f);
 				if (a.af >= c.b) { a.s = 0; a.t = 0; a.yaw = std::remainder(a.yaw, 6.2831853f); a.lp = a.p; a.gv = std::max(.6f, Vector2(a.v.x, a.v.z).length()); if (va) a.p = solid(a.p, .55f); } continue; }
 			if (a.s == 6) {   // 噴射跳
-				a.v.y -= 24 * dt; a.p += a.v * dt; a.wk = 0; if (a.p.x < X0 + 4 || a.p.x > X0 + W - 4) a.v.x = -a.v.x; const float g2 = ground(a.p.x, a.p.z); if (a.p.y <= g2 && a.v.y < 0) { a.p.y = g2; a.p = solid(a.p, .6f); a.s = 0; a.t = 0; a.v.y = 0; a.lp = a.p; ps(a, 0, .2f); act(a, A_RUNLAND, std::max(.8f, Vector2(a.v.x, a.v.z).length() / 4.6f), 1.2f, std::atan2(a.v.x, a.v.z)); continue; } const float yw = std::atan2(a.v.x, a.v.z); a.yaw += std::remainder(yw - a.yaw, 6.2831853f) * std::min(1.0f, dt * 8); continue; }
+				a.v.y -= 24 * dt; a.p += a.v * dt; a.wk = 0; if (a.p.x < X0 + 4 || a.p.x > X0 + W - 4) a.v.x = -a.v.x; const float g2 = ground(a.p.x, a.p.z); if (a.p.y <= g2 && a.v.y < 0) { a.p.y = g2; a.p = solid(a.p, .6f); a.s = 0; a.t = 0; a.v.y = 0; a.lp = a.p; ps(a, 0, .2f); if (rf() < .4f && (int)AC.size() > A_HERO) act(a, A_HERO, .6f, 1.35f, std::atan2(a.v.x, a.v.z)); else act(a, A_RUNLAND, std::max(.8f, Vector2(a.v.x, a.v.z).length() / 4.6f), 1.2f, std::atan2(a.v.x, a.v.z)); continue; } const float yw = std::atan2(a.v.x, a.v.z); a.yaw += std::remainder(yw - a.yaw, 6.2831853f) * std::min(1.0f, dt * 8); continue; }
 			// ── 找目標：近的優先；同一隻不超過三人圍；護衛先救玩家；重砲找大隻或成群的
 			if ((a.chk -= dt) <= 0) {
 				a.chk = .22f + .1f * rf(); float bs = 1e9f; int id = -1; bool danger = false; Vector3 dd;
@@ -259,6 +259,10 @@ public:
 			const float k = 1 - std::pow(1 - a.bl, 3.0f), wk = std::min(1.0f, a.wk); Quaternion Q[19], Lq[15]; for (int q = 0; q < NJ; q++) { const float *x = &PT[(a.pa * NJ + q) * 3], *y = &PT[(a.pc * NJ + q) * 3]; J[q] = pj(a, q, k); Q[q] = q < 15 || q == 18 ? sl(eq(Vector3(x[0], x[1], x[2])), eq(Vector3(y[0], y[1], y[2])), k) : Quaternion(); }
 			const float id = (a.pc == 0 ? k : 0) + (a.pa == 0 ? 1 - k : 0); if (id > .01f && !AC.empty() && IDLE >= 0) { float r[4]; const float n_ = MC[IDLE].n - 2.0f; if (ms_(IDLE, std::fmod(time * 30 + a.ph * 97, n_), Lq, r)) { for (int q = 0; q < 15; q++) Q[q] = sl(Q[q], Lq[q], id * (q < 3 ? .85f : .6f)); J[15].y = mixf(J[15].y, r[0], id * .6f); } }   // 待機：真人的重心轉移
 			if (wk > .01f) { Vector3 dr; loco_(a.gv, a.gf, Lq, dr, con); const bool gun = a.pc == 1 || a.pa == 1; const float gw = gun ? (a.pc == 1 ? k : 1 - k) : 0; for (int q = 0; q < 15; q++) { float m = wk; if (q == 4 || q == 6 || q == 8) m *= 1 - gw; Q[q] = sl(Q[q], Lq[q], m); } J[15] = J[15].lerp(dr, wk); J[16] = J[16] * (1 - wk); J[17] = J[17] * (1 - wk); }
+			{   // 跑姿混搭（R43，使用者的圖）：三成五的人衝刺時壓低上半身、手肘外張大擺；兩成五半壓低；其餘是原本的真人跑姿
+				const float st = a.id % 20 < 7 ? 1.0f : a.id % 20 < 12 ? .5f : 0.0f, hw = st * wk * sm(5.2f, 8.2f, a.gv) * (a.s == 0 || a.s == 1 ? 1 : 0) * (a.rv ? 0 : 1) * (1 - std::min(1.0f, std::abs(a.ly) * 1.4f));
+				if (hw > .01f) { const float D_ = .01745329f * hw; const Vector3 X(1, 0, 0), Z(0, 0, 1); Q[0] = Q[0] * Quaternion(X, 9 * D_); Q[9] = Quaternion(X, -9 * D_) * Q[9]; Q[10] = Quaternion(X, -9 * D_) * Q[10]; Q[1] = Q[1] * Quaternion(X, 31 * D_); Q[2] = Q[2] * Quaternion(X, -33 * D_);
+					for (int s_ = 0; s_ < 2; s_++) { const float sd = s_ ? -1.0f : 1.0f; const Vector3 e = Basis(Q[3 + s_]).get_euler(); if (!(s_ && a.pc == 1)) { Q[3 + s_] = Quaternion(Z, sd * 20 * D_) * Q[3 + s_] * Quaternion(X, (e.x * .35f) * hw - 14 * D_); Q[5 + s_] = Q[5 + s_] * Quaternion(X, -14 * D_); } } J[15].y -= .035f * hw; } }
 			if (a.s == 8) { const Act &c = AC[a.ac]; float r[4]; ms_(c.c, std::min(a.af, c.b), Lq, r); const float w_ = std::min(1.0f, std::min((a.af - c.a) / (30 * a.ar) / c.bi, std::max(0.0f, (c.b - a.af) / (30 * a.ar) / c.bo))), m = sm(0, 1, w_); for (int q = 0; q < 15; q++) Q[q] = sl(Q[q], Lq[q], m); J[15] = J[15].lerp(Vector3(0, r[0] + c.yo, 0), m); J[16] = J[16] * (1 - m); J[17] = J[17] * (1 - m); }
 			if (a.s == 9 && a.ac >= 0) { const Mv &mv_ = MV[a.ac]; float r[4]; ms_(mv_.c, a.af * 30, Lq, r); const float m = std::min(1.0f, a.af / .07f); for (int q = 0; q < 15; q++) Q[q] = sl(Q[q], Lq[q], m); J[15] = J[15].lerp(Vector3(r[1], r[0], r[2]), m); J[16] = J[16] * (1 - m); J[17] = J[17] * (1 - m); }
 			// ── 配合地形（R42）：下半身朝移動方向、上半身朝敵人；身體往加速方向與上坡傾；骨盆下沉、兩腳各自踩到坡面、腳掌貼坡

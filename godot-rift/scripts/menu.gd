@@ -23,7 +23,7 @@ const T := {
 	"legal": ["Unofficial fan work, non-commercial. Human motion: Ajian Motion (MIT), CMU mocap (mocap.cs.cmu.edu).", "非官方同人作品，非營利。人體動作：Ajian Motion（MIT）、CMU 動作捕捉（mocap.cs.cmu.edu）。", "非公式ファン作品・非営利。モーション：Ajian Motion（MIT）、CMU モーションキャプチャ（mocap.cs.cmu.edu）。", "비공식 팬 작품, 비영리. 모션: Ajian Motion(MIT), CMU 모션 캡처(mocap.cs.cmu.edu)."],
 }
 const LANGS := ["en", "zh", "ja", "ko"]
-const BUILD := 42
+const BUILD := 43
 var cf := ConfigFile.new()
 var lang := "zh"
 var fn: SystemFont

@@ -3,7 +3,7 @@ extends Node3D
 ## 格鬥與連段（R2）：第三人稱。小蟲一鍵一隻，真蟄蟲四拍＋處決；打完自動衝向下一隻，直到逾時、按錯或附近沒有蟲
 ## 動作參考官方動畫與使用者提供的二創：火焰直拳、勾拳、肘擊、迴旋踢、上勾、抓摔、重砸
 const HIGH := ["k_fly", "k_crescent", "k_crescent2", "k_butterfly", "k_butterfly2", "k_flash", "rocket_kick", "superman"]
-const DASH := ["k_fly", "k_punt", "k_punt2", "k_crescent", "k_butterfly2", "k_lunge", "iron_wall", "slide_kick", "double_stomp", "headbutt"]
+const DASH := ["k_fly", "k_punt", "k_punt2", "k_crescent", "k_butterfly2", "k_lunge", "superman", "iron_wall", "slide_kick", "double_stomp", "headbutt"]
 const NEAR := ["k_mawashi", "k_mae", "k_yoko", "k_bassai", "k_high", "k_low", "k_butterfly", "k_crescent2", "k_smash", "k_hook", "k_shuto", "k_kicks", "k_onetwo", "clinch_knee", "body_slam", "headbutt", "mule_kick"]
 const MESH := ["juvenile", "juvenile", "gnaw", "true", "true"]
 ## 打擊感（R40，規格在 docs/rift/ROADMAP-2.md）：所有停格、震動、鏡頭推進、慢動作只在這張表調
@@ -195,7 +195,7 @@ func _engage(bug_id: int, from: Vector3, first := false) -> void:   # 鎖定一�
 	if not small:
 		sam.set_burnt(.05)
 	ph = 5
-	sam.pose("fly", .05)
+	sam.pose("fly_punch" if randf() < .4 else "fly", .05)   # 飛身拳／飛撲
 	g.sfx("rift_dash", -3.0)
 	if small and not first:   # 衝刺途中就能按：手快的人完全不用停
 		g.qte.start("tap", dash_d + lerpf(.95, .52, clampf(chain / 24.0 + g.diff * .25, 0, 1)), 1)
@@ -368,8 +368,19 @@ func step(dt: float) -> void:   # dt＝真實時間
 				_next()
 	return_step(dt)
 
+func warm() -> void:   # 進場先把每招的擊中點算好，不要第一次出招時才算（處決招要 10 毫秒以上）
+	for k in RiftMoves.M:
+		if not (k as String).begins_with("x_"):
+			_tune(k, false)
+			_tune(k, true)
 func _play(k: String) -> void:
 	var mir := randf() < .5
+	_tune(k, mir)
+	var key := k + ("~" if mir else "")
+	con = reach[key]
+	con_air = air[key]
+	sam.play(tuned[key])
+func _tune(k: String, mir: bool) -> void:
 	var key := k + ("~" if mir else "")
 	var m: Dictionary = tuned.get(key, {})
 	if m.is_empty():
@@ -400,9 +411,6 @@ func _play(k: String) -> void:
 			a.append(ghost.tip(h[1]) + Vector3(0, r.z, r.x))
 			air.get_or_add(key, []).append(r.z)
 		reach[key] = a
-	con = reach[key]
-	con_air = air[key]
-	sam.play(m)
 
 var skin := {}   # 蟲的外表取樣點（模型座標）
 func _skin() -> PackedVector3Array:

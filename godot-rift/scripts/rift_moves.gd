@@ -39,6 +39,8 @@ static var M := {
 	"double_stomp": {"w": .18, "end": .86, "k": [[.16, "tuck"], [.34, "stomp"], [.48, "stomp"], [.66, "duck"], [.86, "guard"]], "root": [[.16, -.4, 0, 1.9], [.34, .75, 0, .55], [.48, .75, 0, .35], [.66, .1, 0, 0], [.86, 0, 0, 0]], "hit": [[.35, "r_shin", 1.5, -1]], "jet": [["back", .0, .16], ["l_wing", .18, .36], ["r_wing", .18, .36]]},
 	"slide_kick": {"w": .14, "end": .78, "k": [[.13, "duck"], [.26, "slide"], [.46, "slide"], [.78, "guard"]], "root": [[.14, -2.6, 0, 0], [.28, .15, 0, 0], [.46, .7, 0, 0], [.78, .2, 0, 0]], "hit": [[.30, "r_shin", 1.2, 1]], "jet": [["back", .10, .40], ["l_wing", .12, .34], ["r_wing", .12, .34]]},
 	"body_slam": {"w": .14, "end": .96, "k": [[.13, "grab"], [.22, "grab"], [.40, "slam_up"], [.56, "slam"], [.72, "slam"], [.96, "guard"]], "root": [[.14, .4, 0, 0], [.22, .6, 0, 0], [.40, .5, 0, .6], [.56, .7, 0, 0], [.72, .7, 0, 0], [.96, 0, 0, 0]], "carry": [.20, .55], "hit": [[.20, "l_farm", .5, 1], [.55, "r_farm", 1.7, -1]], "jet": [["back", .20, .42], ["l_wing", .40, .58], ["r_wing", .40, .58]]},
+	# 單手撐地落地（R43，使用者的圖）：隊友空降、跳落時用，不進連段
+	"x_hero": {"end": 1.10, "k": [[.03, "hero_in"], [.13, "hero"], [.50, "hero"], [.78, "hero_rise"], [1.10, "guard"]], "root": [[.0, 0, 0, 0], [1.10, .25, 0, 0]], "r0": 0.0, "hit": [[.13, "r_farm", 1.0, 0]], "jet": [["back", 0, .12]]},
 	# 處決（按住蓄力的終結招）
 	"f_hundred": {"w": .12, "end": 1.62, "k": [[.12, "r_wind"], [.22, "r_punch"], [.31, "l_hook"], [.40, "r_punch"], [.49, "l_hook"], [.58, "r_punch"], [.67, "l_hook"], [.76, "r_punch"], [.86, "l_wind"], [1.06, "palms_wind"], [1.20, "palms"], [1.42, "palms"], [1.62, "guard"]], "root": [[.12, -.3, 0, 0], [.22, .6, 0, .05], [.76, .9, 0, .05], [1.06, .2, 0, 0], [1.20, 1.0, 0, 0], [1.62, .2, 0, 0]], "hit": [[.24, "r_farm", .4, 0], [.33, "l_farm", .4, 0], [.42, "r_farm", .4, 0], [.51, "l_farm", .4, 0], [.60, "r_farm", .4, 0], [.69, "l_farm", .4, 0], [.78, "r_farm", .5, 0], [1.22, "r_farm", 2.2, 3]], "jet": [["r_farm", .12, .80], ["l_farm", .2, .75], ["back", 1.04, 1.4]]},
 	"f_meteor": {"w": .30, "end": 1.36, "k": [[.14, "duck"], [.30, "hammer_up"], [.62, "fly_punch"], [.78, "hammer"], [1.06, "hammer"], [1.36, "guard"]], "root": [[.14, .2, 0, 0], [.30, -.4, 0, 5.5], [.62, .2, 0, 3.0], [.78, .6, 0, 0], [1.36, 0, 0, 0]], "hit": [[.78, "r_farm", 2.4, 3]], "jet": [["back", .10, .78], ["r_farm", .50, .82], ["l_shin", .10, .7], ["r_shin", .10, .7], ["l_wing", .5, .78], ["r_wing", .5, .78]], "plant": [["l_", .82, 1.30]]},
@@ -91,7 +93,7 @@ static func of(k: String, mir := false) -> Dictionary:
 	return m
 
 static func pick(n: int, avoid: Array) -> Array:   # 每場隨機抽，不重複、也盡量不跟上一場重複
-	var a: Array = M.keys().filter(func(k: String) -> bool: return not k.begins_with("f_"))
+	var a: Array = M.keys().filter(func(k: String) -> bool: return not k.begins_with("f_") and not k.begins_with("x_"))
 	a.shuffle()
 	# 真人武術為主，手排的推進器招式點綴；上一場用過的往後排
 	var w := {}

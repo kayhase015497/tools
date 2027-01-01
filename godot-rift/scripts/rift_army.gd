@@ -2,7 +2,7 @@ class_name RiftArmy
 extends Node3D
 ## 鐵騎部隊：行為與姿勢都在 C++（rift.hpp 的 army_*），這裡只把 17 個關節的批次交給 MultiMesh
 const PART := ["s_hip", "s_torso", "s_head", "s_wing", "s_wing", "s_uarm", "s_uarm", "s_farm", "s_farm", "s_hand", "s_hand", "s_thigh", "s_thigh", "s_shin", "s_shin", "s_foot", "s_foot"]
-const POSES := ["idle", "aim", "r_wind", "r_punch", "l_hook", "kick_wind", "kick", "dead", "kneel", "hover", "upper", "fly"]
+const POSES := ["idle", "aim", "r_wind", "r_punch", "l_hook", "kick_wind", "kick", "dead", "kneel", "hover", "upper", "fly", "fly_punch"]
 const CAP := 160
 var mms: Array = []
 var mat: ShaderMaterial

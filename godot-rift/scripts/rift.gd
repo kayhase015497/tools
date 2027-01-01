@@ -158,6 +158,7 @@ func _warm() -> void:
 			var k := n.rfind("_")
 			_stream(n.left(k) if k > 0 and n.substr(k + 1).is_valid_int() else n)
 	vox.preload_all()
+	duel.warm()
 	if DisplayServer.get_name() == "headless":
 		return
 	var c := Node3D.new()
@@ -385,6 +386,7 @@ func tick(rdt: float) -> void:
 	core.army_step(dt, mission.front, mission.skill, pl.pos)
 	core_ms = lerpf(core_ms, (Time.get_ticks_usec() - t0) / 1000.0, .05)
 	_events(ev)
+	_gore_step()
 	_venom(dt)
 	mission.step(dt, rdt)
 	world.king_step(dt, time)
@@ -525,9 +527,21 @@ func _events(e: PackedFloat32Array) -> void:
 				fx.emit(p, Vector3.UP * 3.0, Color(.14, .06, .05), 3.0, 1.4, 1.5, 0, 4.0)
 				sfx3("rift_land", p, 0.0, .1)
 
+# 擊殺的血霧、碎塊、音效分幾幀做：軌道砲一次炸死六十隻時，全擠在同一幀會卡 15 毫秒以上（平原實機 1% 低點的主因）
+const GORE_TICK := 7
+var gq: Array = []
 func _gore(p: Vector3, v: Vector3, k: int, how: int) -> void:
 	score += 1
 	mine += .12
+	if how != 3 and p.distance_to(pl.pos) < 60.0:
+		pl.burn = minf(1.0, pl.burn + .012 * float([1.0, .8, 1.2, 2.2, 3.4][k]))
+	if gq.size() < 90:
+		gq.append([p, v, k, how])
+func _gore_step() -> void:
+	for i in range(mini(gq.size(), GORE_TICK)):
+		var q: Array = gq.pop_front()
+		_gore_fx(q[0], q[1], q[2], q[3])
+func _gore_fx(p: Vector3, v: Vector3, k: int, how: int) -> void:
 	var s: float = [1.0, .8, 1.2, 2.2, 3.4][k]
 	var near := p.distance_squared_to(pl.pos) < 8100.0
 	var n := int((14 if near else 4) * s)
@@ -541,8 +555,6 @@ func _gore(p: Vector3, v: Vector3, k: int, how: int) -> void:
 			fx.puff(p, v * .15 + Vector3(0, 1, 0), Color(.10, .008, .010), .55 * s, .6, 1.4, 1.6)
 		deb.mark(p, .9 * s + randf() * .5, true)
 	sfx3("swarm_die", p, -4.0 if k < 3 else 2.0, .07)
-	if how != 3 and p.distance_to(pl.pos) < 60.0:
-		pl.burn = minf(1.0, pl.burn + .012 * s)
 
 func fb(p: Vector3, v: Vector3, r: float, life: float, style := 0, delay := 0.0, amp := 1.0) -> void:   # 火球：離鏡頭太近就縮小變短，免得糊滿畫面
 	var c := get_viewport().get_camera_3d()

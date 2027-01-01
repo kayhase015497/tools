@@ -15,6 +15,8 @@ func _initialize() -> void:
 	var out: Array = []
 	for kind in ([int(OS.get_environment("KIND"))] if OS.has_environment("KIND") else [0, 2, 3]):
 		for n in RiftMoves.M:
+			if (n as String).begins_with("x_"):
+				continue
 			if kind < 3 and not (n in d.HIGH or n in d.DASH or n in d.NEAR):
 				continue
 			for mir in 2:
