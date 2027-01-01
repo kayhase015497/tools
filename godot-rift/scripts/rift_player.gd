@@ -601,7 +601,9 @@ func _swing_arm(s: float, hs: float) -> Transform3D:   # 跑步擺臂：肩、�
 	var G: PackedFloat32Array = g.core.gait(maxf(v, .6), gait_f)
 	var k := clampf(v / 3.0, 0, 1) * (1.0 if ground else .35)
 	var i := 1 if s > 0 else 0
-	var up := Vector3(lerpf(8.0, G[(3 + i) * 3], k), 0, lerpf(9.0 * -s, G[(3 + i) * 3 + 2], k))
+	var dv := smoothstep(2.2, 5.0, v)   # 衝刺的擺臂很大，第一人稱照抄會擋住準心：視角內收小、整體放低
+	var ux := lerpf(G[(3 + i) * 3], (G[(3 + i) * 3] + 23.0) * .56 + 4.0, dv)
+	var up := Vector3(lerpf(8.0, ux, k), 0, lerpf(9.0 * -s, G[(3 + i) * 3 + 2], k))
 	var lo := Vector3(lerpf(-52.0, G[(5 + i) * 3] - 6.0, k), 0, 0)
 	if not ground:   # 騰空：手臂微張保持平衡
 		up.x = lerpf(up.x, 14.0, .6)

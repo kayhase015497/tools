@@ -40,7 +40,7 @@ static func setup(core: RefCounted) -> void:
 	for a in ACTS:
 		A.append_array([float(names.find(a[0])), a[1], a[2], a[3], a[4], a[5]])
 	var Y := PackedFloat32Array()
-	for k in ["walk", "run", "sprint"]:
+	for k in ["walk", "burst"]:
 		var c: Array = H["cyc"][k]
 		Y.append_array([float(names.find(c[0])), c[1], c[2], c[3], c[4]])
 	core.motion_load(raw, C, A, Y)

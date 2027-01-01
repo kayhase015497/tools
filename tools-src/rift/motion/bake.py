@@ -42,6 +42,7 @@ if __name__ == '__main__':
         J = json.load(open(f)); n = '/'.join(f[:-5].split('/')[-2:]); O, X, yaw = bake(np.array([p[:207] for p in J['poses']], float), J['duration']); raw[n] = O; fz[n] = (Ro.from_euler('y', yaw[:, None]).inv().apply(X[:, K['rightFoot']] - X[:, K['hips']]))[:, 2]; D.append(np.clip(np.round(O), -32767, 32767).astype('<i2')); L.append([n, at, len(O)]); at += len(O)
         assert np.abs(O[:, :4]).max() < 32767, n
     cyc = {}
-    for k, (n, lo, hi, a, b) in {'walk': ('move/firstwalk', 1.2, 2.6, .8, 1.3), 'run': ('move/naturalRun', 1.2, 2.2, .5, .9), 'sprint': ('move/Cruise', 1.3, 2.2, .35, .75)}.items():
+    for k, (n, lo, hi, a, b) in {'walk': ('move/firstwalk', 1.2, 2.6, .8, 1.3), 'burst': ('move/LowBurst', .9, 2.2, .35, .75)   # 百米起跑的低姿態（使用者 2027-01-02 指定：穿甲的人都是極限體能，跑起來要低、要大開大合）
+       }.items():
         e, i, j = cycle(raw[n], lo, hi, a, b); O = raw[n]; s = np.hypot(*(O[j, 1:3] - O[i, 1:3])) * 3 / 1000; cyc[k] = [n, i, j, round(float(s), 3), round(float(np.argmax(fz[n][i:j])) / (j - i), 3)]; print(k, n, i, j, '步幅 %.2f 公尺 速度 %.1f 接縫 %.4f' % (s, s / (j - i) * FPS, e))
     z = zlib.compress(np.concatenate(D).tobytes(), 9); h = json.dumps(dict(clips=L, cyc=cyc, frames=at, z=len(z))).encode(); open(OUT, 'wb').write(struct.pack('<I', len(h)) + h + z); print(len(L), '段', at, '幀 %.1f MB' % (len(z) / 1e6))
