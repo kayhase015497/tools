@@ -46,6 +46,7 @@ static func setup(core: RefCounted, host: Node) -> void:   # host：已在場景
 	var mv := moves(host)
 	for c in mv[1]:
 		C.append_array(c)
+	A.append_array([float(names.size() + (mv[1] as Array).size() - 1), 1.0, float(mv[1][-1][1]) - 2.0, .04, .22, 0.0])   # A_HERO：單手撐地落地（moves() 放在最後一段）
 	core.motion_load(raw + (mv[0] as PackedByteArray), C, A, Y)
 	core.set_moves(mv[2], 6)
 	core.set_idle(names.find("move/shift"))
@@ -74,8 +75,8 @@ static func moves(host: Node) -> Array:
 	var C: Array = []
 	var T := PackedFloat32Array()
 	var at := int(H["frames"])
-	for k in RiftMoves.M:
-		if (k as String).begins_with("f_") or not ((RiftMoves.M[k] as Dictionary).has("clip") or k in RiftDuel.HIGH or k in RiftDuel.DASH or k in RiftDuel.NEAR):
+	for k in RiftMoves.M.keys().filter(func(x: String) -> bool: return x != "x_hero") + ["x_hero"]:
+		if (k as String).begins_with("f_") or k != "x_hero" and not ((RiftMoves.M[k] as Dictionary).has("clip") or k in RiftDuel.HIGH or k in RiftDuel.DASH or k in RiftDuel.NEAR):
 			continue
 		var m: Dictionary = RiftMoves.M[k]
 		s.pose("guard", 0.0)
@@ -105,7 +106,8 @@ static func moves(host: Node) -> Array:
 		for i in range(B.size()):
 			b.encode_s16(i * 2, B[i])
 		D.append_array(b)
-		T.append_array([float(names.size() + C.size()), float(m["hit"][0][0] if float(m["hit"][0][2]) >= .7 else m["hit"][-1][0]), float(m["end"])])
+		if k != "x_hero":
+			T.append_array([float(names.size() + C.size()), float(m["hit"][0][0] if float(m["hit"][0][2]) >= .7 else m["hit"][-1][0]), float(m["end"])])
 		C.append([at, n])
 		at += n
 	host.remove_child(s)

@@ -135,7 +135,8 @@ func _exit_tree() -> void:
 	for d in _draws:
 		RenderingServer.free_rid(d["inst"])
 		RenderingServer.free_rid(d["mm"])
-		RenderingServer.call_on_render_thread(rd.free_rid.bind(d["cmd"]))   # 引擎釋放批次時不會一起釋放間接指令緩衝
+		if int(Engine.get_version_info()["hex"]) < 0x040800:   # 4.7 釋放批次時不會一起釋放間接指令緩衝；4.8 起會，再放一次就報錯
+			RenderingServer.call_on_render_thread(rd.free_rid.bind(d["cmd"]))
 	_draws.clear()
 	ok = false
 	if rd != null:
