@@ -40,10 +40,14 @@ static func setup(core: RefCounted) -> void:
 	for a in ACTS:
 		A.append_array([float(names.find(a[0])), a[1], a[2], a[3], a[4], a[5]])
 	var Y := PackedFloat32Array()
-	for k in ["walk", "burst"]:
+	for k in ["walk", "run", "sprint"]:
 		var c: Array = H["cyc"][k]
 		Y.append_array([float(names.find(c[0])), c[1], c[2], c[3], c[4]])
-	core.motion_load(raw, C, A, Y)
+	var mv := moves()
+	for c in mv[1]:
+		C.append_array(c)
+	core.motion_load(raw + (mv[0] as PackedByteArray), C, A, Y)
+	core.set_moves(mv[2], 6)
 	core.set_idle(names.find("move/shift"))
 static func vaults(J: Dictionary) -> PackedVector2Array:   # 翻得過的障礙：路障、矮石頭
 	var L := PackedVector2Array()
@@ -53,3 +57,55 @@ static func vaults(J: Dictionary) -> PackedVector2Array:   # 翻得過的障礙�
 				if absf(float(b[0]) - float(q[1])) < 1.6 and absf(float(b[1]) - float(q[2])) < 1.6 and float(b[2]) < 1.7:
 					L.append(Vector2(b[0], b[1]))
 	return L
+
+## 功夫招式（rift_moves.gd）取樣成同一種格式，接在動作庫後面給隊友連段用。回傳 [資料, [[起點, 幀數]…], [動作編號, 命中秒, 結束秒]…]
+static var _mv: Array = []
+static func moves() -> Array:
+	if not _mv.is_empty():
+		return _mv
+	var w := RiftWorld.new()
+	w.pals = [[]]
+	var s := RiftSam.make(w)
+	w.free()
+	s.spring = false
+	var D := PackedByteArray()
+	var C: Array = []
+	var T := PackedFloat32Array()
+	var at := int(H["frames"])
+	for k in RiftMoves.M:
+		if (k as String).begins_with("f_"):
+			continue
+		var m: Dictionary = RiftMoves.M[k]
+		s.pose("guard", 0.0)
+		s.ang = RiftSam.full("guard").duplicate()
+		s.play(m)
+		s.release()
+		var n := int(ceil(float(m["end"]) * 30.0)) + 1
+		var B := PackedInt32Array()
+		for i in range(n):
+			if i > 0:
+				s.step(1.0 / 30.0)
+			else:
+				s.step(0.0)
+			var r := s.root_at()
+			var X := (s.j["root"] as Node3D).transform
+			var hp := X * Vector3(0, 1.12, 0) - Vector3(0, 1.12, 0)   # 骨盆的偏移；翻滾、旋身併進骨盆旋轉
+			for v in [(hp.y + r.z) * 1000.0, (hp.x + r.y) * 1000.0 / 3.0, (hp.z + r.x) * 1000.0 / 3.0, 0.0]:
+				B.append(clampi(roundi(v), -32767, 32767))
+			for q in range(15):
+				var u := (s.j[RiftSam.JN[q]] as Node3D).quaternion
+				if q == 0:
+					u = X.basis.get_rotation_quaternion() * u
+				for v in [u.x, u.y, u.z, u.w]:
+					B.append(roundi(v * 32767.0))
+		var b := PackedByteArray()
+		b.resize(B.size() * 2)
+		for i in range(B.size()):
+			b.encode_s16(i * 2, B[i])
+		D.append_array(b)
+		T.append_array([float(names.size() + C.size()), float(m["hit"][0][0]), float(m["end"])])
+		C.append([at, n])
+		at += n
+	s.free()
+	_mv = [D, C, T]
+	return _mv

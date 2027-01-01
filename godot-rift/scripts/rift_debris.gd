@@ -57,6 +57,13 @@ static func _splat(sd: int, burn: bool) -> ImageTexture:   # 程序生成焦痕�
 	im.generate_mipmaps()
 	return ImageTexture.create_from_image(im)
 
+func warm(p: Vector3) -> void:   # 預熱貼花
+	for i in range(mini(2, dec.size())):
+		var d: Decal = dec[i]
+		d.texture_albedo = tex_blood if i else tex_burn
+		d.size = Vector3(.1, 30.0, .1)
+		d.position = p
+		d.visible = true
 func mark(p: Vector3, r: float, blood: bool) -> void:   # 在地上留下印記
 	if dec.is_empty() or p.distance_squared_to(g.pl.pos) > 3000.0:
 		return

@@ -49,7 +49,7 @@ func _process(_d: float) -> bool:
 			if not g.core.has_method("army_want") and Vector2(P[i].x - g.mission.front.x, P[i].z - g.mission.front.z).length() < 45.0:
 				continue
 			moving += 1
-			if P[i].distance_to(prev_pos[i]) < .8:
+			if P[i].distance_to(prev_pos[i]) < .4:
 				stuck += 1
 		prev_pos = P
 	if g.mission.ended > 0 or g.rt > float(OS.get_environment("SEC") if OS.has_environment("SEC") else "90"):

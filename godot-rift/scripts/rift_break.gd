@@ -62,6 +62,12 @@ func _ground(p: Vector3) -> void:   # 附近 64 公尺的地面碰撞，需要�
 	shape.map_data = d
 	hm.position = Vector3(c.x, 0, c.y)
 
+func sample() -> MeshInstance3D:   # 預熱用的一塊牆
+	var m := MeshInstance3D.new()
+	m.mesh = _mesh({"k": "wall", "hp": [], "max": [], "loose": {}, "sc": 1.0}, [0, 1], Transform3D.IDENTITY, false)
+	m.material_override = g.world.prop_mat(0.0)
+	return m
+
 # ───────────── 受擊 ─────────────
 func blast(p: Vector3, r: float, dmg := -1.0) -> void:
 	if dmg < 0.0:

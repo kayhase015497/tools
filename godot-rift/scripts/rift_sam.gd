@@ -8,7 +8,7 @@ const JN := ["hip", "torso", "head", "l_uarm", "r_uarm", "l_farm", "r_farm", "l_
 const LIMIT := {
 	"hip": [Vector3(-40, -40, -22), Vector3(40, 40, 22)], "torso": [Vector3(-42, -75, -38), Vector3(62, 75, 38)], "head": [Vector3(-60, -72, -28), Vector3(42, 72, 28)],
 	"uarm": [Vector3(-182, -40, -14), Vector3(62, 40, 112)], "farm": [Vector3(-148, -25, -8), Vector3(0, 25, 8)], "hand": [Vector3(-60, -30, -20), Vector3(60, 30, 20)],
-	"thigh": [Vector3(-128, -45, -28), Vector3(48, 45, 104)], "shin": [Vector3(0, -8, -6), Vector3(142, 8, 6)], "foot": [Vector3(-42, -35, -28), Vector3(62, 35, 28)]}
+	"thigh": [Vector3(-128, -45, -28), Vector3(48, 45, 104)], "shin": [Vector3(0, -8, -6), Vector3(142, 8, 6)], "foot": [Vector3(-42, -31, -26), Vector3(58, 31, 26)]}
 ## 近端帶動遠端：骨盆→軀幹→肩→肘→腕（秒）
 const LAG := {"hip": 0.0, "turn": 0.0, "lie": 0.0, "drop": 0.0, "wing": .05, "torso": .012, "head": .006, "uarm": .026, "farm": .044, "hand": .066, "thigh": .012, "shin": .036, "foot": .052}
 static var core                # RiftCore（步態）
