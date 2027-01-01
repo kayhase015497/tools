@@ -60,6 +60,16 @@ func warn(k: String) -> void:   # 中央警告：蟲洞、撤離
 func _field(W: float, H: float, u: float, C: Color, t: float) -> void:   # 目標標記、支援面板、警告
 	var M: RiftField = g.mission
 	var P: RiftPlayer = g.pl
+	if M.boss.king and M.boss.leave <= 0.0:   # 母蟲：剩餘次數；蓄力時標出嘴巴
+		_tx(fn, Vector2(W * .5 - 200 * u, 124 * u), T("bnk"), 18 * u, Color(.6, .9, 1, .95), HORIZONTAL_ALIGNMENT_CENTER, 400 * u)
+		for k in range(3):
+			draw_rect(Rect2(W * .5 + (-40 + k * 30) * u, 134 * u, 20 * u, 9 * u), Color(.3, .85, 1, .95), k >= M.boss.cuts)
+		var mo := M.boss.mouth()
+		if M.boss.open() and not P.cam.is_position_behind(mo):
+			var v := P.cam.unproject_position(mo)
+			var r := (64.0 - 26.0 * (1.0 - clampf(M.beam_t / 2.3, 0, 1)) + 4.0 * sin(t * 22.0)) * u
+			draw_arc(v, r, 0, TAU, 48, Color(.35, .95, 1, .95), 4 * u, true)
+			_tx(fn, v + Vector2(-150 * u, r + 28 * u), T("mouth"), 20 * u, Color(1, 1, 1, .95), HORIZONTAL_ALIGNMENT_CENTER, 300 * u)
 	for i in range(M.obj.size()):
 		var o: Dictionary = M.obj[i]
 		var w: Vector3 = (o["pos"] as Vector3) + Vector3(0, 6.0, 0)
@@ -109,11 +119,19 @@ func _field(W: float, H: float, u: float, C: Color, t: float) -> void:   # 目�
 		var b := .5 + .5 * sin(t * 16.0)
 		draw_rect(Rect2(0, H * .20, W, 54 * u), Color(.55, .05, .02, .35 * wa))
 		_tx(fn, Vector2(0, H * .20 + 38 * u), warn_s, 32 * u, Color(1, .75 + .25 * b, .6 + .3 * b, wa), HORIZONTAL_ALIGNMENT_CENTER, W)
+var perf := false
+func _perf(H: float, u: float) -> void:   # F3
+	var R := RenderingServer
+	var s := "FPS %d   GPU %.1f ms   %d%%   sim %.2f ms   draw %d   tri %.1fM   bugs %d" % [Engine.get_frames_per_second(), g.gpu_ms, roundi(get_viewport().scaling_3d_scale * 100.0), g.core_ms, R.get_rendering_info(R.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), R.get_rendering_info(R.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, g.core.count()]
+	_tx(f1, Vector2(20 * u, H - 12 * u), "R%d  " % RiftMenu.BUILD + s, 15 * u, Color(.7, 1, .8, .95))
 func _report(W: float, H: float, u: float) -> void:   # 戰報
 	draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, .68))
 	_tx(fn, Vector2(0, H * .25), T("r_win" if report["win"] else "r_lose"), 58 * u, Color(.45, 1, .75) if report["win"] else Color(1, .4, .3), HORIZONTAL_ALIGNMENT_CENTER, W)
+	_tx(f1, Vector2(W * .69, H * .50), report["grade"], 150 * u, Color(1, .82, .35))
+	if report.get("best", false):
+		_tx(fn, Vector2(W * .69, H * .55), T("r_best"), 24 * u, Color(1, .82, .35))
 	var y := H * .37
-	for k in [["r_time", "%d:%02d" % [int(report["time"] / 60.0), int(report["time"]) % 60]], ["r_kills", str(report["kills"])], ["r_chain", str(report["chain"])], ["r_deaths", str(report["deaths"])], ["r_fallen", str(report["fallen"])]]:
+	for k in [["r_time", "%d:%02d" % [int(report["time"] / 60.0), int(report["time"]) % 60]], ["r_kills", str(report["kills"])], ["r_chain", str(report["chain"])], ["r_big", str(report["big"])], ["r_deaths", str(report["deaths"])], ["r_fallen", str(report["fallen"])]]:
 		_tx(fn, Vector2(W * .36, y), T(k[0]), 25 * u, Color(1, 1, 1, .7))
 		_tx(f1, Vector2(W * .36, y), k[1], 27 * u, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_RIGHT, W * .28)
 		y += 48 * u
@@ -161,6 +179,8 @@ func _draw() -> void:
 	if H < 100.0:
 		return
 	var u := H / 1080.0
+	if perf:
+		_perf(H, u)
 	var t: float = g.time
 	var P: RiftPlayer = g.pl
 	var over: bool = P.over > 0
@@ -203,6 +223,10 @@ func _draw() -> void:
 			if inf.size() > 0:
 				_bar(Vector2(W * .5 - 260 * u, 70 * u), 520 * u, 10 * u, inf[5], Color(1, .3, .2))
 				_bar(Vector2(W * .5 - 260 * u, 86 * u), 520 * u, 5 * u, inf[11], Color(1, .8, .35))
+				if g.mission is RiftField:
+					_tx(fn, Vector2(W * .5 - 260 * u, 60 * u), T("bn4"), 18 * u, Color(1, 1, 1, .9))
+					for k in range(3):
+						draw_rect(Rect2(W * .5 + (196 + k * 24) * u, 48 * u, 16 * u, 9 * u), Color(1, .3, .2, .95), k >= (g.mission as RiftField).boss.ph)
 		_compass(W, u, P, C)
 		_lock(P, u, C, t)
 		if g.mission is RiftField:

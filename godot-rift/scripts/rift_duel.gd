@@ -171,6 +171,9 @@ func _find() -> int:   # 下一隻：近的、正前方的優先；每三隻小�
 	return b
 
 func _link() -> void:   # 打倒一隻 → 接下一隻
+	if g.mission.cut_chain():   # 劇情要往下走：打完這隻就收
+		_finish()
+		return
 	chain += 1
 	chain_t = g.rt
 	best = maxi(best, chain)
@@ -406,7 +409,13 @@ func _ribbon(c: Color) -> void:
 
 func _win_big() -> void:
 	var c := P + F * (2.0 + rad + off) + Vector3(0, 1.0, 0)
+	if id == g.boss_id and g.mission is RiftField and (g.mission as RiftField).boss.finish(c):   # 首領還有下一階段
+		id = -1
+		bug.visible = false
+		return
 	g.core.place(id, c, -F)
+	if g.boss_id == -1:
+		g.core.boss(id, 1.0)
 	g.core.set_state(id, 9)
 	id = -1
 	bug.visible = false
