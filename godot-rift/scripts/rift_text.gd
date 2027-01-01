@@ -77,7 +77,6 @@ const D := {
 	"h_final": ["[LMB] twin blades   [RMB] cleave   [F] flying kick   — every hit explodes", "[左鍵] 雙劍斬擊　[右鍵] 重劈　[F] 飛踢　——命中都會爆炸", "[左クリック] 双剣　[右クリック] 重斬　[F] 飛び蹴り　——すべて爆発", "[좌클릭] 쌍검  [우클릭] 내려베기  [F] 날아차기  — 모두 폭발"],
 	"finish": ["EXECUTE", "處決", "処刑", "처형"],
 	"parry": ["COUNTER", "反擊", "反撃", "반격"],
-	"mash": ["MASH", "連打", "連打", "연타"],
 	"hold": ["HOLD", "按住", "長押し", "길게"],
 	"perfect": ["PERFECT", "完美", "PERFECT", "완벽"],
 	"good": ["GOOD", "成功", "GOOD", "성공"],

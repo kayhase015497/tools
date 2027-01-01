@@ -1,6 +1,6 @@
 class_name RiftQte
 extends RefCounted
-## 亂數按鍵 QTE：tap 單鍵、chain 連續多鍵、mash 連打、hold 按住。用真實時間計時，不受慢動作影響
+## 亂數按鍵 QTE：tap 單鍵、chain 連續多鍵、hold 按住蓄力（使用者 2027-01-02：連打太吵，全部改按住，不要再加連打）。用真實時間計時，不受慢動作影響
 const POOL := ["Q", "W", "E", "R", "A", "S", "D", "F"]   # 只用左手主鍵位（使用者 2027-01-01 指定）
 var on := false
 var state := 0          # 0 閒置 1 等按鍵 2 成功 3 失敗
@@ -64,18 +64,17 @@ func step(dt: float) -> void:
 			if t >= h_rt:
 				h_rt = maxf(.2, randfn(human, .09))
 				press(keys[idx] if randf() > .04 else ("Q" if keys[idx] != "Q" else "W"))
-		elif (auto >= 0.0 or human > 0.0) and (left() < auto or kind in ["mash", "hold"]):
+		elif (auto >= 0.0 or human > 0.0) and (left() < auto or kind == "hold"):
 			press(keys[idx])
-		if kind == "mash":
-			fill = maxf(0.0, fill - dt * .22)
-		elif kind == "hold":
+		if kind == "hold":
 			if held or auto >= 0.0:
 				fill += dt / dur
 				if fill >= 1.0:
-					_end(2)
-			else:
-				fill = maxf(0.0, fill - dt * .8)
-			t = 0.0   # 按住型沒有時限
+					_end(2 if t < dur + .7 else 1)
+			else:   # 放開只會慢慢退，不必重來
+				fill = maxf(0.0, fill - dt * .5)
+				if t > dur + 2.6:
+					_end(0)
 		if state == 1 and kind != "hold" and t >= dur:
 			_end(0)
 	elif t > .45:
@@ -88,13 +87,6 @@ func press(k: String) -> bool:   # 回傳是否由 QTE 吃掉這個鍵
 	if not k in POOL:
 		return false
 	match kind:
-		"mash":
-			if k == keys[0]:
-				fill += .115
-				if sfx.is_valid():
-					sfx.call("rift_tick")
-				if fill >= 1.0:
-					_end(2 if left() > .4 else 1)
 		"hold":
 			if k == keys[0]:
 				held = true

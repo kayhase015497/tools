@@ -380,17 +380,10 @@ func _qte(W: float, H: float, u: float, _t: float) -> void:
 				var pc := c + Vector2((q.idx - (n - 1) * .5) * 128 * u, 0)
 				draw_arc(pc, (58 + 92 * k) * u, 0, TAU, 64, Color(1, 1, 1, .95) if k < q.sweet else Color(col, .95), 5 * u, true)   # 縮圈：縮到白色按下＝完美
 				draw_arc(pc, (58 + 92 * q.sweet) * u, 0, TAU, 64, Color(1, 1, 1, .25), 2 * u, true)
-			"mash":
-				var j := 1.0 + .12 * absf(sin(g.rt * 22))
-				_cap(c, q.keys[0], 100 * u * j, 1.0, col, fmod(g.rt, .16) < .08)
-				draw_arc(c, 92 * u, 0, TAU, 64, Color(1, 1, 1, .2), 10 * u, true)
-				draw_arc(c, 92 * u, -PI / 2, -PI / 2 + TAU * q.fill, 64, col, 10 * u, true)
-				_tx(fn, c + Vector2(-150 * u, 140 * u), T("mash"), 26 * u, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_CENTER, 300 * u)
-				_bar(c + Vector2(-90 * u, 156 * u), 180 * u, 6 * u, k, Color(1, 1, 1, .7))
 			"hold":
 				_cap(c, q.keys[0], 100 * u, 1.0, col, q.held)
 				draw_arc(c, 92 * u, 0, TAU, 64, Color(1, 1, 1, .2), 10 * u, true)
-				draw_arc(c, 92 * u, -PI / 2, -PI / 2 + TAU * q.fill, 64, col, 10 * u, true)
+				draw_arc(c, 92 * u, -PI / 2, -PI / 2 + TAU * q.fill, 64, col.lerp(Color(1, 1, 1), q.fill * .7), (10 + 8 * q.fill) * u, true)
 				_tx(fn, c + Vector2(-150 * u, 140 * u), T("hold"), 26 * u, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_CENTER, 300 * u)
 		if q.label != "":
 			_tx(fn, c + Vector2(-300 * u, -170 * u), T(q.label), 34 * u, col, HORIZONTAL_ALIGNMENT_CENTER, 600 * u)

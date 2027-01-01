@@ -105,7 +105,7 @@ static func moves(host: Node) -> Array:
 		for i in range(B.size()):
 			b.encode_s16(i * 2, B[i])
 		D.append_array(b)
-		T.append_array([float(names.size() + C.size()), float(m["hit"][0][0]), float(m["end"])])
+		T.append_array([float(names.size() + C.size()), float(m["hit"][0][0] if float(m["hit"][0][2]) >= .7 else m["hit"][-1][0]), float(m["end"])])
 		C.append([at, n])
 		at += n
 	host.remove_child(s)

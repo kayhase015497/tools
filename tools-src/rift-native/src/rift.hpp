@@ -129,7 +129,7 @@ public:
 	int army_blast(Vector3 p, float r, float d) { int n = 0; for (int i = 0; i < (int)A.size(); i++) if (A[i].s != 4 && A[i].p.distance_to(p) < r) n += army_hurt(i, d * (1 - .5f * A[i].p.distance_to(p) / r)); return n; }
 	PackedInt32Array far_bugs(Vector3 p, float r, int n) const { PackedInt32Array o; for (auto &b : B) if ((b.s == 0) && b.k < 4 && b.am == 1 && b.p.distance_squared_to(p) > r * r) { o.push_back(b.id); if (o.size() >= n) break; } return o; }   // 離玩家太遠、幫不上戰鬥的蟲
 	int link_(const Sam &a, const Vector3 &pl) const {   // 連段的下一隻：近、沒人抓著、不是玩家正要處決的
-		int id = -1; float bs = 1e9f; for (auto &b : B) { if (b.s == 9 || b.s == 5 || b.s == 7 || b.k > 3 || b.am < 1) continue; const Vector3 o = b.p - a.p; const float d = o.length(); if (d > 17 || o.y > 9) continue; if (b.s == 4 && b.p.distance_squared_to(pl) < 400) continue; if (b.p.distance_squared_to(pl) < 12) continue; const float sc = d + (b.k == 3 ? 5 : 0); if (sc < bs) { bs = sc; id = b.id; } } return id; }
+		int id = -1; float bs = 1e9f; for (auto &b : B) { if (b.s == 9 || b.s == 5 || b.s == 7 || b.k > 3 || b.am < 1) continue; const Vector3 o = b.p - a.p; const float d = o.length(); if (d > 24 || o.y > 9) continue; if (b.s == 4 && b.p.distance_squared_to(pl) < 400) continue; if (b.p.distance_squared_to(pl) < 12) continue; const float sc = d + (b.k == 3 ? 5 : 0); if (sc < bs) { bs = sc; id = b.id; } } return id; }
 	bool grab_(Sam &a, int i, int id) { auto it = ix.find(id); if (it == ix.end()) return false; Bug &b = B[it->second]; a.ct = id; b.s = 7; b.t = 0; b.v = Vector3(); a.ac = -1; a.t = 0; a.cl = 0; a.hit = 0; const Vector3 o = b.p - a.p; E(15, a.id, i, a.p, o.normalized() * 30); ps(a, 11, .06f); return true; }
 	void chain_end(Sam &a) { auto it = ix.find(a.ct); if (it != ix.end() && B[it->second].s == 7) { B[it->second].s = 0; } a.ct = -1; a.ccd = rr(2.5f, 5.5f); const float gy = ground(a.p.x, a.p.z); a.p = solid(a.p, .55f); if (a.p.y > gy + .6f) { a.s = 6; a.v = a.cf * 5; a.v.y = 1; ps(a, 9, .12f); } else { a.p.y = gy; a.s = 0; ps(a, 0, .2f); } a.t = 0; a.yaw = std::atan2(a.cf.x, a.cf.z); a.lp = a.p; }
 	void chain_(Sam &a, int i, float dt, const Vector3 &pl) {   // 隊友的連段（使用者指定要熱鬧）：推進器衝到蟲面前 → 功夫招式 → 打倒 → 衝向下一隻
@@ -174,7 +174,7 @@ public:
 			if (a.s == 5) { a.v.y = std::max(a.v.y - 16 * dt, a.p.y - gy < 22 ? -7.0f : -46.0f); if (a.p.y - gy < 22 && a.v.y < -8) a.v.y += 90 * dt; a.p += a.v * dt; if (a.p.y <= gy) { a.p.y = gy; a.s = 0; a.t = 0; a.v = Vector3(); ps(a, 0, .3f); act(a, A_LAND, .5f, 1.1f, a.yaw); E(13, a.id, i, a.p, Vector3()); } continue; }
 			if (a.ht > 4) a.hp = std::min(100.0f, a.hp + 7 * dt); a.acd -= dt; a.ccd -= dt;
 			if (a.s == 9) { chain_(a, i, dt, pl); continue; }
-			if (a.ccd <= 0 && (a.s == 0 || a.s == 1) && !MV.empty() && chains + fresh < maxchain && a.p.distance_squared_to(pl) < 55 * 55) { const int id = link_(a, pl); if (id >= 0 && grab_(a, i, id)) { a.s = 9; a.cn = 3 + (int)(rf() * 4); fresh++; continue; } a.ccd = .3f; }
+			if (a.ccd <= 0 && (a.s == 0 || a.s == 1) && !MV.empty() && chains + fresh < maxchain && a.p.distance_squared_to(pl) < 80 * 80) { const int id = link_(a, pl); if (id >= 0 && grab_(a, i, id)) { a.s = 9; a.cn = 3 + (int)(rf() * 4); fresh++; continue; } a.ccd = .3f; }
 			if (a.s == 8) {   // 播放整段動作：位移與轉向都由動作帶著走
 				const Act &c = AC[a.ac]; Quaternion Q[15]; float r0[4], r1[4], r2[4]; ms_(c.c, c.a, Q, r0); ms_(c.c, a.af, Q, r1); a.af += dt * 30 * a.ar; ms_(c.c, std::min(a.af, c.b), Q, r2); const float cy = std::cos(a.ay - r0[3]), sy = std::sin(a.ay - r0[3]), dx = (r2[1] - r1[1]) * a.ak, dz = (r2[2] - r1[2]) * a.ak; Vector3 d(dx * cy + dz * sy, 0, -dx * sy + dz * cy);
 				const bool va = a.ac >= A_VA && a.ac <= A_VC; a.p += d; if (!va) a.p = solid(a.p, .55f); a.p.x = std::min(std::max(a.p.x, X0 + 6), X0 + W - 6.0f); a.p.y = ground(a.p.x, a.p.z); if (dt > 1e-5f) a.v = d / dt; a.v.y = 0; a.yaw = a.ay + r2[3] - r0[3]; a.wk = std::min(1.0f, Vector2(a.v.x, a.v.z).length() / 6.0f);
@@ -184,7 +184,7 @@ public:
 			// ── 找目標：近的優先；同一隻不超過三人圍；護衛先救玩家；重砲找大隻或成群的
 			if ((a.chk -= dt) <= 0) {
 				a.chk = .22f + .1f * rf(); float bs = 1e9f; int id = -1; bool danger = false; Vector3 dd;
-				for (int k = 0; k < (int)B.size(); k++) { const Bug &b = B[k]; if (b.s == 9 || b.s == 5) continue; const Vector3 o = b.p - a.p; const float d2 = o.length_squared(); if (d2 > 62 * 62) continue; const float d = std::sqrt(d2); if (b.s == 4 && b.p.distance_squared_to(pl) < 900) continue;   // 破防的留給玩家處決
+				for (int k = 0; k < (int)B.size(); k++) { const Bug &b = B[k]; if (b.s == 9 || b.s == 5) continue; const Vector3 o = b.p - a.p; const float d2 = o.length_squared(); if (d2 > 115 * 115) continue; const float d = std::sqrt(d2); if (b.s == 4 && b.p.distance_squared_to(pl) < 900) continue;   // 破防的留給玩家處決
 					if (b.tg == i && (b.s == 1 || b.s == 2) && d < 11) { danger = true; dd = o; }
 					float sc = d + std::max(0, (int)crowd[k] - (b.k >= 3 ? 5 : 1)) * 7.0f - (b.tg == i ? 9 : 0) - (b.id == a.tg ? 5 : 0); if (a.duty == 2 && b.tg == -1) sc -= 16; if (a.role == 2) sc += b.k >= 3 ? -18 : d < 10 ? 12 : 0; if (a.role == 1) { sc += d * .6f; if (b.p.y - ground(b.p.x, b.p.z) > 6) sc += 15; } if (sc < bs) { bs = sc; id = b.id; } }
 				a.tg = id;
@@ -196,7 +196,7 @@ public:
 			Vector3 post; const float lat = ((a.sq * 5 % 7) - 3) * 12.5f, in = ((i % 5) - 2) * 3.4f;
 			if (a.duty == 2) { const float an = a.ph + a.sq; post = pl + Vector3(std::cos(an), 0, std::sin(an)) * (6.0f + (i % 5) * 1.6f); }
 			else if (a.duty == 1) post = cen + rt * ((a.sq & 1 ? 1.0f : -1.0f) * (34 + in)) - fw * 6.0f; else post = cen + rt * (lat + in) + fw * ((a.sq % 3) * 7.0f + std::sin(a.ph * 5) * 3);
-			Vector3 to = post - a.p; to.y = 0; const float pd = to.length(); Vector3 want; float face = a.yaw; const float leash = a.duty == 2 ? 20 : 42;
+			Vector3 to = post - a.p; to.y = 0; const float pd = to.length(); Vector3 want; float face = a.yaw; const float leash = a.duty == 2 ? 26 : 80;
 			if (pd > 2.5f) want = to / pd * (pd > leash ? 9.6f : pd > 14 ? 8.0f : 4.6f);
 			if (b) {
 				Vector3 o = b->p - a.p; const float d = o.length(), R_ = spec(b->k).rad; const float hi = b->p.y - gy; face = std::atan2(o.x, o.z); o.y = 0; const float od_ = o.length(); const Vector3 od = od_ > .01f ? o / od_ : Vector3(0, 0, 1), sd(-od.z, 0, od.x); const float str = std::sin(time * (.5f + a.ph * .07f) + a.ph * 9) > 0 ? 1.0f : -1.0f;
@@ -207,9 +207,9 @@ public:
 				} else if (a.s == 7) {   // 重砲：蹲下集氣 → 範圍爆破
 					want = Vector3(); if (a.t > .62f) { const Vector3 mz = a.p + Vector3(std::sin(face), 1.2f, std::cos(face)); E(14, i, b->id, mz, b->p); blast(b->p, 4.8f, 7.0f * skill, 15, 9); a.s = 0; a.t = 0; a.hv = rr(4.0f, 6.5f) / std::max(.4f, skill); ps(a, 0, .3f); }
 				} else {
-					const bool far_ = pd > leash;   // 離隊太遠先歸隊，邊走邊打
-					if (!far_) { if (a.role == 1) { if (d < 30 && hi < 6) want = od * (d > 9 ? 9.0f : 0) + sd * str * 2.5f; else if (d < 12) want = -od * 3 + sd * str * 4; } else { const float lo = a.role == 2 ? 18 : 11, up = a.role == 2 ? 40 : 30; if (d < lo) want = -od * 5 + sd * str * 3; else if (d < up) want = want * .25f + sd * str * 3; else if (d < 58) want = od * 7.5f; } }
-					if (a.role == 1 && a.cd <= 0 && d < R_ + 13 && hi < 7 && !far_) { a.s = 2; a.t = 0; a.hit = 0; ps(a, a.ph > 3.1f ? 5 : 2, .14f); E(15, a.id, i, a.p, od * 20); }
+					const bool far_ = pd > leash;   // 離隊太遠先歸隊；其餘一律主動壓上去接敵，不在原地等
+					if (!far_) { if (a.role == 1) { if (hi < 6) want = od * (d > 9 ? 9.4f : 2.5f) + sd * str * 2; else if (d < 12) want = -od * 3 + sd * str * 4; } else { const float lo = a.role == 2 ? 14 : 6, up = a.role == 2 ? 30 : 15; if (d < lo) want = -od * 4 + sd * str * 4; else if (d < up) want = od * 2.5f + sd * str * 4.5f; else want = od * 8.6f; } }
+					if (a.cd <= 0 && d < R_ + (a.role == 1 ? 13 : 5) && a.role != 2 && hi < 7 && !far_) { a.s = 2; a.t = 0; a.hit = 0; ps(a, a.ph > 3.1f ? 5 : 2, .14f); E(15, a.id, i, a.p, od * 20); }
 					else if (a.role == 2 && a.hv <= 0 && d > 7 && d < 52 && !far_) { a.s = 7; a.t = 0; ps(a, 8, .2f); }
 					else if (a.cd <= 0 && d < 56) {   // 點放：射手四發、其他人兩發
 						if (a.bn <= 0) a.bn = a.role == 0 ? 4 : 2; a.bn--; a.cd = a.bn > 0 ? .11f : rr(.55f, 1.25f) * (a.role == 0 ? 1 : 1.5f); ps(a, 1, .1f); a.s = 1; a.t = 0; const Vector3 mz = a.p + Vector3(std::sin(face) * .75f - std::cos(face) * .2f, 1.42f, std::cos(face) * .75f + std::sin(face) * .2f); E(10, i, b->id, mz, b->p);

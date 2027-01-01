@@ -9,6 +9,9 @@ var prev_pos: PackedVector3Array = []
 var stuck := 0
 var moving := 0
 var tick_t := 0.0
+var idle := 0      # 隊友發呆：一秒內幾乎沒移動，也不在近戰、重砲、演出、連段
+var idle_n := 0
+var close := 0     # 正在近戰或連段
 var hurt := 0.0
 var hp0 := 100.0
 var worst := 0.0
@@ -44,6 +47,10 @@ func _process(_d: float) -> bool:
 		for i in range(mini(P.size(), prev_pos.size())):
 			if P[i].y < -999.0 or prev_pos[i].y < -999.0:
 				continue
+			idle_n += 1
+			close += int(int((g.core.army_info(i) as PackedFloat32Array)[4]) in [2, 9])
+			if P[i].distance_to(prev_pos[i]) < 1.5 and int((g.core.army_info(i) as PackedFloat32Array)[4]) in [0, 1]:
+				idle += 1
 			if g.core.has_method("army_want") and not g.core.army_want(i):
 				continue
 			if not g.core.has_method("army_want") and Vector2(P[i].x - g.mission.front.x, P[i].z - g.mission.front.z).length() < 45.0:
@@ -57,7 +64,7 @@ func _process(_d: float) -> bool:
 		var sum := 0
 		for c in chains:
 			sum += c
-		print("BOT 難度%d %.0f 秒｜結果 %s 目標 %d/3 撤離 %.0f 支援 %d｜倒下 %d｜受傷 %.0f（一秒最多 %.0f）｜擊殺 %d（玩家 %.0f）｜連段 %d 次 平均 %.1f 最長 %d｜隊友 %d 陣亡 %d｜卡住 %.2f%%（%d）｜首領 %d 次（打斷 %d）｜模擬 %.2f ms" % [F.lv, g.rt, ["進行中", "成功", "失敗"][F.ended], F.obj.filter(func(o: Dictionary) -> bool: return o["done"] and int(o["kind"]) != 3).size(), F.exit_t, F.support.used, F.deaths, hurt, worst, g.score, g.mine, chains.size(), sum / maxf(1, chains.size()), g.duel.best, g.core.army_alive(), g.fallen, 100.0 * stuck / maxf(1, moving), moving, F.boss.beaten, F.boss.cuts, g.core_ms])
+		print("BOT 難度%d %.0f 秒｜結果 %s 目標 %d/3 撤離 %.0f 支援 %d｜倒下 %d｜受傷 %.0f（一秒最多 %.0f）｜擊殺 %d（玩家 %.0f）｜連段 %d 次 平均 %.1f 最長 %d｜隊友 %d 陣亡 %d｜卡住 %.2f%%（%d）｜發呆 %.1f%%｜近戰 %.1f%%｜蟲 %d｜首領 %d 次（打斷 %d）｜模擬 %.2f ms" % [F.lv, g.rt, ["進行中", "成功", "失敗"][F.ended], F.obj.filter(func(o: Dictionary) -> bool: return o["done"] and int(o["kind"]) != 3).size(), F.exit_t, F.support.used, F.deaths, hurt, worst, g.score, g.mine, chains.size(), sum / maxf(1, chains.size()), g.duel.best, g.core.army_alive(), g.fallen, 100.0 * stuck / maxf(1, moving), moving, 100.0 * idle / maxf(1, idle_n), 100.0 * close / maxf(1, idle_n), g.core.count(), F.boss.beaten, F.boss.cuts, g.core_ms])
 		print("BOT OK")
 		return true
 	return false

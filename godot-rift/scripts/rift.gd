@@ -52,7 +52,7 @@ var parry_id := -1
 var menu: Control
 var core_ms := 0.0
 var auto_play := false         # 測試：自動操作
-const CAPS := [40, 36, 22, 130, 110, 60, 1400]
+const CAPS := [44, 40, 24, 170, 140, 70, 1500]
 
 func _ready() -> void:
 	randomize()
@@ -504,6 +504,8 @@ func _events(e: PackedFloat32Array) -> void:
 			15:   # 噴射：閃避、起跳
 				for k in range(7):
 					fx.emit(p + Vector3(0, .7, 0) + FxCore.rdir() * .3, -q * .25 + FxCore.rdir() * 1.5, C_FLAME * 1.5, .24, .3, 2.0, 4)
+				if q.length() > 18.0 and p.distance_squared_to(pl.pos) < 1200.0 and randf() < .25:
+					vox.say("charge")
 				sfx3("rift_dash", p, -11.0, .12)
 			12:
 				fb(p, q * 4.0, 2.0, .5, 0, 0.0, 1.2)

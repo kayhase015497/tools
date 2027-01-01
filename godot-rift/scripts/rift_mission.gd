@@ -905,7 +905,7 @@ func _limit(dt: float) -> void:
 			enter(BURN)
 
 # ───────────── 升空決戰：一連串亂數 QTE，雙劍斬開母蟲 ─────────────
-var beats := ["tap", "tap", "chain", "tap", "chain", "tap", "mash"]
+var beats := ["tap", "tap", "chain", "tap", "chain", "tap", "hold"]
 var hitk := 0.0
 func _final_begin() -> void:
 	g.core.clear()
@@ -990,7 +990,7 @@ func _final(dt: float) -> void:
 			return
 		a1.pose("fly" if qn % 2 else "fly_punch", .25)
 		var k: String = beats[qn]
-		q.start(k, {"tap": .95, "chain": .85, "mash": 3.6}[k], 4 if k == "chain" else 1, "finish" if k == "mash" else "")
+		q.start(k, {"tap": .95, "chain": .85, "hold": 1.1}[k], 3 if k == "chain" else 1, "finish" if k == "hold" else "")
 
 func _climax() -> void:
 	g.sfx("explosion_big", 8.0, .5)
