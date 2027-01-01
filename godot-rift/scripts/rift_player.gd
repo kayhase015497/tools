@@ -36,6 +36,11 @@ var rec := 0.0                         # 後座
 var melee_t := 9.0
 var melee_i := 0
 var melee_hit := true
+var slide := false             # 陡坡滑行
+var slide_t := 0.0
+var slide_d := 0.0
+var slide_k := 0.0
+var legs: RiftSam              # 第一人稱看得到的下半身
 var burn := 0.0                        # 焚燒量表 0～1（重擊用）
 var over := 0.0                        # 限制解除
 var shake := 0.0
@@ -111,6 +116,15 @@ func setup(game) -> void:
 		swords.append(sw)
 	grip_r = put.call(arm_r, "hand_grip", Vector3.ZERO, true)
 	grip_r.visible = false
+	legs = RiftSam.make(g.world, 0)
+	legs.spring = false
+	legs.visible = false
+	for q in ["torso", "head", "l_thigh"]:   # 只留伸直的那條腿
+		(legs.j[q] as Node3D).visible = false
+	for c in (legs.j["hip"] as Node3D).get_children():   # 腰部的開口也藏起來
+		if c is MeshInstance3D:
+			(c as MeshInstance3D).visible = false
+	g.add_child(legs)
 	lamp = OmniLight3D.new()
 	lamp.omni_range = 9
 	lamp.light_energy = 0
@@ -299,7 +313,33 @@ func step(dt: float) -> void:
 	if charge > .2:
 		sp *= .82
 	var a := (7.0 if not run else 4.5) if ground else 2.5
+	# 陡坡（R44）：往下自動盜壘式滑行；往上走得慢，按跳就噴射上去
+	var nn: Vector3 = g.core.normal(pos.x, pos.z)
+	var gr := Vector2(nn.x, nn.z).length() / nn.y
+	var dn := Vector3(nn.x, 0, nn.z).normalized() if gr > .05 else Vector3.ZERO
+	var upw := -w.dot(dn)
+	if not slide and ground and slam == 0 and dash_t <= 0.0 and lunge < 0 and gr > .80 and ((upw < -.2 and vel.dot(dn) > 2.0) or (gr > 1.15 and upw < .2)):
+		slide = true
+		slide_t = 0.0
+		vel = dn * maxf(6.0, vel.dot(dn))
+		g.sfx("rift_land", -6.0)
+	if slide:
+		slide_t += dt
+		if (gr < .42 and slide_t > .35) or not ground and air_t > .25 or dash_t > 0.0 or slam > 0 or lunge >= 0 or (Vector2(vel.x, vel.z).length() < 2.5 and slide_t > .5) or upw > .6 and slide_t > .5:
+			slide = false
+	if upw > .1 and ground:
+		sp *= 1.0 - clampf(gr * .5, 0.0, .5) * upw
 	var h := Vector3(vel.x, 0, vel.z).lerp(w * sp, minf(1.0, dt * a))
+	if slide:
+		h = Vector3(vel.x, 0, vel.z) + (dn * 14.0 * minf(1.3, gr) + Vector3(-dn.z, 0, dn.x) * w.dot(Vector3(-dn.z, 0, dn.x)) * 9.0) * dt
+		h = (h * exp(-dt * .4)).limit_length(19.0)
+		slide_d -= dt
+		if slide_d <= 0.0 and ground:
+			slide_d = .04
+			var q0 := pos + h.normalized() * 1.1
+			q0.y = g.core.ground(q0.x, q0.z)
+			for i in range(2):
+				g.slide_dust(q0, h + Vector3(0, (q0.y - pos.y) / 1.1 * h.length(), 0), .88)
 	vel.x = h.x
 	vel.z = h.z
 	vel.y -= 30.0 * dt
@@ -315,6 +355,16 @@ func step(dt: float) -> void:
 	elif key("jump"):
 		if ground:
 			vel.y = 9.0
+			if slide:
+				vel.y = 11.0
+				slide = false
+			elif gr > .6 and upw > .3:   # 面向陡坡起跳：推進器全開，直接飛上去
+				vel.y = 21.0
+				fuel = maxf(.15, fuel - .25)
+				shake = maxf(shake, .4)
+				g.sfx("rift_dash")
+				for i in range(26):
+					g.fx.emit(pos + FxCore.rdir() * .4, Vector3(0, -10, 0) + FxCore.rdir() * 4.0, g.C_FLAME * 1.7, .35, .45, 2.0, 4)
 			ground = false
 			air_t = 0.0
 			g.sfx("rift_jump")
@@ -379,7 +429,7 @@ func step(dt: float) -> void:
 		ground = false
 		g.sfx("rift_dash")
 	var hs := Vector2(vel.x, vel.z).length()
-	if ground and hs > 1.0:
+	if ground and hs > 1.0 and not slide:
 		bob += dt * minf(hs, 16.0) * .75
 		var f0 := gait_f
 		gait_f = fposmod(gait_f + dt * minf(hs, 26.0) / float(g.core.loco(clampf(hs, .6, 12.0), 0.0)[61]), 1.0)
@@ -548,7 +598,10 @@ func _view(dt: float, run: bool, hs: float) -> void:
 	var t: float = g.time
 	var k: float = shake * shake * float(g.opt.get("pov_shake", 1.0))
 	var b := Vector3(sin(bob) * .022, -absf(cos(bob)) * .035, 0) * clampf(hs / 16.0, 0.0, 1.0) * (1.0 if ground else 0.0) * (.25 if run else 1.0) * float(g.opt.get("pov_head", 1.0))
-	cam.position = pos + Vector3(0, EYE + dip, 0) + b + Vector3(sin(t * 61.0), sin(t * 73.0 + 1.0), sin(t * 57.0 + 2.0)) * k * .07
+	slide_k = move_toward(slide_k, 1.0 if slide else 0.0, dt * (5.5 if slide else 4.0))
+	var sk := smoothstep(0.0, 1.0, slide_k)
+	_legs(dt)
+	cam.position = pos + Vector3(0, EYE + dip - .80 * sk, 0) + b + Vector3(sin(t * 61.0), sin(t * 73.0 + 1.0), sin(t * 57.0 + 2.0)) * k * .07
 	cam.rotation = Vector3(pitch + sin(t * 47.0) * k * .03 + rec * .004 + kick_p.x * .30, yaw + sin(t * 53.0) * k * .03, -clampf(vel.dot(cam.global_transform.basis.x), -40, 40) * .0024 + sin(t * 41.0) * k * .03)
 	fov_k = lerpf(fov_k, (7.0 if run and hs > 8 else 0.0) + (24.0 if dash_t > 0 or slam == 2 or lunge >= 0 else 0.0) + (4.0 if over > 0 else 0.0) - minf(charge, 1.4) * 3.0, minf(1.0, dt * 8.0))
 	cam.fov = 80.0 + fov_k * float(g.opt.get("pov_fov", 1.0))
@@ -596,6 +649,23 @@ func _view(dt: float, run: bool, hs: float) -> void:
 		var f2 := (arm_l if randf() < .5 else arm_r).global_transform * Vector3(randf_range(-.05, .05), .05, randf_range(-.3, .1))
 		g.fx.emit(f2, Vector3(0, 1.2, 0) + vel, g.C_FLAME * .9, .07, .35, 1.0, 4)
 	mat.set_shader_parameter("glow_k", 3.2 + ck * 5.0 + rec * 2.0)
+
+func _legs(dt: float) -> void:   # 滑行時低頭看得到自己的腿：一腳伸直、一腳收起，貼著坡面
+	legs.visible = slide_k > .05 and not g.duel.on and cam.current
+	if not legs.visible:
+		return
+	if legs.mv.is_empty() and legs.to != RiftSam.full("steal"):
+		legs.pose("steal", .01)
+	legs.step(dt)
+	var v := Vector3(vel.x, 0, vel.z)
+	var f := v.normalized() if v.length() > .5 else fwd()
+	var n: Vector3 = g.core.normal(pos.x, pos.z)
+	var x := Vector3.UP.cross(f).normalized()
+	var b := Basis(x, Vector3.UP, f)
+	var c := Vector3.UP.cross(n)
+	if c.length() > .001:
+		b = Basis(c.normalized(), asin(minf(1.0, c.length()))) * b
+	legs.global_transform = Transform3D(b, pos + b.z * .30 + b.y * .22 + b.x * .10 - Vector3(0, (1.0 - smoothstep(0.0, 1.0, slide_k)) * .6, 0))
 
 func _swing_arm(s: float, hs: float) -> Transform3D:   # 跑步擺臂：肩、肘、腕角度取自步態，換算到鏡頭座標（s＝1 右手）
 	var v := clampf(hs, 0.0, 22.0)

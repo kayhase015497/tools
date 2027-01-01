@@ -523,9 +523,32 @@ func _events(e: PackedFloat32Array) -> void:
 				for k in range(8):
 					fx.emit(p, q * 8.0 + FxCore.rdir() * 7.0, C_FLAME * 1.8, .07, .4, 2.0, 3)
 				sfx3("rift_punch", p, -5.0, .08)
+			22:   # 隊友陡坡滑行：揚塵
+				if p.distance_squared_to(pl.pos) < 8100.0:
+					slide_dust(p, q)
+			23:   # 隊友噴射上坡：背後與腳底的火焰
+				fx.emit(p + Vector3(0, 1.0, 0), -q * .4 + Vector3(0, -7, 0) + FxCore.rdir(), C_FLAME * 1.7, .36, .30, 2.0, 4)
+				if p.distance_squared_to(pl.pos) < 3600.0:
+					for k in [-.12, .12]:
+						fx.beam(p + Vector3(k, .1, 0), p + Vector3(k, -1.0, 0) - q * .03, C_FLAME * 1.3, .08, .06)
+					if randf() < .3:
+						fx.puff(Vector3(p.x, core.ground(p.x, p.z) + .2, p.z), FxCore.rdir() * Vector3(4, 1, 4), world.dust_c, .6, .9, 2.0, 2.0)
 			13:
 				fx.emit(p, Vector3.UP * 3.0, Color(.14, .06, .05), 3.0, 1.4, 1.5, 0, 4.0)
 				sfx3("rift_land", p, 0.0, .1)
+
+# 陡坡滑行的揚塵（隊友與主角共用）：身後的大團沙塵、兩側噴濺的砂石
+func slide_dust(p: Vector3, v: Vector3, keep := .25) -> void:   # keep：沙塵跟著跑的程度（第一人稱要高，不然一噴就被甩在身後看不到）
+	var k := clampf(v.length() / 12.0, .35, 1.3)
+	var sd := Vector3(-v.z, 0, v.x).normalized()
+	var c: Color = world.dust_c
+	var rise_ := 1.0 if keep < .5 else .45
+	fx.puff(p + Vector3(0, .25, 0) - v * .04 + FxCore.rdir() * .3, -v * .10 + Vector3(0, randf_range(.8, 2.0), 0) + FxCore.rdir() * .8, c, randf_range(.45, .8) * k, randf_range(1.1, 2.0), 1.6, 2.4)
+	for s in [-1.0, 1.0]:
+		fx.puff(p + sd * s * .35 + Vector3(0, .1, 0), sd * s * randf_range(1.5, 4.0) * k + v * keep + Vector3(0, randf_range(1.0, 2.6) * rise_, 0), c, randf_range(.18, .38) * k, randf_range(.5, .9), 2.0, 1.8)
+		for i in range(3):   # 砂石
+			fx.puff(p + sd * s * .3, sd * s * randf_range(2, 6) + v * maxf(.6, keep) + Vector3(0, randf_range(1.0, 3.2), 0), c * .55, randf_range(.025, .05), randf_range(.35, .7), .3, 0.0)
+	sfx3("step", p, -8.0, .10)
 
 # 擊殺的血霧、碎塊、音效分幾幀做：軌道砲一次炸死六十隻時，全擠在同一幀會卡 15 毫秒以上（平原實機 1% 低點的主因）
 const GORE_TICK := 7
