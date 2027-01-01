@@ -15,7 +15,15 @@ const ACTS := [   # 順序＝rift.hpp 的 A_*：[動作, 起幀, 迄幀, 淡入�
 	["ways/CutReturn", 44, 88, .12, .20, 0.0],        # 折返（往左轉）
 	["move/StandingRush", 10, 50, .10, .15, 0.0],     # 起跑
 	["balance/KneeObserve", 28, 140, .20, .30, 0.0],  # 單膝蹲下觀察
-	["jump/DownHigh", 56, 84, .06, .22, 1.58]]        # 噴射跳落地續跑
+	["jump/DownHigh", 56, 84, .06, .22, 1.58],        # 噴射跳落地續跑
+	["ways/CutLeft", 50, 84, .12, .22, 0.0],          # 慣性（R49）：踩外側腳、身體內傾，90 度切出去
+	["bends/ArcRight14", 46, 80, .12, .22, 0.0],
+	["ways/ReverseFast", 40, 92, .12, .22, 0.0],      # 180 度折返的第二種（節奏較長）
+	["bends/LeaveRight14", 50, 92, .12, .22, 0.0],
+	["regain/CatchFromRush14", 76, 112, .12, .35, 0.0],   # 急停、撐住重心
+	["ways/BrakeWalkPass", 52, 100, .12, .35, 0.0],   # 急停、碎步收住
+	["ways/HoldDashPass", 54, 108, .12, .20, 0.0],    # 煞住又衝出去
+	["ways/WaitBurstPass", 74, 104, .14, .20, 0.0]]   # 起步爆發
 static var H := {}
 static var raw := PackedByteArray()
 static var names: PackedStringArray = []

@@ -107,7 +107,7 @@ func _field(W: float, H: float, u: float, C: Color, t: float) -> void:   # 目�
 			else:
 				_tx(f1, Vector2(W * .5 + 420 * u, y + 8 * u), "%d s" % ceili(S.cd[k]), 19 * u, Color(1, 1, 1, .5))
 		else:
-			var x := W - 366 * u + n * 78 * u
+			var x := W - 512 * u + n * 77 * u
 			var q := 1.0 - float(S.cd[k]) / float(RiftSupport.L[k][1])
 			_bar(Vector2(x, H - 72 * u), 66 * u, 6 * u, q, c if rdy else Color(c, .45))
 			_tx(fn, Vector2(x, H - 46 * u), T("s_" + k), 13 * u, Color(1, 1, 1, .85 if rdy else .4))
@@ -160,8 +160,11 @@ func objective(k: String) -> void:
 	ob_t = g.time
 
 var counter_t := 0.0
+var part_s := ""
+var part_t := 0.0
 func _process(_dt: float) -> void:
 	counter_t = maxf(0.0, counter_t - _dt)
+	part_t = maxf(0.0, part_t - _dt)
 	queue_redraw()
 
 func _tx(f: Font, p: Vector2, s: String, sz: float, c: Color, al := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
@@ -204,7 +207,7 @@ func _draw() -> void:
 		_bar(o + Vector2(0, 40 * u), 330 * u, 9 * u, P.burn, Color(1, .62, .22) if P.burn >= 1.0 and fmod(t, .5) < .3 else WARM)
 		# 右下：手砲集氣
 		var r := Vector2(W - 366 * u, H - 118 * u)
-		_tx(f1, r + Vector2(0, -10 * u), "TWIN BLADES" if over else "ARM CANNON", 17 * u, Color(C, .9), HORIZONTAL_ALIGNMENT_RIGHT, 320 * u)
+		_tx(f1, r + Vector2(0, -10 * u), "TWIN BLADES" if over else "%d  %s" % [P.mode + 1, T("mode%d" % P.mode)], 17 * u, Color(C, .9), HORIZONTAL_ALIGNMENT_RIGHT, 320 * u)
 		_bar(r, 310 * u, 15 * u, 1.0 if over else P.charge / 1.35, Color(1, 1, 1) if P.charge >= 1.35 and fmod(t, .16) < .08 else C)
 		# 右上：部隊
 		var n: int = g.core.army_alive()
@@ -233,6 +236,8 @@ func _draw() -> void:
 					_tx(fn, Vector2(W * .5 - 260 * u, 60 * u), T("bn4"), 18 * u, Color(1, 1, 1, .9))
 					for k in range(3):
 						draw_rect(Rect2(W * .5 + (196 + k * 24) * u, 48 * u, 16 * u, 9 * u), Color(1, .3, .2, .95), k >= (g.mission as RiftField).boss.ph)
+		if part_t > 0.0:   # 部位破壞
+			_tx(fn, Vector2(W * .5 - 300 * u, H * .36), part_s, (26 + 10 * clampf((part_t - 1.4) * 5, 0, 1)) * u, Color(1, .82, .4, clampf(part_t * 2.0, 0, 1)), HORIZONTAL_ALIGNMENT_CENTER, 600 * u)
 		_compass(W, u, P, C)
 		_lock(P, u, C, t)
 		if g.mission is RiftField:

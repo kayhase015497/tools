@@ -39,6 +39,10 @@ static var M := {
 	"double_stomp": {"w": .18, "end": .86, "k": [[.16, "tuck"], [.34, "stomp"], [.48, "stomp"], [.66, "duck"], [.86, "guard"]], "root": [[.16, -.4, 0, 1.9], [.34, .75, 0, .55], [.48, .75, 0, .35], [.66, .1, 0, 0], [.86, 0, 0, 0]], "hit": [[.35, "r_shin", 1.5, -1]], "jet": [["back", .0, .16], ["l_wing", .18, .36], ["r_wing", .18, .36]]},
 	"slide_kick": {"w": .14, "end": .78, "k": [[.13, "duck"], [.26, "slide"], [.46, "slide"], [.78, "guard"]], "root": [[.14, -2.6, 0, 0], [.28, .15, 0, 0], [.46, .7, 0, 0], [.78, .2, 0, 0]], "hit": [[.30, "r_shin", 1.2, 1]], "jet": [["back", .10, .40], ["l_wing", .12, .34], ["r_wing", .12, .34]]},
 	"body_slam": {"w": .14, "end": .96, "k": [[.13, "grab"], [.22, "grab"], [.40, "slam_up"], [.56, "slam"], [.72, "slam"], [.96, "guard"]], "root": [[.14, .4, 0, 0], [.22, .6, 0, 0], [.40, .5, 0, .6], [.56, .7, 0, 0], [.72, .7, 0, 0], [.96, 0, 0, 0]], "carry": [.20, .55], "hit": [[.20, "l_farm", .5, 1], [.55, "r_farm", 1.7, -1]], "jet": [["back", .20, .42], ["l_wing", .40, .58], ["r_wing", .40, .58]]},
+	# 真蟄蟲處決用的段落（R48）
+	"f_mount": {"stay": true, "w": .14, "end": 1.02, "k": [[.12, "duck"], [.30, "mount"], [.48, "mount"], [.64, "rip"], [.80, "rip"], [1.02, "guard"]], "root": [[.12, .1, 0, 0], [.30, 1.9, 0, 2.9], [.64, 2.0, 0, 2.7], [.80, 1.6, 0, 2.9], [1.02, .2, 0, 0]], "hit": [[.31, "l_shin", .6, 0], [.60, "r_farm", 1.2, 0]], "jet": [["back", .10, .32], ["l_shin", .10, .3], ["r_shin", .10, .3]]},
+	"f_horn": {"w": .14, "end": .92, "k": [[.13, "grab"], [.26, "grab"], [.42, "knee"], [.54, "grab"], [.70, "twist"], [.80, "twist"], [.92, "guard"]], "root": [[.14, .4, 0, 0], [.26, .7, 0, .35], [.42, .9, 0, .5], [.70, .7, 0, .1], [.92, .3, 0, 0]], "hit": [[.42, "r_shin", .8, 0], [.68, "r_farm", 1.2, 0]], "jet": [["back", .1, .3], ["r_shin", .28, .44], ["r_farm", .54, .72]]},
+	"f_core": {"w": .16, "end": 1.25, "k": [[.15, "r_wind"], [.28, "gouge"], [.74, "gouge"], [.90, "r_wind"], [1.05, "r_wind"], [1.25, "guard"]], "root": [[.15, -.6, 0, 0], [.28, .9, 0, 0], [.74, 1.0, 0, 0], [.90, -.3, 0, .05], [1.25, 0, 0, 0]], "hit": [[.30, "r_farm", 1.2, 0], [.84, "r_farm", 2.3, 3]], "jet": [["r_farm", .13, .32], ["back", .14, .30], ["back", .74, .88]]},
 	# 單手撐地落地（R43，使用者的圖）：隊友空降、跳落時用，不進連段
 	"x_hero": {"end": 1.10, "k": [[.03, "hero_in"], [.13, "hero"], [.50, "hero"], [.78, "hero_rise"], [1.10, "guard"]], "root": [[.0, 0, 0, 0], [1.10, .25, 0, 0]], "r0": 0.0, "hit": [[.13, "r_farm", 1.0, 0]], "jet": [["back", 0, .12]]},
 	# 處決（按住蓄力的終結招）
@@ -101,5 +105,21 @@ static func pick(n: int, avoid: Array) -> Array:   # 每場隨機抽，不重複
 		w[k] = randf() * (1.0 if (M[k] as Dictionary).has("clip") else .45) - (1.0 if avoid.has(k) else 0.0)
 	a.sort_custom(func(x: String, y: String) -> bool: return w[x] > w[y])
 	return a.slice(0, n)
-static func finisher() -> String:
-	return ["f_hundred", "f_meteor", "f_cyclone"][randi() % 3]
+## 處決（R48）：按住蓄力後自動打完一整串。[招式…]；RIP＝這一招打完扯掉什麼（bug.gdshader 的斷肢級別）
+const FINISH := [["f_hundred"], ["f_meteor"], ["f_cyclone"],
+	["f_mount", "k_smash"],                 # 跳上背、撕下翅膀、雙拳砸落
+	["f_horn", "hammer_drop"],              # 抓角、頂膝、折斷、砸頭
+	["k_low", "axe_fall"],                  # 掃斷腳、踩碎頭
+	["k_bassai", "f_core"],                 # 前踢破防、掏出核心
+	["clinch_knee", "body_slam"],           # 抱頭頂膝、過肩摔
+	["rising_upper", "k_flash", "f_meteor"],   # 升空連擊、天火墜擊
+	["k_mawashi", "k_crescent", "k_butterfly2"],   # 三連旋踢
+	["k_yoko", "point_blank"]]              # 側踢拉開、貼身手砲
+const RIP := {"f_mount": 4, "f_horn": 5, "k_low": 1}
+static var _last := -1
+static func finisher() -> Array:
+	var i := randi() % FINISH.size()
+	if i == _last:
+		i = (i + 1) % FINISH.size()
+	_last = i
+	return FINISH[i]

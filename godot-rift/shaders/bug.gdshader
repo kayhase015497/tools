@@ -26,7 +26,7 @@ void vertex() {
 }
 void fragment() {
 	float kd = floor(v_i.y + 0.001); int k = int(kd + 0.5) * 8, id = int(v_a.x + 0.5); float sh = v_a.y * 1.275, gl = v_a.z, part = v_a.w, sd = floor(v_i.x) * 0.618, d = length(VERTEX); vec3 c = pal[k + id];
-	float cut = floor(fract(v_i.y + 0.001) * 10.0 + 0.5); if (cut > 0.5 && ((part > 2.5 && part < 3.5 && (cut > 1.5 ? v_o.x > 0.0 : v_o.x < 0.0) && v_o.z > -0.05) || (cut > 2.5 && part > 4.5))) discard;   // 斷肢
+	float cut = floor(fract(v_i.y + 0.001) * 10.0 + 0.5); if (cut > 0.5 && ((cut < 3.5 && part > 2.5 && part < 3.5 && (cut > 1.5 ? v_o.x > 0.0 : v_o.x < 0.0) && v_o.z > -0.05) || (cut > 2.5 && cut < 3.5 && part > 4.5) || (cut > 3.5 && part > 0.5 && part < 2.5) || (cut > 4.5 && v_o.z > 0.34 && v_o.y > 0.07))) discard;   // 斷肢：1 左足 2 右足 3 再加水晶 4 翅膀 5 翅膀＋頭角
 	vec3 N = FRONT_FACING ? NORMAL : -NORMAL, on = normalize(v_on); float ndv = clamp(dot(N, VIEW), 0.0, 1.0), fr = pow(1.0 - ndv, 3.0), dead = step(8.5, v_i.w), st = dead > 0.5 ? 9.0 : v_i.w, atk = step(0.5, st) * step(st, 1.5), stag = step(3.5, st) * step(st, 4.5);
 	float ember = ember_k * (0.75 + 0.25 * sin(TIME * 1.7 + sd * 40.0)) * (1.0 + atk * 2.2);
 	if (part > 0.5 && part < 1.5) {   // 膜翅：翅脈＋半透

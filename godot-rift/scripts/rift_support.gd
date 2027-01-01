@@ -6,6 +6,8 @@ const L := {   # 名稱: [口令, 冷卻秒數, 顏色]
 	"supply": ["WSAD", 60.0, Color(.3, 1, .75)],
 	"squad": ["WWDA", 75.0, Color(.6, .8, 1)],
 	"turret": ["SADS", 70.0, Color(1, .8, .35)],
+	"napalm": ["DADW", 55.0, Color(1, .35, .12)],
+	"heavy": ["SWDA", 95.0, Color(.85, .9, 1)],
 }
 var g: RiftGame
 var open := false
@@ -69,6 +71,12 @@ func call_(n: String) -> void:
 			for i in range(8):
 				var q: Vector3 = g.pl.pos + Vector3(randf_range(-11, 11), 0, randf_range(-11, 11))
 				g.core.army_add(Vector3(q.x, g.core.ground(q.x, q.z) + 130.0 + i * 9.0, q.z), q.x, true)
+		"heavy":   # 重裝小隊：三台重裝甲空降到身邊
+			for i in range(3):
+				var q: Vector3 = g.pl.pos + g.pl.fwd() * 8.0 + Vector3((i - 1) * 4.0, 0, 0)
+				g.core.army_skin(g.core.army_add(Vector3(q.x, g.core.ground(q.x, q.z) + 110.0 + i * 8.0, q.z), q.x, true), 1)
+		"napalm":   # 燃燒彈帶：從面前往外鋪一條火線，地面續燒六秒
+			jobs.append([n, g.pl.pos + g.pl.fwd() * 10.0, 0.0, null, g.pl.fwd()])
 		_:
 			jobs.append([n, p, 0.0, null])
 
@@ -102,6 +110,28 @@ func step(dt: float, rdt: float) -> void:
 						if q.distance_to(g.pl.pos) < 9.0:
 							g.pl.blast_hurt(22.0, q)
 				kill = b > 4.4
+			"napalm":
+				var f: Vector3 = j[4]
+				for k in range(9):
+					var at := 1.2 + k * .10
+					var q := p + f * k * 6.0
+					q.y = g.core.ground(q.x, q.z)
+					if a < at and b >= at:
+						g.fx.beam(q + Vector3(0, 90, 0) - f * 20.0, q, Color(4, 1.6, .5), .5, .16)
+						g.boom(q + Vector3(0, 1, 0), 7.0, 0.0)
+						g.mine += g.core.blast(q, 7.5, 22.0, 18.0, 24.0)
+						g.mission.hurt_nest(q, 7.0, 30.0)
+						g.deb.mark(q, 4.5, false)
+					elif b > at and b < at + 6.0:
+						if randf() < dt * 26.0:
+							var o := q + Vector3(randf_range(-4, 4), .2, randf_range(-4, 4))
+							o.y = g.core.ground(o.x, o.z) + .2
+							g.fx.emit(o, Vector3(randf_range(-.6, .6), randf_range(2, 5), randf_range(-.6, .6)), g.C_FLAME * 1.3, randf_range(.6, 1.5), randf_range(.5, .9), .6, 4)
+						if int(a * 2.0) != int(b * 2.0):
+							g.mine += g.core.blast(q, 5.5, 2.2, 3.0, 1.0)
+							if q.distance_to(g.pl.pos) < 4.0 and not g.duel.on:
+								g.pl.blast_hurt(4.0, q)
+				kill = b > 8.4
 			"supply", "turret":
 				if a < 1.7 and b >= 1.7:
 					g.boom(p, 4.0, -2.0)
