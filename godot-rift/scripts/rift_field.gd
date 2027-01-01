@@ -121,6 +121,7 @@ func _done(o: Dictionary) -> void:
 	o["done"] = true
 	o["k"] = 1.0
 	g.sfx("rift_qte_best", 3.0)
+	g.vox.say("nest" if int(o["kind"]) == NEST else "done")
 	g.pl.hp = 100.0
 	g.pl.armor = minf(100.0, g.pl.armor + 50.0)
 	var n := 0
@@ -167,6 +168,7 @@ func _director(dt: float) -> void:
 		q.y = g.core.ground(q.x, q.z)
 		breach.append([q, 16 + lv * 7, 0.0])
 		g.hud.warn("breach")
+		g.vox.say("breach")
 		g.sfx("rift_screech", 3.0, .6)
 		g.boom(q, 7.0, 2.0)
 	for i in range(breach.size() - 1, -1, -1):
@@ -195,6 +197,12 @@ func step(dt: float, rdt: float) -> void:
 	_far_war(dt)
 	_director(dt)
 	_spawn(dt)
+	if t > 1.5 and t < 2.0:
+		g.vox.say("start")
+	elif t > 9.0 and g.core.near_ids(g.pl.pos, 24.0, 9).size() > 7:
+		g.vox.say("contact")
+	if g.pl.hp < 32.0:
+		g.vox.say("low")
 	drop_t -= dt
 	if drop_t <= 0.0 and g.core.army_alive() < int(C["army"]):
 		drop_t = 1.6
@@ -230,6 +238,7 @@ func _objectives(dt: float) -> void:
 			BEACON:
 				if d < 15.0:
 					o["k"] = minf(1.0, float(o["k"]) + dt / float(C["hold"]))
+					g.vox.say("hold")
 					mood = 1 if float(o["k"]) < .95 else mood
 					mood_t = maxf(mood_t, 2.0)
 					if float(o["k"]) >= 1.0:
@@ -253,6 +262,7 @@ func _objectives(dt: float) -> void:
 				if exit_t < -.5 and d < 14.0:
 					exit_t = 60.0 + 10.0 * lv
 					g.hud.warn("exit")
+					g.vox.say("exit")
 					g.sfx("rift_radio", 2.0)
 				elif exit_t <= 0.0 and exit_t > -.5 and d < 11.0:
 					_finish(1)
@@ -264,6 +274,7 @@ func _objectives(dt: float) -> void:
 			ship = g.world.make_ship()
 			g.add_child(ship)
 			g.sfx("rift_limit", -2.0)
+			g.vox.say("ship")
 		if exit_t <= 0.0:
 			exit_t = 0.0
 	if ship != null:
@@ -277,6 +288,8 @@ func _objectives(dt: float) -> void:
 
 func _finish(k: int) -> void:
 	ended = k
+	if k == 1:
+		g.vox.say("win")
 	end_t = 0.0
 	done = true
 	g.god = true
@@ -287,6 +300,7 @@ func _finish(k: int) -> void:
 func on_down() -> void:   # 倒下：扣一次空降次數，在附近重新降落
 	deaths += 1
 	lives -= 1
+	g.vox.say("down")
 	g.hud.dead = true
 	if lives < 0:
 		_finish(2)

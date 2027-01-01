@@ -83,13 +83,13 @@ func _field(W: float, H: float, u: float, C: Color, t: float) -> void:   # 目�
 	var n := 0
 	for k in RiftSupport.L:
 		var c: Color = RiftSupport.L[k][2]
-		var ready: bool = float(S.cd[k]) <= 0.0
+		var rdy: bool = float(S.cd[k]) <= 0.0
 		if S.open:
 			var y := H * .36 + n * 62 * u
 			draw_rect(Rect2(W * .5 + 110 * u, y - 24 * u, 430 * u, 52 * u), Color(.02, .03, .04, .72))
-			draw_rect(Rect2(W * .5 + 110 * u, y - 24 * u, 5 * u, 52 * u), Color(c, 1.0 if ready else .3))
-			_tx(fn, Vector2(W * .5 + 130 * u, y + 8 * u), T("s_" + k), 21 * u, Color(1, 1, 1, 1.0 if ready else .4))
-			if ready:
+			draw_rect(Rect2(W * .5 + 110 * u, y - 24 * u, 5 * u, 52 * u), Color(c, 1.0 if rdy else .3))
+			_tx(fn, Vector2(W * .5 + 130 * u, y + 8 * u), T("s_" + k), 21 * u, Color(1, 1, 1, 1.0 if rdy else .4))
+			if rdy:
 				var code := str(RiftSupport.L[k][0])
 				var ok := code.begins_with(S.buf)
 				for q in range(4):
@@ -99,8 +99,8 @@ func _field(W: float, H: float, u: float, C: Color, t: float) -> void:   # 目�
 		else:
 			var x := W - 366 * u + n * 78 * u
 			var q := 1.0 - float(S.cd[k]) / float(RiftSupport.L[k][1])
-			_bar(Vector2(x, H - 72 * u), 66 * u, 6 * u, q, c if ready else Color(c, .45))
-			_tx(fn, Vector2(x, H - 46 * u), T("s_" + k), 13 * u, Color(1, 1, 1, .85 if ready else .4))
+			_bar(Vector2(x, H - 72 * u), 66 * u, 6 * u, q, c if rdy else Color(c, .45))
+			_tx(fn, Vector2(x, H - 46 * u), T("s_" + k), 13 * u, Color(1, 1, 1, .85 if rdy else .4))
 		n += 1
 	if not S.open:
 		_keys(Vector2(W - 210 * u, H - 24 * u), T("h_code"), 14 * u, .7, C)
@@ -125,6 +125,11 @@ func _chain(W: float, H: float, u: float) -> void:   # 連段數：越打越大�
 	var z := (70.0 + minf(d.chain, 30) * 1.6 + 46.0 * k) * u
 	_tx(f1, Vector2(W * .70, H * .30), "%d" % d.chain, z, Color(c, .95))
 	_tx(fn, Vector2(W * .70, H * .30 + 38 * u), T("chain"), 24 * u, Color(1, 1, 1, .85))
+func say_raw(s: String, who: String, d: float) -> void:
+	sub_s = s
+	sub_w = who
+	sub_t = g.rt
+	sub_d = d
 func objective_raw(s: String) -> void:
 	ob_s = s
 	ob_t = g.time

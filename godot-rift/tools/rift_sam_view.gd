@@ -28,12 +28,12 @@ func _initialize() -> void:
 	for i in range(n):
 		var s := RiftSam.make(w)
 		r.add_child(s)
-		s.position = Vector3((i % 6 - 2.5) * 1.7, -(i / 6) * 2.7, 0)
+		s.position = Vector3((i % 6 - 2.5) * 1.7, -int(i / 6.0) * 2.7, 0)
 		s.rotation.y = .75
 		s.pose(A[i + 1], 0.0)
 	var c := Camera3D.new()
 	c.projection = Camera3D.PROJECTION_ORTHOGONAL
-	var rows := (n + 5) / 6
+	var rows := int((n + 5) / 6.0)
 	c.size = rows * 2.7
 	r.add_child(c)
 	c.position = Vector3(0, 1.1 - (rows - 1) * 1.35, 10)

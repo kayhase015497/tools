@@ -1,44 +1,52 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
-// 蟲群（Build 100）：沒有貼圖。每頂點 CUSTOM0＝(色票, 明暗, 發光, 部位)、CUSTOM1.x＝擺動量；INSTANCE_CUSTOM＝(相位, 品種, 閃光, 狀態)。對應網頁 legacy/sw-swarm.js
-uniform vec3 pal[48];          // （品種＋王蟲）×8 色票（線性）
-uniform float glow_k = 2.6;
-uniform float still = 0.0;     // 檢視用：停住動作
-uniform float view_kind = -1.0;   // 王蟲的活動零件：固定用第 5 組色票
-uniform float rate = 1.0;          // 膜翅頻率（王蟲慢得多）
-// Build 102（使用者：蟲群太亮，要暗、陰森、有壓迫感）：甲殼近乎剪影，水晶平時只剩餘燼、俯衝時才亮，最亮的只有眼睛與發光孔
-uniform float shell_k = 0.40;
-uniform float ember_k = 0.26;
-uniform float charge = 0.0;        // 蓄力：口腔與水晶變亮
-varying flat vec4 v_i;
-varying vec4 v_a;
-varying vec3 v_o;
+#include "res://shaders/pbr.gdshaderinc"
+// 陸戰的蟲（R12、R13）。每頂點 CUSTOM0＝(色票, 明暗, 發光, 部位)、CUSTOM1.x＝擺動量。INSTANCE_CUSTOM＝(整數亂數＋步態相位, 品種＋.1×斷肢位元/16, 閃光, 狀態)
+// 材質：甲殼＝松樹皮裂片的凹凸＋幾丁質油亮＋薄膜虹彩；腹部與關節＝皮革＋次表面透光；翅＝半透膜。不用純色塑膠
+uniform vec3 pal[48];
+uniform float glow_k = 1.5;
+uniform float still = 0.0;
+uniform float view_kind = -1.0;
+uniform float rate = 1.0;
+uniform float shell_k = 0.62;
+uniform float ember_k = 0.5;
+uniform float charge = 0.0;
+uniform vec3 dust = vec3(0.23, 0.15, 0.12);
+varying flat vec4 v_i; varying vec4 v_a; varying vec3 v_o; varying vec3 v_on; varying float v_s; varying mat3 v_m;
 void vertex() {
 	vec4 I = INSTANCE_CUSTOM; if (view_kind >= 0.0) I = vec4(0.3, view_kind, 0.0, 0.0);
-	v_i = I; v_a = vec4(CUSTOM0.rgb, CUSTOM0.a); v_a.x = CUSTOM0.x; float part = CUSTOM0.a, w = CUSTOM1.x, sx = sign(VERTEX.x), t = TIME * (1.0 - still) * (1.0 - step(8.5, I.w)) + I.x * 40.0;
-	if (part > 0.5 && part < 1.5) { float f = sin(t * 62.0 * rate + I.x * 9.0) * (1.0 - still); VERTEX.y += f * w * w * 0.30; VERTEX.x -= sx * abs(f) * w * w * 0.05; }   // 膜翅
-	else if (part < 2.5 && part > 1.5) { float a = (0.10 * sin(t * 3.1) + (I.w > 0.5 && I.w < 1.5 ? -0.22 : 0.0)) * w; VERTEX.x += sx * a * 0.35; VERTEX.z += a * 0.25; }   // 甲翅開合；俯衝時收攏
-	else if (part < 3.5 && part > 2.5) { VERTEX.z += sin(t * 4.0 + VERTEX.z * 9.0 + sx) * w * 0.035 - (I.w > 0.5 && I.w < 1.5 ? w * 0.10 : 0.0); }
-	else if (part < 4.5 && part > 3.5) { VERTEX.x += sx * sin(t * (I.w > 0.5 && I.w < 1.5 ? 11.0 : 3.6)) * w * 0.02; }
-	v_o = VERTEX;
+	v_i = I; v_a = CUSTOM0; v_on = NORMAL; v_o = VERTEX; v_s = length(MODEL_MATRIX[2].xyz); v_m = mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX) / v_s; float part = CUSTOM0.a, w = CUSTOM1.x, sx = sign(VERTEX.x), sd = floor(I.x) * 0.618, dead = step(8.5, I.w), st = dead > 0.5 ? 9.0 : I.w, t = TIME * (1.0 - still) * (1.0 - dead) + sd * 40.0, atk = step(0.5, st) * step(st, 1.5);
+	if (part > 0.5 && part < 1.5) { float f = sin(t * 62.0 * rate + sd * 9.0) * (1.0 - still) * (1.0 - dead); VERTEX.y += f * w * w * 0.30 - dead * w * 0.10; VERTEX.x -= sx * abs(f) * w * w * 0.05; }   // 膜翅
+	else if (part < 2.5 && part > 1.5) { float a = (0.10 * sin(t * 3.1) - 0.22 * atk + dead * 0.16) * w; VERTEX.x += sx * a * 0.35; VERTEX.z += a * 0.25; }   // 甲翅開合
+	else if (part < 3.5 && part > 2.5 && view_kind < 0.0) {   // 足：三角步態，踩地段相對地面不動；死亡時往內蜷曲
+		float leg = step(-0.05, VERTEX.z), ph = fract(I.x + 0.5 * step(0.0, sx) + 0.5 * leg), sw = smoothstep(0.58, 1.0, ph), u = ph < 0.58 ? mix(0.5, -0.5, ph / 0.58) : mix(-0.5, 0.5, sw * sw * (3.0 - 2.0 * sw)), k = w * w;
+		VERTEX.z += u * 0.20 * k * (1.0 - dead); VERTEX.y += sin(3.14159 * clamp((ph - 0.58) / 0.42, 0.0, 1.0)) * 0.13 * k * (1.0 - dead); VERTEX.x -= sx * dead * k * 0.16; VERTEX.y += dead * k * 0.10;
+	} else if (part < 4.5 && part > 3.5) { VERTEX.x += sx * sin(t * (atk > 0.5 ? 13.0 : 3.6)) * w * (0.02 + 0.05 * atk); VERTEX.y -= atk * w * 0.05; }   // 顎：攻擊時張合
+	if (view_kind < 0.0 && part < 0.5 && st < 3.5) VERTEX.y += sin(t * 2.3 + VERTEX.z * 5.0) * 0.006;   // 呼吸
 }
 void fragment() {
-	int k = int(v_i.y + 0.5) * 8, id = int(v_a.x + 0.5); vec3 c = pal[k + id]; float sh = v_a.y * 1.275, gl = v_a.z, part = v_a.w; vec3 n = FRONT_FACING ? NORMAL : -NORMAL; NORMAL = n; float fr = pow(1.0 - clamp(dot(n, VIEW), 0.0, 1.0), 3.0);
-	float dive = step(0.5, v_i.w) * step(v_i.w, 1.5), dead = step(8.5, v_i.w), stag = step(3.5, v_i.w) * step(v_i.w, 4.5), far_k = v_i.y > 4.5 ? 0.0 : smoothstep(250.0, 2200.0, length(VERTEX)), breath = 0.72 + 0.28 * sin(TIME * 1.7 + v_i.x * 40.0);
-	float ember = ember_k * breath * (1.0 + dive * 2.4 + far_k * 9.0 + smoothstep(2000.0, 4500.0, length(VERTEX)) * 14.0 * step(v_i.y, 4.5));   // 近處是黑影，遠處連成一片暗紅的餘燼海
-	vec3 hot = max(pal[k + 4], pal[k + 6] * 0.8); if (id == 5) c = mix(c, hot, far_k);   // 遠處的餘燼保留各品種的顏色：橘、紅、洋紅混在一起（使用者認可的色調）
-	if (part > 0.5 && part < 1.5) {   // 膜翅：網狀翅脈、棋盤抖動出半透明
-		float v1 = abs(fract(v_o.z * 9.0 + v_o.x * 5.0) - 0.5), v2 = abs(fract(v_o.x * 11.0 - v_o.y * 6.0) - 0.5); float vein = 1.0 - smoothstep(0.012, 0.05, min(v1, v2)); ivec2 q = ivec2(FRAGCOORD.xy); if (((q.x + q.y) & 1) == 0 && vein < 0.5) discard; c = mix(c, pal[k + 5], vein * 0.8); EMISSION = c * (0.10 + vein * 0.9) * ember * (1.0 - far_k * 0.9); ROUGHNESS = 0.55; ALBEDO = c * shell_k;
+	float kd = floor(v_i.y + 0.001); int k = int(kd + 0.5) * 8, id = int(v_a.x + 0.5); float sh = v_a.y * 1.275, gl = v_a.z, part = v_a.w, sd = floor(v_i.x) * 0.618, d = length(VERTEX); vec3 c = pal[k + id];
+	float cut = floor(fract(v_i.y + 0.001) * 10.0 + 0.5); if (cut > 0.5 && ((part > 2.5 && part < 3.5 && (cut > 1.5 ? v_o.x > 0.0 : v_o.x < 0.0) && v_o.z > -0.05) || (cut > 2.5 && part > 4.5))) discard;   // 斷肢
+	vec3 N = FRONT_FACING ? NORMAL : -NORMAL, on = normalize(v_on); float ndv = clamp(dot(N, VIEW), 0.0, 1.0), fr = pow(1.0 - ndv, 3.0), dead = step(8.5, v_i.w), st = dead > 0.5 ? 9.0 : v_i.w, atk = step(0.5, st) * step(st, 1.5), stag = step(3.5, st) * step(st, 4.5);
+	float ember = ember_k * (0.75 + 0.25 * sin(TIME * 1.7 + sd * 40.0)) * (1.0 + atk * 2.2);
+	if (part > 0.5 && part < 1.5) {   // 膜翅：翅脈＋半透
+		float v1 = abs(fract(v_o.z * 9.0 + v_o.x * 5.0) - 0.5), v2 = abs(fract(v_o.x * 11.0 - v_o.y * 6.0) - 0.5), vein = 1.0 - smoothstep(0.012, 0.05, min(v1, v2)); ivec2 q = ivec2(FRAGCOORD.xy); if (((q.x + q.y) & 1) == 0 && vein < 0.5) discard;
+		ALBEDO = mix(vec3(0.16, 0.11, 0.08), vec3(0.04, 0.025, 0.02), vein); ROUGHNESS = 0.28; SPECULAR = 0.7; BACKLIGHT = vec3(0.45, 0.25, 0.14); NORMAL = N;
+	} else if (id == 4) {   // 水晶角：內部發光、切面、根部漸暗
+		vec3 dn = normalize(cross(dFdx(VERTEX), dFdy(VERTEX))); float f = fract(sin(dot(floor((INV_VIEW_MATRIX * vec4(dn, 0.0)).xyz * 5.0 + v_o * 14.0), vec3(12.99, 78.23, 37.72))) * 43758.5); Surf s = surf(v_o * v_s * 1.6, on, 8.0);
+		ALBEDO = mix(c * 0.22, vec3(0.05, 0.03, 0.03), 0.35 * s.h); EMISSION = (c * (0.05 + 0.75 * f * f * f) * (0.25 + 0.75 * gl) + c * fr * 0.5 * gl) * ember; ROUGHNESS = 0.14 + 0.25 * s.h; SPECULAR = 0.7; NORMAL = normalize(mix(N, dn, 0.5));
 	} else {
-		bool hard = id == 0 || id == 2; vec3 dn = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
-		if (id == 4) {   // 水晶：每個切面明暗不同，邊緣透光
-			float f = fract(sin(dot(floor((INV_VIEW_MATRIX * vec4(dn, 0.0)).xyz * 5.0 + v_o * 14.0), vec3(12.99, 78.23, 37.72))) * 43758.5); ALBEDO = c * 0.16; EMISSION = (c * (0.10 + 1.05 * f * f * f) * (0.35 + 0.65 * gl) + c * fr * 0.55 * gl) * ember; ROUGHNESS = 0.16; METALLIC = 0.0;
-		} else {   // 甲殼：上緣亮、下緣沉，加一點流線紋
-			float line = hard ? smoothstep(0.46, 0.5, abs(fract(v_o.z * 7.0 + v_o.y * 3.0 + sin(v_o.x * 14.0) * 0.18) - 0.5)) : 0.0; ALBEDO = c * sh * (0.78 + 0.35 * smoothstep(-0.25, 0.35, v_o.y)) * (1.0 - line * 0.45) * (id == 3 ? shell_k * 0.75 : shell_k); METALLIC = hard ? 0.12 : 0.0; ROUGHNESS = hard ? 0.30 + line * 0.3 : 0.6; EMISSION = c * gl * glow_k * (id == 5 ? ember * 1.5 : 0.85) + (hard ? pal[k + 5] * (fr * 0.035 + line * 0.02 * (part > 1.5 ? 2.0 : 1.0)) : vec3(0.0));
-		}
-		SPECULAR = 0.42;
+		bool hard = id == 0 || id == 2 || id == 3; float tl = v_s * (hard ? 0.62 : 1.5); Surf s = surf(v_o * tl + sd, on, hard ? 5.0 : 8.0), f2 = surf(v_o * tl * 3.1 + 2.0, on, 8.0);
+		float ridge = hard ? smoothstep(0.30, 0.75, s.h) : s.h, lum = dot(c, vec3(0.3, 0.59, 0.11)); vec3 base = mix(vec3(lum), c, 0.55);   // 壓低飽和：真實甲殼是深褐黑帶一點品種色
+		vec3 shell = mix(base * 0.25 + vec3(0.010, 0.007, 0.006), base * 0.85 + vec3(0.030, 0.020, 0.014), ridge) * shell_k * 1.5, flesh = mix(vec3(0.10, 0.030, 0.026), base * 0.7 + vec3(0.07, 0.03, 0.025), f2.h); if (id == 3) shell = mix(vec3(0.10, 0.075, 0.05), vec3(0.42, 0.34, 0.25), ridge * (0.6 + 0.4 * f2.h));   // 骨甲
+		vec3 col = hard ? shell : flesh; float cavk = clamp(s.cav * 0.5, 0.0, 1.0); col *= mix(0.45, 1.15, cavk) * mix(0.55, 1.0, clamp(sh, 0.0, 1.0));
+		float dirt = smoothstep(0.55, 0.15, s.h) * 0.5 + smoothstep(0.05, -0.28, v_o.y) * 0.35; col = mix(col, dust * 0.45, dirt * (hard ? 0.55 : 0.3));
+		vec3 irid = 0.5 + 0.5 * cos(6.2831 * (ndv * 1.1 + vec3(0.0, 0.33, 0.67)) + sd * 3.0 + v_o.z * 4.0);   // 甲殼油光的虹彩
+		ALBEDO = col; ROUGHNESS = clamp(hard ? mix(0.62, 0.24, ridge) + dirt * 0.35 : mix(0.5, 0.22, f2.h), 0.1, 1.0); SPECULAR = hard ? 0.62 : 0.5; METALLIC = 0.0; AO = mix(0.5, 1.0, cavk) * clamp(sh * 1.1, 0.4, 1.0);
+		vec3 on2 = normalize(on + s.dn * (hard ? 1.15 : 0.5) * smoothstep(60.0, 6.0, d) + f2.dn * 0.35 * smoothstep(18.0, 3.0, d)); vec3 vn = v_m * (on2 - on); NORMAL = normalize(N + (FRONT_FACING ? vn : -vn));
+		if (hard) EMISSION = irid * mix(vec3(0.5), c / max(max(c.r, c.g), max(c.b, 0.02)), 0.6) * pow(1.0 - ndv, 2.2) * 0.035 * ridge; else { BACKLIGHT = vec3(0.35, 0.07, 0.05) * 0.7; SSS_STRENGTH = 0.35; }
+		if (id == 5 || id == 6) EMISSION += c * gl * glow_k * (id == 5 ? ember * 0.9 : 1.1); else EMISSION += c * gl * glow_k * 0.25;
 	}
-	EMISSION += pal[k + 6] * v_i.z * 1.6 * (v_i.y > 0.5 && v_i.y < 1.5 && (id < 4 || id > 6) ? 0.03 : 1.0);   // 次蟄蟲衝刺時只有火焰紋與水晶亮，身體維持黑影
-	 if (id == 6 || id == 4) EMISSION *= 1.0 + charge * (id == 4 ? 7.0 : 2.5);
-	EMISSION = EMISSION * (1.0 - dead * 0.985) + pal[k + 6] * stag * (0.10 + 0.22 * (0.5 + 0.5 * sin(TIME * 9.0))) * (id == 4 ? 4.0 : 1.0);   // 裂谷：屍體熄滅、破防時脈動
+	EMISSION += pal[k + 6] * v_i.z * 1.2; if (id == 6 || id == 4) EMISSION *= 1.0 + charge * (id == 4 ? 7.0 : 2.5);
+	EMISSION = EMISSION * (1.0 - dead * 0.985) + pal[k + 6] * stag * (0.08 + 0.18 * (0.5 + 0.5 * sin(TIME * 9.0))) * (id == 4 ? 4.0 : 1.0);   // 屍體熄滅、破防時脈動
 }

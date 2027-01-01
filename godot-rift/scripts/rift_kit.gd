@@ -84,6 +84,7 @@ static func material() -> ShaderMaterial:
 		for c in k:
 			p.append(Vector3(c[0], c[1], c[2]))
 	m.set_shader_parameter("pal", p)
+	bind(m)
 	return m
 
 static func mip(path: String) -> Texture2D:   # 專案的貼圖匯入預設不含 mipmap；這裡補上，斜看才不會閃
@@ -92,3 +93,22 @@ static func mip(path: String) -> Texture2D:   # 專案的貼圖匯入預設不�
 		im.decompress()
 	im.generate_mipmaps()
 	return ImageTexture.create_from_image(im)
+
+static var _pbr: Array = []
+static func pbr() -> Array:   # 掃描材質陣列（來源見 docs/rift/TEX-CREDITS.md）；整個遊戲只建一次
+	if _pbr.is_empty():
+		for k in ["a", "b"]:
+			var L: Array[Image] = []
+			for i in range(10):
+				var im := Image.new()
+				im.load_webp_from_buffer(FileAccess.get_file_as_bytes("res://assets/pbr/%d_%s.webp" % [i, k]))
+				im.convert(Image.FORMAT_RGBA8)
+				im.generate_mipmaps()
+				L.append(im)
+			var t := Texture2DArray.new()
+			t.create_from_images(L)
+			_pbr.append(t)
+	return _pbr
+static func bind(m: ShaderMaterial) -> void:
+	m.set_shader_parameter("pbr_a", pbr()[0])
+	m.set_shader_parameter("pbr_b", pbr()[1])

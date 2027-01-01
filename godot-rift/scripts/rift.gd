@@ -5,6 +5,7 @@ const C_TEAL := Color(.12, 1.0, .82)
 const C_FLAME := Color(1.0, .34, .07)
 const C_OVER := Color(.16, 1.0, .62)
 const DUEL_R := 40.0
+static var level := "plains"   # plains 焦土平原、forest 森林草原夜戰
 static var mode := "field"      # field 平原戰、story 舊的完整流程
 var world: RiftWorld
 var core                       # RiftCore（C++）
@@ -32,6 +33,9 @@ var stag: Array = []
 var goal := Vector3(0, 0, 100)
 var goal_k := -1.0
 var boss_id := -1
+var deb: RiftDebris
+var vox: RiftVox
+var ear := 0.0                 # 近爆後的耳鳴
 var zmin := -430.0
 var bmm: Array = []
 var venom: Array = []          # [位置, 速度, 剩餘時間]
@@ -59,17 +63,21 @@ func _ready() -> void:
 	RiftSam.core = core
 	world = RiftWorld.new()
 	add_child(world)
+	world.level = level if mode == "field" else "plains"
 	world.build(clampi(int(opt["preset"]), 0, 2))
 	var bl := PackedVector3Array()
 	for b in world.block:
 		bl.append(Vector3(b[0], b[2], b[1]))
-	core.setup(world.hf, bl)
-	world.add_flock([3800, 2600, 1300][clampi(int(opt["preset"]), 0, 2)])
-	world.add_king()
+	core.setup(world.phys(), bl)
+	world.add_flock(int([3800, 2600, 1300][clampi(int(opt["preset"]), 0, 2)] * (1.0 if world.level == "plains" else .35)))
+	if mode != "field":
+		world.add_king()
 	fx = FxCore.new()
 	add_child(fx)
 	fx.sun = Vector3(.45, .62, -1.0).normalized()
-	(fx._mat["boom"] as ShaderMaterial).set_shader_parameter("smoke_tint", Vector3(.72, .34, .31))
+	(fx._mat["boom"] as ShaderMaterial).set_shader_parameter("smoke_tint", Vector3(.95, 1.15, 1.5) if world.forest else Vector3(1.7, 1.2, 1.0))
+	(fx._mat["puff"] as ShaderMaterial).set_shader_parameter("key_c", Vector3(.45, .60, .85) if world.forest else Vector3(1.0, .62, .40))
+	(fx._mat["puff"] as ShaderMaterial).set_shader_parameter("amb_c", Vector3(.22, .34, .55) if world.forest else Vector3(.52, .42, .42))
 	for g in range(7):
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -89,6 +97,12 @@ func _ready() -> void:
 	add_child(army)
 	army.setup(world, core)
 	_audio()
+	deb = RiftDebris.new()
+	add_child(deb)
+	deb.setup(self)
+	vox = RiftVox.new()
+	add_child(vox)
+	vox.setup(self)
 	qte = RiftQte.new()
 	qte.sfx = func(n: String) -> void: sfx(n)
 	pl = RiftPlayer.new()
@@ -141,13 +155,17 @@ func _audio() -> void:
 			AudioServer.add_bus()
 			AudioServer.set_bus_name(AudioServer.bus_count - 1, nm)
 			AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
+		if nm == "SFX" and AudioServer.get_bus_effect_count(AudioServer.get_bus_index(nm)) == 0:
+			_sfx_bus(AudioServer.get_bus_index(nm))
+		elif nm == "SFX":
+			lp_ = AudioServer.get_bus_effect(AudioServer.get_bus_index(nm), 0)
 		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(nm), linear_to_db(maxf(.0001, float(opt[{"Music": "music", "SFX": "sfx", "Voice": "voice"}[nm]]))))
 	for i in range(20):
 		var p := AudioStreamPlayer.new()
 		p.bus = "SFX"
 		add_child(p)
 		pool2.append(p)
-	for i in range(28):
+	for i in range(40):
 		var p := AudioStreamPlayer3D.new()
 		p.bus = "SFX"
 		p.unit_size = 14.0
@@ -155,6 +173,37 @@ func _audio() -> void:
 		p.attenuation_filter_cutoff_hz = 9000
 		add_child(p)
 		pool3.append(p)
+
+func _sfx_bus(i: int) -> void:   # 音效匯流排：悶耳濾波 → 戶外殘響 → 壓縮 → 限幅；音樂另外用音效當側鏈自動讓路
+	lp_ = AudioEffectLowPassFilter.new()
+	lp_.cutoff_hz = 20000
+	AudioServer.add_bus_effect(i, lp_)
+	var rv := AudioEffectReverb.new()
+	rv.room_size = .82 if not world.forest else .66
+	rv.damping = .62 if not world.forest else .85
+	rv.wet = .10
+	rv.dry = .95
+	rv.hipass = .18
+	rv.predelay_msec = 90
+	AudioServer.add_bus_effect(i, rv)
+	var co := AudioEffectCompressor.new()
+	co.threshold = -14
+	co.ratio = 3.0
+	co.attack_us = 4000
+	co.release_ms = 180
+	co.gain = 2.0
+	AudioServer.add_bus_effect(i, co)
+	var li := AudioEffectHardLimiter.new()
+	li.ceiling_db = -1.0
+	AudioServer.add_bus_effect(i, li)
+	var mu := AudioServer.get_bus_index("Music")
+	if AudioServer.get_bus_effect_count(mu) == 0:
+		var sc := AudioEffectCompressor.new()
+		sc.sidechain = "SFX"
+		sc.threshold = -20
+		sc.ratio = 2.6
+		sc.release_ms = 420
+		AudioServer.add_bus_effect(mu, sc)
 
 func _stream(n: String) -> AudioStream:
 	if not bank.has(n):
@@ -192,6 +241,13 @@ func sfx3(n: String, at: Vector3, db := 0.0, every := .05, unit := 14.0) -> void
 	p.stream = s
 	p.volume_db = db
 	p.unit_size = unit
+	var e := pl.eye() if pl != null else at   # 遮蔽：隔著山丘或岩石，聲音變悶、變小
+	var dv := at - e
+	var l := dv.length()
+	var hid: bool = l > 6.0 and core.march(e, dv / l, l) < l - 3.0
+	p.attenuation_filter_cutoff_hz = 1500 if hid else 9000
+	if hid:
+		p.volume_db = db - 5.0
 	p.pitch_scale = randf_range(.92, 1.08)
 	p.play()
 
@@ -234,10 +290,14 @@ func tick(rdt: float) -> void:
 	_venom(dt)
 	mission.step(dt, rdt)
 	world.king_step(dt, time)
+	world.detail_step(pl.pos)
 	if not mission.cine:   # 電影黑邊只給大隻的格鬥
 		hud.bars = move_toward(hud.bars, .55 if duel.on and not duel.small and duel.ph != 5 else 0.0, rdt * 5.0)
-	core.set_near(1.9 if duel.on else .25)
+	core.set_near(2.7 if duel.on else .25)
 	fx.update(rdt if duel.on or mission.cine else dt)
+	deb.step(dt)
+	vox.step(rdt)
+	_hearing(rdt)
 	_draw_all()
 	var i := 0
 	while i < stag.size():
@@ -312,6 +372,8 @@ func _events(e: PackedFloat32Array) -> void:
 				sfx3("rift_ally", p, -9.0, .045)
 			11:
 				fallen += 1
+				if p.distance_squared_to(pl.pos) < 1600.0:
+					vox.say("loss")
 				lost.append([a, time])
 				if lost.size() > 9:
 					lost.pop_front()
@@ -319,6 +381,11 @@ func _events(e: PackedFloat32Array) -> void:
 			14:   # 重砲：粗曳光＋爆破
 				fx.beam(p, q, Color(3.2, 1.5, .5), .14, clampf(p.distance_to(q) / 300.0, .05, .25), 12.0, 0.0, 3.0)
 				boom(q, 3.6, -5.0)
+			16:   # 斷肢
+				if p.distance_squared_to(pl.pos) < 4900.0:
+					deb.gibs(p, q * .5, int(e[i + 2]), 2, [.5, .5, .6, 1.1, 1.7][int(e[i + 2])])
+					for k in range(9):
+						fx.puff(p, FxCore.rdir() * randf_range(3, 9) + q * .25, Color(.20, .010, .016), randf_range(.06, .15), randf_range(.5, .9), .6, 0.0, 1)
 			15:   # 噴射：閃避、起跳
 				for k in range(7):
 					fx.emit(p + Vector3(0, .7, 0) + FxCore.rdir() * .3, -q * .25 + FxCore.rdir() * 1.5, C_FLAME * 1.5, .24, .3, 2.0, 4)
@@ -342,6 +409,11 @@ func _gore(p: Vector3, v: Vector3, k: int, how: int) -> void:
 		var d := FxCore.rdir() * randf_range(2, 9) * sqrt(s) + v * .5 + Vector3(0, 3, 0)
 		fx.emit(p, d, Color(.42, .015, .05) if i % 2 else Color(.05, .02, .035), randf_range(.10, .34) * s, randf_range(.4, .9), 1.2)
 	fx.emit(p, v * .2, Color(.30, .02, .03), 1.3 * s, .5, 1.0, 0, 2.0)
+	if near:
+		if how != 0 or v.length() > 9.0 or k >= 3:   # 被重擊打爆：碎塊＋血霧
+			deb.gibs(p, v, k, 3 if k < 3 else 7, [.5, .5, .6, 1.1, 1.7][k])
+			fx.puff(p, v * .15 + Vector3(0, 1, 0), Color(.10, .008, .010), .55 * s, .6, 1.4, 1.6)
+		deb.mark(p, .9 * s + randf() * .5, true)
 	sfx3("swarm_die", p, -4.0 if k < 3 else 2.0, .07)
 	if how != 3 and p.distance_to(pl.pos) < 60.0:
 		pl.burn = minf(1.0, pl.burn + .012 * s)
@@ -352,7 +424,7 @@ func fb(p: Vector3, v: Vector3, r: float, life: float, style := 0, delay := 0.0,
 		var d := c.global_position.distance_to(p)
 		var m := maxf(.25, d * (.30 if not duel.on else (.16 if duel.small or duel.ph == 5 else .34)))
 		if r > m:
-			life *= .65
+			life *= .42
 			amp *= .8
 			r = m
 	fx.boom(p, v, r, life, style, delay, amp)
@@ -368,6 +440,30 @@ func boom(p: Vector3, r: float, db := 0.0) -> void:   # 官方動畫那種黃白
 	sfx3("explosion_small" if r < 4 else ("explosion_med" if r < 10 else "explosion_big"), p, db, .06, 30.0 if r > 6 else 16.0)
 	var d := p.distance_to(pl.pos)
 	pl.shake = maxf(pl.shake, clampf(r / 9.0 * (1.0 - d / (r * 8.0)), 0, 1))
+	var gy: float = core.ground(p.x, p.z)
+	if p.y - gy < r * .8 and d < 160.0:   # 貼地的爆炸：塵環、噴起的土柱、焦痕、震垮工事
+		var wet: bool = world.forest and gy < 0.0
+		var rr := minf(r, cd * .30)   # 離鏡頭近：塵環縮小，不遮視線
+		for i in range(int(4 + r) if not duel.on else 3):
+			var a := randf() * TAU
+			if wet:
+				fx.puff(Vector3(p.x, gy + .8, p.z), Vector3(cos(a) * r * .5, randf_range(6, 9 + r), sin(a) * r * .5), Color(.35, .8, .95), randf_range(.15, .4), randf_range(.8, 1.6), .2, 0.0, 2)
+			else:
+				fx.puff(Vector3(p.x, gy + .4, p.z), Vector3(cos(a), .12, sin(a)) * r * randf_range(1.6, 2.8), world.dust_c, rr * randf_range(.35, .6), randf_range(.8, 1.7), 2.2, 1.8)
+		deb.mark(p, r * .75, false)
+		if r >= 3.5:
+			deb.blast(p, r * .9)
+	if d < r * 1.6 and r > 3.0:
+		ear = maxf(ear, clampf(1.3 - d / (r * 1.6), 0, 1))
+# ───────────── 聽覺（R23）：近爆後耳朵悶住、音樂讓路 ─────────────
+func _hearing(rdt: float) -> void:
+	ear = maxf(0.0, ear - rdt * .45)
+	if lp_ != null:
+		var c := lerpf(20000.0, 900.0, pow(ear, .6)) if ear > .02 else 20000.0
+		if slow < .5:
+			c = minf(c, 6500.0)
+		lp_.cutoff_hz = lerpf(lp_.cutoff_hz, c, minf(1.0, rdt * 9.0))
+var lp_: AudioEffectLowPassFilter
 func big_boom(p: Vector3, r: float) -> void:
 	boom(p, r, 3.0)
 	fx.emit(p, Vector3.ZERO, C_FLAME * 1.2, 1.0, .5, 0.0, 2, r * 1.6)
@@ -468,6 +564,7 @@ func _burst(p: Vector3) -> void:
 
 func punch(o: Vector3, d: Vector3, r: float, dmg := 6.0) -> int:
 	var n := 0
+	deb.blast(o + d * 1.5, .6)
 	mission.hurt_nest(o + d * r * .6, r * .5, 22.0)
 	for id in core.near_ids(o, r + 2.6, 24):
 		var i: PackedFloat32Array = core.info(id)
@@ -541,6 +638,8 @@ func on_chain(n: int, kind: int) -> void:   # 連段每打倒一隻：回血、�
 	pl.dash_n = 3.0
 	pl.fuel = 1.0
 	hud.hitmark(1)
+	if n in [8, 18, 30]:
+		vox.say("chain")
 	if n % 10 == 0:   # 每十隻：震開周圍，氣勢也換口氣
 		big_boom(duel.P + Vector3(0, 1, 0), 12.0)
 func duel_end(win: bool, kind: int) -> void:

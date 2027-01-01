@@ -6,13 +6,14 @@ extends Node3D
 const N_BEAM := 36864
 const N_PART := 49152
 const N_BOOM := 768
+const N_PUFF := 12288
 
 var time := 0.0
 var sun := Vector3(0.5, 0.7, 0.4)
 var _mm := {}
 var _mat := {}
-var _i := {"beam": 0, "part": 0, "boom": 0}
-var _hi := {"beam": 0, "part": 0, "boom": 0}
+var _i := {"beam": 0, "part": 0, "boom": 0, "puff": 0}
+var _hi := {"beam": 0, "part": 0, "boom": 0, "puff": 0}
 var booms: Array = []     # 最近的爆炸 [位置, 半徑, 風格]，座艙用來打光
 var _q: Array = []        # 延遲事件 [時間, Callable]
 
@@ -20,6 +21,7 @@ func _ready() -> void:
 	_make("beam", N_BEAM, "res://shaders/gpu_beam.gdshader", 5)
 	_make("part", N_PART, "res://shaders/gpu_particle.gdshader", 6)
 	_make("boom", N_BOOM, "res://shaders/gpu_boom.gdshader", 4)
+	_make("puff", N_PUFF, "res://shaders/gpu_puff.gdshader", 3)
 	(_mat["boom"] as ShaderMaterial).set_shader_parameter("atlas_a", load("res://assets/tex/boom_a.webp"))
 	(_mat["boom"] as ShaderMaterial).set_shader_parameter("atlas_b", load("res://assets/tex/boom_b.webp"))
 
@@ -62,7 +64,14 @@ func beam(a: Vector3, b: Vector3, col: Color, width: float, dur: float, len_: fl
 
 ## 粒子：type 0 柔光、1 星芒、2 震波、3 火星；grow > 0 會膨脹
 func emit(p: Vector3, v: Vector3, col: Color, size: float, life: float, drag: float = 0.0, type: int = 0, grow: float = 0.0, delay: float = 0.0) -> void:
+	if type == 0 and maxf(col.r, maxf(col.g, col.b)) < .62:   # 暗色的柔光點＝煙塵或體液：改用會受光、會遮擋的粒子
+		puff(p, v, col, size, life, drag, grow, 0 if grow > 0.0 or life > 1.0 else 1, delay)
+		return
 	_put("part", N_PART, v, Vector3(time + delay, life, drag), Vector3(size, float(type), grow), p, col)
+
+## 煙塵 0、體液 1、水花 2
+func puff(p: Vector3, v: Vector3, col: Color, size: float, life: float, drag: float = 0.0, grow: float = 0.0, type: int = 0, delay: float = 0.0) -> void:
+	_put("puff", N_PUFF, v, Vector3(time + delay, life, drag), Vector3(size, float(type), grow), p, col)
 
 ## 爆炸火團：style 0 橘、1 紫、2 先橘後紫
 func boom(p: Vector3, v: Vector3, radius: float, life: float, style: int = 0, delay: float = 0.0, amp: float = 1.0) -> void:

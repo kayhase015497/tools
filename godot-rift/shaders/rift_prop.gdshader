@@ -1,25 +1,38 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
-#include "res://shaders/rift_rock.gdshaderinc"
-// 裂谷物件（rift.bin）：色票 7＝岩石，其餘是裝甲／工事。INSTANCE_CUSTOM＝(損毀 0～1, 亂數, 發光倍率−1, 溶解)；view_model 用在一般網格
+#include "res://shaders/pbr.gdshaderinc"
+// 物件、機甲（R11、R14）：色票 7＝岩石，其餘是裝甲／工事。INSTANCE_CUSTOM＝(損毀 0～1, 亂數, 發光倍率−1, 溶解)
+// 裝甲：底漆＋邊角掉漆露出金屬＋刮痕＋凹處積塵；磨損位置由幾何曲率決定，不是亂撒
 uniform vec3 pal[16];
 uniform float use_custom = 1.0;
 uniform vec4 fixed_i = vec4(0.0);
 uniform float glow_k = 3.2;
-uniform float overdrive = 0.0;   // 完全燃燒：青綠光轉成火焰色
-varying vec3 v_w; varying vec3 v_n; varying flat vec4 v_i; varying vec4 v_a; varying vec3 v_o;
-void vertex() { v_i = mix(fixed_i, INSTANCE_CUSTOM, use_custom); v_a = CUSTOM0; v_o = VERTEX; v_w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; v_n = normalize(mat3(MODEL_MATRIX) * NORMAL); }
+uniform float overdrive = 0.0;
+uniform float wear_k = 1.0;
+uniform vec3 dust = vec3(0.23, 0.15, 0.12);   // 關卡的塵土顏色
+uniform vec3 t_rock = vec3(0.36, 0.33, 0.33);
+uniform float moss = 0.0;                       // 森林：朝上的岩面長苔
+varying vec3 v_w; varying vec3 v_n; varying flat vec4 v_i; varying vec4 v_a; varying vec3 v_o; varying vec3 v_on; varying mat3 v_m;
+void vertex() { v_i = mix(fixed_i, INSTANCE_CUSTOM, use_custom); v_a = CUSTOM0; v_o = VERTEX; v_on = NORMAL; v_m = mat3(MODEL_MATRIX) / length(MODEL_MATRIX[1].xyz); v_w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; v_n = normalize(mat3(MODEL_MATRIX) * NORMAL); }
 void fragment() {
-	int id = int(v_a.x + 0.5); float sh = v_a.y * 1.275, gl = v_a.z; vec3 n = normalize(v_n), w = pow(abs(n), vec3(5.0)); w /= w.x + w.y + w.z; float d = length(VERTEX), dmg = v_i.x;
+	int id = int(v_a.x + 0.5); float sh = v_a.y * 1.275, gl = v_a.z; vec3 n = normalize(v_n); float d = length(VERTEX), dmg = v_i.x;
 	if (id == 7) {
-		float h = rock_h(v_w * 1.3, w), k = 0.06; vec3 t1 = normalize(cross(n, vec3(0.31, 0.2, 0.93))), t2 = cross(n, t1), g = t1 * (rock_h((v_w + t1 * k) * 1.3, w) - h) + t2 * (rock_h((v_w + t2 * k) * 1.3, w) - h); n = normalize(n - g * mix(1.0, 4.0, exp(-d * 0.05)));
-		ALBEDO = rock_albedo(v_w, n, h, 0.55) * (0.62 + 0.5 * smoothstep(-0.6, 0.8, n.y)); ROUGHNESS = 0.86; SPECULAR = 0.3; NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+		Surf s = surf(v_w * 0.30, n, 1.0), b = surf(v_w * 0.07 + 3.0, n, 1.0); vec3 c = tint(s.c * mix(0.6, 1.3, b.h), t_rock, 0.6); vec3 nn = normalize(n + s.dn * 1.1 + b.dn * 0.8);
+		float mk = moss * smoothstep(0.35, 0.8, nn.y + s.h * 0.35 - 0.1); if (moss > 0.0) { Surf g = surf(v_w * 0.5, n, 3.0); c = mix(c, tint(g.c, vec3(0.10, 0.26, 0.20), 0.35), mk); } else c = mix(c, dust * (0.5 + 0.6 * s.h), 0.55 * smoothstep(0.55, 0.95, nn.y));
+		ALBEDO = c * mix(0.7, 1.1, s.cav * 0.5); ROUGHNESS = mix(clamp(s.r, 0.5, 1.0), 0.95, mk); SPECULAR = 0.4; NORMAL = normalize((VIEW_MATRIX * vec4(nn, 0.0)).xyz); AO = mix(0.6, 1.0, min(s.cav, 1.0));
 	} else {
-		vec3 o = v_o * 3.0 + v_i.y * 17.0; vec4 a = tri(o * 0.7, w), b = tri(o * 3.1, w); vec3 c = mix(pal[id], pal[8 + id], dmg) * sh; bool metal = id == 2, arm = id == 0 || id == 3 || id == 5;
-		float grime = smoothstep(0.42, 0.75, a.a * 0.7 + b.a * 0.3 + (dmg - 0.2) * 0.35); float wear = smoothstep(0.66, 0.74, b.r) * (arm ? 1.0 : 0.3);
-		c *= mix(1.0, 0.45, grime * (0.35 + dmg * 0.6)); c = mix(c, vec3(0.24, 0.235, 0.23), wear * 0.22 * (1.0 - dmg)); ALBEDO = c; METALLIC = metal ? 0.85 : arm ? 0.25 : 0.4; ROUGHNESS = clamp((metal ? 0.34 : arm ? 0.38 : 0.55) + grime * 0.28 + dmg * 0.25, 0.05, 1.0); SPECULAR = 0.5;
+		vec3 o = v_o * 2.6 + v_i.y * 7.0, on = normalize(v_on); bool metal = id == 2 || id == 1, arm = id == 0 || id == 3 || id == 5;
+		Surf s = surf(o * 1.3, on, 6.0), ru = surf(o * 0.9 + 4.0, on, 7.0); float curv = clamp(length(fwidth(n)) / max(length(fwidth(v_w)), 1e-4) * 0.018 * smoothstep(14.0, 2.0, d), 0.0, 1.0);
+		vec3 c = mix(pal[id], pal[8 + id], dmg) * mix(1.0, sh, 0.8); float noise_ = s.h * 0.6 + ru.h * 0.4;
+		float chip = arm ? smoothstep(0.52, 0.66, curv * 0.75 * wear_k + noise_ * 0.62 + dmg * 0.25 - 0.06) : 0.0, scr = smoothstep(0.70, 0.86, s.h) * (arm ? 0.35 : 0.2) * wear_k;   // 掉漆、刮痕
+		vec3 steel = vec3(0.30, 0.29, 0.28) * (0.55 + 0.7 * s.h); c = mix(c * mix(0.86, 1.06, s.h), steel, clamp(chip + scr * 0.6, 0.0, 1.0)); float met = mix(metal ? 0.85 : arm ? 0.0 : 0.3, 0.9, chip);
+		float rough = mix(metal ? 0.34 : arm ? 0.36 : 0.5, 0.42, chip) + (s.r - 0.4) * 0.35;
+		float grime = clamp(smoothstep(0.62, 0.28, ru.h) * (0.30 + dmg * 0.9) * wear_k + smoothstep(0.85, 0.2, sh) * 0.5, 0.0, 1.0) * (0.55 + 0.45 * smoothstep(0.3, -0.6, n.y)); c = mix(c, dust * (0.35 + 0.5 * ru.h), grime * 0.72); rough = mix(rough, 0.9, grime); met *= 1.0 - grime * 0.85;
+		if (dmg > 0.3) { c = mix(c, ru.c * 0.8, smoothstep(0.3, 0.9, dmg) * smoothstep(0.3, 0.6, ru.h) * 0.7); }
+		ALBEDO = c; METALLIC = met; ROUGHNESS = clamp(rough, 0.12, 1.0); SPECULAR = 0.5; if (arm && use_custom < 0.5) { CLEARCOAT = 0.35 * (1.0 - chip) * (1.0 - grime); CLEARCOAT_ROUGHNESS = 0.22; }
+		vec3 dn = v_m * (s.dn * 0.16 + ru.dn * grime * 0.25); NORMAL = normalize((VIEW_MATRIX * vec4(normalize(n + dn * smoothstep(40.0, 4.0, d)), 0.0)).xyz);
 		vec3 e = id == 4 ? mix(pal[4], vec3(1.0, 0.30, 0.05), overdrive) : pal[id]; if (id == 4 || id == 6) EMISSION = e * gl * glow_k * (1.0 - dmg) * (1.0 + v_i.z) * (1.0 + overdrive * 1.2);
-		if (dmg > 0.5) EMISSION += vec3(1.0, 0.12, 0.02) * smoothstep(0.80, 0.9, a.a) * 0.6 * (0.6 + 0.4 * sin(TIME * 1.3 + v_i.y * 20.0));
+		if (dmg > 0.5) EMISSION += vec3(1.0, 0.12, 0.02) * smoothstep(0.80, 0.9, ru.h) * 0.5 * (0.6 + 0.4 * sin(TIME * 1.3 + v_i.y * 20.0));
 	}
 	if (v_i.w > 0.001) { float t = rn(v_o.xy * 23.0) * 0.6 + rn(v_o.yz * 41.0) * 0.4; if (t < v_i.w) discard; EMISSION += vec3(1.0, 0.25, 0.04) * smoothstep(0.12, 0.0, t - v_i.w) * 5.0; }
 }

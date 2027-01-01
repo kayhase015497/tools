@@ -12,6 +12,11 @@ var hp := 100.0
 var armor := 50.0                      # 護甲：先扛七成傷害；只能靠連段、補給、完成目標取得
 var kick_p := Vector2.ZERO             # 後座彈簧：[上抬角, 後退]
 var kick_v := Vector2.ZERO
+var lag := Vector3.ZERO                # 手臂慣性：加速度的反方向，彈簧回中
+var lag_v := Vector3.ZERO
+var pv_ := Vector3.ZERO
+var dip := 0.0                         # 落地下沉
+var dip_v := 0.0
 var hurt_t := 9.0
 var fuel := 1.0
 var dash_t := 0.0
@@ -68,6 +73,7 @@ func setup(game) -> void:
 	cam.make_current()
 	mat = g.world.prop_mat(0.0)
 	mat.set_shader_parameter("fixed_i", Vector4(.06, .3, 0, 0))
+	mat.set_shader_parameter("wear_k", .55)
 	var M: Dictionary = g.world.models
 	var put := func(par: Node3D, nm: String, at := Vector3.ZERO, flip := false) -> MeshInstance3D:
 		var mi := MeshInstance3D.new()
@@ -379,6 +385,9 @@ func step(dt: float) -> void:
 		gait_f = fposmod(gait_f + dt * minf(hs, 26.0) / float(g.core.gait(minf(hs, 22.0), 0.0)[61]), 1.0)
 		if hs0 < 26.0 and (f0 > gait_f or (f0 < .5 and gait_f >= .5)):   # 腳步聲踩在著地的瞬間
 			g.sfx("step", -7.0)
+			if g.world.forest and pos.y < .0:
+				for i in range(8):
+					g.fx.puff(Vector3(pos.x, .05, pos.z) + FxCore.rdir() * Vector3(.4, 0, .4), Vector3(randf_range(-2, 2), randf_range(2, 4.5), randf_range(-2, 2)) + vel * .25, Color(.35, .8, .95), randf_range(.05, .12), .7, .2, 0.0, 2)
 			for i in range(4):
 				g.fx.emit(pos + FxCore.rdir() * .25 + Vector3(0, .1, 0), Vector3(randf_range(-1, 1), randf_range(.5, 1.6), randf_range(-1, 1)), Color(.10, .05, .04), .5, .8, 2.0, 0, 1.0)
 	# 手砲：左鍵連射，右鍵集氣（放開發射）
@@ -421,6 +430,7 @@ func _land(v: float) -> void:
 		return
 	slam = 0
 	shake = maxf(shake, clampf(v * .02, 0.0, .5))
+	dip_v -= clampf(v * .11, 0.0, 3.2)
 	g.sfx("rift_land", clampf(v - 18.0, -12.0, 0.0))
 
 func fire(lv: int) -> void:
@@ -519,6 +529,14 @@ func _view(dt: float, run: bool, hs: float) -> void:
 	for s_ in 2:   # 阻尼彈簧，略欠阻尼：槍會往後頂、再回彈一點
 		kick_v += (-kick_p * 420.0 - kick_v * 26.0) * dt * .5
 		kick_p += kick_v * dt * .5
+	var acc := cam.global_transform.basis.inverse() * ((vel - pv_) / maxf(dt, .004))
+	pv_ = vel
+	for s_ in 2:
+		lag_v += (-lag * 190.0 - lag_v * 17.0 - acc.limit_length(160.0) * .055) * dt * .5
+		lag += lag_v * dt * .5
+		dip_v += (-dip * 150.0 - dip_v * 15.0) * dt * .5
+		dip += dip_v * dt * .5
+	lag = lag.limit_length(.16)
 	sway = sway.lerp(Vector2.ZERO, minf(1.0, dt * 9.0))
 	lamp.light_energy = maxf(0.0, lamp.light_energy - dt * 60.0)
 	if charge > .2:
@@ -527,7 +545,7 @@ func _view(dt: float, run: bool, hs: float) -> void:
 	var t: float = g.time
 	var k: float = shake * shake * float(g.opt.get("pov_shake", 1.0))
 	var b := Vector3(sin(bob) * .022, -absf(cos(bob)) * .035, 0) * clampf(hs / 16.0, 0.0, 1.0) * (1.0 if ground else 0.0) * (.25 if run else 1.0) * float(g.opt.get("pov_head", 1.0))
-	cam.position = pos + Vector3(0, EYE, 0) + b + Vector3(sin(t * 61.0), sin(t * 73.0 + 1.0), sin(t * 57.0 + 2.0)) * k * .07
+	cam.position = pos + Vector3(0, EYE + dip, 0) + b + Vector3(sin(t * 61.0), sin(t * 73.0 + 1.0), sin(t * 57.0 + 2.0)) * k * .07
 	cam.rotation = Vector3(pitch + sin(t * 47.0) * k * .03 + rec * .004 + kick_p.x * .30, yaw + sin(t * 53.0) * k * .03, -clampf(vel.dot(cam.global_transform.basis.x), -40, 40) * .0024 + sin(t * 41.0) * k * .03)
 	fov_k = lerpf(fov_k, (13.0 if run and hs > 20 else 0.0) + (24.0 if dash_t > 0 or slam == 2 or lunge >= 0 else 0.0) + (4.0 if over > 0 else 0.0) - minf(charge, 1.4) * 3.0, minf(1.0, dt * 8.0))
 	cam.fov = 80.0 + fov_k * float(g.opt.get("pov_fov", 1.0))
@@ -547,7 +565,8 @@ func _view(dt: float, run: bool, hs: float) -> void:
 	var pr := _punch_curve() if melee_i == 0 or melee_i == 2 else 0.0
 	o = o.lerp(Vector3(.05, -.13, -.80), pr)
 	bz = bz.orthonormalized().slerp(Basis.from_euler(Vector3(0, PI + .06, 0)), pr)
-	arm_r.transform = arm_r.transform.interpolate_with(Transform3D(bz, o), minf(1.0, dt * (30.0 if melee_t < .4 else 18.0)))
+	o += lag + Vector3(0, dip * .35, 0)
+	arm_r.transform = arm_r.transform.interpolate_with(Transform3D(bz * Basis.from_euler(Vector3(-lag.y * 1.6, lag.x * 1.8, lag.x * 2.2)), o), minf(1.0, dt * (34.0 if melee_t < .4 else 24.0)))
 	for i in range(4):
 		(petals[i] as Node3D).rotation.x = -.05 - ck * .95 - rec * .25
 		(petals[i] as Node3D).position = Vector3(0, .066 + ck * .012, .19)
@@ -563,7 +582,8 @@ func _view(dt: float, run: bool, hs: float) -> void:
 	if melee_i == 1:
 		ol = ol.lerp(Vector3(-.02, -.12, -.72), _punch_curve())
 		bl = bl.orthonormalized().slerp(Basis.from_euler(Vector3(.0, PI - .18, 1.2)), _punch_curve())
-	arm_l.transform = arm_l.transform.interpolate_with(Transform3D(bl.orthonormalized(), ol), minf(1.0, dt * (30.0 if melee_t < .4 else 13.0)))
+	ol += lag * 1.15 + Vector3(0, dip * .4, 0)
+	arm_l.transform = arm_l.transform.interpolate_with(Transform3D(bl.orthonormalized() * Basis.from_euler(Vector3(-lag.y * 1.6, lag.x * 1.8, lag.x * 2.4)), ol), minf(1.0, dt * (34.0 if melee_t < .4 else 20.0)))
 	if melee_t < .30:
 		var f := (arm_l if melee_i == 1 else arm_r).global_position
 		for i in range(3):

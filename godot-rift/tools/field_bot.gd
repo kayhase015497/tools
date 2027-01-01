@@ -14,6 +14,9 @@ var hp0 := 100.0
 var worst := 0.0
 var win: Array = []
 func _initialize() -> void:
+	for a_ in OS.get_cmdline_user_args():
+		if a_.begins_with("--rift-level="):
+			RiftGame.level = a_.get_slice("=", 1)
 	seed(int(OS.get_environment("SD")) if OS.has_environment("SD") else 1)
 	RiftGame.mode = "field"
 	g = (load("res://rift.tscn") as PackedScene).instantiate()
