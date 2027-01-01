@@ -86,7 +86,7 @@ tools/
 - **防空快砲的甩動只能來自追瞄**（使用者 2026-12-26 指定）：砲塔慣性＋轉速上限，戰機急轉、掠過、換目標時自然拉出弧線；不要另外加亂甩。改砲塔參數後要重新對齊命中量，不可偷偷改變難度。
 - **會戰模式的聯軍增援**（build 97，使用者 2026-12-31 指定）：直接折躍到黑塔空間站或仙舟無畏級身邊（`_rally_point`／`rallyPoint`），不可再去螺絲星（太遠，趕不到戰場）；自由與故事模式維持原樣。使用者回報巡洋艦掉得比以前快、連輸三場，但指定**先不要調數值**，等試玩新進場方式再說。整場戰況模擬：`tools-src/godot/perf/war.gd`（環境變數 SD＝種子）。
 - **蟲群任務**（build 100，使用者 2026-12-31 指定，規則與現況見 `docs/space-war/SWARM-PLAN.md`）：選單第四個（最後一個）模式 `swarm`，場景沿用會戰（判斷場景用 `clashy()`，不要只寫 `game_mode == "clash"`）。規則在 `swarm.hpp`，網頁是 `legacy/sw-swarm.js`，兩邊一起改；平衡參數是 `swarm.gd` 的 `t_*`，改完跑 `perf/swarm_war.gd`（1x～4x、多個種子；目標：沒有玩家也守得住空間站）。**量測腳本不可多呼叫 `swarm_step`**（build 104 前這樣把平衡測錯，實機 2x 一分鐘就輸）。次蟄蟲撞空間站用獨立的 `t_kami`。**build 105（使用者 2026-12-31 指定，目的是「整個畫面都是蟲」）**：真蟄蟲每 10 秒分裂（`t_breed`，常駐到上限的 65%），每 42 秒增援照舊；王蟲每次繁殖把活著的蟲全部翻倍（`swarm_twice`，每 45 秒）；上限 3.2 萬（高）／2.4 萬（平衡）／1.2 萬（低），依艦隊規模打折；蟲群關卡不放螺絲星。剛分裂或攻擊完的蟲會先盤旋（狀態 4，`swirl`），畫面才會鋪滿。難度目標：沒有玩家時險勝（空間站剩 17～49%）。網頁與 Toy 從 build 108 起也有分裂與翻倍（上限 2500／6000／8000／10000，參數 `SWT`，模擬用 `test/space-war/swarm_war.js`；遠處的蟲要放大並亮起餘燼，不然有幾千隻也看不到）。配樂是〈Eyes In The Void〉（Scott Buckley，CC-BY 4.0，標題畫面的版權說明必須保留作者、授權與網址）；曲子起伏大，檔案已拉平響度並比主題曲大一點（使用者回報太小聲）；Toy 不放、沿用主題曲。蟲不在 `enemies` 裡，要當目標時用 `swarm.ref_of(編號)` 拿替身。王蟲藍色、不可改紫。**色調基準**（使用者 2026-12-31 認可為「心目中的完美色調」，build 102）：深藍行星逆光、王蟲近乎剪影只露青光、近處的蟲是黑影、遠處是橘紅洋紅混色的細小餘燼；蟲只有眼睛、發光孔與水晶亮，俯衝時水晶才亮起，王蟲蓄力時才大亮。參數在 `bug.gdshader`（`shell_k`／`ember_k`／`far_k`）、`bug-mat.js`、`_gloom_step`（天空 0.72，王蟲登場 0.52），兩邊一起改，不要再調亮。官方參考圖不可提交進公開 repo。
-- **陸戰 FPS〈格拉默的餘燼〉已獨立成 `godot-rift/` 專案**（使用者 2027-01-01 要求拆分；太空戰 `godot/` 不再含陸戰，兩邊互不引用，各自有 `project.godot` 與 C++ 擴充）。**第二輪（R38～R65，目標 DOOM Eternal）在 `docs/rift/ROADMAP-2.md`，照順序做**；第一輪 `ROADMAP-AAA.md` 已完成；舊設計在 `docs/rift/RIFT-PLAN.md`。重點：
+- **陸戰 FPS〈格拉默的餘燼〉已獨立成 `godot-rift/` 專案**（使用者 2027-01-01 要求拆分；太空戰 `godot/` 不再含陸戰，兩邊互不引用，各自有 `project.godot` 與 C++ 擴充）。**第二輪（R38～R65，目標 DOOM Eternal）已完成（2027-01-02），紀錄在 `docs/rift/ROADMAP-2.md`**，之後依試玩與 F4 結果做；第一輪 `ROADMAP-AAA.md` 已完成；舊設計在 `docs/rift/RIFT-PLAN.md`。重點：
   - **R1～R30 已完成（2027-01-02，R36 實機兩場景平均 101～116、1% 低點 76 以上，見 `docs/rift/BENCH-LOG.md`）**，之後依試玩回饋做。**網頁版與 Toy 先不要放。**
   - 場景兩個（`RiftGame.level`：plains／forest）；任務 `rift_field.gd`、支援 `rift_support.gd`、首領 `rift_boss.gd`、蟲的碎塊與貼花 `rift_debris.gd`、工事分階段碎裂 `rift_break.gd`（碎塊由 `tools-src/rift/fracture.py` 預切成 `data/rift/frag.bin`，改 `models.py` 的工事外形後要重跑；截圖驗證用 `tools/break_view.gd`）、隊友語音 `rift_vox.gd`、配樂 `rift_music.gd`。首領用 `core.boss(id, 護甲)`：只能處決、不會被打死。
   - 素材管線在 `tools-src/rift/`：`sfx/`（CC0 錄音）、`tex/`（CC0 掃描材質）、`music/score.py`、`squad_lines.py`、`forest.py`、`veg.py`；來源記在 `docs/rift/*-CREDITS.md`，新增素材要補。材質陣列由 `RiftKit.pbr()` 讀 `assets/pbr/`。
@@ -97,11 +97,15 @@ tools/
   - **站姿要配合地形**（R42，使用者 2027-01-02 指定：斜坡上不可浮空立正或空中跑步）：隊友在 rift.hpp 的 `feet_`，主角第三人稱在 `RiftSam.feet`，兩邊一起改；地面著色器的頂點要對準高度圖像素中心（`rift_terrain.gdshader` 的 +0.5），否則畫面與物理地面會差幾公分。改完跑 `slope_test.gd`（`SLOPE OK`）。
   - **慣性**（R48，使用者 2027-01-02 指定：折返、急停的慣性反應對玩家視覺回饋很重要）：隊友不可瞬間變向，高速變向要播折返／切步／急停片段，**戰鬥中也要看得到**；上半身用彈簧甩動、轉身頭先轉。規則在 `ROADMAP-2.md`「慣性規則」，之後蟲與新動作都照做。
   - **處決與特寫**（R48，使用者要更多超近距離特寫）：處決串在 `rift_moves.gd` 的 `FINISH`，特寫在 `rift_duel.gd` 的 `_close`；特寫要短、打完馬上切回，小蟲只在大收尾與反擊用，免得暈。手砲三模式用 1／2／3 或滾輪。機制改完跑 `mech_test.gd`（`MECH OK`）。
+  - **隊友繪製**（R51）：整台機甲一個網格、零件編號放 UV.x，矩陣放貼圖，列號藏在實例位移 x（上下兩半張輪流寫，TAA 的動態向量才對）；`rift_army.gdshader` 和 `rift_prop.gdshader` 共用 `rift_prop_body.gdshaderinc`。加裝甲款式不會再增加四倍批次。
+  - **戰場佈景**（R57、R58）：`rift_scape.gd`。彈坑與壕溝在地形、物理、擺放物件之前就挖進高度圖；劇情任務不挖（`world.scape`）。墜毀艦與天邊艦隊的模型由 `tools-src/rift/wreck/build.py` 從太空戰的艦模減面產生。
+  - **鏡頭衝擊**（R59）：`rift_lens.gd`，選單可調到 0，不可拿掉這個選項。
+  - **聲音**（R60～R63）：新音效加在 `tools-src/rift/sfx/build.py` 的 S 表，原始錄音用 `fetch.py` 重抓；配樂第四層「重型」要設環境變數 `SFXRAW`。濾波後要重新拉滿音量（`hi()`），不然高頻層聽不見。匯入新音檔要一分鐘以上，不可用短時限中斷。
   - **太陡的坡**（R44，使用者指定）：往下用棒球盜壘姿勢滑（`steal`、`steal_hand` 側身撐地、`steal_squat` 半蹲，隨機混用，**都要腳先到，不可頭朝前撲壘**；rift.hpp 狀態 10、`rift_player.gd` 的 `slide`）＋揚塵（`RiftGame.slide_dust`）；往上隊友開噴射飛上去，不可在陡坡上用走的。
   - **打擊感是第二輪的主軸**（2027-01-02 指定）：規格在 `ROADMAP-2.md`「重點：打擊感」，做任何招式、受擊、音效都要對照；細則是同檔的「打擊感規則」（R45，使用者提供的 Capcom 規格），改完跑 `feel_test.gd`（`FEEL OK`）。
   - **隊友要主動接敵**，不可站著等（同日指定）；機器人會印「發呆」「近戰」比例。
   - **隊友語音**（同日指定）：編號用無線電呼號（洞么兩三四五六拐八勾），不圍著主角轉，語氣是「大家都是砲灰」。台詞在 `tools-src/rift/squad_lines.py`；改台詞要重錄四語，沒錄好的語言不要列進 `rift_vox.gd` 的 `READY`（目前四語都已錄好）。
-  - **蟲要多**（兩度指定再增加）：`DIFF` 的 alive 320／460／600，圍著玩家生（`_spot`），太遠的會搬回來；難度用傷害與積極度調，不要減蟲。
+  - **蟲要多**（兩度指定再增加）：`DIFF` 的 alive 440／660／880（上限 1250），圍著玩家生（`_spot`），太遠的會搬回來；難度用傷害與積極度調，不要減蟲。
   - **第一人稱手砲**收在右下角、斜斜指向準心，左手在左下角（參考毀滅巫師的構圖，使用者指定），不可整隻伸直；第三人稱演出時兩隻手臂要隱藏。
   - 人體動作庫（R33，使用者 2027-01-02 指定導入）：Ajian Motion 200 段（MIT，`docs/rift/MOTION-CREDITS.md` 的授權全文要保留；「阿笺」角色是非商業授權，不可放進來）。`tools-src/rift/motion/bake.py` 轉到鐵騎骨架 → `data/rift/motion.bin`；遊戲用哪幾段在 `rift_motion.gd` 的 `ACTS`（順序＝rift.hpp 的 `A_*`）；改完跑 `tools/motion_test.gd`（`MOTION OK`），截圖用 `motion_view.gd`。
   - 岩石走虛擬幾何（`rift_vgeo.gd`、`vg_rock.gdshader`，外觀與 `rift_prop.gdshader` 的岩石同一套，兩邊一起改；`--no-vg`／`--no-occ` 可關）。改 `rock()` 外形要重跑 `rocks_hi.py`＋`build_vgeo.mjs`。**實機 FPS 看使用者按 F4（或暫停選單「效能測試」）的結果**，拿到後記進 `docs/rift/ROADMAP-AAA.md`。

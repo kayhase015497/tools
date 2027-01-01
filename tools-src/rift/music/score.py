@@ -30,7 +30,7 @@ def f0(y, m):   # 標題的八度偶爾標錯：用自相關驗證，差一個�
     for o in (-12, 0, 12): p = SR / (440 * 2 ** ((m + o - 69) / 12)); k = int(round(p)); sc[o] = a[max(1, k - 3):k + 4].max() if k + 4 < len(a) else -1
     o = max((12, 0, -12), key=lambda q: sc[q] + (.03 if q == 0 else 0)); return m + o if sc[o] > sc[0] + .12 else m
 T = {k: [(i, m) for i, m, s, t in v] for k, v in M.items()}
-st = {0: np.zeros((L * 2, 2)), 1: np.zeros((L * 2, 2)), 2: np.zeros((L * 2, 2))}; PAN = dict(vc=.35, va=.2, vn=-.4, tb=.3, ot=.35, tu=.15, hn=-.25, tp=.1, tm=0.)
+st = {0: np.zeros((L * 2, 2)), 1: np.zeros((L * 2, 2)), 2: np.zeros((L * 2, 2)), 3: np.zeros((L * 2, 2)), 4: np.zeros((L * 2, 2))}; PAN = dict(vc=.35, va=.2, vn=-.4, tb=.3, ot=.35, tu=.15, hn=-.25, tp=.1, tm=0.)
 def note(l, ins, t, m, d, g=1., rel=.12):   # l 層、t 拍、m 音高、d 拍長
     c = sorted(T[ins], key=lambda q: abs(q[1] - m)); c = [q for q in c if abs(q[1] - m) <= abs(c[0][1] - m) + 1]; i, mm = c[rng.integers(len(c))]; y = load(i); r = 2 ** ((m - mm) / 12)
     if abs(r - 1) > 1e-3: y = np.interp(np.arange(0, len(y) - 1, r), np.arange(len(y)), y)
@@ -63,15 +63,45 @@ for b, c in enumerate(CH):
 for a, n, d in MEL:
     m = midi(n); longn(2, 'tp_su', a, m, d, .40); longn(2, 'tb_su', a, m - 12, d, .50)
     if a < 32 and d >= 2: longn(0, 'hn_su' if 'hn_su' in T else 'tb_su', a, m - 12 if m > 65 else m, d, .20)
+# 3 重型（R63）：連段拉長、壓力最大時疊上去。失真的低音大提琴＋低音號當「金屬節奏吉他」，鼓用陸戰音效的 CC0 撞擊與金屬錄音（環境變數 SFXRAW＝fetch.py 的輸出夾）
+PK = json.load(open(H + '/../sfx/picks.json')); SR_ = os.environ.get('SFXRAW', ''); _h = {}
+def hitx(role, k, ln, pitch, hp=None, lp=None):
+    key = (role, k, ln, pitch)
+    if key not in _h:
+        y, sr = sf.read(f'{SR_}/{PK[role][k % len(PK[role])]}.wav', dtype='float64'); y = y if y.ndim == 1 else y.mean(1); y = y if sr == SR else sg.resample_poly(y, SR, sr); n = int(.005 * SR); e = np.sqrt(np.convolve(y ** 2, np.ones(n) / n, 'same')); o = max(0, int(np.argmax(e)) - int(.006 * SR)); y = y[o:o + int(ln * pitch * SR) + 8]; y = np.interp(np.arange(0, len(y) - 1, pitch), np.arange(len(y)), y)[:int(ln * SR)]
+        if hp: y = sg.sosfilt(sg.butter(2, hp, 'high', fs=SR, output='sos'), y)
+        if lp: y = sg.sosfilt(sg.butter(2, lp, 'low', fs=SR, output='sos'), y)
+        y *= np.linspace(1, 0, len(y)) ** 1.6; _h[key] = y / (np.abs(y).max() + 1e-9)
+    return _h[key]
+def drum(t, y, g, pan=0.): a = int(t * B * SR); y = y[:L * 2 - a] * g * rng.uniform(.92, 1.06); st[4][a:a + len(y), 0] += y * np.sqrt((1 - pan) / 2); st[4][a:a + len(y), 1] += y * np.sqrt((1 + pan) / 2)
+tk = np.arange(int(.22 * SR)) / SR; KICK = np.sin(2 * np.pi * np.cumsum(46 + 130 * np.exp(-tk * 42)) / SR) * np.exp(-tk * 15)
+RIFF = [[0, 0, None, 0, 0, None, 0, 3, 0, 0, None, 0, 6, None, 5, 3], [0, 0, None, 0, 0, None, 0, 7, 0, 0, None, 0, 8, 7, 5, 3]]
+if SR_:
+    for b, c in enumerate(CH):
+        t = b * 4; r2 = root(c, 2); r2 = r2 if r2 < 44 else r2 - 12
+        for s, iv in enumerate(RIFF[b % 2]):
+            if iv is None: continue
+            ac = s % 8 in (0, 3) or iv; g = .9 if ac else .6; m = r2 + iv
+            note(3, 'vc_sp', t + s * .25, m + (0 if m >= 36 else 12), .30 if ac else .16, g, .03); note(3, 'tu_st', t + s * .25, max(m, 28), .24 if ac else .14, g * .7, .03)
+            if ac: note(3, 'vc_sp', t + s * .25, m + 7 + (0 if m >= 36 else 12), .28, g * .7, .03)
+        for s in ((0, .75, 1.5, 2.5, 2.75) if b % 2 == 0 else (0, .25, .75, 1.5, 2.25, 2.5, 3.25)): drum(t + s, KICK, 1.); drum(t + s, hitx('thud', 1, .12, 1.1, 60, 3500), .45)
+        for s in (1, 3): drum(t + s, hitx('metal_hit', 1, .30, .9, 180), .75, .05); drum(t + s, hitx('gun_heavy', 2, .22, 1.1, 300), .5, -.05); drum(t + s, hitx('thud', 3, .18, 1.3, 90), .6)
+        for s in range(8): drum(t + s * .5 + .25, hitx('click', 2, .05, 1.4, 3000), .16, .3); drum(t + s * .5, hitx('blade', 3, .12, 1.6, 3500), .10, -.3)
+        if b % 4 == 3: [drum(t + 3 + k * .25, hitx('metal_hit', 2 + k % 3, .25, .7 + .08 * k, 120), .5 + .08 * k, -.3 + .2 * k) for k in range(4)]
+        if b % 8 == 0: drum(t, hitx('boom_l', 1, 1.6, .9, 40), .8)
+    gt = st[3]; gt = gt / np.abs(gt).max(); o = np.zeros_like(gt)
+    for ch in (0, 1): x = sg.sosfilt(sg.butter(2, [70, 3200], 'band', fs=SR, output='sos'), gt[:, ch] * .7 + gt[:, 1 - ch] * .3); x = np.tanh(x * 26 + .25) - np.tanh(.25); x = np.roll(x, ch * int(.011 * SR)); x = sg.sosfilt(sg.butter(4, [90, 4300], 'band', fs=SR, output='sos'), x); bq = sg.iirpeak(1700, 1.1, fs=SR); o[:, ch] = x + .5 * sg.lfilter(*bq, x)
+    lo = sg.sosfilt(sg.butter(3, 130, 'low', fs=SR, output='sos'), gt.mean(1)); st[3] = o * .42 + lo[:, None] * 1.1 + np.tanh(st[4] * 1.5) * .95
 def hall(x, wet, TT=2.4):
     r = np.random.default_rng(1); n = int(TT * SR); t = np.arange(n) / SR; o = np.zeros_like(x)
     for c in (0, 1): ir = r.standard_normal(n) * np.exp(-6.9 * t / TT) * np.minimum(1, t / .018); ir = sg.sosfilt(sg.butter(2, [160, 4800], 'band', fs=SR, output='sos'), ir); ir /= np.sqrt((ir ** 2).sum()); o[:, c] = x[:, c] + wet * sg.fftconvolve(x[:, c], ir)[:len(x)]
     return o
 os.makedirs(OUT, exist_ok=True); mixd = []
-for l, wet, hp in ((0, .55, 40), (1, .30, 38), (2, .40, 36)):
+for l, wet, hp in ((0, .55, 40), (1, .30, 38), (2, .40, 36), *(((3, .07, 34),) if SR_ else ())):
     x = np.vstack([st[l]])[:L * 2]; x = hall(x, wet); x = x[:L] + x[L:L * 2]; x = sg.sosfilt(sg.butter(2, hp, 'high', fs=SR, output='sos'), np.vstack([x[-SR:], x]), axis=0)[SR:]   # 尾音疊回開頭＝無縫
     mixd.append(x)
-pk = np.abs(sum(mixd)).max(); g = [1.5, 1., 1.]
+pk = np.abs(sum(mixd[:3])).max(); g = [1.5, 1., 1.]
+if SR_: g.append(pk / 2.1 * .95 / np.abs(mixd[3]).max() * 1.5)
 for l, x in enumerate(mixd):
     x = np.tanh(x * g[l] * 2.1 / pk); w = tempfile.mktemp('.wav'); sf.write(w, x, SR); subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', w, '-c:a', 'libvorbis', '-b:a', '112k', f'{OUT}/field_{l}.ogg'], check=True); os.remove(w); print(l, 'RMS', round(20 * np.log10(np.sqrt((x ** 2).mean())), 1), '峰', round(np.abs(x).max(), 2))
-x = np.vstack([np.tanh(sum(m * q * g[k] for k, (m, q) in enumerate(zip(mixd, v))) * 2.1 / pk) for v in ((1, 0, 0), (1, 1, 0), (1, 1, 1))]); sf.write(OUT + '/preview.wav', x, SR)
+x = np.vstack([np.tanh(sum(m * q * g[k] for k, (m, q) in enumerate(zip(mixd, v))) * 2.1 / pk) for v in ((1, 0, 0), (1, 1, 0), (1, 1, 1), *(((.5, 1, 0, 1), (.5, 1, 1, 1)) if SR_ else ()))]); sf.write(OUT + '/preview.wav', x, SR)

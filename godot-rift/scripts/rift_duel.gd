@@ -687,6 +687,8 @@ func _impact(h: Array, end_hit: bool, last: bool) -> void:
 	zoom = float(q["zoom"])
 	white = 1.0
 	flash = 1.0
+	if cls != "light":
+		g.eye.hit(tp, {"mid": .05, "heavy": .11, "last": .20, "counter": .20}[cls])
 	snapped_ = false
 	fr = 0
 	zoom_v = 0.0
@@ -694,6 +696,11 @@ func _impact(h: Array, end_hit: bool, last: bool) -> void:
 	var hi := 1.0 + minf(chain, 12) * .022 if small else 1.0   # 連段越長音越高
 	g.sfx("rift_hit", -5.0, hi * 1.1)
 	g.sfx("rift_punch_big" if pw >= 1.2 else "rift_punch", clampf((pw - 1.0) * 4.0, -4, 4), hi)
+	# 依打到的部位與出招的肢體疊一層（R61）：甲殼、骨、肉；有噴口的招加火焰爆發
+	var hard := kind in [2, 3, 4]
+	g.sfx("hit_bone" if fly == -1 or end_hit and last else ("hit_shell" if hard or str(h[1]).ends_with("shin") else "hit_flesh"), {"light": -8.0, "mid": -4.0, "heavy": -1.0, "last": 2.0, "counter": 2.0}[cls], hi)
+	if pw >= 1.0 and sam.mv.has("jet"):
+		g.sfx("hit_flame", {"light": -10.0, "mid": -7.0, "heavy": -4.0, "last": -2.0, "counter": -2.0}[cls], hi)
 	if cls != "light":   # 低頻重擊層：不隨連段或距離減弱
 		g.sfx("sub_hit", {"mid": -7.0, "heavy": -2.0, "last": 2.0, "counter": 2.0}[cls])
 	if cls in ["last", "counter"]:

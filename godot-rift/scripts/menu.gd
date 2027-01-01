@@ -8,6 +8,7 @@ const T := {
 	"gallery": ["Motion gallery (200 clips)", "動作展示（200 段）", "モーション一覧（200）", "모션 갤러리(200)"],
 	"settings": ["Settings", "設定", "設定", "설정"], "back": ["Back", "返回", "戻る", "뒤로"], "keybind": ["Controls", "操作與按鍵", "操作・キー", "조작·키"], "reset": ["Reset keys", "恢復預設按鍵", "初期設定に戻す", "키 초기화"],
 	"auto_res": ["Auto resolution (60 FPS)", "自動解析度（守 60 FPS）", "自動解像度（60 FPS）", "자동 해상도(60 FPS)"], "res": ["Resolution scale", "解析度比例", "解像度スケール", "해상도 배율"],
+	"lens": ["Impact lens", "衝擊鏡頭效果", "衝撃レンズ効果", "충격 렌즈 효과"],
 	"inv": ["Invert Y", "上下反轉", "上下反転", "상하 반전"], "shake": ["Camera shake", "畫面晃動", "画面の揺れ", "화면 흔들림"], "voice": ["Voices", "語音", "ボイス", "음성"],
 	"k_run": ["Boost", "推進", "ブースト", "추진"], "k_jump": ["Jump / jet", "跳／噴射", "跳躍／噴射", "점프/분사"], "k_dash": ["Dodge", "閃避", "回避", "회피"], "k_melee": ["Chain combo", "連段格鬥", "連撃", "연격"], "k_slam": ["Meteor slam", "天火墜擊", "メテオ", "메테오"], "k_code": ["Support (hold)", "支援（按住）", "支援（長押し）", "지원(길게)"],
 	"plains": ["Scorched Plains", "焦土平原", "焦土の平原", "초토 평원"], "forest": ["Moonlit Forest", "森林草原・夜戰", "月夜の森", "달빛 숲"],
@@ -24,7 +25,7 @@ const T := {
 	"legal": ["Unofficial fan work, non-commercial. Human motion: Ajian Motion (MIT), CMU mocap (mocap.cs.cmu.edu).", "非官方同人作品，非營利。人體動作：Ajian Motion（MIT）、CMU 動作捕捉（mocap.cs.cmu.edu）。", "非公式ファン作品・非営利。モーション：Ajian Motion（MIT）、CMU モーションキャプチャ（mocap.cs.cmu.edu）。", "비공식 팬 작품, 비영리. 모션: Ajian Motion(MIT), CMU 모션 캡처(mocap.cs.cmu.edu)."],
 }
 const LANGS := ["en", "zh", "ja", "ko"]
-const BUILD := 55
+const BUILD := 65
 var cf := ConfigFile.new()
 var lang := "zh"
 var fn: SystemFont
@@ -151,6 +152,7 @@ func _settings() -> void:
 	_slide("sens", "mouse_sens", .2, 3.0, 1.0)
 	_check("inv", "invert_y", false)
 	_slide("shake", "pov_shake", 0.0, 1.5, 1.0)
+	_slide("lens", "lens_fx", 0.0, 1.5, 1.0)
 	_slide("music", "music", 0.0, 1.5, 1.0)
 	_slide("sfx", "sfx", 0.0, 1.5, 1.0)
 	_slide("voice", "voice", 0.0, 1.5, 1.0)

@@ -4,7 +4,7 @@ extends RiftMission
 const DIFF := [   # aggr 蟲的積極度、alive 同時在場、dmg 玩家受傷倍率、army 隊友數、skill 隊友實力、lives 可重新空降次數、hold 守信標秒數
 	{"aggr": .80, "alive": 440, "dmg": .32, "army": 60, "skill": .75, "lives": 8, "hold": 35.0},
 	{"aggr": 1.25, "alive": 660, "dmg": .41, "army": 50, "skill": .58, "lives": 5, "hold": 45.0},
-	{"aggr": 1.9, "alive": 880, "dmg": .60, "army": 40, "skill": .48, "lives": 3, "hold": 55.0},
+	{"aggr": 1.9, "alive": 880, "dmg": .53, "army": 40, "skill": .48, "lives": 3, "hold": 55.0},
 ]
 enum { NEST, BEACON, WRECK, EXIT }
 var lv := 1
@@ -294,7 +294,7 @@ func step(dt: float, rdt: float) -> void:
 	t += dt
 	if music != null:
 		var near: int = g.core.near_ids(g.pl.pos, 32.0, 12).size()
-		music.step(rdt, 1.0 if g.duel.on else near / 9.0, ended == 0 and (boss.alive() or boss.king or exit_t > 0.0 or (mood == 1 and near > 5) or g.duel.chain >= 12 and g.duel.on), ended > 0)
+		music.step(rdt, 1.0 if g.duel.on else near / 9.0, ended == 0 and (boss.alive() or boss.king or exit_t > 0.0 or (mood == 1 and near > 5) or g.duel.chain >= 12 and g.duel.on), ended > 0, 1.0 if g.duel.on and g.duel.chain >= 4 or near >= 11 else (.6 if boss.alive() else 0.0))
 	if ended > 0:
 		end_t += rdt
 		return
