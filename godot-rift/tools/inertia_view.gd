@@ -1,5 +1,5 @@
 extends SceneTree
-## 隊友慣性連續圖（R49）：ACTS＝要拍的動作編號（rift.hpp A_*，逗號分隔），每個 10 格；OUT＝輸出前綴。實戰裡抓到第一個就拍
+## 隊友慣性連續圖（R49）：ACTS＝要拍的動作編號（rift.hpp A_*，逗號分隔），每個 12 格；111＝拉同伴起來；OUT＝輸出前綴。實戰裡抓到第一個就拍
 var g: RiftGame
 var n := 0
 var k := 0
@@ -36,7 +36,7 @@ func _process(_d: float) -> bool:
 				run(1)
 				for m in 80:
 					var q: PackedFloat32Array = g.core.army_info(m)
-					if not q.is_empty() and int(q[4]) == 8 and int(q[7]) in left and Vector2(q[0] - g.pl.pos.x, q[2] - g.pl.pos.z).length() < 70:
+					if not q.is_empty() and (int(q[4]) == 8 and int(q[7]) in left or int(q[4]) == 11 and 111 in left) and Vector2(q[0] - g.pl.pos.x, q[2] - g.pl.pos.z).length() < 70:
 						who = m
 				if who >= 0:
 					break
@@ -44,7 +44,11 @@ func _process(_d: float) -> bool:
 				print("沒抓到 ", left)
 				return true
 			var I: PackedFloat32Array = g.core.army_info(who)
-			left.erase(int(I[7]))
+			if OS.has_environment("CLEAN"):   # 清掉蟲，看得清楚動作
+				g.core.clear()
+				g.core.set_aggr(0.0)
+				cam.fov = 30
+			left.erase(111 if int(I[4]) == 11 else int(I[7]))
 			print("拍 ", RiftMotion.ACTS[int(I[7])][0] if int(I[7]) < RiftMotion.ACTS.size() else "hero")
 			var f := Vector3(sin(I[6]), 0, cos(I[6]))
 			var p := Vector3(I[0], I[1] + .9, I[2]) + f * 1.6
@@ -53,7 +57,7 @@ func _process(_d: float) -> bool:
 			cam.look_at(p)
 			cam.make_current()
 		else:
-			run(5)
+			run(maxi(1, int(OS.get_environment("STEP")) if OS.has_environment("STEP") else 5))
 		g.pl.arm_l.visible = false
 		g.pl.arm_r.visible = false
 		cam.make_current()

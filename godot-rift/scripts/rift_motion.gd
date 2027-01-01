@@ -23,7 +23,8 @@ const ACTS := [   # 順序＝rift.hpp 的 A_*：[動作, 起幀, 迄幀, 淡入�
 	["regain/CatchFromRush14", 76, 112, .12, .35, 0.0],   # 急停、撐住重心
 	["ways/BrakeWalkPass", 52, 100, .12, .35, 0.0],   # 急停、碎步收住
 	["ways/HoldDashPass", 54, 108, .12, .20, 0.0],    # 煞住又衝出去
-	["ways/WaitBurstPass", 74, 104, .14, .20, 0.0]]   # 起步爆發
+	["ways/WaitBurstPass", 74, 104, .14, .20, 0.0],   # 起步爆發
+	["balance/RiseAngle", 82, 126, .22, .25, 0.0]]    # 被拉起來
 static var H := {}
 static var raw := PackedByteArray()
 static var names: PackedStringArray = []
