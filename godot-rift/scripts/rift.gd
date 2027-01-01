@@ -66,6 +66,7 @@ func _ready() -> void:
 	world = RiftWorld.new()
 	add_child(world)
 	world.level = level if mode == "field" else "plains"
+	world.scape = mode == "field"
 	world.build(clampi(int(opt["preset"]), 0, 2))
 	var bl := PackedVector3Array()
 	for b in world.block:
@@ -102,6 +103,13 @@ func _ready() -> void:
 	add_child(army)
 	army.setup(world, core)
 	_audio()
+	if world.scape:
+		scape = RiftScape.new()
+		add_child(scape)
+		scape.setup(self)
+	eye = RiftLens.new()
+	add_child(eye)
+	eye.setup(self)
 	deb = RiftDebris.new()
 	add_child(deb)
 	deb.setup(self)
@@ -179,7 +187,7 @@ func _warm() -> void:
 	get_tree().create_timer(1.0).timeout.connect(c.queue_free)
 
 func _settings() -> void:
-	opt = {"preset": 1, "mouse_sens": 1.0, "invert_y": false, "pov_shake": 1.0, "pov_head": 1.0, "pov_fov": 1.0, "sfx": 1.0, "music": 1.0, "voice": 1.0, "aa": 1, "res_scale": 1.0, "vsync": false, "bloom": true, "rift_diff": 1, "skin": 0, "auto_res": true}
+	opt = {"preset": 1, "mouse_sens": 1.0, "invert_y": false, "pov_shake": 1.0, "pov_head": 1.0, "pov_fov": 1.0, "sfx": 1.0, "music": 1.0, "voice": 1.0, "aa": 1, "res_scale": 1.0, "vsync": false, "bloom": true, "rift_diff": 1, "skin": 0, "auto_res": true, "lens_fx": 1.0}
 	var cf := ConfigFile.new()
 	if cf.load("user://settings.cfg") == OK:
 		for k in opt.keys():
@@ -314,6 +322,40 @@ func sfx3(n: String, at: Vector3, db := 0.0, every := .05, unit := 14.0) -> void
 			wait_s.append([rt + far / 343.0, s, at, db, unit, 9000.0])
 			return
 	_play3(s, at, db, unit, 9000.0)
+# 蟲群的聲音（R62）：近處與遠方兩層底噪，依真實數量；每隔一下挑一隻真的蟲在牠的位置叫
+var hz: Array = []
+var call_t := 1.0
+func _horde(dt: float) -> void:
+	if hz.is_empty():
+		for q in ["swarm_near", "swarm_far"]:
+			var p := AudioStreamPlayer.new()
+			var m: AudioStreamMP3 = (load("res://assets/sfx/%s.mp3" % q) as AudioStreamMP3).duplicate()
+			m.loop = true
+			p.stream = m
+			p.bus = "SFX"
+			p.volume_db = -60.0
+			add_child(p)
+			p.play()
+			hz.append([p, 0.0])
+	var n: int = (core.near_ids(pl.pos, 24.0, 40) as Array).size() if hz_t <= 0.0 else hz_n
+	if hz_t <= 0.0:
+		hz_t = .25
+		hz_n = n
+	hz_t -= dt
+	var w := [smoothstep(1.0, 26.0, n), smoothstep(30.0, 400.0, core.count())]
+	for i in range(2):
+		hz[i][1] = lerpf(float(hz[i][1]), float(w[i]), minf(1.0, dt * 1.6))
+		(hz[i][0] as AudioStreamPlayer).volume_db = linear_to_db(maxf(.001, float(hz[i][1]))) + [0.0, -1.0][i]
+	call_t -= dt
+	if call_t <= 0.0:
+		call_t = randf_range(.25, .9) / (.6 + float(hz[0][1]))
+		var L: Array = core.near_ids(pl.pos, 60.0, 40)
+		if not L.is_empty():
+			var I: PackedFloat32Array = core.info(L[randi() % L.size()])
+			if I.size() > 4 and I[4] != 9.0:
+				sfx3(["call_0", "call_0", "call_2", "call_3", "call_3"][int(I[3])], Vector3(I[0], I[1], I[2]), -2.0, .1)
+var hz_t := 0.0
+var hz_n := 0
 var wait_s: Array = []         # 還在路上的聲音 [時間, 音檔, 位置, 音量, 單位距離, 高頻上限]
 func _echo(s: AudioStream, at: Vector3, db: float, unit: float) -> void:
 	var best := 1e9
@@ -390,10 +432,14 @@ func tick(rdt: float) -> void:
 	_gore_step()
 	_flash_step(dt)
 	_splash_step(dt)
+	_horde(rdt)
 	_venom(dt)
 	mission.step(dt, rdt)
 	world.king_step(dt, time)
 	world.detail_step(pl.pos)
+	if scape != null:
+		scape.step(dt)
+	eye.step(rdt)
 	if not mission.cine:   # 電影黑邊只給大隻的格鬥
 		hud.bars = move_toward(hud.bars, .55 if duel.on and not duel.small and duel.ph != 5 else 0.0, rdt * 5.0)
 	core.set_near(2.7 if duel.on else .25)
@@ -479,7 +525,10 @@ func _events(e: PackedFloat32Array) -> void:
 				fx.beam(p, q, Color(2.4, .95, .28), .045, clampf(d2.length() / 260.0, .04, .3), 7.0, 0.0, 2.0)
 				if p.distance_squared_to(pl.pos) < 3600.0:
 					fx.emit(p, Vector3.ZERO, Color(3, 1.3, .5), .45, .06, 0.0, 1)
-				sfx3("rift_ally", p, -9.0, .045)
+				if p.distance_squared_to(pl.pos) < 6400.0:
+					sfx3("rift_ally", p, -9.0, .045)
+				else:   # 遠方的槍聲另一種錄音（R60）
+					sfx3("rift_ally_far", p, -5.0, .12, 40.0)
 			11:
 				fallen += 1
 				if p.distance_squared_to(pl.pos) < 1600.0:
@@ -634,6 +683,8 @@ func fb(p: Vector3, v: Vector3, r: float, life: float, style := 0, delay := 0.0,
 	fx.boom(p, v, r, life, style, delay, amp)
 
 # 爆炸的光（R52）：六盞燈輪流用，照亮地面、蟲與隊友；離鏡頭太遠或太小就不用燈
+var scape: RiftScape
+var eye: RiftLens
 var fl: Array = []
 var fli := 0
 func flash(p: Vector3, r: float, col := Color(1.0, .55, .22)) -> void:
@@ -671,15 +722,20 @@ func boom(p: Vector3, r: float, db := 0.0) -> void:   # 官方動畫那種黃白
 	for i in range(int(10 + r * 3)):
 		fx.emit(p, FxCore.half(Vector3.UP) * randf_range(4, 9 + r * 2.4), C_FLAME * randf_range(1.2, 2.6), randf_range(.05, .13), randf_range(.4, 1.0), 1.0, 3)
 	flash(p, r)
-	for i in range(3 if r > 3.0 else 1):   # 第二波：火球邊緣再冒出來的小火團（R52）
+	if r >= 5.0 and cd < 70.0:
+		eye.wave(p, r * 3.2, clampf(r / 9.0, .5, 1.6))
+	for i in range((3 if r > 3.0 else 1) if cd > 7.0 else 0):   # 第二波：火球邊緣再冒出來的小火團（R52）
 		var q := p + FxCore.half(Vector3.UP) * r * randf_range(.45, .9)
 		fb(q, (q - p) * 1.6, r * randf_range(.35, .55), randf_range(.5, .85), 0, randf_range(.04, .16), 1.1)
-	if cd > 9.0:   # 煙柱：慢慢往上翻、往旁邊飄，留個幾秒
-		for i in range(int(3 + r * .9)):
+	if cd > 15.0:   # 煙柱：慢慢往上翻、往旁邊飄，留個幾秒
+		for i in range(int(2 + r * .6)):
 			fx.puff(p + Vector3(randf_range(-.5, .5), randf_range(.2, 1.0), randf_range(-.5, .5)) * r, Vector3(randf_range(.4, 1.8), randf_range(1.6, 3.6) + r * .25, randf_range(-.8, .8)), Color(.05, .042, .040) * randf_range(.8, 1.5), r * randf_range(.45, .8), randf_range(2.4, 4.6), .55, 2.4, 0, randf_range(.1, .45))
 	for i in range(int(8 + r * 2.5)):   # 餘燼：慢速上升，飄得久
 		fx.emit(p + FxCore.rdir() * r * .5, Vector3(randf_range(-1.5, 2.5), randf_range(1.0, 5.5), randf_range(-2, 2)), Color(3.2, 1.1, .25) * randf_range(.6, 1.3), randf_range(.03, .075), randf_range(1.2, 3.0), .9, 3)
-	sfx3("explosion_small" if r < 4 else ("explosion_med" if r < 10 else "explosion_big"), p, db, .06, 30.0 if r > 6 else 16.0)
+	if cd > 130.0:   # 遠爆：悶、尾巴長（R60）
+		sfx3("explosion_far", p, clampf(db + 2.0 + r * .6, -6.0, 8.0), .08, 60.0)
+	else:
+		sfx3("explosion_small" if r < 4 else ("explosion_med" if r < 10 else "explosion_big"), p, db, .06, 30.0 if r > 6 else 16.0)
 	var d := p.distance_to(pl.pos)
 	pl.shake = maxf(pl.shake, clampf(r / 9.0 * (1.0 - d / (r * 8.0)), 0, 1))
 	if r >= 2.5:
@@ -792,6 +848,10 @@ func shot_hit(id: int, p: Vector3, d: Vector3, lv: int, mul := 1.0) -> void:
 	hud.hitmark(1 if r == 2 else (2 if r == 3 else mk))
 	if r == 2:
 		sfx("rift_tick", -9.0, .8)
+		if mk == 4:   # 打爆弱點：回裝甲、推進與焚燒（R64，逼玩家瞄頭往前衝）
+			pl.armor = minf(100.0, pl.armor + 10.0)
+			pl.fuel = 1.0
+			pl.burn = minf(1.0, pl.burn + .06)
 	if lv > 0:
 		stop_t = maxf(stop_t, [0.0, .03, .06][lv])
 	for i in range([5, 14, 26][lv]):

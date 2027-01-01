@@ -57,6 +57,8 @@ func build(q: int) -> void:
 	if forest:
 		_veg()
 	_props()
+	if scape:
+		RiftScape.blocks(self)
 	if forest:
 		_light_forest()
 	else:
@@ -67,6 +69,7 @@ var start := Vector3(4, 0, 690)        # 平原戰：出生點、目標候選位
 var spots := [Vector3(-170, 0, 560), Vector3(150, 0, 540), Vector3(-20, 0, 440), Vector3(-190, 0, 360), Vector3(180, 0, 350), Vector3(10, 0, 300)]
 var exit_at := Vector3(70, 0, 660)
 var dust_c := Color(.34, .24, .19)
+var scape := true                       # 平原戰／森林戰：挖彈坑、壕溝，擺殘骸（劇情任務不要）
 var zlo := 230.0
 func _mi(par: Node3D, m: Mesh, mat: Material, p := Vector3.ZERO, r := Vector3.ZERO, s := Vector3.ONE) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -234,9 +237,11 @@ func _grid(size: float, step: float, skirt: float) -> ArrayMesh:   # 平面格�
 func _terrain(dir: String) -> void:
 	terrain = ShaderMaterial.new()
 	terrain.shader = load("res://shaders/rift_terrain.gdshader")
+	var mk := _img(dir + "mask.dat")
+	if scape and not forest:
+		RiftScape.carve(self, mk)
 	var im := Image.create_from_data(W, L, false, Image.FORMAT_RF, hf.to_byte_array())
 	terrain.set_shader_parameter("height_tex", ImageTexture.create_from_image(im))
-	var mk := _img(dir + "mask.dat")
 	mask = mk.duplicate()
 	mk.generate_mipmaps()
 	terrain.set_shader_parameter("mask_tex", ImageTexture.create_from_image(mk))
@@ -529,6 +534,7 @@ func _scatter() -> void:   # 草與碎石：固定數量，跟著鏡頭走
 	var L_ := [[1, [5200, 3200, 1200][quality], 90.0]]
 	if forest:
 		L_.append([0, [46000, 26000, 10000][quality], [88.0, 68.0, 50.0][quality]])
+		L_.append([2, [2600, 1400, 400][quality], [76.0, 60.0, 44.0][quality]])   # 蕨類（R58）
 	for q in L_:
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/scatter.gdshader")
@@ -540,7 +546,7 @@ func _scatter() -> void:   # 草與碎石：固定數量，跟著鏡頭走
 		m.set_shader_parameter("t_rock", Vector3(.16, .19, .25) if forest else Vector3(.46, .38, .35))
 		if forest:
 			m.set_shader_parameter("water", float(J["water"]))
-		var mesh: Mesh = _tuft() if q[0] == 0 else models["rock1"][1]
+		var mesh: Mesh = _tuft() if q[0] == 0 else (_fern() if q[0] == 2 else models["rock1"][1])
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = mesh
@@ -549,7 +555,7 @@ func _scatter() -> void:   # 草與碎石：固定數量，跟著鏡頭走
 		var r := RandomNumberGenerator.new()
 		r.seed = 5 + q[0]
 		for i in range(q[1]):
-			var s := 1.0 if q[0] == 0 else r.randf_range(.10, .24)
+			var s := 1.0 if q[0] != 1 else r.randf_range(.10, .24)
 			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * s), Vector3(r.randf() * q[2], 0, r.randf() * q[2])))
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
@@ -561,6 +567,30 @@ func _scatter() -> void:   # 草與碎石：固定數量，跟著鏡頭走
 func detail_step(p: Vector3) -> void:
 	for m in scat:
 		(m as ShaderMaterial).set_shader_parameter("foot", p)
+static func _fern() -> ArrayMesh:   # 蕨：九片弧形羽葉，小葉用鋸齒邊剪影表現
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var r := RandomNumberGenerator.new()
+	r.seed = 9
+	for i in range(9):
+		var a := i * 2.4 + r.randf() * .5
+		var d := Vector3(cos(a), 0, sin(a))
+		var sd := d.cross(Vector3.UP)
+		var ln := r.randf_range(.55, .95)
+		var hi := r.randf_range(.45, .75)
+		var n := 9
+		for k in range(n):
+			var u := k / float(n)
+			var v := (k + 1) / float(n)
+			var p := d * ln * u + Vector3(0, hi * sin(u * 2.5), 0)
+			var q := d * ln * v + Vector3(0, hi * sin(v * 2.5), 0)
+			var w := .17 * sin(minf(1.0, u * 1.15 + .12) * PI) + .01
+			for s in [-1.0, 1.0]:   # 一對小葉
+				for z in [[p, u], [p.lerp(q, .35) + sd * s * w + d * .03 - Vector3(0, w * .35, 0), u], [q, v]]:
+					st.set_uv(Vector2(.5 + s * .5, .25 + .75 * float(z[1])))
+					st.set_normal(Vector3.UP)
+					st.add_vertex(z[0])
+	return st.commit()
 static func _tuft() -> ArrayMesh:   # 一叢七片草
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -611,7 +641,7 @@ func _light_forest() -> void:   # 藍紫夜空＋冷月光；地面靠菌菇、�
 	env.glow_hdr_threshold = 1.0
 	env.fog_enabled = true
 	env.fog_light_color = Color(.045, .070, .165)
-	env.fog_density = .0035
+	env.fog_density = .0026
 	env.fog_height = 1.0
 	env.fog_height_density = .05
 	env.fog_sky_affect = .0
@@ -621,7 +651,7 @@ func _light_forest() -> void:   # 藍紫夜空＋冷月光；地面靠菌菇、�
 		env.volumetric_fog_albedo = Color(.45, .62, .85)
 		env.volumetric_fog_emission = Color(.002, .006, .012)
 		env.volumetric_fog_length = 120.0 if quality == 0 else 80.0
-		env.volumetric_fog_anisotropy = .4
+		env.volumetric_fog_anisotropy = .65
 		env.volumetric_fog_ambient_inject = .3
 		env.volumetric_fog_sky_affect = .0
 		env.ssao_enabled = true
@@ -639,7 +669,8 @@ func _light_forest() -> void:   # 藍紫夜空＋冷月光；地面靠菌菇、�
 	sun.shadow_enabled = quality < 2
 	sun.directional_shadow_max_distance = 130.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality == 0 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.light_volumetric_fog_energy = .5
+	sun.light_volumetric_fog_energy = .8   # 月光光束
+	sun.light_angular_distance = .5 if quality == 0 else 0.0
 	add_child(sun)
 	sun.look_at_from_position(Vector3(.5, .75, -.55) * 100, Vector3.ZERO)
 	var fill := DirectionalLight3D.new()
@@ -671,7 +702,7 @@ func _light() -> void:
 	env.sky = s
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(.46, .46, .54)
-	env.ambient_light_energy = 2.1
+	env.ambient_light_energy = 1.75   # R56：拉開明暗
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.25
@@ -714,11 +745,12 @@ func _light() -> void:
 	add_child(we)
 	sun = DirectionalLight3D.new()   # 王蟲背後的火光：逆光，岩壁邊緣與豎紋透紅
 	sun.light_color = Color(1.0, .66, .44)
-	sun.light_energy = 2.3
+	sun.light_energy = 2.8
 	sun.shadow_enabled = quality < 2
 	sun.directional_shadow_max_distance = 150.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality == 0 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.light_volumetric_fog_energy = .35
+	sun.light_volumetric_fog_energy = .42
+	sun.light_angular_distance = .6 if quality == 0 else 0.0   # 影子越遠越柔
 	add_child(sun)
 	sun.look_at_from_position(Vector3(.45, .62, -1.0) * 100, Vector3.ZERO)
 	var fill := DirectionalLight3D.new()   # 冷一點的天光，讓背光面讀得出形狀

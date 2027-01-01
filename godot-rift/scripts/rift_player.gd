@@ -183,6 +183,7 @@ func press(a: String) -> void:   # 單次動作
 				dash_n -= 1.0
 				dash_v = w.normalized() * (60.0 if over > 0 else 42.0)
 				dash_t = .15
+				g.eye.rush(.10)
 				dash_cd = .16
 				g.sfx("rift_dash")
 				for i in range(16):
