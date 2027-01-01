@@ -52,7 +52,7 @@ var parry_id := -1
 var menu: Control
 var core_ms := 0.0
 var auto_play := false         # 測試：自動操作
-const CAPS := [44, 40, 24, 170, 140, 70, 1500]
+const CAPS := [44, 40, 24, 200, 160, 80, 1700]
 
 func _ready() -> void:
 	randomize()
@@ -388,6 +388,8 @@ func tick(rdt: float) -> void:
 	core_ms = lerpf(core_ms, (Time.get_ticks_usec() - t0) / 1000.0, .05)
 	_events(ev)
 	_gore_step()
+	_flash_step(dt)
+	_splash_step(dt)
 	_venom(dt)
 	mission.step(dt, rdt)
 	world.king_step(dt, time)
@@ -453,7 +455,7 @@ func _events(e: PackedFloat32Array) -> void:
 				venom.append([p, d * 38.0, 2.4])
 				sfx3("rift_spit", p, -2.0)
 			5:
-				core.army_hurt(a, e[i + 2] * .85)
+				core.army_hurt(a, e[i + 2] * .66)
 			6:
 				if not stag.has(a):
 					stag.append(a)
@@ -577,6 +579,18 @@ func slide_dust(p: Vector3, v: Vector3, keep := .25) -> void:   # keep：沙塵�
 # 擊殺的血霧、碎塊、音效分幾幀做：軌道砲一次炸死六十隻時，全擠在同一幀會卡 15 毫秒以上（平原實機 1% 低點的主因）
 const GORE_TICK := 7
 var gq: Array = []
+var lens := 0.0                  # 面甲邊緣的血滴
+var lens_i := 0
+var heat := 0.0
+var splash := 0.0                # 裝甲上的血（R53）：貼身擊殺累積，慢慢乾掉
+func _splash_step(dt: float) -> void:
+	splash = maxf(0.0, splash - dt * .018)
+	lens = maxf(0.0, lens - dt * .28)
+	for m in [pl.mat] + pl.legs.mats + (duel.sam.mats if duel.sam != null else []):
+		(m as ShaderMaterial).set_shader_parameter("gore", splash)
+	heat = move_toward(heat, clampf(duel.chain / 9.0, 0, 1) if duel.on else 0.0, dt * (.5 if duel.on else .25))
+	for m in [pl.mat] + (duel.sam.mats if duel.sam != null else []):   # 連段越長，關節越燙
+		(m as ShaderMaterial).set_shader_parameter("heat", heat)
 func _gore(p: Vector3, v: Vector3, k: int, how: int) -> void:
 	score += 1
 	mine += .12
@@ -594,7 +608,12 @@ func _gore_fx(p: Vector3, v: Vector3, k: int, how: int) -> void:
 	var n := int((14 if near else 4) * s)
 	for i in range(n):
 		var d := FxCore.rdir() * randf_range(2, 9) * sqrt(s) + v * .5 + Vector3(0, 3, 0)
-		fx.emit(p, d, Color(.42, .015, .05) if i % 2 else Color(.05, .02, .035), randf_range(.10, .34) * s, randf_range(.4, .9), 1.2)
+		fx.puff(p, d, Color(.34, .010, .022) if i % 2 else Color(.11, .006, .014), randf_range(.05, .20) * s, randf_range(.6, 1.2), .8, 0.0, 1)
+	if p.distance_squared_to(pl.pos) < 30.0:   # 貼身打爆：濺到自己的裝甲與鏡頭邊
+		splash = minf(1.0, splash + .10 * s)
+		if lens < .1:
+			lens_i = randi() % 97
+		lens = minf(1.0, lens + .22 * s)
 	fx.emit(p, v * .2, Color(.30, .02, .03), 1.3 * s, .5, 1.0, 0, 2.0)
 	if near:
 		if how != 0 or v.length() > 9.0 or k >= 3:   # 被重擊打爆：碎塊＋血霧
@@ -614,14 +633,52 @@ func fb(p: Vector3, v: Vector3, r: float, life: float, style := 0, delay := 0.0,
 			r = m
 	fx.boom(p, v, r, life, style, delay, amp)
 
+# 爆炸的光（R52）：六盞燈輪流用，照亮地面、蟲與隊友；離鏡頭太遠或太小就不用燈
+var fl: Array = []
+var fli := 0
+func flash(p: Vector3, r: float, col := Color(1.0, .55, .22)) -> void:
+	var d := get_viewport().get_camera_3d().global_position.distance_to(p)
+	if d > 90.0 or r < 1.6:
+		return
+	if fl.size() < 6:
+		var o := OmniLight3D.new()
+		o.light_specular = .6
+		o.omni_attenuation = 1.3
+		add_child(o)
+		fl.append([o, 0.0, 1.0, 1.0])
+		fli = fl.size() - 1
+	else:
+		fli = (fli + 1) % 6
+	var q: Array = fl[fli]
+	(q[0] as OmniLight3D).position = p + Vector3(0, r * .35, 0)
+	(q[0] as OmniLight3D).omni_range = clampf(r * 4.5, 8.0, 42.0)
+	(q[0] as OmniLight3D).light_color = col
+	q[1] = 0.0
+	q[2] = .35 + r * .05
+	q[3] = clampf(3.0 + r * .9, 3.0, 11.0)
+func _flash_step(dt: float) -> void:
+	for q in fl:
+		q[1] = float(q[1]) + dt
+		var k := clampf(1.0 - float(q[1]) / float(q[2]), 0, 1)
+		var o := q[0] as OmniLight3D
+		o.visible = k > 0.0
+		o.light_energy = float(q[3]) * k * k * (.85 + .15 * sin(rt * 90.0 + o.position.x))
+
 func boom(p: Vector3, r: float, db := 0.0) -> void:   # 官方動畫那種黃白火球＋黑煙＋碎石
 	fb(p, Vector3.UP * 2.0, r, .55 + r * .06, 0, 0.0, 1.35)
 	var cd := get_viewport().get_camera_3d().global_position.distance_to(p)
 	fx.emit(p, Vector3.ZERO, Color(3, 2.1, 1.0), minf(r * 1.1, cd * .35), .09, 0.0, 1)
 	for i in range(int(10 + r * 3)):
 		fx.emit(p, FxCore.half(Vector3.UP) * randf_range(4, 9 + r * 2.4), C_FLAME * randf_range(1.2, 2.6), randf_range(.05, .13), randf_range(.4, 1.0), 1.0, 3)
-	for i in range(int(4 + r * .8) if cd > 16.0 else 0):   # 近處不放濃煙，免得遮住視線
-		fx.emit(p + FxCore.rdir() * r * .4, Vector3(randf_range(-3, 3), randf_range(2, 7), randf_range(-3, 3)), Color(.075, .035, .032), r * randf_range(.4, .8), randf_range(1.2, 2.4), 1.0, 0, 2.0)
+	flash(p, r)
+	for i in range(3 if r > 3.0 else 1):   # 第二波：火球邊緣再冒出來的小火團（R52）
+		var q := p + FxCore.half(Vector3.UP) * r * randf_range(.45, .9)
+		fb(q, (q - p) * 1.6, r * randf_range(.35, .55), randf_range(.5, .85), 0, randf_range(.04, .16), 1.1)
+	if cd > 9.0:   # 煙柱：慢慢往上翻、往旁邊飄，留個幾秒
+		for i in range(int(3 + r * .9)):
+			fx.puff(p + Vector3(randf_range(-.5, .5), randf_range(.2, 1.0), randf_range(-.5, .5)) * r, Vector3(randf_range(.4, 1.8), randf_range(1.6, 3.6) + r * .25, randf_range(-.8, .8)), Color(.05, .042, .040) * randf_range(.8, 1.5), r * randf_range(.45, .8), randf_range(2.4, 4.6), .55, 2.4, 0, randf_range(.1, .45))
+	for i in range(int(8 + r * 2.5)):   # 餘燼：慢速上升，飄得久
+		fx.emit(p + FxCore.rdir() * r * .5, Vector3(randf_range(-1.5, 2.5), randf_range(1.0, 5.5), randf_range(-2, 2)), Color(3.2, 1.1, .25) * randf_range(.6, 1.3), randf_range(.03, .075), randf_range(1.2, 3.0), .9, 3)
 	sfx3("explosion_small" if r < 4 else ("explosion_med" if r < 10 else "explosion_big"), p, db, .06, 30.0 if r > 6 else 16.0)
 	var d := p.distance_to(pl.pos)
 	pl.shake = maxf(pl.shake, clampf(r / 9.0 * (1.0 - d / (r * 8.0)), 0, 1))

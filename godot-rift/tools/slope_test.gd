@@ -25,12 +25,14 @@ func _initialize() -> void:
 		if i < 300 or i % 20:
 			continue
 		var r: Array = g.core.army_draw(g.pl.pos + Vector3(0, 400, 0), far, 160, 1e6)
-		var n: int = r[136][0]
+		var n: int = r[8][0]
+		var a := (r[0] as PackedByteArray).to_float32_array()   # 骨架貼圖：上下兩半輪流，每台 17 個零件 × 16
+		var h := int(r[9]) * 160
 		for k in range(n):
 			var p: Array = []
 			for q in [0, 15, 16]:
-				var a: PackedFloat32Array = r[q]
-				p.append(Vector3(a[k * 16 + 3], a[k * 16 + 7], a[k * 16 + 11]))
+				var z: int = ((h + k) * 17 + q) * 16
+				p.append(Vector3(a[z + 3], a[z + 7], a[z + 11]))
 			var c: Vector3 = p[0]
 			var gr := Vector2(g.core.ground(c.x + 1, c.z) - g.core.ground(c.x - 1, c.z), g.core.ground(c.x, c.z + 1) - g.core.ground(c.x, c.z - 1)) * .5
 			if gr.length() < .25 or c.y - g.core.ground(c.x, c.z) > 1.35 or c.y - g.core.ground(c.x, c.z) < .6:   # 只看 14 度以上的坡、站著或跑著的

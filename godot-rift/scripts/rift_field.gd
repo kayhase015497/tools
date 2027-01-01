@@ -2,9 +2,9 @@ class_name RiftField
 extends RiftMission
 ## 平原戰任務（R6～R8）：三個目標任選順序 → 撤離。蟲巢要炸掉、信標要守住、殘骸要輸入序列回收。導演系統控制壓力起伏。
 const DIFF := [   # aggr 蟲的積極度、alive 同時在場、dmg 玩家受傷倍率、army 隊友數、skill 隊友實力、lives 可重新空降次數、hold 守信標秒數
-	{"aggr": .80, "alive": 320, "dmg": .38, "army": 60, "skill": .75, "lives": 8, "hold": 35.0},
-	{"aggr": 1.25, "alive": 460, "dmg": .50, "army": 50, "skill": .58, "lives": 5, "hold": 45.0},
-	{"aggr": 1.9, "alive": 600, "dmg": .74, "army": 40, "skill": .48, "lives": 3, "hold": 55.0},
+	{"aggr": .80, "alive": 440, "dmg": .32, "army": 60, "skill": .75, "lives": 8, "hold": 35.0},
+	{"aggr": 1.25, "alive": 660, "dmg": .41, "army": 50, "skill": .58, "lives": 5, "hold": 45.0},
+	{"aggr": 1.9, "alive": 880, "dmg": .60, "army": 40, "skill": .48, "lives": 3, "hold": 55.0},
 ]
 enum { NEST, BEACON, WRECK, EXIT }
 var lv := 1
@@ -108,7 +108,7 @@ func _spawn(dt: float) -> void:
 	spawn_t -= dt
 	if spawn_t > 0.0 or g.core.count() >= alive:
 		return
-	spawn_t = .15
+	spawn_t = .11
 	var c := _spot(randf() < .55)
 	var r := randf()
 	var big := .05 + g.diff * .07
@@ -226,7 +226,7 @@ func _director(dt: float) -> void:
 		prog += .2 * float(o["k"])
 	if exit_t >= 0.0:
 		k = 1.1
-	alive = mini(int(float(C["alive"]) * k * (1.0 + prog * .6)), 860)
+	alive = mini(int(float(C["alive"]) * k * (1.0 + prog * .6)), 1250)
 	g.diff = clampf(.15 + prog + .15 * lv, 0, 1)
 	g.core.set_aggr(float(C["aggr"]) * [.9, 1.2, .6][mood])
 	breach_t -= dt * (1.0 if mood != 2 else .3)

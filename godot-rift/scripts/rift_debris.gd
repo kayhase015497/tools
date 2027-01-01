@@ -1,7 +1,7 @@
 class_name RiftDebris
 extends Node3D
 ## 蟲的碎塊與地面印記（R20、R21）。工事破壞在 rift_break.gd
-const GIB := 150
+const GIB := 220
 var g: RiftGame
 var gib: Array = []            # 每種兩批：[MultiMesh, 下一格]
 var st: Array = []             # 碎塊狀態 [位置, 速度, 轉軸, 角速, 尺寸, 基底, 時間, 批, 格, 品種]
@@ -28,7 +28,7 @@ func setup(game) -> void:
 		gib.append([mm, 0])
 	tex_burn = _splat(1, true)
 	tex_blood = _splat(2, false)
-	for i in range([64, 44, 18][g.world.quality]):
+	for i in range([110, 72, 26][g.world.quality]):
 		var d := Decal.new()
 		d.visible = false
 		d.distance_fade_enabled = true
@@ -97,12 +97,12 @@ func step(dt: float) -> void:
 		var s: Array = st[i]
 		s[6] = float(s[6]) + dt
 		var mm: MultiMesh = gib[s[7]][0]
-		if float(s[6]) > 9.0:
+		if float(s[6]) > 18.0:
 			mm.set_instance_transform(s[8], Transform3D(Basis.from_scale(Vector3.ONE * .0001), Vector3(0, -900, 0)))
 			st.remove_at(i)
 			continue
 		i += 1
-		if float(s[3]) == 0.0 and float(s[6]) < 8.0:
+		if float(s[3]) == 0.0 and float(s[6]) < 17.0:
 			continue
 		var v: Vector3 = s[1]
 		v.y -= 20.0 * dt
@@ -120,6 +120,6 @@ func step(dt: float) -> void:
 		s[1] = v
 		s[0] = p
 		s[5] = (Basis(s[2], float(s[3]) * dt) * (s[5] as Basis)).orthonormalized()
-		var sink := maxf(0.0, float(s[6]) - 8.0) * .5
+		var sink := maxf(0.0, float(s[6]) - 17.0) * .5
 		mm.set_instance_transform(s[8], Transform3D((s[5] as Basis).scaled(Vector3.ONE * float(s[4])), p - Vector3(0, sink, 0)))
 		mm.set_instance_custom_data(s[8], Color(3.0 + s[8], float(s[9]), 0, 9.0))

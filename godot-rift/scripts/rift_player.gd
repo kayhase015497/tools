@@ -130,7 +130,7 @@ func setup(game) -> void:
 	legs = RiftSam.make(g.world, 0, int(g.opt["skin"]))
 	legs.spring = false
 	legs.visible = false
-	for q in ["torso", "head", "l_thigh"]:   # 只留伸直的那條腿
+	for q in ["torso", "head"]:
 		(legs.j[q] as Node3D).visible = false
 	for c in (legs.j["hip"] as Node3D).get_children():   # 腰部的開口也藏起來
 		if c is MeshInstance3D:
@@ -677,8 +677,22 @@ func _view(dt: float, run: bool, hs: float) -> void:
 	mat.set_shader_parameter("glow_k", 3.2 + ck * 5.0 + rec * 2.0)
 
 func _legs(dt: float) -> void:   # 滑行時低頭看得到自己的腿：一腳伸直、一腳收起，貼著坡面
-	legs.visible = slide_k > .05 and not g.duel.on and cam.current
+	var low_ := smoothstep(.42, .62, -pitch) if slide_k <= .05 else 0.0   # 低頭：看得到自己在跑、在站的腿（R50）
+	legs.visible = (slide_k > .05 or low_ > 0.0) and not g.duel.on and cam.current
 	if not legs.visible:
+		return
+	if slide_k <= .05:
+		var hv := Vector3(vel.x, 0, vel.z)
+		var sp := hv.length()
+		var L: PackedFloat32Array = g.core.loco(clampf(sp, .6, 12.0), gait_f)
+		var k := clampf(sp / 2.5, 0, 1) if ground else .45
+		var turn := clampf(wrapf(atan2(hv.x, hv.z) - (yaw + PI), -PI, PI), -1.0, 1.0) * k if sp > 1.0 else 0.0
+		for q in range(15):
+			(legs.j[RiftSam.JN[q]] as Node3D).rotation_degrees = Vector3(L[q * 3], L[q * 3 + 1], L[q * 3 + 2]) * k
+		(legs.j["l_thigh"] as Node3D).visible = true
+		(legs.j["root"] as Node3D).position = Vector3(0, L[46] * k, 0)
+		var bs := Basis(Vector3.UP, yaw + PI + turn)
+		legs.global_transform = Transform3D(bs, pos - Basis(Vector3.UP, yaw + PI).z * .16 + Vector3(0, dip * .4 - (1.0 - low_) * .5, 0))
 		return
 	var lp := "steal_two" if slide_s == "steal_two" else "steal"   # 第一人稱：單腿、單腿＋左手撐地、兩腳並伸
 	if legs.to != RiftSam.full(lp):

@@ -1,3 +1,4 @@
+#include <cstring>
 // rift.hpp — 裂谷陸戰（格拉默的餘燼）：地面蟲群的行為、命中與繪製資料。真實尺寸：幼蟄蟲約一人大，真蟄蟲 4.6 公尺，完整體 7 公尺。
 #pragma once
 #include <algorithm>
@@ -198,10 +199,10 @@ public:
 				a.v.y -= 24 * dt; a.p += a.v * dt; a.wk = 0; if (a.v.y > 0) { a.p.y = std::max(a.p.y, gy + .05f); if (a.jc > 1.2f && (a.du -= dt) <= 0) { a.du = .04f; E(23, a.id, i, a.p, a.v); } } if (a.p.x < X0 + 4 || a.p.x > X0 + W - 4) a.v.x = -a.v.x; const float g2 = ground(a.p.x, a.p.z); if (a.p.y <= g2 && a.v.y < 0) { a.p.y = g2; a.p = solid(a.p, .6f); a.s = 0; a.t = 0; a.v.y = 0; a.lp = a.p; ps(a, 0, .2f); if (rf() < .4f && (int)AC.size() > A_HERO) act(a, A_HERO, .6f, 1.35f, std::atan2(a.v.x, a.v.z)); else act(a, A_RUNLAND, std::max(.8f, Vector2(a.v.x, a.v.z).length() / 4.6f), 1.2f, std::atan2(a.v.x, a.v.z)); continue; } const float yw = std::atan2(a.v.x, a.v.z); a.yaw += std::remainder(yw - a.yaw, 6.2831853f) * std::min(1.0f, dt * 8); continue; }
 			// ── 找目標：近的優先；同一隻不超過三人圍；護衛先救玩家；重砲找大隻或成群的
 			if ((a.chk -= dt) <= 0) {
-				a.chk = .22f + .1f * rf(); float bs = 1e9f; int id = -1; bool danger = false; Vector3 dd;
+				a.chk = .22f + .1f * rf(); float bs = 1e9f; int id = -1; bool danger = false; Vector3 dd, bud; { float bd = 36; for (int k = 0; k < (int)A.size(); k++) if (k != i && A[k].s != 4 && A[k].s != 3) { Vector3 o = a.p - A[k].p; o.y = 0; const float d2 = o.length_squared(); if (d2 < bd && d2 > .01f) { bd = d2; bud = o / std::sqrt(d2); } } }   // 背靠背（R50）：身邊有同伴時，優先打朝外那一側的蟲
 				for (int k = 0; k < (int)B.size(); k++) { const Bug &b = B[k]; if (b.s == 9 || b.s == 5) continue; const Vector3 o = b.p - a.p; const float d2 = o.length_squared(); if (d2 > 115 * 115) continue; const float d = std::sqrt(d2); if (b.s == 4 && b.p.distance_squared_to(pl) < 900) continue;   // 破防的留給玩家處決
 					if (b.tg == i && (b.s == 1 || b.s == 2) && d < 11) { danger = true; dd = o; }
-					float sc = d + std::max(0, (int)crowd[k] - (b.k >= 3 ? 5 : 1)) * 7.0f - (b.tg == i ? 9 : 0) - (b.id == a.tg ? 5 : 0); if (a.duty == 2 && b.tg == -1) sc -= 16; if (a.role == 2) sc += b.k >= 3 ? -18 : d < 10 ? 12 : 0; if (a.role == 1) { sc += d * .6f; if (b.p.y - ground(b.p.x, b.p.z) > 6) sc += 15; } if (sc < bs) { bs = sc; id = b.id; } }
+					float sc = (bud.x != 0 || bud.z != 0 ? -6.5f * (o.x * bud.x + o.z * bud.z) / std::max(d, 1.0f) : 0.0f) + d + std::max(0, (int)crowd[k] - (b.k >= 3 ? 5 : 1)) * 7.0f - (b.tg == i ? 9 : 0) - (b.id == a.tg ? 5 : 0); if (a.duty == 2 && b.tg == -1) sc -= 16; if (a.role == 2) sc += b.k >= 3 ? -18 : d < 10 ? 12 : 0; if (a.role == 1) { sc += d * .6f; if (b.p.y - ground(b.p.x, b.p.z) > 6) sc += 15; } if (sc < bs) { bs = sc; id = b.id; } }
 				a.tg = id;
 				if (danger && a.dcd <= 0 && a.s != 2 && rf() < .35f + .3f * skill) { a.dcd = rr(1.3f, 2.4f); dd.y = 0; dd.normalize(); Vector3 sd(-dd.z, 0, dd.x); if (rf() < .5f) sd = -sd; if (clear_(a.p, sd, 5) < 5) sd = -sd; a.dv = (sd - dd * .35f).normalized() * 15; a.bt = .24f; E(15, a.id, i, a.p, a.dv); }   // 側向噴射閃避
 				{ const float m = Vector2(a.p.x - a.lp.x, a.p.z - a.lp.z).length(); a.stk = a.tgt && m < .45f ? a.stk + 1 : 0; a.lp = a.p; }   // 卡住：想走卻沒動，連續三次就噴射跳開
@@ -226,6 +227,7 @@ public:
 				} else {
 					const bool far_ = pd > leash;   // 離隊太遠先歸隊；其餘一律主動壓上去接敵，不在原地等
 					if (!far_) { if (a.role == 1) { if (hi < 6) want = od * (d > 9 ? 9.4f : 2.5f) + sd * str * 2; else if (d < 12) want = -od * 3 + sd * str * 4; } else { const float lo = a.role == 2 ? 14 : 6, up = a.role == 2 ? 30 : 15; if (d < lo) want = -od * 4 + sd * str * 4; else if (d < up) want = od * 2.5f + sd * str * 4.5f; else want = od * 8.6f; } }
+					if (!far_ && a.role == 0 && d > 15 && hi < 8) { const bool go = ((int)(time / 3.2f) + a.sq) % 2 == 0; if (go) want *= 1.12f; else { want *= .30f; a.cd -= dt * .5f; } }   // 交替躍進（R50）：半數的班往前衝，另一半放慢、加快射速掩護
 					if (a.cd <= 0 && d < R_ + (a.role == 1 ? 13 : 5) && a.role != 2 && hi < 7 && !far_) { a.s = 2; a.t = 0; a.hit = 0; ps(a, a.ph > 3.1f ? 5 : 2, .14f); E(15, a.id, i, a.p, od * 20); }
 					else if (a.role == 2 && a.hv <= 0 && d > 7 && d < 52 && !far_) { a.s = 7; a.t = 0; ps(a, 8, .2f); }
 					else if (a.cd <= 0 && a.rl <= 0 && d < 56) {   // 點放：射手四發、其他人兩發
@@ -284,10 +286,11 @@ public:
 	std::vector<float> SHD;
 	void blob_(const Vector3 &p, float h, float r, float k) { const float g = ground(p.x, p.z), u = std::max(0.0f, p.y - g - h); k *= 1 - sm(.02f, .55f, u); if (k < .03f) return; r *= 1 + u; const Vector3 n = normal(p.x, p.z), x = n.cross(Vector3(0, 0, 1)).normalized(), z = x.cross(n); const float m[16] = { x.x * r, n.x, z.x * r, p.x + n.x * .03f, x.y * r, n.y, z.y * r, g + n.y * .03f, x.z * r, n.z, z.z * r, p.z + n.z * .03f, k, 0, 0, 0 }; SHD.insert(SHD.end(), m, m + 16); }
 	PackedFloat32Array blobs(const PackedVector3Array &f) { SHD.clear(); for (int i = 0; i < f.size(); i++) blob_(f[i], i % 3 == 2 ? 1.1f : .105f, i % 3 == 2 ? .95f : .36f, i % 3 == 2 ? .40f : .75f); PackedFloat32Array o; o.resize(SHD.size()); std::copy(SHD.begin(), SHD.end(), o.ptrw()); return o; }
+	PackedByteArray BT[8]; int bp_ = 0;   // 隊友骨架貼圖（R51）：上半張、下半張輪流寫，動態向量要用到上一幀
 	Array army_draw(Vector3 cam, const PackedFloat32Array &pl, int cap, float lod) {
 		static const Vector3 RS[17] = { Vector3(0, 1.12f, 0), Vector3(0, .08f, 0), Vector3(0, .43f, 0), Vector3(.165f, .37f, -.02f), Vector3(-.165f, .37f, -.02f), Vector3(.215f, .32f, 0), Vector3(-.215f, .32f, 0), Vector3(0, -.3f, 0), Vector3(0, -.3f, 0), Vector3(0, -.225f, 0), Vector3(0, -.225f, 0), Vector3(.12f, -.03f, 0), Vector3(-.12f, -.03f, 0), Vector3(0, -.4f, 0), Vector3(0, -.4f, 0), Vector3(0, -.585f, 0), Vector3(0, -.585f, 0) };
 		static const int PR[17] = { -1, 0, 1, 1, 1, 1, 1, 5, 6, 7, 8, 0, 0, 11, 12, 13, 14 }, PJ[17] = { 0, 1, 2, 18, 18, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 };
-		static const int CP[4] = { 0, 40, 40, 64 }; static const float SK[4] = { 1, 1.16f, 1.03f, 1.06f }; PackedFloat32Array O[136]; float *w[136]; int n[8] = { 0 }; for (int g = 0; g < 136; g++) { O[g].resize((g < 34 ? cap : CP[g / 34]) * 16); w[g] = O[g].ptrw(); } const int np = pl.size() / 4; if (PT.empty()) return Array(); SHD.clear(); float con[4]; Vector3 J[NJ];
+		static const int CP[4] = { 0, 40, 40, 64 }; static const float SK[4] = { 1, 1.16f, 1.03f, 1.06f }; float *w[8]; int n[8] = { 0 }; bp_ ^= 1; for (int g = 0; g < 8; g++) { const int c_ = g < 2 ? cap : CP[g / 2]; if (BT[g].size() != c_ * 2 * 68 * 16) { BT[g].resize(c_ * 2 * 68 * 16); std::memset(BT[g].ptrw(), 0, BT[g].size()); } w[g] = (float *)BT[g].ptrw() + bp_ * c_ * 68 * 4; } const int np = pl.size() / 4; if (PT.empty()) return Array(); SHD.clear(); float con[4]; Vector3 J[NJ];
 		for (auto &a : A) { if (ncut > 1 && a.p.distance_to(cam - Vector3(0, 1, 0)) < 2.6f) continue; bool out = false; for (int k = 0; k < np && !out; k++) out = pl[k * 4] * a.p.x + pl[k * 4 + 1] * (a.p.y + 1) + pl[k * 4 + 2] * a.p.z - pl[k * 4 + 3] > 2.4f; if (out) continue; if (behind(cam, a.p, 2.6f)) continue; const int ld_ = a.p.distance_to(cam) > lod; int g = a.sk * 2 + ld_; if (a.sk && n[g] >= CP[a.sk]) g = ld_; const int sk = g / 2; if (n[g] >= (sk ? CP[sk] : cap)) continue; const float sc = SK[sk];
 			const float k = 1 - std::pow(1 - a.bl, 3.0f), wk = std::min(1.0f, a.wk); Quaternion Q[19], Lq[15]; for (int q = 0; q < NJ; q++) { const float *x = &PT[(a.pa * NJ + q) * 3], *y = &PT[(a.pc * NJ + q) * 3]; J[q] = pj(a, q, k); Q[q] = q < 15 || q == 18 ? sl(eq(Vector3(x[0], x[1], x[2])), eq(Vector3(y[0], y[1], y[2])), k) : Quaternion(); }
 			const float id = (a.pc == 0 ? k : 0) + (a.pa == 0 ? 1 - k : 0); if (id > .01f && !AC.empty() && IDLE >= 0) { float r[4]; const float n_ = MC[IDLE].n - 2.0f; if (ms_(IDLE, std::fmod(time * 30 + a.ph * 97, n_), Lq, r)) { for (int q = 0; q < 15; q++) Q[q] = sl(Q[q], Lq[q], id * (q < 3 ? .85f : .6f)); J[15].y = mixf(J[15].y, r[0], id * .6f); } }   // 待機：真人的重心轉移
@@ -313,8 +316,8 @@ public:
 			const float ddt = std::min(.1f, std::max(0.0f, time - a.ld)); a.ld = time; if (a.s != 4 && a.s != 3 && !sld) feet_(a, T, ddt, air, sc); else a.pd = 0;
 			if (sk == 3) { a.gd += ((a.s == 7 ? 1.0f : 0.0f) - a.gd) * std::min(1.0f, ddt * (a.s == 7 ? 9 : 3)); const float k_ = sm(0, 1, a.gd); const Quaternion q0 = (T[1].basis.orthonormalized() * eu(Vector3(108 - 12 * std::min(1.0f, a.wk), 0, -14))).get_rotation_quaternion(), q1 = Basis(Vector3(0, 1, 0), a.yaw).get_rotation_quaternion(); T[3].basis = Basis(sl(q0, q1, k_)).scaled(Vector3(sc, sc, sc)); }
 			if (ld_ == 0 && a.s != 4 && a.s != 3) { blob_(T[15].origin, .105f, .36f, .75f); blob_(T[16].origin, .105f, .36f, .75f); blob_(T[0].origin, 1.1f, .95f, .40f); }
-			for (int q = 0; q < 17; q++) { float *o = w[g * 17 + q] + n[g] * 16; const Basis &b = T[q].basis; const Vector3 &p = T[q].origin; const float m[16] = { b.rows[0].x, b.rows[0].y, b.rows[0].z, p.x, b.rows[1].x, b.rows[1].y, b.rows[1].z, p.y, b.rows[2].x, b.rows[2].y, b.rows[2].z, p.z, a.s == 4 ? std::min(1.0f, .3f + a.t * .5f) : .12f, a.ph * .159f, a.s == 1 && a.t < .15f && q == 8 ? 2.0f : sk == 3 && q == 3 && a.s == 7 ? 5 * a.t : 0.0f, 0 }; std::copy(m, m + 16, o); } n[g]++; }
-		Array r; for (int g = 0; g < 136; g++) r.push_back(O[g]); PackedInt32Array c; for (int g = 0; g < 8; g++) c.push_back(n[g]); r.push_back(c); PackedFloat32Array sh; sh.resize(SHD.size()); std::copy(SHD.begin(), SHD.end(), sh.ptrw()); r.push_back(sh); return r;
+			for (int q = 0; q < 17; q++) { float *o = w[g] + (n[g] * 17 + q) * 16; const Basis &b = T[q].basis; const Vector3 &p = T[q].origin; const float m[16] = { b.rows[0].x, b.rows[0].y, b.rows[0].z, p.x, b.rows[1].x, b.rows[1].y, b.rows[1].z, p.y, b.rows[2].x, b.rows[2].y, b.rows[2].z, p.z, a.s == 4 ? std::min(1.0f, .3f + a.t * .5f) : .12f, a.ph * .159f, a.s == 1 && a.t < .15f && q == 8 ? 2.0f : sk == 3 && q == 3 && a.s == 7 ? 5 * a.t : 0.0f, 0 }; std::copy(m, m + 16, o); } n[g]++; }
+		Array r; for (int g = 0; g < 8; g++) r.push_back(BT[g]); PackedInt32Array c; for (int g = 0; g < 8; g++) c.push_back(n[g]); r.push_back(c); r.push_back(bp_); PackedFloat32Array sh; sh.resize(SHD.size()); std::copy(SHD.begin(), SHD.end(), sh.ptrw()); r.push_back(sh); return r;
 	}
 	int spawn(int k, Vector3 p, Vector3 v) { Bug b; b.p = p; b.v = v; b.d = v.length_squared() > .1f ? v.normalized() : Vector3(0, 0, 1); b.up = Vector3(0, 1, 0); b.hp = spec(k).hp; b.po = spec(k).poise; b.t = 0; b.cd = rr(.4f, 2.0f); b.ph = rf(); b.age = 0; b.fl = 0; b.id = nid++; b.tg = -1; b.k = k; b.s = 0; b.mv = 0; ix[b.id] = (int)B.size(); B.push_back(b); nxt.push_back(-1); return b.id; }
 	// 被打飛的屍體（R40）：撞上岩石、工事先黏住震動再彈開；沿路撞倒別的小蟲
@@ -324,8 +327,10 @@ public:
 		for (auto &o : B) { if (&o == &b || o.k > 2 || o.s == 9 || o.s == 5 || o.s == 7 || o.s == 6) continue; const float r = q.rad + spec(o.k).rad; if (o.p.distance_squared_to(b.p) > r * r * .8f) continue;
 			const Vector3 w = b.v; b.v *= .72f; o.fl = 1; o.hp -= 1.5f; if (o.hp <= 0) die(o, w * .55f + Vector3(0, 3, 0), 0); else { o.v = w * .6f + Vector3(0, 4, 0); o.s = 6; o.t = 0; } return; } }
 	// 事件：21 屍體撞牆(品種,速度；方向＝牆面法線) 1 死亡(品種,方式) 2 自爆(編號) 3 咬到玩家(傷害,品種) 4 噴毒(品種) 5 咬到隊友(序號) 6 破防(編號,品種) 7 預備攻擊(品種) 8 落地重擊(品種)
+	float DT = 26;
 	PackedFloat32Array step(float dt, Vector3 pp, Vector3 pv, bool alive, const PackedVector3Array &al) {
 		time += dt; grid(); int melee = 0, spit = 0; for (auto &b : B) if (b.tg == -1 && (b.s == 1 || b.s == 2)) (b.mv ? spit : melee)++;
+		{ int nd = 0; for (auto &b : B) nd += b.s == 9; DT = nd > 420 ? 7.0f : nd > 260 ? 12.0f : 26.0f; }   // 屍體留多久：不多就留久一點
 		const int mm = (int)(4 * aggr + .5f), ms = (int)(2.5f * aggr + .5f);
 		for (int i = 0; i < (int)B.size(); i++) {
 			Bug &b = B[i]; const Spec &q = spec(b.k); const bool fly_ = q.fly && !b.gr; b.age += dt; b.t += dt; b.cd -= dt; b.fl = std::max(0.0f, b.fl - dt * 5);
@@ -333,7 +338,7 @@ public:
 			if (b.s == 7) { if (b.t > 1.3f) b.s = 0; continue; }   // 被隊友鎖定
 			if (b.s == 9 && b.cd > 0) { b.p.x += std::sin(b.t * 190) * .025f; b.p.y += std::cos(b.t * 230) * .02f; continue; }
 			if (b.s == 9 && b.v.length_squared() > 64 && b.t < 2.5f) fling_(b, q, gy);
-			if (b.s == 9) { b.v.y -= 22 * dt; b.p += b.v * dt; const float h = gy + q.len * .16f; if (b.p.y < h) { b.p.y = h; b.v *= std::exp(-dt * 7); } else b.d = b.d.rotated(Vector3(0, 1, 0), dt * 3); if (b.t > 7) b.p.y -= (b.t - 7) * dt * 2; continue; }
+			if (b.s == 9) { b.v.y -= 22 * dt; b.p += b.v * dt; const float h = gy + q.len * .16f + b.lf; if (b.p.y < h) { if (b.hh > -5) { b.hh = -9; int c = 0; for (int j = head[key(ci(b.p.x), ci(b.p.z))], m = 0; j >= 0 && m < 40; j = nxt[j], m++) if (j != i && B[j].s == 9 && B[j].hh < -5) { const Vector3 o = B[j].p - b.p; if (o.x * o.x + o.z * o.z < (q.rad + .5f) * (q.rad + .5f)) c++; } b.lf = std::min(c, 4) * q.rad * .42f; } b.p.y += (h - b.p.y) * std::min(1.0f, dt * 12); b.v *= std::exp(-dt * 7); } else b.d = b.d.rotated(Vector3(0, 1, 0), dt * 3); if (b.t > DT - 2.5f) b.p.y -= (b.t - DT + 2.5f) * dt * 2; continue; }   // 屍體疊在屍體上（R53）
 			if (b.s == 6) { b.v.y -= 24 * dt; b.p += b.v * dt; if (b.p.y < gy + q.rad * .5f) { b.p.y = gy + q.rad * .5f; b.s = 3; b.t = 0; b.cd = .9f; E(8, b.k, 0, b.p, Vector3()); } continue; }
 			if (b.s == 4) { b.v *= std::exp(-dt * 5); b.p += b.v * dt; const float h = gy + q.rad * .55f; b.p.y += (h - b.p.y) * std::min(1.0f, dt * 6); if (b.t > 6.5f) { b.s = 0; b.po = q.poise; b.cd = 1; } continue; }
 			// 目標：玩家優先；離隊友近得多就打隊友
@@ -355,7 +360,7 @@ public:
 				else if (b.t > (b.k == 1 ? 2.2f : 1.0f) || (b.t > .25f && b.p.y < gy + q.rad * .4f)) { if (b.k == 1) { die(b, Vector3(), 3); continue; } b.s = 3; b.t = 0; b.cd = rr(1.0f, 2.4f) / aggr; if (b.k == 4) E(8, b.k, 1, b.p, Vector3()); }
 			} else if (b.s == 3) { want = -fn * .4f; sp *= .5f; if (b.t > .6f) b.s = 0; }
 			if (b.s == 0 || b.s == 3) {   // 移動與避讓
-				Vector3 sep; int c = 0; const int cx = ci(b.p.x), cz = ci(b.p.z); for (int x = cx - 1; x <= cx + 1; x++) for (int z = cz - 1; z <= cz + 1; z++) for (int j = head[key(x, z)]; j >= 0 && c < 18; j = nxt[j], c++) { if (j == i || B[j].s == 9) continue; Vector3 o = b.p - B[j].p; const float m = (q.rad + spec(B[j].k).rad) * 1.15f, d2 = o.length_squared(); if (d2 < m * m && d2 > 1e-5f) sep += o / std::sqrt(d2) * (1 - std::sqrt(d2) / m); }
+				Vector3 sep; int c = 0; const int cx = ci(b.p.x), cz = ci(b.p.z); for (int x = cx - 1; x <= cx + 1; x++) for (int z = cz - 1; z <= cz + 1; z++) for (int j = head[key(x, z)]; j >= 0 && c < 18; j = nxt[j], c++) { if (j == i) continue; if (B[j].s == 9) { c--; continue; } Vector3 o = b.p - B[j].p; const float m = (q.rad + spec(B[j].k).rad) * 1.15f, d2 = o.length_squared(); if (d2 < m * m && d2 > 1e-5f) sep += o / std::sqrt(d2) * (1 - std::sqrt(d2) / m); }
 				if (!fly_ && b.k != 1 && b.k < 3) { float up = 0; if (!(b.id & 1)) { const int hk = key(cx, cz); for (int j = head[hk], m_ = 0; j >= 0 && m_ < 18; j = nxt[j], m_++) { if (j == i || B[j].s == 9 || !(B[j].id & 1) || B[j].k > 2) continue; const Vector3 o = b.p - B[j].p; const float d_ = std::sqrt(o.x * o.x + o.z * o.z), R2 = q.rad + spec(B[j].k).rad; up = std::max(up, 1 - d_ / R2); } } b.lf += ((up > .05f ? std::min(1.0f, up * 2.2f) * q.rad * 1.25f : 0) - b.lf) * std::min(1.0f, dt * 7); }
 				if (b.cut >= 1 && b.cut <= 3 && b.k < 3) sp *= .62f * (.75f + .25f * std::sin(b.age * 9)); Vector3 vv = want * sp + sep * 9; if (fly_) { const float hv = gy + q.hover * (.7f + .8f * b.ph) + std::sin(time * 1.6f + b.ph * 30) * .6f + (b.k == 3 && fd > 25 ? 4 : 0); vv.y = (hv - b.p.y) * 2.2f; } const float k = std::min(1.0f, dt * q.acc); b.v.x += (vv.x - b.v.x) * k; b.v.z += (vv.z - b.v.z) * k; if (fly_) b.v.y += (vv.y - b.v.y) * k; else b.v.y -= 22 * dt;
 			}
@@ -365,7 +370,7 @@ public:
 			Vector3 fd2 = b.s == 1 || (b.s == 0 && fd < 18) ? to : b.v; if (!fly_ && b.s != 2) fd2.y = 0; if (fd2.length_squared() > .3f) { fd2.normalize(); b.d = b.d.lerp(fd2, std::min(1.0f, dt * (b.s == 1 ? 9 : 6))); if (b.d.length_squared() < 1e-3f) b.d = fd2; b.d.normalize(); }
 			b.up = b.up.lerp(fly_ || b.p.y > lo + 1 ? Vector3(0, 1, 0) : normal(b.p.x, b.p.z), std::min(1.0f, dt * 6)).normalized(); { Vector3 tl = Vector3(b.ac.x, 0, b.ac.z) * (fly_ ? .030f : .016f); const float l_ = tl.length(); if (l_ > .55f) tl *= .55f / l_; b.up = (b.up + tl * std::min(1.0f, dt * 6)).normalized(); }
 		}
-		for (int i = (int)B.size() - 1; i >= 0; i--) if (B[i].s == 9 && B[i].t > 9.5f) { ix.erase(B[i].id); if (i + 1 < (int)B.size()) { B[i] = B.back(); ix[B[i].id] = i; } B.pop_back(); }
+		for (int i = (int)B.size() - 1; i >= 0; i--) if (B[i].s == 9 && B[i].t > DT) { ix.erase(B[i].id); if (i + 1 < (int)B.size()) { B[i] = B.back(); ix[B[i].id] = i; } B.pop_back(); }
 		grid(); PackedFloat32Array o; o.resize(ev.size()); std::copy(ev.begin(), ev.end(), o.ptrw()); ev.clear(); return o;
 	}
 	// 回傳 [編號, 距離]；沒打到＝[-1, len]

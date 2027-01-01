@@ -327,7 +327,19 @@ func prop_mat(custom := 1.0) -> ShaderMaterial:
 		m.set_shader_parameter("moss", 1.0)
 	return m
 
-func _multi(mesh: Mesh, mat: Material, xf: Array, cu: Array, far := 0.0) -> MultiMesh:
+# 散落物依 96 公尺區塊分組（R51）：近的用細模＋陰影，遠的換低模不投影；以前整張地圖一大批，永遠畫滿、還乘上四層陰影
+func _cells(near: Mesh, far_: Mesh, mat: Material, xf: Array, cu: Array, mid: float, end: float) -> void:
+	var G := {}
+	for i in range(xf.size()):
+		var o: Vector3 = (xf[i] as Transform3D).origin
+		var e: Array = G.get_or_add(Vector2i(floori(o.x / 96.0), floori(o.z / 96.0)), [[], []])
+		e[0].append(xf[i])
+		e[1].append(cu[i])
+	for k in G:
+		_multi(near, mat, G[k][0], G[k][1], mid)
+		if far_ != null:
+			_multi(far_, mat, G[k][0], G[k][1], end, mid)
+func _multi(mesh: Mesh, mat: Material, xf: Array, cu: Array, far := 0.0, near := 0.0) -> MultiMesh:
 	if xf.is_empty():
 		return null
 	var mm := MultiMesh.new()
@@ -342,6 +354,9 @@ func _multi(mesh: Mesh, mat: Material, xf: Array, cu: Array, far := 0.0) -> Mult
 	mi.multimesh = mm
 	mi.material_override = mat
 	mi.visibility_range_end = far
+	mi.visibility_range_begin = near
+	if near > 0.0:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	return mm
 
@@ -414,9 +429,9 @@ func _props() -> void:
 				e[0].append(Transform3D(Basis.from_euler(Vector3(randf_range(-1.8, -.9), randf() * TAU, randf_range(-.6, .6))), Vector3(x, height(x, z) + .05, z)))
 				e[1].append(Color(randf_range(.75, 1.0), randf(), 0, 0))
 	for g in range(3):
-		_multi(bugs[["juvenile", "gnaw", "true"][g]][1], bug_mat, B[g], C[g], 170.0)
+		_cells(bugs[["juvenile", "gnaw", "true"][g]][1], bugs["far"][0], bug_mat, B[g], C[g], 80.0, 210.0)
 	for n in P:
-		_multi(models[n][2], mat, P[n][0], P[n][1], 120.0)
+		_cells(models[n][2], null, mat, P[n][0], P[n][1], 95.0, 0.0)
 	randomize()
 
 # ───────────── 森林 ─────────────

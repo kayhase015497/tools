@@ -6,6 +6,9 @@ const POSES := ["idle", "aim", "r_wind", "r_punch", "l_hook", "kick_wind", "kick
 const CAP := 160
 var mms: Array = []
 var mis: Array = []
+var ims: Array = []            # 骨架貼圖
+var txs: Array = []
+var rows: Array = []           # 兩幀輪流的列號
 var mat: ShaderMaterial
 
 static func flip(m: ArrayMesh) -> ArrayMesh:   # 左右鏡射（MultiMesh 不能用負縮放）
@@ -28,36 +31,70 @@ static func flip(m: ArrayMesh) -> ArrayMesh:   # 左右鏡射（MultiMesh 不能
 	return o
 
 func setup(w: RiftWorld, core) -> void:
-	mat = w.prop_mat()
-	mat.set_shader_parameter("glow_k", 4.0)
-	for u in range(8):   # 款式×2＋細節級
+	for u in range(8):   # 款式×2＋細節級。每批一個合併網格（R51：以前每個零件一批，共 136 批）
 		var g := u % 2
 		var skin := int(u / 2.0)
-		var ma := mat
-		if skin > 0:
-			ma = w.prop_mat()
-			ma.set_shader_parameter("glow_k", 4.0)
-			RiftSam.skin_mat(ma, skin)
+		var ma := w.prop_mat()
+		ma.shader = load("res://shaders/rift_army.gdshader")
+		ma.set_shader_parameter("glow_k", 4.0)
+		RiftSam.skin_mat(ma, skin)
+		if u == 0:
+			mat = ma
+		var V := PackedVector3Array()
+		var N := PackedVector3Array()
+		var U := PackedVector2Array()
+		var C0 := PackedFloat32Array()
+		var I := PackedInt32Array()
 		for q in range(17):
 			var nm := RiftSam.skin_mesh(PART[q], skin) if skin != 3 or q != 3 else "sc_cannon"
 			var me: ArrayMesh = w.models[nm][g + 1]
 			if q >= 4 and q % 2 == 0:
 				me = flip(me)
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.use_custom_data = true
-			mm.mesh = me
-			mm.instance_count = [CAP, 40, 40, 64][skin]   # 和 rift.hpp 的 CP 一致
-			mm.visible_instance_count = 0
-			mm.custom_aabb = AABB(Vector3(-500, -100, -800), Vector3(1000, 900, 1800))
-			var mi := MultiMeshInstance3D.new()
-			mi.multimesh = mm
-			mi.material_override = ma
-			if g == 1:
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(mi)
-			mms.append(mm)
-			mis.append(mi)
+			var a := me.surface_get_arrays(0)
+			var at := V.size()
+			V.append_array(a[Mesh.ARRAY_VERTEX])
+			N.append_array(a[Mesh.ARRAY_NORMAL])
+			C0.append_array(a[Mesh.ARRAY_CUSTOM0])
+			for k in range(V.size() - at):
+				U.append(Vector2(q, 0))
+			for k in (a[Mesh.ARRAY_INDEX] as PackedInt32Array):
+				I.append(k + at)
+		var A := []
+		A.resize(Mesh.ARRAY_MAX)
+		A[Mesh.ARRAY_VERTEX] = V
+		A[Mesh.ARRAY_NORMAL] = N
+		A[Mesh.ARRAY_TEX_UV] = U
+		A[Mesh.ARRAY_CUSTOM0] = C0
+		A[Mesh.ARRAY_INDEX] = I
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, A, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+		var cap: int = [CAP, 40, 40, 64][skin]   # 和 rift.hpp 的 CP 一致
+		var im := Image.create(68, cap * 2, false, Image.FORMAT_RGBAF)
+		var tx := ImageTexture.create_from_image(im)
+		ma.set_shader_parameter("bones", tx)
+		ims.append(im)
+		txs.append(tx)
+		var two: Array = []
+		for h in range(2):
+			var b := PackedFloat32Array()
+			for k in range(cap):
+				b.append_array([1, 0, 0, k + h * cap, 0, 1, 0, 0, 0, 0, 1, 0])
+			two.append(b)
+		rows.append(two)
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = cap
+		mm.visible_instance_count = 0
+		mm.custom_aabb = AABB(Vector3(-500, -100, -800), Vector3(1000, 900, 1800))
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = ma
+		if g == 1:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		mms.append(mm)
+		mis.append(mi)
 	shade = MultiMesh.new()   # 腳底接觸陰影
 	shade.transform_format = MultiMesh.TRANSFORM_3D
 	shade.use_custom_data = true
@@ -90,14 +127,17 @@ func draw(core, cam: Vector3, pl: PackedFloat32Array) -> void:
 	var r: Array = core.army_draw(cam, pl, CAP, 26.0)
 	if r.is_empty():
 		return
-	var c: PackedInt32Array = r[136]
-	for i in range(136):
-		var n: int = c[int(i / 17.0)]
-		(mms[i] as MultiMesh).visible_instance_count = n
-		(mis[i] as MultiMeshInstance3D).visible = n > 0   # 沒有人用的批次整個關掉，不然每批仍要送一次繪製
+	var c: PackedInt32Array = r[8]
+	for u in range(8):
+		var n: int = c[u]
+		(mms[u] as MultiMesh).visible_instance_count = n
+		(mis[u] as MultiMeshInstance3D).visible = n > 0
 		if n > 0:
-			(mms[i] as MultiMesh).buffer = r[i]
-	var s: PackedFloat32Array = r[137]
+			var im: Image = ims[u]
+			im.set_data(68, im.get_height(), false, Image.FORMAT_RGBAF, r[u])
+			(txs[u] as ImageTexture).update(im)
+			(mms[u] as MultiMesh).buffer = rows[u][int(r[9])]
+	var s: PackedFloat32Array = r[10]
 	if solo != null and solo.is_visible_in_tree():
 		s.append_array(core.blobs(PackedVector3Array([(solo.j["l_foot"] as Node3D).global_position, (solo.j["r_foot"] as Node3D).global_position, (solo.j["hip"] as Node3D).global_position])))
 	var k := mini(int(s.size() / 16.0), SHADE)
