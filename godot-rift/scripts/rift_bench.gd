@@ -1,6 +1,6 @@
 class_name RiftBench
 extends Node
-## 效能測試（F8，R26）：自動玩家接手約 40 秒，量平均、最差 1% 幀率與各段耗時，再依序關掉遮擋剔除、虛擬幾何比較。結果顯示在畫面、複製到剪貼簿、寫進 user://rift_bench.txt
+## 效能測試（F4 或暫停選單，R26；F8 會被 Godot 編輯器拿去停止執行）：自動玩家接手約 40 秒，量平均、最差 1% 幀率與各段耗時，再依序關掉遮擋剔除、虛擬幾何比較。結果顯示在畫面、複製到剪貼簿、寫進 user://rift_bench.txt
 var g: RiftGame
 var on := false
 var lab: Label
@@ -79,6 +79,6 @@ func _run() -> void:
 	var f := FileAccess.open("user://rift_bench.txt", FileAccess.WRITE)
 	if f != null:
 		f.store_string(out)
-	lab.text = out + "(copied — F8 to close)"
+	lab.text = out + "(copied to clipboard — F4 to close)"
 	print(out)
 	on = false

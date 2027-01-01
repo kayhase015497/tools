@@ -87,6 +87,7 @@ const D := {
 	"kills": ["KILLS", "擊殺", "撃破", "격파"],
 	"p_sens": ["Mouse", "滑鼠", "マウス", "마우스"], "p_music": ["Music", "音樂", "音楽", "음악"], "p_sfx": ["Effects", "音效", "効果音", "효과음"], "p_voice": ["Voices", "語音", "ボイス", "음성"],
 	"r_grade": ["Grade", "評價", "評価", "평가"], "r_big": ["Titans and Mother driven off", "擊退巨型蟲", "巨大種撃退", "거대 개체 격퇴"], "r_best": ["NEW BEST", "新紀錄", "新記録", "신기록"],
+	"p_bench": ["Performance test (40 s, F4)", "效能測試（40 秒，F4）", "性能テスト（40秒・F4）", "성능 테스트(40초, F4)"],
 	"p_resume": ["Resume", "繼續", "再開", "계속"],
 	"p_retry": ["Restart from checkpoint", "從檢查點重來", "チェックポイントから", "체크포인트에서 재시작"],
 	"p_quit": ["Back to title", "返回標題", "タイトルへ", "타이틀로"],

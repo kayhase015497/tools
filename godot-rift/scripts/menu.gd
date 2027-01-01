@@ -23,7 +23,7 @@ const T := {
 	"legal": ["Unofficial fan work, non-commercial. Human motion: Ajian Motion (MIT).", "非官方同人作品，非營利。人體動作：Ajian Motion（MIT）。", "非公式ファン作品・非営利。モーション：Ajian Motion（MIT）。", "비공식 팬 작품, 비영리. 모션: Ajian Motion(MIT)."],
 }
 const LANGS := ["en", "zh", "ja", "ko"]
-const BUILD := 34
+const BUILD := 35
 var cf := ConfigFile.new()
 var lang := "zh"
 var fn: SystemFont
