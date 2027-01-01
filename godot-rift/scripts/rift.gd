@@ -34,6 +34,7 @@ var goal := Vector3(0, 0, 100)
 var goal_k := -1.0
 var boss_id := -1
 var deb: RiftDebris
+var brk: RiftBreak
 var vox: RiftVox
 var bench: RiftBench
 var ear := 0.0                 # 近爆後的耳鳴
@@ -102,6 +103,9 @@ func _ready() -> void:
 	deb = RiftDebris.new()
 	add_child(deb)
 	deb.setup(self)
+	brk = RiftBreak.new()
+	add_child(brk)
+	brk.setup(self)
 	vox = RiftVox.new()
 	add_child(vox)
 	vox.setup(self)
@@ -360,6 +364,7 @@ func tick(rdt: float) -> void:
 	core.set_near(2.7 if duel.on else .25)
 	fx.update(rdt if duel.on or mission.cine else dt)
 	deb.step(dt)
+	brk.step(dt)
 	vox.step(rdt)
 	_hearing(rdt)
 	_draw_all()
@@ -430,6 +435,7 @@ func _events(e: PackedFloat32Array) -> void:
 				fx.emit(p, Vector3.UP * 2.0, Color(.11, .05, .04), 2.2, 1.1, 1.5, 0, 3.0)
 				if a == 4:
 					sfx3("rift_land", p, 2.0)
+					brk.blast(p, 3.0, 24.0)   # 完整體落地會撞垮工事
 			10:   # 鐵騎開火：橘黃曳光（官方動畫的彈道）
 				var d2 := q - p
 				fx.beam(p, q, Color(2.4, .95, .28), .045, clampf(d2.length() / 260.0, .04, .3), 7.0, 0.0, 2.0)
@@ -506,6 +512,8 @@ func boom(p: Vector3, r: float, db := 0.0) -> void:   # 官方動畫那種黃白
 	sfx3("explosion_small" if r < 4 else ("explosion_med" if r < 10 else "explosion_big"), p, db, .06, 30.0 if r > 6 else 16.0)
 	var d := p.distance_to(pl.pos)
 	pl.shake = maxf(pl.shake, clampf(r / 9.0 * (1.0 - d / (r * 8.0)), 0, 1))
+	if r >= 2.5:
+		brk.blast(p, r * .8)
 	var gy: float = core.ground(p.x, p.z)
 	if p.y - gy < r * .8 and d < 160.0:   # 貼地的爆炸：塵環、噴起的土柱、焦痕、震垮工事
 		var wet: bool = world.forest and gy < 0.0
@@ -517,8 +525,6 @@ func boom(p: Vector3, r: float, db := 0.0) -> void:   # 官方動畫那種黃白
 			else:
 				fx.puff(Vector3(p.x, gy + .4, p.z), Vector3(cos(a), .12, sin(a)) * r * randf_range(1.6, 2.8), world.dust_c, rr * randf_range(.35, .6), randf_range(.8, 1.7), 2.2, 1.8)
 		deb.mark(p, r * .75, false)
-		if r >= 3.5:
-			deb.blast(p, r * .9)
 	if d < r * 1.6 and r > 3.0:
 		ear = maxf(ear, clampf(1.3 - d / (r * 1.6), 0, 1))
 # ───────────── 聽覺（R23）：近爆後耳朵悶住、音樂讓路 ─────────────
@@ -623,6 +629,7 @@ func shot_hit(id: int, p: Vector3, d: Vector3, lv: int) -> void:
 func shot_wall(p: Vector3, d: Vector3, lv: int) -> void:
 	for i in range([4, 12, 20][lv]):
 		fx.emit(p - d * .1, FxCore.half(-d) * randf_range(2, 9), Color(.13, .06, .05) if i % 2 else C_TEAL * 1.3, [.12, .3, .5][lv], .5, 2.0)
+	brk.blast(p, [.35, .8, 1.8][lv], [3.0, 16.0, 30.0][lv])
 	if lv == 2:
 		_burst(p)
 func _burst(p: Vector3) -> void:
@@ -635,7 +642,7 @@ func _burst(p: Vector3) -> void:
 
 func punch(o: Vector3, d: Vector3, r: float, dmg := 6.0) -> int:
 	var n := 0
-	deb.blast(o + d * 1.5, .6)
+	brk.blast(o + d * 1.5, 1.0, dmg * 2.0)
 	mission.hurt_nest(o + d * r * .6, r * .5, 22.0)
 	for id in core.near_ids(o, r + 2.6, 24):
 		var i: PackedFloat32Array = core.info(id)
