@@ -378,6 +378,7 @@ func tick(rdt: float) -> void:
 		_auto(rdt)
 	qte.step(rdt)
 	duel.step(rdt)   # 停格由 rift_duel.gd 自己管（打的人和被打的停住，鏡頭與火星繼續動）
+	duel.back(rdt)
 	_parry()
 	if not duel.on and not mission.cine and not hud.dead:
 		pl.step(dt)

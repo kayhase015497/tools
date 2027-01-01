@@ -40,6 +40,7 @@ var slide := false             # 陡坡滑行
 var slide_t := 0.0
 var slide_d := 0.0
 var slide_k := 0.0
+var slide_s := "steal"         # 這次用哪一種滑法
 var legs: RiftSam              # 第一人稱看得到的下半身
 var burn := 0.0                        # 焚燒量表 0～1（重擊用）
 var over := 0.0                        # 限制解除
@@ -321,6 +322,7 @@ func step(dt: float) -> void:
 	if not slide and ground and slam == 0 and dash_t <= 0.0 and lunge < 0 and gr > .80 and ((upw < -.2 and vel.dot(dn) > 2.0) or (gr > 1.15 and upw < .2)):
 		slide = true
 		slide_t = 0.0
+		slide_s = ["steal", "steal_hand", "steal_two"][randi() % 3]
 		vel = dn * maxf(6.0, vel.dot(dn))
 		g.sfx("rift_land", -6.0)
 	if slide:
@@ -571,6 +573,7 @@ func _strike() -> void:   # 火焰拳腳：扇形範圍
 	var n: int = g.punch(o + d * .8, d, 3.4 if melee_i < 2 else 4.4)
 	if n > 0:
 		g.sfx("rift_punch")
+		g.sfx("sub_hit", -5.0)
 		g.stop_t = .055
 		shake = maxf(shake, .55)
 		g.fb(o + d * 1.2, d * 3.0, 2.2, .5, 0, 0.0, 1.2)
@@ -639,6 +642,10 @@ func _view(dt: float, run: bool, hs: float) -> void:
 	if melee_i == 1:
 		ol = ol.lerp(Vector3(-.02, -.12, -.72), _punch_curve())
 		bl = bl.orthonormalized().slerp(Basis.from_euler(Vector3(.0, PI - .18, 1.2)), _punch_curve())
+	if slide_s == "steal_hand" and slide_k > 0.0:   # 左手往旁邊撐地
+		var hk := smoothstep(0.0, 1.0, slide_k)
+		ol = ol.lerp(Vector3(-.50, -.52, -.42) + Vector3(sin(t * 47.0), sin(t * 61.0), 0) * .006, hk)
+		bl = bl.orthonormalized().slerp(Basis.from_euler(Vector3(.75, PI + .35, .5)), hk)
 	ol += lag * 1.15 + Vector3(0, dip * .4, 0)
 	arm_l.transform = arm_l.transform.interpolate_with(Transform3D(bl.orthonormalized() * Basis.from_euler(Vector3(-lag.y * 1.6, lag.x * 1.8, lag.x * 2.4)), ol), minf(1.0, dt * (34.0 if melee_t < .4 else 20.0)))
 	if melee_t < .30:
@@ -654,8 +661,10 @@ func _legs(dt: float) -> void:   # 滑行時低頭看得到自己的腿：一腳
 	legs.visible = slide_k > .05 and not g.duel.on and cam.current
 	if not legs.visible:
 		return
-	if legs.mv.is_empty() and legs.to != RiftSam.full("steal"):
-		legs.pose("steal", .01)
+	var lp := "steal_two" if slide_s == "steal_two" else "steal"   # 第一人稱：單腿、單腿＋左手撐地、兩腳並伸
+	if legs.to != RiftSam.full(lp):
+		legs.pose(lp, .01)
+	(legs.j["l_thigh"] as Node3D).visible = lp == "steal_two"
 	legs.step(dt)
 	var v := Vector3(vel.x, 0, vel.z)
 	var f := v.normalized() if v.length() > .5 else fwd()

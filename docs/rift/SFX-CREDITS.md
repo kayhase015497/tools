@@ -133,3 +133,5 @@
 | [431828](https://freesound.org/s/431828/) | moosegravy | Very distant shot.wav | rift_amb |
 | [432056](https://freesound.org/s/432056/) | otreck | Wind deep blow | king_charge |
 | [433611](https://freesound.org/s/433611/) | JonasTisell | Whip Swoosh | rift_dash, rift_blade |
+
+- `sub_hit.mp3`：本專案自製的低頻重擊層（75→34 Hz 下滑音），不是錄音素材。
