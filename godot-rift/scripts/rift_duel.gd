@@ -184,6 +184,7 @@ func start(bug_id: int) -> void:
 	dutch = 0.0
 	push_in = 0.0
 	in_t = 0.0
+	ka = Vector2.ZERO
 	cu = ""
 	cu_t = 0.0
 	var vc := g.get_viewport().get_camera_3d()
@@ -220,6 +221,8 @@ func _engage(bug_id: int, from: Vector3, first := false) -> void:   # 鎖定一�
 	P.y = g.core.ground(P.x, P.z)
 	alt = maxf(0.0, i[1] - g.core.ground(bp.x, bp.z) - 1.2) if small else 0.0
 	dash_a = from
+	dash_p = from
+	mow = 0
 	dash_d = clampf(from.distance_to(P + Vector3(0, alt, 0)) / 105.0, .07, .30)
 	if small:
 		beats = [_quick(from.distance_to(P))]
@@ -1023,6 +1026,8 @@ func _place(_dt: float) -> void:
 		var k := clampf(t / dash_d, 0, 1)
 		var q := dash_a.lerp(P + Vector3(0, alt, 0), 1.0 - (1.0 - k) * (1.0 - k))
 		q.y = maxf(q.y, g.core.ground(q.x, q.z))
+		_plow(dash_p, q)
+		dash_p = q
 		sam.global_transform = Transform3D(Basis(Vector3.UP, atan2(F.x, F.z)), q)
 	var rr := sam.root_at() if not sam.mv.is_empty() else Vector3(adv, 0, 0)
 	if not sam.mv.is_empty():
@@ -1125,7 +1130,7 @@ func _camera(dt: float) -> void:
 		cam.global_transform = in_x.interpolate_with(cam.global_transform, smoothstep(0.0, IN, in_t))
 	if in_t > .09 and cu in ["", "impact"]:   # 保底：主角或蟲跑出畫面就轉回來（第 5 次審查：後空翻踢拍到空地）
 		var bp := bug_x.origin if id >= 0 else a
-		if not (_seen(a) and _seen(a.lerp(bp, .7))):
+		if not (_seen(a, .80) and _seen(a.lerp(bp, .7), .80)):
 			var mid := a.lerp(bp, .42)
 			var to := cam.global_position - mid
 			var need := maxf(2.6, a.distance_to(bp) * 1.15 + 1.3)
@@ -1138,12 +1143,63 @@ func _camera(dt: float) -> void:
 	cam.fov = clampf(cam.fov - zoom_on, 20.0, 110.0)
 	zoom_on = minf(zoom_on, 90.0)
 
-func _seen(p: Vector3) -> bool:   # 在畫面裡（四邊留一成）
+func _seen(p: Vector3, mg := .88) -> bool:   # 在畫面裡（四邊留一成）
 	var q := cam.global_transform.affine_inverse() * p
 	if q.z > -.3:
 		return false
-	var h := tan(deg_to_rad(clampf(cam.fov - (zoom + push_in), 20.0, 110.0)) * .5) * .88
+	var h := tan(deg_to_rad(clampf(cam.fov - (zoom + push_in), 20.0, 110.0)) * .5) * mg
 	return absf(q.y) < -q.z * h and absf(q.x) < -q.z * h * 1.7
+var ka := Vector2.ZERO
+var ka_s := 0.0
+func key_at(sz: Vector2) -> Vector2:   # 按鍵的位置：接觸點的外側（人和蟲的反方向偏下），平順跟隨；上下限避開黑邊與台詞
+	var a := sam.global_position + Vector3(0, 1.1, 0)
+	var b := bug_x.origin if ph != 5 and id >= 0 else a + F * 2.0
+	var c := a.lerp(b, .5)
+	var w := Vector2(.5, .6) * sz
+	if not cam.is_position_behind(c) and not cam.is_position_behind(a) and not cam.is_position_behind(b):
+		var pa := cam.unproject_position(a) * sz / get_viewport().get_visible_rect().size
+		var pb := cam.unproject_position(b) * sz / get_viewport().get_visible_rect().size
+		var m := (pa + pb) * .5
+		var far := maxf(absf(pa.x - pb.x) * .5 + sz.y * .20, sz.y * .27)
+		var sd := signf(pb.x - pa.x) if absf(pb.x - pa.x) > sz.x * .03 else 1.0
+		if absf(sd - ka_s) > .5 and (m.x + sd * far < sz.x * .18 or m.x + sd * far > sz.x * .82):   # 那一側沒位置就換邊
+			sd = -sd
+		w = m + Vector2(sd * far, sz.y * .10)
+	w = w.clamp(sz * Vector2(.18, .30), sz * Vector2(.82, .66))
+	ka = w if ka == Vector2.ZERO or ka.distance_to(w) > sz.x * .5 else ka.lerp(w, 1.0 - exp(-get_process_delta_time() * 9.0))
+	return ka
+
+# 衝刺路上的蟲一併撞死（R95，使用者指定）：小蟲直接撞飛，大隻撞退
+var mow := 0
+var dash_p := Vector3.ZERO
+func _plow(a: Vector3, b: Vector3) -> void:
+	var l := a.distance_to(b)
+	if l < .02:
+		return
+	for k in g.core.near_ids((a + b) * .5 + Vector3(0, .9, 0), l * .5 + 3.4, 40):
+		if k == id or k == pre_id:
+			continue
+		var i: PackedFloat32Array = g.core.info(k)
+		if i.is_empty() or i[4] == 9 or i[4] == 5:
+			continue
+		var p := Vector3(i[0], i[1], i[2])
+		var c := Geometry3D.get_closest_point_to_segment(p, a + Vector3(0, .9, 0), b + Vector3(0, .9, 0))
+		if p.distance_to(c) > 1.5 + i[6]:
+			continue
+		var s := (p - c) * Vector3(1, 0, 1)
+		s = s.normalized() if s.length() > .15 else F.cross(Vector3.UP) * (1.0 if randf() < .5 else -1.0)
+		var big := i[3] >= 3
+		var v := F * randf_range(16, 26) + s * randf_range(9, 17) + Vector3(0, randf_range(7, 13), 0)
+		if g.core.hit(k, 4.0 if big else 99.0, v * (.5 if big else 1.0), 6.0) == 2:
+			g.mine += 1.0
+		g.burst(p, (F + s * .6).normalized(), .75)
+		for j in range(4):
+			g.fx.puff(p, (F + s).normalized() * randf_range(5, 13) + Vector3(0, randf_range(1, 5), 0), Color(.32, .011, .018), randf_range(.06, .15), randf_range(.5, .8), .8, 0.0, 1)
+		shake = maxf(shake, .28)
+		if mow < 6:   # 一路撞過去，聲音一聲接一聲往上
+			g.sfx("hit_shell", -4.0, .9 + mow * .07)
+			g.sfx("rift_punch", -7.0, 1.0 + mow * .05)
+		mow += 1
 func back(dt: float) -> void:   # 連段結束：滑回第一人稱（每幀由 RiftGame 呼叫）
 	if on or back_t >= OUT:
 		return

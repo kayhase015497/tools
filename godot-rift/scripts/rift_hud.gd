@@ -36,11 +36,19 @@ func setup(game) -> void:
 	s.font_names = PackedStringArray((od.get(g.lang, od["en"]) as Array) + ["Noto Sans CJK TC", "sans-serif"])
 	s.font_weight = 600
 	fn = s
+	hurt_r = ColorRect.new()
+	hurt_r.show_behind_parent = true
+	hurt_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hurt_r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var hm := ShaderMaterial.new()
+	hm.shader = load("res://shaders/hurt.gdshader")
+	hurt_r.material = hm
+	add_child(hurt_r)
 
 func T(k: String) -> String:
 	return RiftText.t(k, g.lang)
-func hit_from(p: Vector3) -> void:
-	hits.append([p, g.time])
+func hit_from(p: Vector3, k := .8, armor := 0.0) -> void:
+	hits.append([p, g.time, k, armor])
 	if hits.size() > 6:
 		hits.pop_front()
 func hitmark(k: int) -> void:
@@ -166,6 +174,7 @@ var part_t := 0.0
 func _process(_dt: float) -> void:
 	counter_t = maxf(0.0, counter_t - _dt)
 	part_t = maxf(0.0, part_t - _dt)
+	_hurt()
 	queue_redraw()
 
 func _tx(f: Font, p: Vector2, s: String, sz: float, c: Color, al := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
@@ -198,7 +207,6 @@ func _draw() -> void:
 	var low := clampf(1.0 - P.hp / 38.0, 0, 1)
 	if not clean and not dead:
 		_vignette(W, H, low, t)
-		_drops(W, H)
 		_cross(W, H, u, P, C, t)
 		# 左下：裝甲、推進、焚燒
 		var o := Vector2(56 * u, H - 118 * u)
@@ -244,13 +252,6 @@ func _draw() -> void:
 		_lock(P, u, C, t)
 		if g.mission is RiftField:
 			_field(W, H, u, C, t)
-		for h in hits:
-			var a2 := 1.0 - (t - float(h[1])) / .9
-			if a2 > 0:
-				var d: Vector3 = (h[0] as Vector3) - P.pos
-				var an := atan2(d.x, d.z) - atan2(-sin(P.yaw), -cos(P.yaw))
-				var c := Vector2(W, H) * .5
-				draw_arc(c, 190 * u, -PI / 2 - an - .32, -PI / 2 - an + .32, 20, Color(1, .22, .14, a2 * .85), 9 * u, true)
 		var na := clampf(1.0 - (t - note_t - 6.0), 0, 1) * clampf((t - note_t) * 4, 0, 1)
 		if na > 0:
 			_keys(Vector2(W * .5, H * .745), note_s, 22 * u, na, C)
@@ -278,20 +279,22 @@ func _draw() -> void:
 			_tx(f1, Vector2(0, y2 - 34 * u), sub_w, 17 * u, Color(TEAL if sub_w.contains("26710") else WARM, sa), HORIZONTAL_ALIGNMENT_CENTER, W)
 		_tx(fn, Vector2(0, y2), sub_s, 29 * u, Color(1, 1, 1, sa), HORIZONTAL_ALIGNMENT_CENTER, W)
 
-func _drops(W: float, H: float) -> void:   # 濺到面甲邊緣的血（R53）：只在邊緣，幾秒就滑掉
-	if g.lens <= .01 or g.deb == null:
-		return
-	for i in range(9):
-		var k := clampf(g.lens * 2.2 - i * .14, 0, 1)
-		if k <= 0.0:
-			return
-		var s := H * (.10 + .09 * fmod(i * .37 + g.lens_i * .21, 1.0))
-		var e := fmod(i * .618 + g.lens_i * .31, 1.0)
-		var p := Vector2(W * (.02 if i % 2 else .98), H * (.12 + .8 * e)) if i % 3 else Vector2(W * (.15 + .7 * e), H * (.03 if i % 2 else .98))
-		p.y += (1.0 - g.lens) * H * .05
-		draw_set_transform(p, i * 2.1 + g.lens_i, Vector2.ONE)
-		draw_texture_rect(g.deb.tex_blood, Rect2(-s, -s, s * 2, s * 2), false, Color(1.6, 1, 1, .62 * k))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+var hurt_r: ColorRect          # 受傷提示（R95）：邊緣亮起，介面本身不動
+func _hurt() -> void:
+	var A: Array = []
+	for h in hits:
+		var s := 1.0 - (g.time - float(h[1])) / .75
+		if s <= 0.0:
+			continue
+		var d: Vector3 = (h[0] as Vector3) - g.pl.pos
+		var an := atan2(d.x, d.z) - atan2(-sin(g.pl.yaw), -cos(g.pl.yaw))
+		A.append(Vector4(cos(-PI / 2 - an), sin(-PI / 2 - an), s * s * float(h[2]), float(h[3])))
+	A = A.slice(-4)
+	hurt_r.visible = not A.is_empty() and not clean and not dead
+	while A.size() < 4:
+		A.append(Vector4.ZERO)
+	(hurt_r.material as ShaderMaterial).set_shader_parameter("a", A)
+	(hurt_r.material as ShaderMaterial).set_shader_parameter("aspect", size.x / maxf(1.0, size.y))
 func _vignette(W: float, H: float, low: float, t: float) -> void:   # 面甲內緣＋重傷時的紅邊
 	var a := .30 + low * (.35 + .12 * sin(t * 7.0))
 	var c := Color(.02, .0, .0).lerp(Color(.55, .02, .0), low)
@@ -314,6 +317,8 @@ func _cross(W: float, H: float, u: float, P: RiftPlayer, C: Color, t: float) -> 
 	var m := 1.0 - (t - mark_t) / (.22 if mark_k != 1 else .32)
 	if m > 0:
 		var mc: Color = [Color(1, 1, 1), Color(1, .35, .2), Color(1, .8, .3), Color(.55, .6, .7), Color(1, .9, .2)][mark_k]
+		if mark_k == 1:   # 擊殺：外圈一圈收縮，和一般命中分得開
+			draw_arc(c, (34 - 12 * m) * u, 0, TAU, 32, Color(mc, m * .8), 2.5 * u, true)
 		for q in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 			draw_line(c + q * (9 + 5 * m) * u, c + q * (20 + 6 * m) * u, Color(mc, m), 3 * u, true)
 
@@ -392,9 +397,9 @@ func _keys(c: Vector2, s: String, sz: float, a: float, col: Color) -> void:   # 
 func _qte(W: float, H: float, u: float, _t: float) -> void:
 	var q: RiftQte = qte
 	var c := Vector2(W * q.at.x, H * q.at.y)
-	if g.duel.on:   # 肉搏中：縮小、放到下方中央，不蓋住拳腳接觸點
-		c = Vector2(W * .5, H * .815)
-		u *= .62
+	if g.duel.on:   # 肉搏中：跟著鏡頭裡的接觸點走，放在旁邊；不蓋住拳腳，也不碰下方台詞
+		c = g.duel.key_at(Vector2(W, H))
+		u *= .68
 	var st := q.state
 	var col := Color(1, .62, .22) if g.pl.over <= 0 else Color(.45, 1.0, .72)
 	if st == 1:

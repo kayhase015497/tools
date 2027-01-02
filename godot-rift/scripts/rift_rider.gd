@@ -20,6 +20,7 @@ var sun: OmniLight3D
 var shake := 0.0
 var fix := Vector3.ZERO
 var up := false
+var pl_ := Vector3.ZERO
 var b0 := Basis.IDENTITY
 const TILT := .42                # 俯衝時身體往下壓的角度
 var dark := CameraAttributesPractical.new()   # 剪影、背對爆炸：壓低曝光，人只剩輪廓
@@ -171,6 +172,9 @@ func step(dt: float) -> bool:   # 傳回 true＝結束
 	var b := Basis(Vector3.UP, atan2(look.x, look.z))
 	if k in [3, 4, 5]:   # 飛踢：身體順著軌跡往下壓
 		b = b * Basis(Vector3.RIGHT, lerpf(.10, TILT, u if k == 3 else 1.0) if k < 5 else .25)
+	if k in [3, 5]:   # 飛踢路上的也一併撞死
+		d._plow(pl_, p)
+	pl_ = p
 	s.global_transform = Transform3D(b, p)
 	s.step(dt * (.25 if k == 2 and t > .11 else 1.0) if k != 4 else 0.0)
 	if k == 9 and not up and t > .17:   # 先抬頭起身，再站直

@@ -850,7 +850,7 @@ func slash(o: Vector3, d: Vector3, k: int, heavy: bool) -> void:   # 最終形�
 		stop_t = .05 if not heavy else .08
 		hud.hitmark(1)
 
-func shot_hit(id: int, p: Vector3, d: Vector3, lv: int, mul := 1.0) -> void:
+func shot_hit(id: int, p: Vector3, d: Vector3, lv: int, mul := 1.0, how := 0) -> void:   # how：0 速射 1 霰射 2 貫穿 4、5 集氣
 	var inf: PackedFloat32Array = core.info(id)
 	var k := mul
 	var mk := 0
@@ -881,11 +881,41 @@ func shot_hit(id: int, p: Vector3, d: Vector3, lv: int, mul := 1.0) -> void:
 			pl.burn = minf(1.0, pl.burn + .06)
 	if lv > 0:
 		stop_t = maxf(stop_t, [0.0, .03, .06][lv])
-	for i in range([5, 14, 26][lv]):
+	_shot_fx(p, d, how, r, mk)
+	for i in range([3, 14, 26][lv]):
 		fx.emit(p, FxCore.half(-d) * randf_range(3, 12), C_TEAL * 1.7 if i % 2 else Color(.5, .02, .05), [.05, .08, .1][lv], .35, 2.0, 3 if i % 2 else 0)
 	sfx3("rift_hit", p, -6.0, .04)
 	if lv == 2:
 		_burst(p)
+func _shot_fx(p: Vector3, d: Vector3, how: int, r: int, mk: int) -> void:   # 三種模式打中要一眼分得出來（R95）
+	var bl := Color(.34, .011, .018)
+	if mk == 3:   # 彈開：火花往回噴、沒有血
+		fx.hit(p, -d, 0, .34, .06, Color(1.0, .85, .5))
+		return
+	match how:
+		0:   # 速射：小而脆的亮點，密集
+			fx.hit(p, -d, 0, .30 if r != 2 else .5, .06, C_TEAL)
+			fx.puff(p, -d * 3.0 + FxCore.rdir() * 2.0, bl, .05, .4, .8, 0.0, 1)
+		1:   # 霰射：殼片炸開、整片往後掀
+			fx.hit(p, d, 0, .5, .08, Color(.5, 1.0, .9))
+			for i in range(3):
+				fx.emit(p, FxCore.half(-d) * randf_range(5, 13), Color(.16, .11, .10), randf_range(.05, .11), randf_range(.4, .8), .8, 3)
+			fx.puff(p, d * randf_range(5, 10) + Vector3(0, 2, 0), bl, .11, .6, .8, 0.0, 1)
+			if r == 2:
+				stop_t = maxf(stop_t, .022)
+				burst(p, d, .5)
+		2:   # 貫穿：進去一個洞、背後噴出一道
+			fx.hit(p, d, 1, .62, .12, C_TEAL)
+			for i in range(9):
+				fx.puff(p + d * 1.0, FxCore.cone(d, 13.0) * randf_range(7, 20), bl, randf_range(.06, .15), randf_range(.4, .8), .7, 0.0, 1)
+			fx.beam(p - d * 1.5, p + d * 7.0, C_TEAL * 1.2, .03, .22)
+			stop_t = maxf(stop_t, .030)
+			pl.shake = maxf(pl.shake, .16)
+		_:
+			fx.hit(p, d, 1 if how == 4 else 2, 1.0 if how == 4 else 1.7, .14 if how == 4 else .22, C_TEAL)
+			burst(p, d, .8 if how == 4 else 1.4)
+	if r == 2:
+		sfx3("hit_shell", p, -6.0, .05)
 func shot_wall(p: Vector3, d: Vector3, lv: int) -> void:
 	for i in range([4, 12, 20][lv]):
 		fx.emit(p - d * .1, FxCore.half(-d) * randf_range(2, 9), Color(.13, .06, .05) if i % 2 else C_TEAL * 1.3, [.12, .3, .5][lv], .5, 2.0)
