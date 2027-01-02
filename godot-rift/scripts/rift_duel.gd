@@ -2,6 +2,7 @@ class_name RiftDuel
 extends Node3D
 ## 格鬥與連段（R2）：第三人稱。小蟲一鍵一隻，真蟄蟲四拍＋處決；打完自動衝向下一隻，直到逾時、按錯或附近沒有蟲
 ## 動作參考官方動畫與使用者提供的二創：火焰直拳、勾拳、肘擊、迴旋踢、上勾、抓摔、重砸
+const PALM := ["point_blank", "palm_blast"]
 const HIGH := ["k_fly", "k_crescent", "k_crescent2", "k_butterfly", "k_butterfly2", "k_flash", "rocket_kick", "superman"]
 const DASH := ["k_fly", "k_punt", "k_punt2", "k_crescent", "k_butterfly2", "k_lunge", "superman", "iron_wall", "slide_kick", "double_stomp", "headbutt"]
 const NEAR := ["k_mawashi", "k_mae", "k_yoko", "k_bassai", "k_high", "k_low", "k_butterfly", "k_crescent2", "k_smash", "k_hook", "k_shuto", "k_kicks", "k_onetwo", "clinch_knee", "body_slam", "headbutt", "mule_kick"]
@@ -47,6 +48,7 @@ var jit := Vector3.ZERO
 var counter := false            # 蟲正要攻擊時被我們搶先
 var fin_q: Array = []           # 處決串剩下的招
 var bmat: ShaderMaterial
+var face_ca := CameraAttributesPractical.new()
 var wounds: Array = []         # [模型座標, 級別, 熱度]
 var dent := 0.0                # 目前凹陷（公尺）
 var dent_v := 0.0
@@ -137,6 +139,7 @@ func setup(game) -> void:
 	cam = Camera3D.new()
 	cam.near = .05
 	cam.far = 3000
+	face_ca.exposure_multiplier = .6
 	add_child(cam)
 	var rm := MeshInstance3D.new()
 	rm.mesh = rib
@@ -321,6 +324,10 @@ func step(dt: float) -> void:   # dt＝真實時間
 	if not on:
 		return
 	white = maxf(0.0, white - dt * 14.0)
+	if ph == 6:
+		if rider.step(dt):
+			_rider_end()
+		return
 	if g.qte.state == 2 and pre and buf == 0:   # 停格、衝刺途中按對：記下來，時機一到立刻出招
 		buf = g.qte.grade
 	if hs > 0.0:
@@ -387,6 +394,10 @@ func step(dt: float) -> void:   # dt＝真實時間
 				_power(0.0)
 				ph = 2
 				ok += maxi(buf, q.grade if q.state == 2 else 0)
+				if last and _rider_ok():
+					buf = 0
+					_rider_start()
+					return
 				buf = 0
 				pre = false
 				if sm_t <= 0.0:   # 慢 → 快：按對的瞬間加速砸下去
@@ -405,6 +416,14 @@ func step(dt: float) -> void:   # dt＝真實時間
 			var m: Dictionary = sam.mv
 			if sam.playing():
 				var H: Array = m["hit"]
+				if now in PALM and struck == 0:
+					if wh == 0 and not small:
+						_close("palm", .5)
+					var pp := sam.tip("r_farm")
+					for i in range(4):
+						var o_ := FxCore.rdir() * randf_range(.25, .6)
+						g.fx.emit(pp + o_, -o_ * 7.0, Color(1.6, 1.3, 1.5), randf_range(.02, .05), .13, 0.0, 3)
+					g.fx.emit(pp, Vector3.ZERO, Color(2.2, 1.8, 2.0), .22, .034, 0.0, 1)
 				if wh < H.size() and sam.mt >= float(H[wh][0]) - .05:   # 風切聲比命中早一點
 					wh = maxi(wh, struck) + 1
 					g.sfx("rift_swing", -3.0, randf_range(.92, 1.08))
@@ -513,7 +532,9 @@ func _wound(tp: Vector3, v: Vector3, cls: String) -> void:
 			if int(w[1]) == 1:
 				w[1] = 2
 				w[0] = (w[0] as Vector3).lerp(b, .5)
-				g.deb.gibs(tp, (v * .4 - F * .5) * 9.0 + Vector3(0, 7, 0), kind, 5, 1.3)
+				g.deb.gibs(tp, (v * .4 - F * .5) * 9.0 + Vector3(0, 7, 0), kind, 7, 2.6)
+				re_p *= 1.5
+				off_v *= 1.5
 				g.sfx("hit_shell", 3.0, .7)
 				g.sfx("rift_screech", -3.0, 1.1)
 				for i in range(12):
@@ -530,6 +551,7 @@ func _hurt_step(dt: float) -> void:   # 凹陷彈回來一點、傷口慢慢冷�
 			w[2] = maxf(.30, float(w[2]) - dt * .22)
 	bmat.set_shader_parameter("dent", Vector4(dent_p.x, dent_p.y, dent_p.z, maxf(0.0, dent) / len_))
 	bmat.set_shader_parameter("dent_d", dent_d)
+	bmat.set_shader_parameter("flash_r", .8 if small else 1.3)
 	bmat.set_shader_parameter("wound_n", wounds.size())
 	var A: Array = []
 	for i in range(6):
@@ -559,9 +581,9 @@ func _close_cam() -> bool:
 	var f := 40.0
 	match cu:
 		"impact":   # 側面中景（T1）：兩邊的輪廓都完整，接觸點在畫面中央偏上；蟲越大退越遠
-			a = a.lerp(sam.global_position + Vector3(0, 1.15, 0), .30)
-			o = s * (3.15 + rad * 1.15) - F * (.55 + rad * .15) + Vector3(0, .05, 0)
-			f = 43.0
+			a = a.lerp(sam.global_position + Vector3(0, 1.0, 0), .30 if small else .48)
+			o = s * (3.15 + rad * 1.15) - F * (.55 + rad * .15) + Vector3(0, .05 if small else .35, 0)
+			f = 43.0 if small else 47.0
 		"face":
 			a = (sam.j["head"] as Node3D).global_transform * Vector3(0, .16, .05)
 			o = F * .78 + s * .42 - Vector3(0, .06, 0)
@@ -570,6 +592,10 @@ func _close_cam() -> bool:
 			a = bug_x * Vector3(0, .06, .42)
 			o = -F * (1.1 + rad * .9) + s * (1.0 + rad * .5) + Vector3(0, .1, 0)
 			f = 40.0
+		"palm":   # 右後方看手掌貼上去，光往掌心收
+			a = sam.tip("r_farm")
+			o = s * 1.15 - F * 1.35 + Vector3(0, .30, 0)
+			f = 48.0
 		"foot":
 			a = (sam.j["l_shin" if side > 0 else "r_shin"] as Node3D).global_position
 			o = s * .95 + F * .5 - Vector3(0, .42, 0)
@@ -670,7 +696,10 @@ func _touch(gap: float) -> Array:
 		if s < m:
 			m = s
 			b = v
-	aimv = aimv.lerp((b - q).limit_length(2.4), .6 if w > .1 else 1.0)
+	if not small:   # 大蟲：腳掌陷進殼裡幾公分
+		b += F * .07
+	if hs <= 0.0:   # 停格時不重算：蟲被打歪會讓目標跳走，人會被整個拉開
+		aimv = aimv.lerp((b - q).limit_length(2.4), 1.0 if w < .1 or w > .97 else .6)
 	return [aimv * w, w]
 var aimv := Vector3.ZERO
 
@@ -724,10 +753,12 @@ func _next() -> void:
 		side = -side
 
 func _impact(h: Array, end_hit: bool, last: bool) -> void:
+	if ph != 6:
+		_place(0.0)   # 先把拳腳放到最後的位置，特效才會貼齊
 	var pw: float = h[2]
 	var fly: int = h[3]
 	var tp := sam.tip(h[1])
-	off_v = (2.0 + pw * 5.0) if fly != 2 else -5.0
+	off_v = (2.0 + pw * 5.0) * (1.0 if small else 1.25) if fly != 2 else -5.0
 	var lv: Vector3 = sam.tv.get(h[1], F)
 	lv = lv.normalized() if lv.length() > 2.0 else F
 	var sv := lv.dot(F.cross(Vector3.UP))
@@ -763,7 +794,7 @@ func _impact(h: Array, end_hit: bool, last: bool) -> void:
 	snapped_ = false
 	fr = 0
 	zoom_v = 0.0
-	re_p = Vector3(clampf(lv.y + .5, -1, 1), -sv, sv * .8).limit_length(1.0) * float(q["pose"])   # 先擺到被打歪的姿勢定住，再飛出去
+	re_p = Vector3(clampf(lv.y + .5, -1, 1), -sv, sv * .8).limit_length(1.0) * float(q["pose"]) * (1.0 if small else 1.45)   # 先擺到被打歪的姿勢定住，再飛出去
 	var hi := 1.0 + minf(chain, 12) * .022 if small else 1.0   # 連段越長音越高
 	g.sfx("rift_hit", -5.0, hi * 1.1)
 	g.sfx("rift_punch_big" if pw >= 1.2 else "rift_punch", clampf((pw - 1.0) * 4.0, -4, 4), hi)
@@ -795,7 +826,8 @@ func _impact(h: Array, end_hit: bool, last: bool) -> void:
 		g.hud.counter_t = .9
 		g.pl.dash_n = 3.0
 		g.pl.armor = minf(100.0, g.pl.armor + 6.0)
-	var c := g.C_FLAME
+	var palm: bool = now in PALM   # 掌心砲（T13）：冷白帶淡粉，和拳腳的金橘分開
+	var c := g.C_FLAME if not palm else Color(1.0, .74, .86)
 	var o := P + F * (1.2 + rad * .4 + maxf(0.0, off)) + Vector3(0, 1.25 + lift, 0)
 	tp += F * .10
 	hit_at = tp
@@ -803,9 +835,16 @@ func _impact(h: Array, end_hit: bool, last: bool) -> void:
 	var hd := (lv * .75 + F * .6).normalized()
 	g.fx.hit(tp, hd, lvl, [.55, .95, 1.55][lvl] * (1.0 if small else 1.35), [.10, .17, .30][lvl] + hs * .55, c)
 	g.flash(tp, 1.7 + lvl * .6)
-	if lvl == 2:   # 重擊：停格結束才冒火，不遮住命中那一刻
+	if palm:   # 環狀衝擊波一圈、光束十五公尺，地面跟著亮
+		g.fx.emit(tp, Vector3.ZERO, c * .9, .3, .22, 0.0, 2, 1.7)
+		g.flash(tp + F * 2.0, 2.4, Color(1.0, .8, .9))
+		for i in range(3):
+			g.fx.beam(tp, tp + FxCore.cone(F, 2.0) * 15.0, c * (2.6 - i * .8), .09 + i * .09, .13)
+		for i in range(10):
+			g.fx.puff(sam.tip(h[1]), -F * randf_range(.3, 1.2) + Vector3(0, .8, 0), Color(.20, .19, .2), randf_range(.15, .3), randf_range(.7, 1.3), .6, 1.6, 0, hs)
+	elif lvl == 2:   # 重擊：停格結束才冒火，不遮住命中那一刻
 		g.fb(tp + hd * .8, hd * 8.0, .42 + pw * .28, .28 + pw * .08, 0, hs, 1.2)
-		g.fx.emit(tp, Vector3.ZERO, c * 1.2, .3, .28, 0.0, 2, 2.0 + pw * 2.4, hs * .5)
+		g.fx.emit(tp, Vector3.ZERO, c * .10, .3, .12, 0.0, 2, 1.0 + pw * .8, hs * .5)
 	if cls in ["last", "counter"]:
 		g.eye.dim(sam.global_position + Vector3(0, 1.0, 0), o, 2.3 + rad * .7)
 	for i in range(int(10 + pw * 16)):   # 碎火沿打擊方向噴，越重越遠
@@ -815,16 +854,16 @@ func _impact(h: Array, end_hit: bool, last: bool) -> void:
 			g.fx.puff(tp, v * randf_range(.3, .6) + Vector3(0, 1.5, 0), Color(.34, .010, .018), randf_range(.06, .15), randf_range(.5, .9), .8, 0.0, 1)
 	if lvl > 0:   # 血霧一團、地上一片
 		g.fx.puff(tp, hd * 3.0, Color(.20, .012, .014), .5 + .3 * lvl, .45, 2.0, 1.6, 0)
-		g.deb.mark(tp + hd * 1.6, [.0, 1.2, 2.2][lvl], true)
+		g.deb.mark(tp + Vector3(hd.x, 0, hd.z) * 1.6, [.0, 1.2, 2.0][lvl], true, Vector3(hd.x, 0, hd.z))
 	_wound(tp, hd, cls)
-	if beats[beat] in ["point_blank", "palm_blast"] or (last and end_hit):   # 貼身砲、雙掌、處決：整團炸開
+	if ph != 6 and (beats[beat] in ["point_blank", "palm_blast"] or (last and end_hit)):   # 貼身砲、雙掌、處決：整團炸開
 		if small and not beats[beat] in ["point_blank", "palm_blast"]:   # 小蟲收尾：停格時看清楚拳頭，之後才炸，火團也小
 			g.fb(o + F * 1.2, F * 9.0, 1.5, .5, 0, hs, 1.2)
 			g.sfx3("explosion_med", tp, -4.0, .06, 20.0)
 		else:
 			g.boom(tp + F * 1.5, 5.0 if not last else 8.0, 0.0)
 		for i in range(0 if small else 5):
-			g.fx.beam(tp, tp + FxCore.cone(F, 14.0) * 16.0, (g.C_TEAL if beats[beat] == "point_blank" else c) * 3.0, .22, .28)
+			g.fx.beam(tp, tp + FxCore.cone(F, 14.0) * 16.0, c * 3.0, .22, .28)
 
 # 推進器：噴口噴焰（方向＝肢體速度的反向），拳腳拖出火弧
 func _jets(_dt: float) -> void:
@@ -888,8 +927,41 @@ func _ribbon(c: Color) -> void:
 				rib.surface_add_vertex(p + s * z)
 		rib.surface_end()
 
-func _win_big() -> void:
-	var c := P + F * (2.0 + rad + off) + Vector3(0, 1.0, 0)
+# ── 飛踢處決（T11、T12）
+var rider: RiftRider
+var rider_t := -99.0
+func _rider_ok() -> bool:
+	return not small and ok >= beats.size() - 1 and g.rt - rider_t > RiftRider.GAP and g.stop_t <= 0.0
+func _rider_start() -> void:
+	ph = 6
+	rider_t = g.rt
+	trail.clear()
+	rib.clear_surfaces()
+	g.qte.on = false
+	rider = RiftRider.new(self)
+func rider_skip() -> void:   # 跳躍鍵：直接到結尾
+	if rider != null:
+		if id >= 0:
+			boom_kill(rider.C)
+		_rider_end()
+func _rider_end() -> void:
+	P = rider.E
+	P.y = g.core.ground(P.x, P.z)
+	sam.global_position = P
+	rider.free_()
+	rider = null
+	csm = cam.position
+	clk = P + Vector3(0, 1.3, 0)
+	ph = 0
+	alt = 0.0
+	if id >= 0:
+		_finish()
+	else:
+		_link()
+func boom_kill(c: Vector3) -> void:
+	_win_big(c)
+func _win_big(at := Vector3.INF) -> void:
+	var c := P + F * (2.0 + rad + off) + Vector3(0, 1.0, 0) if at == Vector3.INF else at
 	if id == g.boss_id and g.mission is RiftField and (g.mission as RiftField).boss.finish(c):   # 首領還有下一階段
 		id = -1
 		bug.visible = false
@@ -1000,6 +1072,7 @@ func _camera(dt: float) -> void:
 		cu = ""
 	var tight := _close_cam()
 	rim_l.visible = cu != "face"
+	cam.attributes = face_ca if cu == "face" else null
 	key_l.visible = cu != "face"   # 貼臉時補光會把白甲打爆
 	# 防穿牆：鏡頭和角色之間有岩石就往前收；小蟲連段還會換到沒擋住的那一側
 	flip_t -= dt

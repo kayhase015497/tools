@@ -16,6 +16,6 @@ void fragment() {
 	vec3 bg = textureLod(screen_tex, SCREEN_UV + vn.xy * 0.03 * min(path, 1.0), 1.0).rgb; float ab = exp(-path * 0.55); vec3 body = mix(deep, shallow, exp(-dep * 0.75)); float foam = smoothstep(0.24, 0.03, dep + (n2(p * 3.0 + TIME * 0.4) - 0.5) * 0.25);
 	float glint = smoothstep(0.72, 0.80, n2(vec2(p.x * 1.6, p.y * 3.1) + TIME * 0.5)) * smoothstep(60.0, 14.0, length(VERTEX)) * smoothstep(4.0, 12.0, length(VERTEX)) * 0.14;   // 水面橫向細光
 	vec3 vw = normalize(v_w - CAMERA_POSITION_WORLD); float mr = max(dot(reflect(vw, normalize(n * vec3(1.0, 1.0, 1.0) + vec3(0.0, 0.6, 0.0))), normalize(vec3(0.5, 0.45, -0.55))), 0.0); vec3 moon = vec3(0.50, 0.72, 1.0) * (pow(mr, 260.0) * 1.5 + pow(mr, 30.0) * 0.10);   // 月光在水面拉出一道碎光
-	float edge = smoothstep(0.0, 0.30, dep + (n2(p * 2.1) - 0.5) * 0.12);   // 岸邊化開，不是貼紙邊
+	float edge = smoothstep(0.0, 0.55, dep + (n2(p * 2.1) - 0.5) * 0.12);   // 岸邊化開，不是貼紙邊
 	ALBEDO = body * 0.35 * edge; EMISSION = bg * ab * 0.62 + body * (1.0 - ab) * 0.30 + shallow * foam * 0.13 + shallow * glint + moon; ROUGHNESS = 0.06; SPECULAR = 0.65 * edge; METALLIC = 0.0; NORMAL = vn; ALPHA = 1.0;
 }

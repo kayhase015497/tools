@@ -1062,6 +1062,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		if c >= KEY_1 and c <= KEY_3 and not duel.on:
 			pl.set_mode(c - KEY_1)
 			return
+		if duel.on and duel.rider != null:
+			if c == KEYS["jump"]:
+				duel.rider_skip()
+			return
 		if duel.on and c == KEYS["jump"]:   # 連段中按跳躍鍵：打完這隻就收招
 			duel.leave = true
 			sfx("rift_tick", -4.0)

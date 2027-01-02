@@ -23,8 +23,8 @@ void fragment() {
 	vec3 c = vec3(0.0); float al = 0.0;
 	if (a > 0.5) { c = mix(vec3(0.55, 0.045, 0.020), v_c * 1.25, smoothstep(0.02, 0.35, i1)); c = mix(c, vec3(1.9, 1.15, 0.36), smoothstep(0.35, 0.95, i1) * (1.0 - 0.6 * k)); al = 1.0; }   // 外緣暗紅 → 主色 → 金
 	if (b > 0.5 && k < 0.5) { if (a < 0.5) c = v_c * 1.25; c = mix(c, vec3(1.9, 1.65, 1.25), (0.55 + 0.45 * i2) * (1.0 - smoothstep(0.1, 0.5, k))); al = 1.0; }
-	if (lv > 0.5) {   // 刷痕弧：沿著打擊方向前緣掃出的一道
-		float an = atan(v_p.y, v_p.x), rr = 0.70 * gr + 0.18 * k, w = 0.085 * (1.0 - k) * smoothstep(1.5, 0.3, abs(an)) * (0.5 + n2(vec2(an * 9.0, sd * 30.0))); if (abs(r - rr) < w) { c = mix(v_c * 1.3, vec3(1.9, 1.5, 0.9), smoothstep(w, w * 0.2, abs(r - rr))); al = 1.0; }
+	if (lv > 0.5 && lv < 1.5 && k < 0.6) {   // 刷痕弧（只給中等攻擊；重擊的弧會搶走接觸點）：沿著打擊方向前緣掃出的一道
+		float an = atan(v_p.y, v_p.x), rr = 0.70 * gr + 0.18 * k, w = 0.045 * (1.0 - k) * smoothstep(1.5, 0.3, abs(an)) * (0.5 + n2(vec2(an * 9.0, sd * 30.0))); if (abs(r - rr) < w) { c = mix(v_c * 0.8, vec3(1.0, 0.75, 0.42), smoothstep(w, w * 0.2, abs(r - rr))); al = 1.0; }
 	}
 	if (lv > 1.5) {   // 潑墨：往前噴的墨滴，留得比尖刺久
 		vec2 u = v_p * vec2(1.0, 1.25); for (int i = 0; i < 12; i++) { float q = float(i) + sd * 50.0, an = (h1(q) - 0.5) * 2.0, d = (0.35 + 0.62 * h1(q + 7.0)) * (gr * 0.8 + 0.25 * k); vec2 o = vec2(cos(an), sin(an)) * d, v = u - o; v = vec2(dot(v, normalize(o)), dot(v, vec2(-normalize(o).y, normalize(o).x))); float s = (0.022 + 0.05 * h1(q + 3.0)) * (1.0 - 0.7 * k); if (abs(v.y) * 1.5 + abs(v.x) * 0.30 + 0.35 * v.x * step(0.0, v.x) < s * (0.75 + 0.5 * h1(q + 2.0))) { c = mix(vec3(0.20, 0.008, 0.008), v_c * 1.3, h1(q + 9.0) * 0.8); al = 1.0; } }

@@ -96,7 +96,42 @@ func _spot(ahead: bool) -> Vector3:
 	var d := randf_range(38, 78) if ahead else randf_range(30, 62)
 	var q := Vector3(clampf(P.x + sin(a) * d, -350, 350), 0, clampf(P.z + cos(a) * d, g.world.zlo + 6.0, 805))
 	return g.core.solid(q, 1.5)
+func _ridge() -> Vector3:   # 稜線、斷牆後面：玩家看不到的地方，蟲從那裡成片翻過來（T15）
+	var e: Vector3 = g.pl.pos + Vector3(0, 1.7, 0)
+	var q := Vector3.ZERO
+	for i in range(8):
+		q = _spot(true)
+		var p := Vector3(q.x, g.core.ground(q.x, q.z) + 1.0, q.z)
+		var d := p - e
+		var l := d.length()
+		if l > 34.0 and g.core.march(e, d / l, l) < l - 4.0:
+			return q
+	return q
+var wave_t := 9.0
+var wave: Array = []            # 排隊要翻過來的 [時刻, 位置, 種類]
+func _surge(dt: float) -> void:   # 每二十幾秒一波：一條三十公尺寬的蟲線，前後錯開湧過稜線；總數仍受 alive 限制
+	wave_t -= dt
+	if wave_t <= 0.0:
+		wave_t = randf_range(11, 16)
+		var c := _ridge()
+		var s := (g.pl.pos - c).cross(Vector3.UP).normalized()
+		for i in range([14, 18, 22][clampi(int(g.diff), 0, 2)]):
+			wave.append([i * .055, c + s * randf_range(-16, 16) + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3)), 0 if randf() < .6 else 2])
+	var i := 0
+	while i < wave.size():
+		wave[i][0] = float(wave[i][0]) - dt
+		if float(wave[i][0]) > 0.0:
+			i += 1
+			continue
+		var q: Vector3 = wave[i][1]
+		if g.core.count() < alive + 30:
+			q.y = g.core.ground(q.x, q.z) + .6
+			g.core.spawn(wave[i][2], q, (g.pl.pos - q).normalized() * 11.0 + Vector3(0, 8.5, 0))
+			if i % 4 == 0:
+				g.fx.puff(q, Vector3(randf_range(-2, 2), 3.0, randf_range(-2, 2)), Color(.20, .12, .08), 1.6, 1.3, 1.2, 2.0, 0)
+		wave.remove_at(i)
 func _spawn(dt: float) -> void:
+	_surge(dt)
 	far_t -= dt
 	if far_t <= 0.0:
 		far_t = .5

@@ -25,7 +25,8 @@ var dimq: MeshInstance3D
 var dimm: ShaderMaterial
 var dim_t := 9.0
 var dim_gap := 0.0
-func dim(a: Vector3, b: Vector3, rad: float) -> void:
+var dim_len := .20
+func dim(a: Vector3, b: Vector3, rad: float, hold := .20) -> void:
 	if dim_gap > 0.0 or float(g.opt["lens_fx"]) < .05:
 		return
 	if dimq == null:
@@ -40,16 +41,20 @@ func dim(a: Vector3, b: Vector3, rad: float) -> void:
 		dimq.material_override = dimm
 		g.add_child(dimq)
 	dim_gap = 6.0
+	dim_len = hold
 	dim_t = 0.0
 	dimm.set_shader_parameter("pa", a)
 	dimm.set_shader_parameter("pb", b)
 	dimm.set_shader_parameter("rad", rad)
+	var c := (a + b) * .5
+	dimm.set_shader_parameter("gp", Vector3(c.x, g.core.ground(c.x, c.z), c.z))
+	dimm.set_shader_parameter("gn", g.core.normal(c.x, c.z))
 func _dim(dt: float) -> void:
 	dim_gap -= dt
 	if dimq == null:
 		return
 	dim_t += dt
-	var k := smoothstep(0.0, .03, dim_t) * (1.0 - smoothstep(.20, .32, dim_t))
+	var k := smoothstep(0.0, .03, dim_t) * (1.0 - smoothstep(dim_len, dim_len + .12, dim_t))
 	dimq.visible = k > .003
 	dimm.set_shader_parameter("k", k)
 func hit(p: Vector3, k: float) -> void:   # 重擊：以命中點為中心往外模糊
