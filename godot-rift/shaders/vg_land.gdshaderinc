@@ -46,6 +46,7 @@ void fragment() {
 		else { float dk2 = smoothstep(0.50, 0.95, up) * 0.75; c = mix(c, dust * (0.5 + 0.7 * s.h), dk2); ro = mix(ro, 0.95, dk2); me *= 1.0 - dk2; }
 	}
 	if (strata_p > 0.0) c *= cloud_shade(v_w.xz);
+	if (moss > 0.0) em += vec3(0.030, 0.062, 0.095) * pow(1.0 - clamp(dot(normalize(mat3(VIEW_MATRIX) * nn), VIEW), 0.0, 1.0), 3.0) * ao;   // 夜裡的冷色邊光，樹幹不會黑成一片
 	ALBEDO = c * mix(0.5, 1.0, ao) * mix(0.75, 1.1, s.cav * 0.5); METALLIC = me; ROUGHNESS = ro; SPECULAR = sp; EMISSION = em; NORMAL = normalize((VIEW_MATRIX * vec4(nn, 0.0)).xyz); AO = ao * mix(0.6, 1.0, min(s.cav, 1.0)); AO_LIGHT_AFFECT = 0.25;
 #ifdef FAR
 	FOG = vec4(mix(haze.rgb, haze2, smoothstep(450.0, 1300.0, d)), 1.0 - exp(-d * haze.a - 0.6 * smoothstep(70.0, -20.0, v_w.y)));

@@ -250,6 +250,17 @@ func _falls(w: RiftWorld) -> void:   # 岩柱上的瀑布：三四股細水簾�
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 		mi.transform = T
+		if e in w.lands and w.quality < 2:   # 瀑布底下的水霧
+			var fv := FogVolume.new()
+			fv.shape = RenderingServer.FOG_VOLUME_SHAPE_ELLIPSOID
+			fv.size = Vector3(22, 11, 22)
+			var fm := FogMaterial.new()
+			fm.density = .16
+			fm.albedo = Color(.55, .78, .90)
+			fm.edge_fade = .6
+			fv.material = fm
+			add_child(fv)
+			fv.position = T * (F * 15.0 + Vector3(0, 2.0, 0))
 var vg: RiftVGeo
 var far: RiftVGeo
 func setup(g) -> void:
