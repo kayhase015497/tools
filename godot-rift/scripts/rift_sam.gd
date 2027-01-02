@@ -22,6 +22,7 @@ const POSE := {
 	"axe_up": {"drop": Vector3(0, .9, 0), "lie": Vector3(-14, 0, 0), "torso": Vector3(22, 0, 0), "head": Vector3(6, 0, 0), "r_thigh": Vector3(-126, 0, -8), "r_shin": Vector3(8, 0, 0), "l_thigh": Vector3(8, 0, 6), "l_shin": Vector3(40, 0, 0), "l_uarm": Vector3(-20, 0, 78), "l_farm": Vector3(-30, 0, 0), "r_uarm": Vector3(-20, 0, -78), "r_farm": Vector3(-30, 0, 0), "wing": Vector3(0, 0, 28)},
 	"axe": {"drop": Vector3(0, -.05, .3), "torso": Vector3(24, 10, 0), "head": Vector3(-14, -8, 0), "r_thigh": Vector3(-38, 0, -4), "r_shin": Vector3(6, 0, 0), "l_thigh": Vector3(-8, 0, 8), "l_shin": Vector3(50, 0, 0), "l_uarm": Vector3(20, 0, 48), "l_farm": Vector3(-60, 0, 0), "r_uarm": Vector3(30, 0, -46), "r_farm": Vector3(-50, 0, 0), "wing": Vector3(0, 0, -14)},
 	"rider": {"drop": Vector3(0, .45, .30), "lie": Vector3(-34, 0, 0), "torso": Vector3(4, -14, 0), "head": Vector3(34, 12, 0), "r_thigh": Vector3(-72, 0, -4), "r_shin": Vector3(0, 0, 0), "r_foot": Vector3(-34, 0, 0), "l_thigh": Vector3(-112, 0, 10), "l_shin": Vector3(132, 0, 0), "l_foot": Vector3(-20, 0, 0), "l_uarm": Vector3(54, 0, 58), "l_farm": Vector3(-18, 0, 0), "r_uarm": Vector3(54, 0, -58), "r_farm": Vector3(-18, 0, 0), "wing": Vector3(0, 0, 46)},
+	"rush": {"drop": Vector3(0, .10, .10), "lie": Vector3(30, 0, 0), "torso": Vector3(18, -16, 0), "head": Vector3(-34, 12, 0), "l_thigh": Vector3(-92, 0, 6), "l_shin": Vector3(84, 0, 0), "r_thigh": Vector3(18, 0, -4), "r_shin": Vector3(30, 0, 0), "r_foot": Vector3(34, 0, 0), "l_foot": Vector3(8, 0, 0), "l_uarm": Vector3(46, 0, 30), "l_farm": Vector3(-40, 0, 0), "r_uarm": Vector3(-30, 0, -26), "r_farm": Vector3(-96, 0, 0), "wing": Vector3(0, 0, 40)},
 	"tuck": {"drop": Vector3(0, .8, 0), "torso": Vector3(44, 0, 0), "head": Vector3(24, 0, 0), "l_thigh": Vector3(-116, 0, 8), "r_thigh": Vector3(-116, 0, -8), "l_shin": Vector3(128, 0, 0), "r_shin": Vector3(128, 0, 0), "l_uarm": Vector3(-74, 0, 14), "r_uarm": Vector3(-74, 0, -14), "l_farm": Vector3(-96, 0, 0), "r_farm": Vector3(-96, 0, 0), "wing": Vector3(0, 0, -20)},
 	"palms": {"drop": Vector3(0, -.16, .36), "torso": Vector3(18, 0, 0), "head": Vector3(-14, 0, 0), "l_uarm": Vector3(-96, 0, -4), "l_farm": Vector3(-6, 0, 0), "l_hand": Vector3(-56, 0, 0), "r_uarm": Vector3(-96, 0, 4), "r_farm": Vector3(-6, 0, 0), "r_hand": Vector3(-56, 0, 0), "l_thigh": Vector3(-66, 0, 10), "l_shin": Vector3(66, 0, 0), "r_thigh": Vector3(40, 0, -8), "r_shin": Vector3(18, 0, 0), "wing": Vector3(0, 0, 22)},
 	"palms_wind": {"drop": Vector3(0, -.30, -.12), "torso": Vector3(24, 0, 0), "head": Vector3(-20, 0, 0), "l_uarm": Vector3(40, 0, 16), "l_farm": Vector3(-134, 0, 0), "r_uarm": Vector3(40, 0, -16), "r_farm": Vector3(-134, 0, 0), "l_thigh": Vector3(-58, 0, 12), "l_shin": Vector3(84, 0, 0), "r_thigh": Vector3(6, 0, -14), "r_shin": Vector3(66, 0, 0), "wing": Vector3(0, 0, -10)},
@@ -173,7 +174,7 @@ func play_clip(id: int, t: float) -> Vector3:   # 直接套動作庫的一段（
 		(j[JN[i]] as Node3D).quaternion = Quaternion(d[4 + i * 4], d[5 + i * 4], d[6 + i * 4], d[7 + i * 4])
 	return Vector3(d[1], 0, d[2])
 # 補齊姿勢：腳掌自動放平或下壓；踩地的姿勢把骨盆高度調到腳底剛好貼地
-const AIR := ["steal", "steal_hand", "steal_two", "fly", "fly_punch", "hover", "dead", "dead_side", "dead_kneel", "reload", "help", "slam_up", "chamber", "flykick", "rider", "sidekick", "knee", "axe_up", "tuck", "stomp", "flip_kick", "hammer_up", "kick_wind", "kick", "upper"]
+const AIR := ["steal", "steal_hand", "steal_two", "fly", "fly_punch", "hover", "dead", "dead_side", "dead_kneel", "reload", "help", "slam_up", "chamber", "flykick", "rider", "rush", "sidekick", "knee", "axe_up", "tuck", "stomp", "flip_kick", "hammer_up", "kick_wind", "kick", "upper"]
 static func full(p: String) -> Dictionary:
 	if _full.has(p):
 		return _full[p]
@@ -200,7 +201,7 @@ static func _e(d: Vector3) -> Basis:
 
 var qb := false                # 正從真人動作的姿勢融合回來
 func pose(p: String, dur := .18) -> void:
-	var mv_clip: bool = mv.has("clip")
+	var mv_clip: bool = mv.has("clip") or mv.has("lib")
 	mv = {}
 	from = ang.duplicate() if not ang.is_empty() else full(p)
 	to = full(p)
@@ -212,10 +213,14 @@ func pose(p: String, dur := .18) -> void:
 		_apply(to.duplicate(), 0.0)
 
 # ───────────── 招式時間軸：保形三次插值（不過衝），子關節依 LAG 延後，形成由骨盆到拳頭的鞭打 ─────────────
-func play(m: Dictionary) -> void:
+var e0 := 0.0                   # 從片段的第幾秒切入（連段銜接用）
+var bl := .11                   # 和前一個姿勢融合幾秒
+func play(m: Dictionary, entry := 0.0, blend := .11) -> void:
 	mv = m
-	mt = 0.0
-	hold = float(m.get("w", -1.0))
+	mt = entry
+	e0 = entry
+	bl = blend
+	hold = maxf(float(m.get("w", -1.0)), entry + .001)
 	hold_t = 0.0
 	from = ang.duplicate()
 	if qb and m.has("k"):   # 前一招是真人動作、這一招是手排的：角度換成最接近的寫法
@@ -315,10 +320,44 @@ func _clip(t: float) -> Dictionary:   # 真人武術片段：取樣、鏡像、�
 			o["lie"] = Vector3(e.x, 0, e.z)
 		else:
 			o[n] = e
-	var w := smoothstep(0.0, .11, t)
+	var w := smoothstep(0.0, bl, t - e0)
 	return o if w >= 1.0 else _mix(from, o, w)
 
+func lib(id: int, a: float, b: float, blend := .16) -> void:   # 播動作庫（Ajian）的一段，從目前姿勢融合進去；位移由呼叫端處理
+	mv = {"lib": id, "end": b, "root": [[0.0, 0, 0, 0]], "jet": [], "out": "guard"}
+	mt = a
+	e0 = a
+	bl = blend
+	hold = -1.0
+	from = ang.duplicate()
+	plant.clear()
+func _lib(t: float) -> Dictionary:
+	var d: PackedFloat32Array = core.motion_pose(int(mv["lib"]), t)
+	var o := {"wing": Vector3(0, 0, 14), "drop": Vector3(0, d[0], 0)}
+	if not mv.has("_y"):
+		mv["_y"] = d[3]
+	for i in range(15):
+		var e := Quaternion(d[4 + i * 4], d[5 + i * 4], d[6 + i * 4], d[7 + i * 4]).normalized().get_euler() * (180.0 / PI)
+		if i == 0:
+			o["hip"] = Vector3.ZERO
+			o["turn"] = Vector3(0, e.y + rad_to_deg(d[3] - float(mv["_y"])), 0)
+			o["lie"] = Vector3(e.x, 0, e.z)
+		else:
+			o[JN[i]] = e
+	var w := smoothstep(0.0, bl, t - e0)
+	return o if w >= 1.0 else _mix(from, o, w)
+func clip_turn(m: Dictionary, t: float) -> float:   # 這一招在 t 秒時身體朝向幾度
+	if not m.has("clip"):
+		return 0.0
+	var a := (int(m["clip"][0]) + clampi(int(t * 60.0), 0, int(m["clip"][1]) - 1)) * 128 + 8
+	var D := RiftMoves.clip
+	var q := Quaternion(D.decode_s16(a), D.decode_s16(a + 2), D.decode_s16(a + 4), D.decode_s16(a + 6)).normalized()
+	if m.has("mir"):
+		q = Quaternion(q.x, -q.y, -q.z, q.w)
+	return rad_to_deg(q.get_euler().y)
 func _sample(t: float) -> Dictionary:
+	if mv.has("lib"):
+		return _lib(t)
 	if mv.has("clip"):
 		return _clip(t)
 	if not mv.has("_c") or int(mv["_f"]) != from.hash():   # 每個關節一條曲線；第一格＝目前姿勢
@@ -351,6 +390,8 @@ static func _flip(p: Dictionary, n: String) -> Vector3:   # 鏡像姿勢的某�
 static func _wrap(v: Vector3) -> Vector3:
 	return Vector3(wrapf(v.x, -180, 180), wrapf(v.y, -180, 180), wrapf(v.z, -180, 180))
 func root_at() -> Vector3:   # 招式的位移：x＝前進、y＝側移、z＝離地
+	if mv.has("lib"):
+		return Vector3.ZERO
 	return _curve(mv["_c"]["_r"], mt) if mv.has("_c") else Vector3.ZERO
 
 func step(dt: float) -> void:
@@ -373,7 +414,7 @@ func step(dt: float) -> void:
 			from["lie"] = _wrap(from["lie"])
 			from["turn"] = _wrap(from["turn"])
 			to = full(str(mv.get("out", "guard")))
-			qb = mv.has("clip")
+			qb = mv.has("clip") or mv.has("lib")
 			bt = 0.0
 			bd = .22
 			mv = {}
@@ -418,7 +459,7 @@ func _spring(P: Dictionary, dt: float) -> void:   # 慣性：關節不會瞬間�
 		P[n] = x
 var spring := true
 func _apply(P: Dictionary, dt: float) -> void:
-	var free: bool = mv.has("clip") or qb   # 真人動作：不套彈簧、不夾角度
+	var free: bool = mv.has("clip") or mv.has("lib") or qb   # 真人動作：不套彈簧、不夾角度
 	if free:
 		spx.clear()
 	else:

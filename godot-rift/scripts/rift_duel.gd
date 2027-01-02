@@ -15,7 +15,7 @@ const FEEL := {
 	"heavy": {"stop": .167, "shake": .80, "zoom": 6.0, "slow": [0.0, 1.0], "pose": .32},
 	"last": {"stop": .267, "shake": 1.0, "zoom": 10.0, "slow": [.20, .35], "pose": .42},
 	"counter": {"stop": .217, "shake": 1.0, "zoom": 13.0, "slow": [.17, .35], "pose": .46}}
-const RUSH := .40               # 連段越長，輕中招的停格越短（第 12 連時乘上這個數）
+const RUSH := .70               # 連段越長，輕中招的停格越短（第 12 連時乘上這個數）
 const FINISH_EVERY := 8         # 每打倒幾隻來一次收尾重擊（長停格＋大擊飛）
 const ASYM := [0.0, .012, .018, .03, .045]   # 非對稱停格：打的人比被打的早多少秒抽離（品種越硬越多）
 const SNAP := .033              # 受擊先維持原姿勢兩幀，再直接跳到最大後仰（中間不補間）
@@ -189,8 +189,16 @@ func start(bug_id: int) -> void:
 	cu_t = 0.0
 	var vc := g.get_viewport().get_camera_3d()
 	in_x = vc.global_transform if vc != null else g.pl.cam.global_transform
+	wyaw = rad_to_deg(g.pl.yaw) + 180.0
 	back_t = 9.0
 	pre_id = -1
+	nx = {}
+	rhythm = RiftFlow.BEAT[randi() % RiftFlow.BEAT.size()]
+	used_l = []
+	yo = 0.0
+	pin = 0.0
+	orb = 0.0
+	whip_t = -9.0
 	_engage(bug_id, g.pl.pos, true)
 	cam.make_current()
 	g.sfx("rift_duel")
@@ -225,7 +233,7 @@ func _engage(bug_id: int, from: Vector3, first := false) -> void:   # 鎖定一�
 	mow = 0
 	dash_d = clampf(from.distance_to(P + Vector3(0, alt, 0)) / 105.0, .07, .30)
 	if small:
-		beats = [_quick(from.distance_to(P))]
+		beats = [str(nx["k"]) if not nx.is_empty() else _quick(from.distance_to(P))]
 	else:
 		beats = RiftMoves.pick((4 if kind == 3 else 7) - 1, used)   # 每場隨機抽招，最後一招一定是處決
 		used = beats.duplicate()
@@ -248,21 +256,36 @@ func _engage(bug_id: int, from: Vector3, first := false) -> void:   # 鎖定一�
 	adv = -1.6 if not small else -.3
 	struck = 0
 	flash = 0.0
-	side = 1.0 if randf() < .5 else -1.0
+	if first or not small:   # 小蟲連段鏡頭固定在同一側，只有甩鏡才換
+		side = 1.0 if randf() < .5 else -1.0
 	shot = 0
 	if not small:
 		sam.set_burnt(.05)
 	ph = 5
-	sam.pose("fly_punch" if randf() < .4 else "fly", .05)   # 飛身拳／飛撲
-	g.sfx("rift_dash", -3.0)
 	opener = first
+	var far := from.distance_to(P + Vector3(0, alt, 0))
+	tmpo = int(rhythm[chain % 8]) if small else 1
+	if small and far < 5.5 and not first:   # 近的：上一招的收尾直接融進下一招的起手，邊出招邊滑步過去
+		dash_d = 0.0
+	elif small:
+		dash_b = (P + Vector3(0, alt, 0)).lerp(from, clampf(3.2 / maxf(far, .1), 0.0, .6))
+		dash_d = clampf(from.distance_to(dash_b) / 62.0, .07, .32)
+		sam.pose("rush", .09)
+		_face(0.0)
+	else:
+		dash_b = P + Vector3(0, alt, 0)
+		sam.pose("rush" if randf() < .6 else "fly_punch", .09)
+	g.sfx("rift_dash", -3.0)
 	if first or not small:
 		pre = false
 		buf = 0
 	if small and not first and not pre:   # 衝刺途中就能按：手快的人完全不用停
 		pre = true
-		g.qte.start("tap", dash_d + lerpf(.95, .52, clampf(chain / 24.0 + g.diff * .25, 0, 1)), 1)
+		g.qte.start("tap", dash_d + float(RiftFlow.SEC[tmpo]) + lerpf(.90, .52, clampf(chain / 24.0 + g.diff * .25, 0, 1)), 1)
 		g.qte.at = Vector2(.5 + randf_range(-.04, .04), .62)
+	if dash_d <= 0.0:
+		ph = 1
+		_begin()
 
 var recent: Array = []
 func _quick(d: float) -> String:   # 依情況挑招：在空中的用升空招、衝得遠的用帶衝勁的招、貼身的用踢膝肘頭錘摔；最近六招不重複
@@ -292,6 +315,70 @@ func _find() -> int:   # 下一隻：近的、正前方的優先；每三隻小�
 			b = k
 	return b
 
+# ── 連段銜接（R95）
+var nx := {}                    # 下一招：{k, mir, exit, entry, dy}
+var now_m := false              # 正在播的招是不是鏡像
+var rhythm: Array = [0, 0, 1, 0, 0, 1, 0, 2]
+var tmpo := 0                   # 這一擊的節奏：0 快 1 中 2 重
+var used_l: Array = []
+var yo := 0.0                   # 身體朝向還差目標幾度（轉身要花時間）
+var yo0 := 0.0
+var yo_t := 0.0
+var yo_d := .1
+var app_a := Vector3.ZERO       # 滑步過去的起點
+var app_t := 9.0
+var app_d := .1
+var dash_b := Vector3.ZERO
+var wyaw := 0.0                 # 身體實際朝向（度）
+func _next_move() -> void:   # 命中的瞬間就決定下一招：看下一隻在哪個方向、這一招會怎麼收
+	nx = {}
+	if pre_id < 0 or not small:
+		return
+	var i: PackedFloat32Array = g.core.info(pre_id)
+	if i.is_empty() or i[3] >= 3:
+		return
+	var d := Vector3(i[0], 0, i[2]) - sam.global_position * Vector3(1, 0, 1)
+	d.y = 0.0
+	var th := rad_to_deg(wrapf(atan2(d.x, d.z) - atan2(F.x, F.z), -PI, PI))
+	nx = RiftFlow.pick(now, now_m, th, d.length(), i[1] - g.core.ground(i[0], i[2]) > 2.8, int(rhythm[(chain + 1) % 8]), used_l)
+	if nx.is_empty():   # 手排的招沒有銜接資料：照情況挑，從頭起手
+		nx = {"k": _quick(d.length()), "mir": randf() < .5, "exit": float(sam.mv["hit"][-1][0]) + .16, "entry": 0.0, "dy": 0.0}
+	used_l.append_array([now + ">" + str(nx["k"]), str(nx["k"])])
+	if used_l.size() > 24:
+		used_l = used_l.slice(-24)
+func _begin() -> void:   # 起手：姿勢、朝向、位置三樣都從「現在」接過去
+	var k: String = beats[0]
+	var entry := 0.0
+	var mir := randf() < .5
+	if not nx.is_empty() and str(nx["k"]) == k:
+		entry = float(nx["entry"])
+		mir = bool(nx["mir"])
+	nx = {}
+	_play(k, mir, entry, .13)
+	_face(entry)
+	app_a = sam.global_position
+	app_t = 0.0
+	var th := _t_hit()
+	app_d = clampf(app_a.distance_to(P) / 15.0, .09, maxf(.10, th - .045))
+	yo_d = clampf(absf(yo0) / 720.0, .07, maxf(.08, th - .04))
+	sam.step(0.0)
+func _face(entry: float) -> void:   # 把「現在朝向」和「新招起手朝向」的差額存進 yo，再慢慢轉掉
+	var y1 := rad_to_deg(atan2(F.x, F.z))
+	var tb := sam.clip_turn(sam.mv, entry) if not sam.mv.is_empty() else 0.0
+	yo0 = wrapf(wyaw - y1 - tb, -180.0, 180.0)
+	yo = yo0
+	yo_t = 0.0
+	yo_d = clampf(absf(yo0) / 720.0, .07, .25)
+	sam.from["turn"] = Vector3(0, tb, 0)
+func _t_hit() -> float:   # 從現在到命中大約幾秒（以節奏為準）
+	return float(RiftFlow.SEC[tmpo])
+func _pre_rate() -> float:   # 命中前的播放速度：快招俐落、重招先沉再爆發，不再整段固定加速
+	var H: Array = sam.mv["hit"]
+	var c := (float(H[0][0]) - sam.e0) / float(RiftFlow.SEC[tmpo])
+	if tmpo == 2:
+		return clampf(c, .7, 1.4) * (.72 if sam.mt < float(sam.mv.get("w", 0.0)) else 1.55)
+	return clampf(c, .85, 2.0)
+
 var leave := false
 func _link() -> void:   # 打倒一隻 → 接下一隻
 	if leave or g.mission.cut_chain():   # 玩家按空白鍵收招；或 劇情要往下走：打完這隻就收
@@ -307,6 +394,7 @@ func _link() -> void:   # 打倒一隻 → 接下一隻
 	var i: PackedFloat32Array = g.core.info(n) if n >= 0 else PackedFloat32Array()
 	if i.is_empty() or i[4] == 9 or i[4] == 5:   # 先挑好的那隻被隊友打掉了：換一隻，按鍵不變
 		n = _find()
+		nx = {}
 		if n >= 0 and int((g.core.info(n) as PackedFloat32Array)[3]) >= 3 and pre:
 			pre = false
 			buf = 0
@@ -320,7 +408,25 @@ func _kill_small() -> void:
 	var o := bug_x.origin
 	g.core.place(id, o, F)
 	g.core.boss(id, 1.0)
-	if g.core.hit(id, 99.0, push * (randf_range(31, 42) if not fat else 64.0) + Vector3(0, randf_range(3, 7) if not fat else 11.0, 0), 0.0) != 2:   # 屍體順著這一擊的方向飛出去
+	var v := push * randf_range(31, 42) + Vector3(0, randf_range(3, 7), 0)
+	if fat:
+		v = push * 64.0 + Vector3(0, 11.0, 0)
+	elif tmpo < 2:   # 快招、中招：依招式決定怎麼倒，不是每隻都往前飛
+		var s := F.cross(Vector3.UP) * (-1.0 if now_m else 1.0)
+		match str(RiftFlow.FALL.get(now, "fold")):
+			"fold":
+				v = F * randf_range(13, 19) + Vector3(0, 2.5, 0)
+			"spin":
+				v = F * randf_range(6, 10) - s * randf_range(13, 20) + Vector3(0, 3.5, 0)
+			"launch":
+				v = F * randf_range(4, 8) + Vector3(0, randf_range(17, 23), 0)
+			"slam":
+				v = F * 5.0 + Vector3(0, 9.0, 0)
+				g.deb.mark(o, 1.3, false)
+				for k in range(9):
+					var a := TAU * k / 9.0
+					g.fx.puff(Vector3(o.x, g.core.ground(o.x, o.z) + .1, o.z), Vector3(cos(a) * 6.0, .8, sin(a) * 6.0), Color(.30, .20, .14), .5, .7, 2.4, 2.0, 0)
+	if g.core.hit(id, 99.0, v, 0.0) != 2:
 		g.core.set_state(id, 9)
 	id = -1
 	bug.visible = false
@@ -329,6 +435,9 @@ func step(dt: float) -> void:   # dt＝真實時間
 	if not on:
 		return
 	white = maxf(0.0, white - dt * 14.0)
+	if ph == 7:
+		_outro_step(dt)
+		return
 	if ph == 6:
 		if rider.step(dt):
 			_rider_end()
@@ -374,7 +483,7 @@ func step(dt: float) -> void:   # dt＝真實時間
 				if small:
 					ph = 1
 					struck = 0
-					_play(beats[0])
+					_begin()
 					if opener:   # 連段的第一隻：F 本身就是攻擊
 						ph = 2
 						sam.release()
@@ -446,7 +555,7 @@ func step(dt: float) -> void:   # dt＝真實時間
 				if struck >= (m.get("hit", [0]) as Array).size() or not sam.playing():
 					if id >= 0:
 						_kill_small()
-					if not sam.playing() or sam.mt > float(m["hit"][-1][0]) + .11:   # 殘勢：拳腳打穿過去才接下一隻
+					if not sam.playing() or sam.mt >= (float(nx["exit"]) if not nx.is_empty() else float(m["hit"][-1][0]) + .15):   # 收招播到銜接表上的收尾幀：腳落地了才接下一招
 						_link()
 						return
 				return_step(dt)
@@ -492,13 +601,13 @@ func warm() -> void:   # 進場先把每招的擊中點算好，不要第一次�
 func _rate() -> float:
 	var H: Array = sam.mv.get("hit", [])
 	if ph == 1:
-		return .9 if small else .7
+		return _pre_rate() if small else .7
 	if ph == 2 and now in PALM and not H.is_empty() and sam.mt < float(H[0][0]):
 		return .75   # 看得到光往掌心收
 	if ph == 2 and not H.is_empty():
 		if sam.mt < float(H[-1][0]):
-			return 1.8 if small else 1.5
-		return 1.35 if small else .95
+			return _pre_rate() if small else 1.5
+		return ([1.5, 1.3, 1.0][tmpo] * (.72 if chain % 4 == 3 else 1.0)) if small else .95   # 每四隻留一點殘勢給人看
 	return 1.55 if small else 1.0
 func _ask(b: int, extra: float) -> void:   # 出按鍵；extra＝提前出的話多給的時間
 	var q: RiftQte = g.qte
@@ -631,15 +740,15 @@ func _close_cam() -> bool:
 	cam.fov = f
 	return true
 
-func _play(k: String) -> void:
+func _play(k: String, mir := randf() < .5, entry := 0.0, blend := .11) -> void:
 	now = k
+	now_m = mir
 	wh = 0
-	var mir := randf() < .5
 	_tune(k, mir)
 	var key := k + ("~" if mir else "")
 	con = reach[key]
 	con_air = air[key]
-	sam.play(tuned[key])
+	sam.play(tuned[key], entry, blend)
 func _tune(k: String, mir: bool) -> void:
 	var key := k + ("~" if mir else "")
 	var m: Dictionary = tuned.get(key, {})
@@ -825,13 +934,18 @@ func _impact(h: Array, end_hit: bool, last: bool) -> void:
 			if pre_id >= 0 and int((g.core.info(pre_id) as PackedFloat32Array)[3]) < 3:
 				pre = true
 				buf = 0
-				_ask_small(hs + .28)
+				_next_move()
+				_ask_small(hs + .22 + (float(nx["exit"]) - sam.mt if not nx.is_empty() else .12) + float(RiftFlow.SEC[int(rhythm[(chain + 1) % 8])]) * .5)
 		else:
 			pre = true
 			buf = 0
 			_ask(beat + 1, hs + .25)
 	if now in PALM:
 		_close("beam", hs + .30, tp)
+	elif small:
+		pin = {"light": .0, "mid": .25, "heavy": .7}.get(cls, 1.0)
+		if fat or tmpo == 2 and randf() < .4:
+			orb = 1.0
 	elif cls in ["heavy", "last", "counter"] and (not small or cls != "heavy") and (cls != "heavy" or randf() < .55):   # 重擊的瞬間切到拳腳特寫
 		_close("impact", hs + .05, tp)
 	if cls == "counter":
@@ -997,7 +1111,33 @@ func _win_big(at := Vector3.INF) -> void:
 	bug.visible = false
 	g.big_boom(c, 9.0 if kind == 3 else 13.0)
 
+const POSE_ := [["cover/EyeLine", 46, 68], ["pursuit/Chase13Whole", 172, 201]]
+func _outro() -> void:   # 收勢亮相（R95）：打完一輪擺個架式，鏡頭繞半圈；移動、跳躍或開火就取消
+	ph = 7
+	t = 0.0
+	RiftMotion.read()
+	var q: Array = POSE_[randi() % 2]
+	sam.lib(RiftMotion.names.find(q[0]), q[1] / 30.0, q[2] / 30.0, .18)
+	yo0 = 0.0
+	g.qte.on = false
+	orb = 1.0
+	sam.step(0.0)
+func _outro_step(dt: float) -> void:
+	t += dt
+	sam.step(dt * 1.25)
+	var p := sam.global_position
+	p.y = maxf(g.core.ground(p.x, p.z), p.y - dt * 9.0)
+	sam.global_position = p
+	P = p
+	_cam_flow(dt)
+	var stop := Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_D) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or g.auto_play and t > .25
+	if t > .85 or stop and t > .10:
+		_finish()
+
 func _finish() -> void:   # 連段結束，回到第一人稱
+	if ph != 7 and ph != 4 and small and id < 0 and chain >= 4 and not g.mission.cut_chain() and alt < .5:
+		_outro()
+		return
 	ph = 4
 	if id >= 0:   # 還抓著一隻：牠掙脫
 		var c := P + F * (2.0 + rad + off) + Vector3(0, 1.0 + alt, 0)
@@ -1023,12 +1163,14 @@ func _finish() -> void:   # 連段結束，回到第一人稱
 
 func _place(_dt: float) -> void:
 	if ph == 5:   # 衝刺：從上一個站位飛過去
-		var k := clampf(t / dash_d, 0, 1)
-		var q := dash_a.lerp(P + Vector3(0, alt, 0), 1.0 - (1.0 - k) * (1.0 - k))
+		var k := clampf(t / maxf(dash_d, .001), 0, 1)
+		var q := dash_a.lerp(dash_b, 1.0 - (1.0 - k) * (1.0 - k))
 		q.y = maxf(q.y, g.core.ground(q.x, q.z))
 		_plow(dash_p, q)
 		dash_p = q
-		sam.global_transform = Transform3D(Basis(Vector3.UP, atan2(F.x, F.z)), q)
+		sam.global_transform = Transform3D(Basis(Vector3.UP, atan2(F.x, F.z) + deg_to_rad(yo)), q)
+	yo_t += _dt
+	yo = yo0 * (1.0 - smoothstep(0.0, 1.0, yo_t / yo_d)) if yo_t < yo_d else 0.0
 	var rr := sam.root_at() if not sam.mv.is_empty() else Vector3(adv, 0, 0)
 	if not sam.mv.is_empty():
 		adv = rr.x
@@ -1052,9 +1194,18 @@ func _place(_dt: float) -> void:
 	var tc := _touch(gap)
 	var sp: Vector3 = P + F * (rr.x + gap) + F.cross(Vector3.UP) * (rr.y * side * (1.0 - float(tc[1]))) + tc[0]
 	sp.y = maxf(g.core.ground(sp.x, sp.z), P.y - .4) + rr.z + alt + (maxf((tc[0] as Vector3).y, -rr.z) if rr.z > .12 or alt > .5 else 0.0)
+	app_t += _dt
+	if small and app_t < app_d and ph in [1, 2]:   # 滑步：從上一招結束的地方平順移到出招位置，第一幀不跳位
+		var e := smoothstep(0.0, 1.0, app_t / app_d)
+		var q2 := app_a.lerp(sp, e)
+		q2.y = maxf(lerpf(app_a.y, sp.y, e), g.core.ground(q2.x, q2.z))
+		_plow(dash_p, q2)
+		dash_p = q2
+		sp = q2
 	if ph != 5:
-		sam.global_transform = Transform3D(Basis(Vector3.UP, atan2(F.x, F.z)), sp)
+		sam.global_transform = Transform3D(Basis(Vector3.UP, atan2(F.x, F.z) + deg_to_rad(yo)), sp)
 		sam.feet(_dt)
+	wyaw = rad_to_deg(atan2(F.x, F.z)) + yo + float((sam.ang.get("turn", Vector3.ZERO) as Vector3).y)
 	var o := P + F * (1.35 + rad * .8 + off)
 	var h: float = g.core.ground(o.x, o.z) + body_y + alt + lift + (sin(g.rt * 3.1) * .06 if hs <= 0.0 else 0.0)
 	carry = 0.0
@@ -1106,11 +1257,13 @@ func _camera(dt: float) -> void:
 	var l := d.length()
 	if l > .6 and not tight:
 		var free: float = g.core.march(a, d / l, l)
-		if free < l - .1:
-			cam.global_position = a + d * clampf((free - .35) / l, .30, 1.0)
+		var kc := clampf((free - .35) / l, .30, 1.0) if free < l - .1 else 1.0
+		col = lerpf(col, kc, 1.0 - exp(-dt * (30.0 if kc < col else 4.0))) if small or ph == 5 else kc   # 收近要快、放遠要慢，不可一格跳
+		if col < .995:
+			cam.global_position = a + d * col
 			if (small or ph == 5) and free < l * .6 and flip_t <= 0.0:
 				side = -side
-				flip_t = .8
+				flip_t = 3.0
 	var up := 0.0   # 中間隔著小丘：鏡頭抬高，不要只看到半個人
 	for k_ in [.2, .4, .6, .8]:
 		var m := a.lerp(cam.global_position, k_)
@@ -1129,8 +1282,11 @@ func _camera(dt: float) -> void:
 		in_t += dt
 		cam.global_transform = in_x.interpolate_with(cam.global_transform, smoothstep(0.0, IN, in_t))
 	if in_t > .09 and cu in ["", "impact"]:   # 保底：主角或蟲跑出畫面就轉回來（第 5 次審查：後空翻踢拍到空地）
-		var bp := bug_x.origin if id >= 0 else a
-		if not (_seen(a, .80) and _seen(a.lerp(bp, .7), .80)):
+		var bp := bug_x.origin if id >= 0 and ph != 5 else a
+		var soft := small or ph == 5
+		if soft:   # 連段：快出鏡時先慢慢拉遠、把中心移過去
+			far_c = lerpf(far_c, 0.0 if _seen(a, .78) and _seen(a.lerp(bp, .7), .78) else 1.3, 1.0 - exp(-dt * 7.0))
+		if not (_seen(a, .93 if soft else .80) and _seen(a.lerp(bp, .7), .93 if soft else .80)):
 			var mid := a.lerp(bp, .42)
 			var to := cam.global_position - mid
 			var need := maxf(2.6, a.distance_to(bp) * 1.15 + 1.3)
@@ -1210,22 +1366,71 @@ func back(dt: float) -> void:   # 連段結束：滑回第一人稱（每幀由 
 	if back_t >= OUT:
 		g.pl.cam.make_current()
 
+# 連段鏡頭（R95）：固定在同一側的跟拍，用「方位角」平順轉動，不硬切；依招式換高度與距離
+var caz := 0.0                  # 鏡頭在中點的哪個方位
+var cav := 0.0
+var pin := 0.0                  # 命中推近
+var pk := 0.0
+var orb := 0.0                  # 重招環繞，剩餘量
+var whip_t := -9.0
+var chg := 1.0                  # 高度、距離、視角（平順後）
+var cds := 3.5
+var cfv := 52.0
+var col := 1.0                  # 鏡頭被岩石擋住時收近的比例
+var far_c := 0.0                # 快出鏡時拉遠幾公尺
+func _cam_flow(dt: float) -> void:
+	var fxk := clampf(float(g.opt["lens_fx"]), 0.0, 1.0)   # 設定調到 0：只留穩定跟拍
+	var sp := sam.global_position + Vector3(0, 1.15, 0)
+	var bp := bug_x.origin if id >= 0 and ph != 5 else P + F * 1.9 + Vector3(0, 1.1 + alt, 0)
+	if bp.distance_to(sp) > 4.5:
+		bp = sp + (bp - sp).normalized() * 4.5
+	var v := -F * 2.0 + F.cross(Vector3.UP) * 2.75 * side
+	var want := atan2(v.x, v.z)
+	var df := wrapf(want - caz, -PI, PI)
+	if absf(df) > deg_to_rad(75.0) and g.rt - whip_t > 6.0 and fxk > .05 and hs <= 0.0:   # 目標轉角大：換到順的那一側，甩鏡過去
+		var v2 := -F * 2.0 - F.cross(Vector3.UP) * 2.75 * side
+		if absf(wrapf(atan2(v2.x, v2.z) - caz, -PI, PI)) < absf(df):
+			side = -side
+			want = atan2(v2.x, v2.z)
+			df = wrapf(want - caz, -PI, PI)
+		whip_t = g.rt
+		g.eye.rush(.10 * fxk)
+	var top := deg_to_rad(430.0 if g.rt - whip_t < .22 else 190.0)
+	if orb > 0.0:
+		orb = maxf(0.0, orb - dt / .62)
+		want = caz + side * .9 * fxk
+		df = side * .9 * fxk * orb
+	cav = lerpf(cav, clampf(df * 7.0, -top, top), 1.0 - exp(-dt * 13.0))
+	caz += cav * dt * (.35 if hs > 0.0 and orb <= 0.0 else 1.0)
+	pin = maxf(0.0, pin - (0.0 if hs > 0.0 else dt * 5.0))
+	pk = lerpf(pk, pin * fxk, 1.0 - exp(-dt * (26.0 if pin > pk else 7.0)))
+	var air_ := now in RiftFlow.AIRY and ph in [1, 2] and fxk > .05
+	var run_ := ph == 5 and fxk > .05
+	var h := .15 if air_ else (-.25 if run_ else .75)
+	var ds := 3.25 if air_ else (3.0 if run_ else 3.7)
+	var fv := 48.0 if air_ else (62.0 if run_ else 52.0)
+	var e := 1.0 - exp(-dt * 6.5)
+	chg = lerpf(chg, h, e)
+	cds = lerpf(cds, ds - .75 * pk, 1.0 - exp(-dt * (20.0 if pk > .2 else 6.5)))
+	cfv = lerpf(cfv, fv, e)
+	var mid := sp.lerp(bp, .45)
+	clk = clk.lerp(mid, 1.0 - exp(-dt * (22.0 if ph == 5 else 13.0)))
+	var lg := 1.3   # 中心最多落後 1.3 公尺，主角不會衝出畫面
+	if clk.distance_to(mid) > lg:
+		clk = mid + (clk - mid).normalized() * lg
+	var spread := maxf(0.0, sp.distance_to(bp) - 2.0) * .55
+	csm = clk + Vector3(sin(caz), 0, cos(caz)) * (cds + spread + far_c) + Vector3(0, chg, 0)
+	csm.y = maxf(csm.y, g.core.ground(csm.x, csm.z) + .35)
+	var jj := push * sin(g.rt * 62.0) * shake * shake * .09 + Vector3(0, sin(g.rt * 71.0) * shake * shake * .05, 0)   # 沿打擊方向震，不亂晃
+	cam.position = csm + jj
+	cam.look_at(clk + jj * .5 + Vector3(0, .12 if air_ else 0.0, 0), Vector3.UP)
+	cam.fov = cfv - 6.0 * pk
+	key_l.position = clk + (csm - clk) * .6 + Vector3(0, 1.8, 0)
+	rim_l.position = clk - (csm - clk).normalized() * 3.6 + Vector3(0, 2.4, 0)
+
 func _cam(dt: float) -> void:
-	if small or ph == 5:   # 連段：鏡頭跟在背後，平滑追著跑，不切鏡頭
-		var sp0 := sam.global_position + Vector3(0, 1.3, 0)
-		var bp0 := P + F * (1.35 + rad * .8 + off) + Vector3(0, 1.2 + alt, 0)
-		var want := sp0 - F * 2.15 + F.cross(Vector3.UP) * 2.5 * side + Vector3(0, .45, 0)   # T1：人佔畫面高五成以上
-		want.y = maxf(want.y, g.core.ground(want.x, want.z) + .5)
-		csm = csm.lerp(want, 1.0 - exp(-dt * 11.0))
-		if csm.distance_to(sp0) > 6.0:   # 鏡頭不可落後太多，人會縮成一點
-			csm = sp0 + (csm - sp0).normalized() * 6.0
-		clk = clk.lerp(sp0.lerp(bp0, .55), 1.0 - exp(-dt * 15.0))
-		var jj := Vector3(sin(g.rt * 67), sin(g.rt * 59 + 1), sin(g.rt * 71 + 2)) * shake * shake * .12
-		cam.position = csm + jj
-		cam.look_at(clk + jj * .5, Vector3.UP)
-		cam.fov = lerpf(cam.fov, 68.0 if ph == 5 else 53.0, minf(1.0, dt * 12.0))
-		key_l.position = clk + (csm - clk) * .6 + Vector3(0, 1.8, 0)
-		rim_l.position = clk - (csm - clk).normalized() * 3.6 + Vector3(0, 2.4, 0)
+	if small or ph == 5:
+		_cam_flow(dt)
 		return
 	var m := P + F * (1.0 + maxf(0.0, off) * .35) + Vector3(0, 1.35, 0)
 	var s := F.cross(Vector3.UP) * side
