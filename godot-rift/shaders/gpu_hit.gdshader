@@ -10,7 +10,7 @@ float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 void vertex() {
 	vec3 P = MODEL_MATRIX[3].xyz, D = MODEL_MATRIX[0].xyz, T = MODEL_MATRIX[1].xyz, Z = MODEL_MATRIX[2].xyz; float age = now - T.x, a = clamp(age / max(T.y, 1e-4), 0.0, 1.0);
 	vec4 mv = VIEW_MATRIX * vec4(P, 1.0); vec3 dv = (VIEW_MATRIX * vec4(D, 0.0)).xyz; float l = length(dv.xy), st = mix(1.0, 1.9, clamp(l, 0.0, 1.0)); vec2 x = l > 0.05 ? dv.xy / l : vec2(1.0, 0.0), y = vec2(-x.y, x.x);
-	vec2 q = VERTEX.xy * 2.0; float s = T.z; mv.xy += (x * (q.x * st + (st - 1.0) * 0.08) + y * q.y) * s; mv.z += 0.35;
+	vec2 q = VERTEX.xy * 2.0; float s = T.z; mv.xy += (x * (q.x * st) + y * q.y) * s; mv.z += 0.35;
 	v_p = q; v_k = a; v_d = vec4(Z.x, Z.y, st, s); v_c = COLOR.rgb; POSITION = (age < 0.0 || age > T.y) ? vec4(2.0, 2.0, 2.0, 1.0) : PROJECTION_MATRIX * mv;
 }
 float spikes(vec2 p, float N, float sd, float gr, float er, out float inner) {   // 一圈粗細長短不一的尖刺；越順著打擊方向越長

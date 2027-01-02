@@ -12,6 +12,10 @@ uniform float shell_k = 0.62;
 uniform float ember_k = 0.5;
 uniform float charge = 0.0;
 uniform vec3 dust = vec3(0.23, 0.15, 0.12);
+uniform int wound_n = 0;                // 肉搏中的蟲才有：被打到的地方（T6）
+uniform vec4 wound[6];                  // 模型座標 xyz、w＝1 灼傷／2 掀殼 ＋ 熱度（0～0.9）
+uniform vec4 dent = vec4(0.0);          // 凹陷中心、深度（模型單位）
+uniform vec3 dent_d = vec3(0.0, 0.0, -1.0);
 varying flat vec4 v_i; varying vec4 v_a; varying vec3 v_o; varying vec3 v_on; varying float v_s; varying mat3 v_m;
 void vertex() {
 	vec4 I = INSTANCE_CUSTOM; if (view_kind >= 0.0) I = vec4(0.3, view_kind, 0.0, 0.0);
@@ -22,6 +26,7 @@ void vertex() {
 		float leg = step(-0.05, VERTEX.z), ph = fract(I.x + 0.5 * step(0.0, sx) + 0.5 * leg), sw = smoothstep(0.58, 1.0, ph), u = ph < 0.58 ? mix(0.5, -0.5, ph / 0.58) : mix(-0.5, 0.5, sw * sw * (3.0 - 2.0 * sw)), k = w * w;
 		VERTEX.z += u * 0.20 * k * (1.0 - dead); VERTEX.y += sin(3.14159 * clamp((ph - 0.58) / 0.42, 0.0, 1.0)) * 0.13 * k * (1.0 - dead); VERTEX.x -= sx * dead * k * 0.16; VERTEX.y += dead * k * 0.10;
 	} else if (part < 4.5 && part > 3.5) { VERTEX.x += sx * sin(t * (atk > 0.5 ? 13.0 : 3.6)) * w * (0.02 + 0.05 * atk); VERTEX.y -= atk * w * 0.05; }   // 顎：攻擊時張合
+	if (dent.w > 0.0 && part < 4.5) { float dr = distance(v_o, dent.xyz) * v_s, dk = exp(-dr * dr / 0.16); VERTEX += dent_d * dent.w * dk; VERTEX += normalize(v_o - dent.xyz + 1e-4) * dent.w * 0.35 * exp(-pow((dr - 0.62) / 0.20, 2.0)); NORMAL = normalize(NORMAL + normalize(v_o - dent.xyz + 1e-4) * dk * dent.w * 4.0); }   // 打到的地方凹進去、旁邊一圈鼓起來
 	if (view_kind < 0.0 && part < 0.5 && st < 3.5) VERTEX.y += sin(t * 2.3 + VERTEX.z * 5.0) * 0.006;   // 呼吸
 }
 void fragment() {
@@ -44,12 +49,18 @@ void fragment() {
 		vec3 col = hard ? shell : flesh; float cavk = clamp(s.cav * 0.5, 0.0, 1.0); col *= mix(0.45, 1.15, cavk) * mix(0.55, 1.0, clamp(sh, 0.0, 1.0));
 		float dirt = smoothstep(0.55, 0.15, s.h) * 0.5 + smoothstep(0.05, -0.28, v_o.y) * 0.35; col = mix(col, dust * 0.45, dirt * (hard ? 0.55 : 0.3));
 		vec3 irid = 0.5 + 0.5 * cos(6.2831 * (ndv * 1.1 + vec3(0.0, 0.33, 0.67)) + sd * 3.0 + v_o.z * 4.0);   // 甲殼油光的虹彩
-		ALBEDO = col; ROUGHNESS = clamp(hard ? mix(0.62, 0.24, ridge) + dirt * 0.35 : mix(0.5, 0.22, f2.h), 0.1, 1.0); SPECULAR = hard ? 0.62 : 0.5; METALLIC = 0.0; AO = mix(0.5, 1.0, cavk) * clamp(sh * 1.1, 0.4, 1.0);
+		ALBEDO = col; ROUGHNESS = clamp(hard ? mix(0.62, 0.24, ridge) + dirt * 0.35 : mix(0.62, 0.38, f2.h), 0.1, 1.0); SPECULAR = hard ? 0.62 : 0.5; METALLIC = 0.0; AO = mix(0.5, 1.0, cavk) * clamp(sh * 1.1, 0.4, 1.0);
 		vec3 on2 = normalize(on + s.dn * (hard ? 1.15 : 0.5) * smoothstep(60.0, 6.0, d) + f2.dn * 0.35 * smoothstep(18.0, 3.0, d)); vec3 vn = v_m * (on2 - on); NORMAL = normalize(N + (FRONT_FACING ? vn : -vn));
-		if (hard) EMISSION = irid * mix(vec3(0.5), c / max(max(c.r, c.g), max(c.b, 0.02)), 0.6) * pow(1.0 - ndv, 2.2) * 0.035 * ridge; else { BACKLIGHT = vec3(0.35, 0.07, 0.05) * 0.7; SSS_STRENGTH = 0.35; CLEARCOAT = 0.75 * (1.0 - dead * 0.5); CLEARCOAT_ROUGHNESS = 0.06 + 0.25 * f2.h; }   // 黏膜濕亮
+		if (hard) EMISSION = irid * mix(vec3(0.5), c / max(max(c.r, c.g), max(c.b, 0.02)), 0.6) * pow(1.0 - ndv, 2.2) * 0.035 * ridge; else { BACKLIGHT = vec3(0.35, 0.07, 0.05) * 0.7; SSS_STRENGTH = 0.35; CLEARCOAT = 0.34 * (1.0 - dead * 0.5); CLEARCOAT_ROUGHNESS = 0.22 + 0.25 * f2.h; }   // 黏膜濕亮
 		if (id == 5 || id == 6) EMISSION += id == 5 ? c * gl * glow_k * ember * 0.9 : c / max(max(c.r, c.g), max(c.b, 0.02)) * gl * glow_k * (0.35 + 2.6 * pow(1.0 - ndv, 1.6)) * mix(vec3(1.0), c, 0.5); else EMISSION += c * gl * glow_k * 0.25;
 	}
 	EMISSION += vec3(0.8, 0.72, 0.62) * smoothstep(0.17, 0.30, v_i.z) * (0.10 + 0.8 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 1.5));
 	EMISSION += pal[k + 6] * v_i.z * 0.55; if (id == 6 || id == 4) EMISSION *= 1.0 + charge * (id == 4 ? 7.0 : 2.5);
+	if (wound_n > 0 && (part < 0.5 || part > 1.5)) for (int i = 0; i < wound_n; i++) {   // 灼傷：焦黑一圈、裂縫透紅；同一處再打就掀掉甲殼，露出濕肉
+		float lv = floor(wound[i].w), heat = fract(wound[i].w), r = distance(v_o, wound[i].xyz) * v_s, nz = rn(v_o.xz * v_s * 7.0 + float(i) * 3.1) * 0.6 + rn(v_o.yz * v_s * 17.0) * 0.4, R = lv > 1.5 ? 0.46 : 0.30, q = r + (nz - 0.5) * 0.24, in_ = smoothstep(R, R - 0.07, q); if (r > R + 0.3) continue;
+		float char_ = smoothstep(R + 0.20, R - 0.02, q), crk = smoothstep(0.10, 0.0, abs(rn((v_o.xy + v_o.zx * 0.7) * v_s * 9.0) - 0.5)); ALBEDO = mix(ALBEDO, vec3(0.012, 0.009, 0.008), char_ * 0.9);
+		if (lv > 1.5) { ALBEDO = mix(ALBEDO, mix(vec3(0.085, 0.008, 0.008), vec3(0.30, 0.055, 0.040), nz), in_); ROUGHNESS = mix(ROUGHNESS, 0.34, in_); EMISSION = mix(EMISSION, vec3(0.05, 0.004, 0.003), in_); }
+		EMISSION += vec3(1.0, 0.24, 0.05) * heat * (crk * char_ * 0.9 + smoothstep(0.05, 0.0, abs(q - R)) * 1.3 + (lv < 1.5 ? in_ * nz * 0.7 : 0.0));
+	}
 	EMISSION = EMISSION * (1.0 - dead * 0.985) + pal[k + 6] * stag * (0.08 + 0.18 * (0.5 + 0.5 * sin(TIME * 9.0))) * (id == 4 ? 4.0 : 1.0);   // 屍體熄滅、破防時脈動
 }

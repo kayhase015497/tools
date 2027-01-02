@@ -46,6 +46,13 @@ var zoom_on := 0.0
 var jit := Vector3.ZERO
 var counter := false            # 蟲正要攻擊時被我們搶先
 var fin_q: Array = []           # 處決串剩下的招
+var bmat: ShaderMaterial
+var wounds: Array = []         # [模型座標, 級別, 熱度]
+var dent := 0.0                # 目前凹陷（公尺）
+var dent_v := 0.0
+var hit_at := Vector3.ZERO      # 最近一次命中特效的位置（測試用）
+var dent_p := Vector3.ZERO
+var dent_d := Vector3.FORWARD
 var rip := 0                    # 已經扯掉的部位
 var cu := ""                    # 特寫：impact 拳腳、face 面甲、eye 蟲頭、foot 踩地
 var cu_t := 0.0
@@ -124,7 +131,8 @@ func setup(game) -> void:
 	mm.instance_count = 1
 	bug = MultiMeshInstance3D.new()
 	bug.multimesh = mm
-	bug.material_override = g.world.bug_mat
+	bmat = g.world.bug_mat.duplicate()   # 自己一份：凹陷與傷口只畫在這一隻身上
+	bug.material_override = bmat
 	add_child(bug)
 	cam = Camera3D.new()
 	cam.near = .05
@@ -190,6 +198,9 @@ func _engage(bug_id: int, from: Vector3, first := false) -> void:   # 鎖定一�
 	counter = small and int(i[4]) in [1, 2]
 	fat = small and (chain + 1) % FINISH_EVERY == 0
 	rip = 0
+	wounds = []
+	dent = 0.0
+	dent_v = 0.0
 	if small:
 		fin_q = []
 	len_ = [2.0, 1.9, 2.4, 4.6, 7.0][kind]
@@ -479,6 +490,51 @@ func _ask_small(extra: float) -> void:
 	g.qte.at = Vector2(.5 + randf_range(-.04, .04), .62)
 
 var now := ""                   # 正在播的招式名稱
+# 大蟲受擊（T6）：凹進去、留下燒紅的傷口；同一處打第二下就把那片甲殼整塊掀飛
+func _wound(tp: Vector3, v: Vector3, cls: String) -> void:
+	var X := bug_x.affine_inverse()
+	var l := X * tp
+	var b := l
+	var m := 9e9
+	for q in _skin():
+		var d := q.distance_squared_to(l)
+		if d < m:
+			m = d
+			b = q
+	dent_p = b
+	dent_d = (X.basis * v).normalized()
+	dent = {"light": .07, "mid": .13}.get(cls, .24) * (1.0 if not small else .5)
+	dent_v = 0.0
+	if cls == "light" or small:
+		return
+	for w in wounds:
+		if (w[0] as Vector3).distance_to(b) * len_ < .55:
+			w[2] = .9
+			if int(w[1]) == 1:
+				w[1] = 2
+				w[0] = (w[0] as Vector3).lerp(b, .5)
+				g.deb.gibs(tp, (v * .4 - F * .5) * 9.0 + Vector3(0, 7, 0), kind, 5, 1.3)
+				g.sfx("hit_shell", 3.0, .7)
+				g.sfx("rift_screech", -3.0, 1.1)
+				for i in range(12):
+					g.fx.puff(tp, (FxCore.half(Vector3.UP) - F * .4) * randf_range(3, 9), Color(.30, .012, .016), randf_range(.06, .14), randf_range(.5, .9), .6, 0.0, 1)
+			return
+	if wounds.size() >= 6:
+		wounds.pop_front()
+	wounds.append([b, 1, .9])
+func _hurt_step(dt: float) -> void:   # 凹陷彈回來一點、傷口慢慢冷掉；停格時不動
+	if hs <= 0.0:
+		dent_v += (-(dent - .0) * 260.0 - dent_v * 20.0) * dt
+		dent = clampf(dent + dent_v * dt, -.06, .3)
+		for w in wounds:
+			w[2] = maxf(.30, float(w[2]) - dt * .22)
+	bmat.set_shader_parameter("dent", Vector4(dent_p.x, dent_p.y, dent_p.z, maxf(0.0, dent) / len_))
+	bmat.set_shader_parameter("dent_d", dent_d)
+	bmat.set_shader_parameter("wound_n", wounds.size())
+	var A: Array = []
+	for i in range(6):
+		A.append(Vector4(wounds[i][0].x, wounds[i][0].y, wounds[i][0].z, float(wounds[i][1]) + float(wounds[i][2])) if i < wounds.size() else Vector4.ZERO)
+	bmat.set_shader_parameter("wound", A)
 func _rip(lv: int) -> void:   # 扯下翅膀、頭角、腳：斷口噴血、碎塊飛出
 	rip = maxi(rip, lv)
 	var p := bug_x * Vector3(0, .12, .05 if lv == 4 else .45)
@@ -676,7 +732,7 @@ func _impact(h: Array, end_hit: bool, last: bool) -> void:
 	lv = lv.normalized() if lv.length() > 2.0 else F
 	var sv := lv.dot(F.cross(Vector3.UP))
 	push = (F * .8 + lv * .6).normalized()
-	rev += Vector3(5.0 * clampf(lv.y + .35, -1, 1), -9.0 * sv, 7.0 * sv) * minf(pw, 2.0) * (1.0 if small else .55)
+	rev += Vector3(5.0 * clampf(lv.y + .35, -1, 1), -9.0 * sv, 7.0 * sv) * minf(pw, 2.0) * (1.0 if small else .95 if end_hit else .6)   # 大蟲也要整隻被打歪，不是只有閃光
 	spin_v = -2.2 * sv * pw
 	if fly == 1:
 		lift_v = (4.5 + pw * 2.4) * (1.0 if end_hit else .45)   # 同一招後面還有下一腳：先別打飛，不然下一腳踢空
@@ -742,20 +798,25 @@ func _impact(h: Array, end_hit: bool, last: bool) -> void:
 	var c := g.C_FLAME
 	var o := P + F * (1.2 + rad * .4 + maxf(0.0, off)) + Vector3(0, 1.25 + lift, 0)
 	tp += F * .10
+	hit_at = tp
 	var lvl: int = {"light": 0, "mid": 1}.get(cls, 2)
 	var hd := (lv * .75 + F * .6).normalized()
 	g.fx.hit(tp, hd, lvl, [.55, .95, 1.55][lvl] * (1.0 if small else 1.35), [.10, .17, .30][lvl] + hs * .55, c)
 	g.flash(tp, 1.7 + lvl * .6)
 	if lvl == 2:   # 重擊：停格結束才冒火，不遮住命中那一刻
-		g.fb(tp, hd * 7.0, .7 + pw * .5, .35 + pw * .1, 0, hs, 1.3)
+		g.fb(tp + hd * .8, hd * 8.0, .42 + pw * .28, .28 + pw * .08, 0, hs, 1.2)
 		g.fx.emit(tp, Vector3.ZERO, c * 1.2, .3, .28, 0.0, 2, 2.0 + pw * 2.4, hs * .5)
 	if cls in ["last", "counter"]:
 		g.eye.dim(sam.global_position + Vector3(0, 1.0, 0), o, 2.3 + rad * .7)
 	for i in range(int(10 + pw * 16)):   # 碎火沿打擊方向噴，越重越遠
 		var v := FxCore.cone(hd, 24.0 + 12.0 * lvl) * randf_range(7, 18 + pw * 12)
 		g.fx.emit(tp, v, c * randf_range(1.4, 2.6), randf_range(.025, .07), randf_range(.25, .6), 2.4, 3)
-		if i % 3 == 0:
-			g.fx.puff(tp, v * .45, Color(.34, .010, .022), randf_range(.04, .11), randf_range(.5, .9), .8, 0.0, 1)
+		if i % 2 == 0:
+			g.fx.puff(tp, v * randf_range(.3, .6) + Vector3(0, 1.5, 0), Color(.34, .010, .018), randf_range(.06, .15), randf_range(.5, .9), .8, 0.0, 1)
+	if lvl > 0:   # 血霧一團、地上一片
+		g.fx.puff(tp, hd * 3.0, Color(.20, .012, .014), .5 + .3 * lvl, .45, 2.0, 1.6, 0)
+		g.deb.mark(tp + hd * 1.6, [.0, 1.2, 2.2][lvl], true)
+	_wound(tp, hd, cls)
 	if beats[beat] in ["point_blank", "palm_blast"] or (last and end_hit):   # 貼身砲、雙掌、處決：整團炸開
 		if small and not beats[beat] in ["point_blank", "palm_blast"]:   # 小蟲收尾：停格時看清楚拳頭，之後才炸，火團也小
 			g.fb(o + F * 1.2, F * 9.0, 1.5, .5, 0, hs, 1.2)
@@ -926,6 +987,7 @@ func _place(_dt: float) -> void:
 		b = b * Basis.from_scale(Vector3(1.07, 1.07, .84))
 	bug_x = Transform3D(b.scaled(Vector3.ONE * len_), Vector3(o.x, h, o.z) + jit)
 	bug.multimesh.set_instance_transform(0, bug_x)
+	_hurt_step(_dt)
 	bug.multimesh.set_instance_custom_data(0, Color(.37, float(kind) + rip * .1, flash * .10 + white * .22, 1.0 if ph == 3 else 0.0))
 
 const IN := .18                 # 進、出連段的鏡頭過渡秒數
@@ -937,6 +999,7 @@ func _camera(dt: float) -> void:
 	if cu_t <= 0.0:
 		cu = ""
 	var tight := _close_cam()
+	rim_l.visible = cu != "face"
 	key_l.visible = cu != "face"   # 貼臉時補光會把白甲打爆
 	# 防穿牆：鏡頭和角色之間有岩石就往前收；小蟲連段還會換到沒擋住的那一側
 	flip_t -= dt
