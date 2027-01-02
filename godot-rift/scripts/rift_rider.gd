@@ -166,7 +166,7 @@ func step(dt: float) -> bool:   # 傳回 true＝結束
 			p.y = g.core.ground(p.x, p.z)
 	if k == 2:   # 剪影鏡頭：身體側過來，踢腿的線條才看得到
 		var h := (g.world.sky_dir() as Vector3) * Vector3(1, 0, 1)
-		var w := h.normalized().cross(Vector3.UP) * signf(h.cross(Vector3.UP).dot(F) + .001)
+		var w := h.normalized().cross(Vector3.UP) * d.side   # 和下一鏡的俯衝同方向，不跨軸線
 		look = (w * .92 - h.normalized() * .30).normalized()
 	var b := Basis(Vector3.UP, atan2(look.x, look.z))
 	if k in [3, 4, 5]:   # 飛踢：身體順著軌跡往下壓

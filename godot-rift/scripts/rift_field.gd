@@ -36,7 +36,7 @@ func setup(game) -> void:
 		if a.begins_with("--rift-test="):
 			test = a.get_slice("=", 1)
 	C = DIFF[lv]
-	dmg_k = float(C["dmg"])
+	dmg_k = float(C["dmg"]) * (1.0 if RiftGame.level == "forest" else .8)   # 平原壓平後掩護變少、受傷多了三成多；用傷害補回來，不減蟲（R90 對照 R65 量的）
 	skill = float(C["skill"])
 	lives = int(C["lives"])
 	super.setup(game)
@@ -112,7 +112,7 @@ var wave: Array = []            # 排隊要翻過來的 [時刻, 位置, 種類]
 func _surge(dt: float) -> void:   # 每二十幾秒一波：一條三十公尺寬的蟲線，前後錯開湧過稜線；總數仍受 alive 限制
 	wave_t -= dt
 	if wave_t <= 0.0:
-		wave_t = randf_range(11, 16)
+		wave_t = randf_range(15, 21)
 		var c := _ridge()
 		var s := (g.pl.pos - c).cross(Vector3.UP).normalized()
 		for i in range([14, 18, 22][clampi(int(g.diff), 0, 2)]):
@@ -124,9 +124,9 @@ func _surge(dt: float) -> void:   # 每二十幾秒一波：一條三十公尺�
 			i += 1
 			continue
 		var q: Vector3 = wave[i][1]
-		if g.core.count() < alive + 30:
+		if g.core.count() < alive:
 			q.y = g.core.ground(q.x, q.z) + .6
-			g.core.spawn(wave[i][2], q, (g.pl.pos - q).normalized() * 11.0 + Vector3(0, 8.5, 0))
+			g.core.spawn(wave[i][2], q, (g.pl.pos - q).normalized() * 6.0 + Vector3(0, 7.5, 0))
 			if i % 4 == 0:
 				g.fx.puff(q, Vector3(randf_range(-2, 2), 3.0, randf_range(-2, 2)), Color(.20, .12, .08), 1.6, 1.3, 1.2, 2.0, 0)
 		wave.remove_at(i)
@@ -141,7 +141,7 @@ func _spawn(dt: float) -> void:
 			q.y = g.core.ground(q.x, q.z) + (randf_range(18, 40) if k in [1, 3] else .6)
 			g.core.place(id, q, (g.pl.pos - q).normalized())
 	spawn_t -= dt
-	if spawn_t > 0.0 or g.core.count() >= alive:
+	if spawn_t > 0.0 or g.core.count() >= alive - wave.size():   # 排隊中的蟲線算在總數裡，不另外加量
 		return
 	spawn_t = .11
 	var c := _spot(randf() < .55)

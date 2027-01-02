@@ -483,6 +483,7 @@ func _draw_all() -> void:
 		world.vg.step(cam, get_viewport().get_visible_rect().size.y * get_viewport().scaling_3d_scale)
 	if land != null:
 		land.step(cam, get_viewport().get_visible_rect().size.y * get_viewport().scaling_3d_scale)
+	world.flock_step(cam, get_viewport().get_visible_rect().size.y * get_viewport().scaling_3d_scale, minf(get_process_delta_time(), .1) if not paused else 0.0)
 
 func _events(e: PackedFloat32Array) -> void:
 	for i in range(0, e.size(), 9):
@@ -739,6 +740,9 @@ func _flash_step(dt: float) -> void:
 		o.light_energy = float(q[3]) * k * k * (.85 + .15 * sin(rt * 90.0 + o.position.x))
 
 func boom(p: Vector3, r: float, db := 0.0) -> void:   # 官方動畫那種黃白火球＋黑煙＋碎石
+	if duel.rider != null and duel.rider.k in [2, 6, 7] and p.distance_to(duel.rider.C) > 4.0:   # 飛踢的剪影與安靜段：不讓別處的爆炸搶戲
+		sfx3("explosion_far", p, db - 8.0, .08, 60.0)
+		return
 	fb(p, Vector3.UP * 2.0, r, .55 + r * .06, 0, 0.0, 1.35)
 	var cd := get_viewport().get_camera_3d().global_position.distance_to(p)
 	fx.emit(p, Vector3.ZERO, Color(3, 2.1, 1.0), minf(r * 1.1, cd * .35), .09, 0.0, 1)
@@ -1022,7 +1026,7 @@ func _venom(dt: float) -> void:
 		fx.emit(p, Vector3.ZERO, Color(3, .8, .6), .2, .05)
 		var hit := p.distance_to(pl.eye() - Vector3(0, .5, 0)) < 1.25
 		if hit:
-			pl.hurt(11.0, p)
+			pl.hurt(11.0 if world.forest else 8.8, p)
 		if hit or p.y < core.ground(p.x, p.z) or float(v[2]) <= 0:
 			for k in range(12):
 				fx.emit(p, FxCore.rdir() * 6.0, Color(1.2, .06, .15), .16, .4, 2.0)

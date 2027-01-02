@@ -131,7 +131,7 @@ func setup(game) -> void:
 func _fleet() -> void:   # 天邊的軌道艦隊：只看得到剪影與引擎光，隔幾秒往戰線另一頭開火
 	var hull := StandardMaterial3D.new()
 	hull.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED   # 平塗剪影：帶一點天色，邊緣乾淨
-	hull.albedo_color = Color(.25, .13, .14)
+	hull.albedo_color = Color(.30, .165, .17)
 	hull.disable_fog = true
 	var eng := StandardMaterial3D.new()
 	eng.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -146,16 +146,16 @@ func _fleet() -> void:   # 天邊的軌道艦隊：只看得到剪影與引擎�
 		var mi := MeshInstance3D.new()
 		mi.mesh = RiftScape.fleet_mesh(fleet.size() % 2)
 		mi.material_override = hull
-		mi.scale = Vector3.ONE * 30.0
+		mi.scale = Vector3.ONE * 21.0
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		n.add_child(mi)
 		for sx in [-13.0, 0.0, 13.0]:
 			var e := MeshInstance3D.new()
 			var sp := BoxMesh.new()
-			sp.size = Vector3(5, 5, 2)
+			sp.size = Vector3(4, 4, 2)
 			e.mesh = sp
 			e.material_override = eng
-			e.position = Vector3(sx * .7, 0, -150)
+			e.position = Vector3(sx * .7, 0, -122)
 			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			n.add_child(e)
 		fleet.append(n)

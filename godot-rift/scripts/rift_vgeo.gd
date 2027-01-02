@@ -19,11 +19,13 @@ var _draws: Array = []
 var _vt: ImageTexture
 var _ct: ImageTexture
 
+var cull := "res://shaders/vg_cull.glsl"   # 會動的（天上的蟲）換成自己的版本，實例直接給十六個數
+var extra := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0])
 func setup(path: String, inst: Dictionary, mat: ShaderMaterial) -> bool:   # inst：名稱 → [Transform3D…]（等比縮放）
 	rd = RenderingServer.get_rendering_device()
 	if rd == null or not FileAccess.file_exists(path) or "--no-vg" in OS.get_cmdline_user_args():
 		return false
-	var sp := (load("res://shaders/vg_cull.glsl") as RDShaderFile).get_spirv()
+	var sp := (load(cull) as RDShaderFile).get_spirv()
 	if sp.compile_error_compute != "":
 		push_error(sp.compile_error_compute)
 		return false
@@ -53,14 +55,17 @@ func setup(path: String, inst: Dictionary, mat: ShaderMaterial) -> bool:   # ins
 	for k in inst:
 		first[k] = D.size() / 16
 		for t in inst[k]:
+			if t is PackedFloat32Array:
+				D.append_array(t)
+				continue
 			var b: Basis = (t as Transform3D).basis
 			var o: Vector3 = (t as Transform3D).origin
 			D.append_array([b.x.x, b.y.x, b.z.x, o.x, b.x.y, b.y.y, b.z.y, o.y, b.x.z, b.y.z, b.z.z, o.z, b.x.length(), fposmod(o.x * .37 + o.z * .71, 1.0), 0.0, 0.0])
 	var ib := D.to_byte_array()
 	_in = rd.storage_buffer_create(ib.size(), ib)
 	var zero := PackedByteArray()
-	zero.resize(128)
-	_cam = rd.uniform_buffer_create(128, zero)
+	zero.resize(160)
+	_cam = rd.uniform_buffer_create(160, zero)
 	_set0 = rd.uniform_set_create([_u(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 0, _cl), _u(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 1, _in), _u(RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER, 2, _cam)], _shader, 0)
 	var big := AABB(Vector3.ONE * -4000.0, Vector3.ONE * 8000.0)
 	for k in inst:
@@ -112,6 +117,7 @@ func step(cam: Camera3D, height: float) -> void:
 		cb.append_array([p.normal.x, p.normal.y, p.normal.z, p.d])
 	var e := cam.global_position
 	cb.append_array([e.x, e.y, e.z, 0.0, height * .5 / tan(deg_to_rad(cam.fov) * .5), tau, shadow_far, 1.0])
+	cb.append_array(extra)
 	RenderingServer.call_on_render_thread(_dispatch.bind(cb.to_byte_array()))
 func _dispatch(cb: PackedByteArray) -> void:
 	rd.buffer_update(_cam, 0, cb.size(), cb)

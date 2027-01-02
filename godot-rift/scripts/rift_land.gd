@@ -63,7 +63,6 @@ static func plan(w: RiftWorld) -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = 20270102
 	w.lands.clear()
-	done_ = {}
 	var used: Array = []
 	var tryput := func(n: String, c: Vector2, spread: float, s: float, gap: float, tries := 14) -> bool:
 		for i in range(tries):
@@ -175,26 +174,31 @@ static func _skirt(w: RiftWorld, e: Array) -> void:
 				var k := 1.0 - maxf(0.0, d + 1.0 + sin(x * .45 + z * .2) * .9 + sin(z * .7 - x * .3) * .6) / (wd + 1.0)
 				if k > 0.0:
 					w.hf[(z - int(RiftWorld.Z0)) * RiftWorld.W + x - int(RiftWorld.X0)] += H * minf(k, 1.0) * (.55 + .45 * minf(k, 1.0))
-static func _plough(w: RiftWorld, e: Array) -> void:   # 戰艦撞地：斷口前堆起土堤，後方拖一條犁溝
-	for k in range(0, 130):
-		var c := _at(e, 0, -20.0 - k)
-		var wd := 15.0 - 5.0 * k / 130.0
-		var f := smoothstep(130.0, 70.0, k) * smoothstep(0.0, 14.0, k)
-		for u in range(-26, 27):
-			var q := c + Vector2(cos(float(e[2])), -sin(float(e[2]))) * u
-			var i := int(q.x - RiftWorld.X0)
-			var j := int(q.y - RiftWorld.Z0)
-			if i < 1 or j < 1 or i >= RiftWorld.W - 1 or j >= RiftWorld.L - 1 or j > 1420 or w.spots.any(func(s: Vector3) -> bool: return Vector2(s.x, s.z).distance_to(q) < 22.0):
+static func _plough(w: RiftWorld, e: Array) -> void:   # 戰艦撞地：斷口前堆起土堤，後方拖一條犁溝。逐格反算模型座標，不可用旋轉座標掃格子（會漏格長出尖刺）
+	var c := cos(float(e[2]))
+	var s := sin(float(e[2]))
+	var o: Vector3 = e[1]
+	for z in range(maxi(floori(o.z) - 155, int(RiftWorld.Z0) + 1), mini(ceili(o.z) + 155, 748)):
+		for x in range(maxi(floori(o.x) - 155, -383), mini(ceili(o.x) + 155, 383)):
+			var dx := x + .5 - o.x
+			var dz := z + .5 - o.z
+			var k := -(dx * s + dz * c) - 20.0   # 沿艦身往後幾公尺
+			if k < 0.0 or k > 130.0:
+				continue
+			var u := dx * c - dz * s
+			var wd := 15.0 - 5.0 * k / 130.0
+			if absf(u) > 30.0:
+				continue
+			var q := Vector2(x + .5, z + .5)
+			var free := smoothstep(14.0, 20.0, absf(q.x - river(q.y)))   # 河床、任務點旁邊順順收掉
+			for p in w.spots + [w.start, w.exit_at]:
+				free *= smoothstep(20.0, 32.0, Vector2(p.x, p.z).distance_to(q))
+			if free <= 0.0:
 				continue
 			var a := absf(u) / wd
-			var d := -2.4 * (1.0 - smoothstep(.35, 1.0, a)) + 1.5 * exp(-pow((a - 1.15) / .28, 2.0))
-			if k < 26:
-				d += 3.4 * exp(-pow((k - 8.0) / 7.0, 2.0)) * smoothstep(1.5, .5, a)
-			var o := j * RiftWorld.W + i
-			if absf(q.x - river(q.y)) > 15.0 and not done_.has(o):
-				done_[o] = true
-				w.hf[o] += d * f if k >= 26 else d * maxf(f, .6)
-static var done_ := {}
+			var d := (-2.4 * (1.0 - smoothstep(.35, 1.0, a)) + 1.5 * exp(-pow((a - 1.15) / .28, 2.0))) * smoothstep(130.0, 70.0, k) * smoothstep(0.0, 14.0, k)
+			d += 3.4 * exp(-pow((k - 8.0) / 6.0, 2.0)) * smoothstep(1.5, .5, a)
+			w.hf[(z - int(RiftWorld.Z0)) * RiftWorld.W + x - int(RiftWorld.X0)] += d * free
 static func river(z: float) -> float:   # 公式同 strata.gdshaderinc 的 river_x
 	return 14.0 + 46.0 * sin((690.0 - z) * .0135) + 16.0 * sin(z * .037)
 static func _canyon(w: RiftWorld) -> void:   # 平原：沙丘壓低（視線拉長），邊緣岩壁切成一階一階，兩側開缺口看得到遠方的桌山
