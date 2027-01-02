@@ -18,6 +18,10 @@ var emb: MeshInstance3D
 var em: ShaderMaterial
 var sun: OmniLight3D
 var shake := 0.0
+var fix := Vector3.ZERO
+var up := false
+var b0 := Basis.IDENTITY
+const TILT := .42                # 俯衝時身體往下壓的角度
 var dark := CameraAttributesPractical.new()   # 剪影、背對爆炸：壓低曝光，人只剩輪廓
 func _init(duel: RiftDuel) -> void:
 	d = duel
@@ -60,6 +64,7 @@ func free_() -> void:
 	if is_instance_valid(emb):
 		emb.queue_free()
 	d.cam.attributes = null
+	d.sam.set_sil(0.0)
 func _enter() -> void:
 	var s := d.sam
 	match k:
@@ -71,16 +76,23 @@ func _enter() -> void:
 				g.fx.puff(A, Vector3(cos(a) * 9.0, 1.2, sin(a) * 9.0), Color(.30, .20, .14), .9, .9, 2.2, 2.2, 0)
 			g.fb(A, Vector3.UP * 3.0, 1.1, .35, 0, 0.0, 1.2)
 		2:
-			s.pose("flykick", .10)
+			s.pose("rider", .09)
+			s.set_sil(1.0)
 			g.sfx("rift_swing", 2.0, .5)
 		3:
+			s.set_sil(0.0)
 			g.sfx("rift_dash", 3.0, .8)
 		4:
 			d.bug_x.origin = C
+			d._power(0.0)
+			b0 = d.bug_x.basis
 			var tp := C - F * d.rad * .9 + Vector3(0, .5, 0)
 			g.eye.dim_gap = 0.0
 			d.dent_p = d.bug_x.affine_inverse() * tp
-			d._impact([0.0, "r_shin" if s.tip("r_shin").distance_to(tp) < s.tip("l_shin").distance_to(tp) else "l_shin", 2.4, 0], true, true)
+			s.global_transform = Transform3D(Basis(Vector3.UP, atan2(F.x, F.z)) * Basis(Vector3.RIGHT, TILT), _hitpos())
+			fix = tp + F * .15 - s.tip("r_shin")   # 腳跟沒入殼十五公分
+			s.global_position += fix
+			d._impact([0.0, "r_shin", 2.4, 0], true, true)
 			d.ph = 6
 			d.hs = 0.0
 			d.cu = ""
@@ -92,7 +104,7 @@ func _enter() -> void:
 			g.deb.gibs(C + F, F * 14.0 + Vector3(0, 5, 0), d.kind, 8, 2.2)
 			for i in range(26):
 				g.fx.puff(C + F * .5, FxCore.cone(F, 30.0) * randf_range(6, 20), Color(.30, .012, .016), randf_range(.08, .2), randf_range(.6, 1.1), .6, 0.0, 1)
-			g.fb(C + F * 1.0, F * 10.0, 1.6, .5, 0, 0.0, 1.3)
+			g.burst(C + F * 1.0, F, 1.5)
 			d.wounds = [[d.dent_p, 2, .9], [d.bug_x.affine_inverse() * (C + F * d.rad * .5), 2, .9]]
 		6:
 			s.pose("hero_in", .05)
@@ -123,7 +135,8 @@ func _enter() -> void:
 			sun.position = C + Vector3(0, 2.5, 0)
 			shake = 1.0
 		9:
-			s.pose("hero_rise", .22)
+			s.pose("hero_rise", .16)
+			up = false
 func step(dt: float) -> bool:   # 傳回 true＝結束
 	t += dt
 	if t >= float(T[k]):
@@ -145,17 +158,24 @@ func step(dt: float) -> bool:   # 傳回 true＝結束
 		2:
 			p = top + Vector3(0, .25 * sin(u * PI), 0) + F * .5 * u
 		3, 4:
-			p = (top + F * .5).lerp(_hitpos(), u * u if k == 3 else 1.0)
+			p = (top + F * .5).lerp(_hitpos(), u * u) if k == 3 else _hitpos() + fix
 		5:
-			p = _hitpos().lerp(E + Vector3(0, .1, 0), u)
+			p = (_hitpos() + fix).lerp(E + Vector3(0, .1, 0), u)
 		_:
 			p = E - F * 2.0 * (1.0 - smoothstep(0.0, .28, t)) if k == 6 else E
 			p.y = g.core.ground(p.x, p.z)
+	if k == 2:   # 剪影鏡頭：身體側過來，踢腿的線條才看得到
+		var h := (g.world.sky_dir() as Vector3) * Vector3(1, 0, 1)
+		var w := h.normalized().cross(Vector3.UP) * d.side   # 和下一鏡的俯衝同方向，不跨軸線
+		look = (w * .92 - h.normalized() * .30).normalized()
 	var b := Basis(Vector3.UP, atan2(look.x, look.z))
 	if k in [3, 4, 5]:   # 飛踢：身體順著軌跡往下壓
-		b = b * Basis(Vector3.RIGHT, lerpf(.15, .55, u if k == 3 else 1.0) if k < 5 else .25)
+		b = b * Basis(Vector3.RIGHT, lerpf(.10, TILT, u if k == 3 else 1.0) if k < 5 else .25)
 	s.global_transform = Transform3D(b, p)
-	s.step(dt * (.25 if k == 2 else 1.0) if k != 4 else 0.0)
+	s.step(dt * (.25 if k == 2 and t > .11 else 1.0) if k != 4 else 0.0)
+	if k == 9 and not up and t > .17:   # 先抬頭起身，再站直
+		up = true
+		s.pose("guard", .22)
 	_bug(dt)
 	if k in [1, 3, 5]:   # 噴口尾焰
 		for n in ["l_shin", "r_shin", "back"]:
@@ -177,16 +197,13 @@ func _hitpos() -> Vector3:   # 腳尖剛好碰到殼的位置
 func _bug(dt: float) -> void:
 	if d.id < 0:
 		return
-	var w := 0.0
-	if k >= 4:
-		w = 1.0
-	var b := d.bug_x.basis
+	var b := d.bug_x.basis if k < 4 else Basis(F.cross(Vector3.UP), -.5 * smoothstep(0.0, .06, t if k == 4 else 1.0)) * b0   # 頭往反方向折
 	var o := C + Vector3(sin(g.rt * 90.0), cos(g.rt * 77.0), 0) * (.05 if k == 4 else .0)
 	if k < 4:   # 蟲驚覺、往後縮
 		o += Vector3(0, sin(g.rt * 9.0) * .05, 0)
 	d.bug_x = Transform3D(b, o)
 	d.bug.multimesh.set_instance_transform(0, d.bug_x)
-	d.bug.multimesh.set_instance_custom_data(0, Color(.37, float(d.kind) + d.rip * .1, .3 * (1.0 - t * 12.0) if k == 4 and t < .08 else 0.0, 4.0 * w))
+	d.bug.multimesh.set_instance_custom_data(0, Color(.37, float(d.kind) + d.rip * .1, .3 * (1.0 - t * 12.0) if k == 4 and t < .08 else 0.0, 0.0))
 	d._hurt_step(dt if k != 4 else 0.0)
 func _cam(u: float, p: Vector3, dt: float) -> void:
 	var c := d.cam
@@ -207,9 +224,9 @@ func _cam(u: float, p: Vector3, dt: float) -> void:
 		2:   # 貼地仰拍、逆光剪影
 			var h := (g.world.sky_dir() as Vector3)
 			h = Vector3(h.x, 0, h.z).normalized()
-			a = p + Vector3(0, .9, 0)
-			o = a - h * 3.5 + Vector3(0, -2.5 - .15 * u, 0)
-			a += Vector3(0, -.25, 0)
+			a = p + Vector3(0, 1.55, 0)
+			o = a - h.rotated(Vector3.UP, .07 - .14 * u) * 3.7 + Vector3(0, -2.3, 0)
+			a += Vector3(0, .15, 0)
 			f = 40.0
 		3:   # 側面平行跟拍
 			o = p + S * 4.2 - F * .2 + Vector3(0, .9, 0)

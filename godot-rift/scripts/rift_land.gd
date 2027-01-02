@@ -4,7 +4,7 @@ extends Node3D
 ## 順序：plan()（在高度圖定案之前：選位置、把腳下壓平）→ blocks()（碰撞）→ setup()（畫面）
 const SINK := {"titanlow": 11.5, "ribs": 1.6, "hulk": 3.2}   # 半埋：往下沉幾公尺
 const MODEL := {"titanlow": "titan"}
-const FOOT := {   # 名稱: [[x, z, 半徑]…]（縮放 1）：碰撞圓柱
+const FOOT := {"stones0": [], "stones1": [],    # 名稱: [[x, z, 半徑]…]（縮放 1）：碰撞圓柱
 	"hive": [[0, 0, 5.0]], "tower0": [[4.4, 3.2, 5.0], [-4.4, 3.2, 5.0], [4.4, -3.2, 5.0], [-4.4, -3.2, 5.0]], "tower1": [[0, 0, 8.0]],
 	"viaduct": [[4.6, -15, 1.8], [-4.6, -15, 1.8], [4.6, 9, 1.8], [-4.6, 9, 1.8], [2.6, 29, 3.4], [-2.6, 29, 3.4], [2.6, 34, 3.4], [-2.6, 34, 3.4]],
 	"ring": [[27.5, 0, 4.4], [-27.5, 0, 4.4]], "arch": [[-18.5, 1, 6.2], [-19.0, 5.5, 4.8], [18.7, -1, 6.0], [19.5, -5.5, 4.8]], "karst": [[0, 0, 7.0], [-7.5, 4, 4.8], [6.5, 5.5, 4.4], [3.5, -7.5, 4.6], [-5.5, -6.5, 4.0]],
@@ -63,7 +63,6 @@ static func plan(w: RiftWorld) -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = 20270102
 	w.lands.clear()
-	done_ = {}
 	var used: Array = []
 	var tryput := func(n: String, c: Vector2, spread: float, s: float, gap: float, tries := 14) -> bool:
 		for i in range(tries):
@@ -87,6 +86,21 @@ static func plan(w: RiftWorld) -> void:
 			var q := Vector2(r.randf_range(-280, 280), r.randf_range(265, 760))
 			for k in range(1 + i % 2):
 				tryput.call("ruin%d" % ((i + k) % 2), q + Vector2(k * 24.0, k * 9.0), 10.0, r.randf_range(.85, 1.1), 2.5, 8)
+		var stone: Array = []   # 貼地石堆（T20）：一百公尺內總有幾處，河床與主路淨空；不擋路所以不放碰撞
+		for i in range(150):
+			var q := Vector2(r.randf_range(-310, 310), r.randf_range(250, 790))
+			if absf(q.x - river(q.y)) > 14.0 and _free(w, q, 3.0):
+				stone.append(["stones%d" % (i % 2), Vector3(q.x, 0, q.y), r.randf() * TAU, r.randf_range(.11, .19)])
+		for e in w.lands:   # 崖腳落石：一到四公尺的大塊
+			if e[0] in ["butte", "mesa"]:
+				for f in FOOT[e[0]]:
+					for k in range(3):
+						var a := r.randf() * TAU
+						var d := float(f[2]) * float(e[3]) + r.randf_range(4.0, 11.0)
+						var c := _at(e, f[0], f[1]) + Vector2(cos(a), sin(a)) * d
+						if _free(w, c, 1.0) and not FOOT[e[0]].any(func(z: Array) -> bool: return _at(e, z[0], z[1]).distance_to(c) < float(z[2]) * float(e[3]) + 3.0):
+							stone.append(["stones1", Vector3(c.x, 0, c.y), r.randf() * TAU, r.randf_range(.26, .55)])
+		w.stones = stone
 		# 遠景：一層一層的桌山與方山，越遠越大越淡；正前方留給裂谷與一艘更大的殘骸
 		w.fars.append(["hulk", Vector3(-95, 0, 175), .8, 3.0])
 		for l in [[560.0, 9, 2.6, 3.6], [900.0, 11, 4.0, 5.6], [1450.0, 13, 6.5, 9.0]]:
@@ -133,6 +147,9 @@ static func plan(w: RiftWorld) -> void:
 			_skirt(w, e)
 		elif e[0] == "hulk":
 			_plough(w, e)
+	for e in w.stones:
+		e[1].y = w.height(e[1].x, e[1].z) - .5 * float(e[3])
+		w.lands.append(e)
 	for e in w.fars:
 		e[1].y = -34.0 - 7.0 * float(e[3]) if e[1].y < -900.0 else w.height(e[1].x, e[1].z) - 4.0 * float(e[3])
 const SKIRT := {"butte": 7.0, "mesa": 8.0, "spire": 3.0}   # 崖腳的碎石坡有多高（做在高度圖裡，走得上去、滑得下來）
@@ -157,26 +174,31 @@ static func _skirt(w: RiftWorld, e: Array) -> void:
 				var k := 1.0 - maxf(0.0, d + 1.0 + sin(x * .45 + z * .2) * .9 + sin(z * .7 - x * .3) * .6) / (wd + 1.0)
 				if k > 0.0:
 					w.hf[(z - int(RiftWorld.Z0)) * RiftWorld.W + x - int(RiftWorld.X0)] += H * minf(k, 1.0) * (.55 + .45 * minf(k, 1.0))
-static func _plough(w: RiftWorld, e: Array) -> void:   # 戰艦撞地：斷口前堆起土堤，後方拖一條犁溝
-	for k in range(0, 130):
-		var c := _at(e, 0, -20.0 - k)
-		var wd := 15.0 - 5.0 * k / 130.0
-		var f := smoothstep(130.0, 70.0, k) * smoothstep(0.0, 14.0, k)
-		for u in range(-26, 27):
-			var q := c + Vector2(cos(float(e[2])), -sin(float(e[2]))) * u
-			var i := int(q.x - RiftWorld.X0)
-			var j := int(q.y - RiftWorld.Z0)
-			if i < 1 or j < 1 or i >= RiftWorld.W - 1 or j >= RiftWorld.L - 1 or j > 1420 or w.spots.any(func(s: Vector3) -> bool: return Vector2(s.x, s.z).distance_to(q) < 22.0):
+static func _plough(w: RiftWorld, e: Array) -> void:   # 戰艦撞地：斷口前堆起土堤，後方拖一條犁溝。逐格反算模型座標，不可用旋轉座標掃格子（會漏格長出尖刺）
+	var c := cos(float(e[2]))
+	var s := sin(float(e[2]))
+	var o: Vector3 = e[1]
+	for z in range(maxi(floori(o.z) - 155, int(RiftWorld.Z0) + 1), mini(ceili(o.z) + 155, 748)):
+		for x in range(maxi(floori(o.x) - 155, -383), mini(ceili(o.x) + 155, 383)):
+			var dx := x + .5 - o.x
+			var dz := z + .5 - o.z
+			var k := -(dx * s + dz * c) - 20.0   # 沿艦身往後幾公尺
+			if k < 0.0 or k > 130.0:
+				continue
+			var u := dx * c - dz * s
+			var wd := 15.0 - 5.0 * k / 130.0
+			if absf(u) > 30.0:
+				continue
+			var q := Vector2(x + .5, z + .5)
+			var free := smoothstep(14.0, 20.0, absf(q.x - river(q.y)))   # 河床、任務點旁邊順順收掉
+			for p in w.spots + [w.start, w.exit_at]:
+				free *= smoothstep(20.0, 32.0, Vector2(p.x, p.z).distance_to(q))
+			if free <= 0.0:
 				continue
 			var a := absf(u) / wd
-			var d := -2.4 * (1.0 - smoothstep(.35, 1.0, a)) + 1.5 * exp(-pow((a - 1.15) / .28, 2.0))
-			if k < 26:
-				d += 3.4 * exp(-pow((k - 8.0) / 7.0, 2.0)) * smoothstep(1.5, .5, a)
-			var o := j * RiftWorld.W + i
-			if absf(q.x - river(q.y)) > 15.0 and not done_.has(o):
-				done_[o] = true
-				w.hf[o] += d * f if k >= 26 else d * maxf(f, .6)
-static var done_ := {}
+			var d := (-2.4 * (1.0 - smoothstep(.35, 1.0, a)) + 1.5 * exp(-pow((a - 1.15) / .28, 2.0))) * smoothstep(130.0, 70.0, k) * smoothstep(0.0, 14.0, k)
+			d += 3.4 * exp(-pow((k - 8.0) / 6.0, 2.0)) * smoothstep(1.5, .5, a)
+			w.hf[(z - int(RiftWorld.Z0)) * RiftWorld.W + x - int(RiftWorld.X0)] += d * free
 static func river(z: float) -> float:   # 公式同 strata.gdshaderinc 的 river_x
 	return 14.0 + 46.0 * sin((690.0 - z) * .0135) + 16.0 * sin(z * .037)
 static func _canyon(w: RiftWorld) -> void:   # 平原：沙丘壓低（視線拉長），邊緣岩壁切成一階一階，兩側開缺口看得到遠方的桌山
@@ -225,6 +247,8 @@ static func _flatten(w: RiftWorld, e: Array) -> void:   # 腳下壓平：整件�
 
 static func blocks(w: RiftWorld) -> void:
 	for e in w.lands:
+		if e[0] == "stones1" and float(e[3]) > .24:   # 落石大到不能踩過去
+			w.block.append([e[1].x, e[1].z, 3.4 * float(e[3])])
 		for f in (ribs_feet() if e[0] == "ribs" else FOOT[e[0]]):
 			var q := _at(e, f[0], f[1])
 			w.block.append([q.x, q.y, float(f[2]) * float(e[3])])

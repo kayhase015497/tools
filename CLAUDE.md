@@ -102,6 +102,8 @@ tools/
   - **鏡頭衝擊**（R59）：`rift_lens.gd`，選單可調到 0，不可拿掉這個選項。
   - **聲音**（R60～R63）：新音效加在 `tools-src/rift/sfx/build.py` 的 S 表，原始錄音用 `fetch.py` 重抓；配樂第四層「重型」要設環境變數 `SFXRAW`。濾波後要重新拉滿音量（`hi()`），不然高頻層聽不見。匯入新音檔要一分鐘以上，不可用短時限中斷。
   - **第三輪（T1～，2027-01-02 起，目標畫面 DOOM Eternal／Anthem、打擊感 快打旋風 6／魔物獵人）**：計畫與審查紀錄在 `docs/rift/ROADMAP-3.md`；每 5 項給審查 agent 看截圖再調整（使用者指定）。
+  - **天上的裝飾蟲**（使用者 2027-01-02 指定）：用正式蟲模型＋虛擬幾何（`flock.vg`、`vg_flock_cull.glsl`）；改 `bugs.py` 後要重跑 `tools-src/rift/flock.py`＋`build_vgeo.mjs`。
+  - 第三輪新增的檢查，每批都跑：`terrain_test.gd`（`TERRAIN OK`）、`frame_test.gd`（`FRAME OK`）、`rider_test.gd`（`RIDER OK`）。改地形後用 `field_bot.gd` 多種子和上一版比受傷量。
   - **飛踢處決**（R80，`rift_rider.gd`）：大蟲收尾時至少隔 20 秒播一次完整分鏡，跳躍鍵跳過；改完跑 `tools/rider_test.gd`（`RIDER OK`）。停格期間不可移動主角位置（`_touch` 的鎖定），否則特效會和拳腳分家。
   - **平原＝森林那顆星球的末期**（使用者 2027-01-02 指定）：空曠、大峽谷式岩層與方山、墜毀戰艦保留；廢墟都低矮（3 公尺以下）、半埋，不可放高樓。大型景物由 `tools-src/rift/sculpt/` 雕刻，擺放在 `rift_land.gd`，碰撞只放柱腳、河床與主路要淨空。
   - **太陡的坡**（R44，使用者指定）：往下用棒球盜壘姿勢滑（`steal`、`steal_hand` 側身撐地、`steal_squat` 半蹲，隨機混用，**都要腳先到，不可頭朝前撲壘**；rift.hpp 狀態 10、`rift_player.gd` 的 `slide`）＋揚塵（`RiftGame.slide_dust`）；往上隊友開噴射飛上去，不可在陡坡上用走的。

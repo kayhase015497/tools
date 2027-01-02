@@ -46,8 +46,8 @@ void fragment() {
 	} else {
 		bool hard = id == 0 || id == 2 || id == 3; bool leg = part > 2.5 && part < 3.5; float tl = v_s * (hard ? 0.40 : 1.5); Surf s = surf(v_o * tl + sd, on, hard ? 5.0 : 8.0), f2 = surf(v_o * tl * 3.1 + 2.0, on, 8.0);
 		float ridge = hard ? smoothstep(0.30, 0.75, s.h) : s.h, lum = dot(c, vec3(0.3, 0.59, 0.11)); vec3 base = mix(vec3(lum), c, 0.55);   // 壓低飽和：真實甲殼是深褐黑帶一點品種色
-		vec3 shell = mix(base * 0.25 + vec3(0.010, 0.007, 0.006), base * 0.85 + vec3(0.030, 0.020, 0.014), ridge) * shell_k * 1.5, flesh = mix(vec3(0.10, 0.030, 0.026), base * 0.7 + vec3(0.07, 0.03, 0.025), f2.h); if (id == 3) shell = mix(vec3(0.10, 0.075, 0.05), vec3(0.42, 0.34, 0.25), ridge * (0.6 + 0.4 * f2.h));   // 骨甲
-		if (leg) shell = mix(shell, mix(vec3(0.13, 0.095, 0.07), vec3(0.43, 0.36, 0.27), 0.35 + 0.65 * f2.h), smoothstep(0.15, 0.75, v_t) * 0.85);   // 三種質感（T8）：背甲光滑大片、肢體骨白、關節濕肉
+		vec3 shell = mix(base * 0.25 + vec3(0.010, 0.007, 0.006), base * 0.85 + vec3(0.030, 0.020, 0.014), ridge) * shell_k * 1.5, flesh = mix(vec3(0.10, 0.030, 0.026), base * 0.7 + vec3(0.07, 0.03, 0.025), f2.h); if (id == 3) shell = mix(vec3(0.19, 0.145, 0.10), vec3(0.40, 0.33, 0.24), ridge * (0.6 + 0.4 * f2.h));   // 骨甲
+		if (leg) shell = mix(shell, mix(vec3(0.21, 0.165, 0.12), vec3(0.40, 0.335, 0.25), 0.35 + 0.65 * f2.h), smoothstep(0.15, 0.75, v_t) * 0.85);   // 三種質感（T8）：背甲光滑大片、肢體骨白、關節濕肉
 		vec3 col = hard ? shell : flesh; float cavk = clamp(s.cav * 0.5, 0.0, 1.0); col *= mix(0.45, 1.15, cavk) * mix(0.55, 1.0, clamp(sh, 0.0, 1.0));
 		float dirt = smoothstep(0.55, 0.15, s.h) * 0.5 + smoothstep(0.05, -0.28, v_o.y) * 0.35; col = mix(col, dust * 0.45, dirt * (hard ? 0.55 : 0.3));
 		vec3 irid = 0.5 + 0.5 * cos(6.2831 * (ndv * 1.1 + vec3(0.0, 0.33, 0.67)) + sd * 3.0 + v_o.z * 4.0);   // 甲殼油光的虹彩
@@ -65,5 +65,5 @@ void fragment() {
 		if (lv > 1.5) { ALBEDO = mix(ALBEDO, mix(vec3(0.085, 0.008, 0.008), vec3(0.30, 0.055, 0.040), nz), in_); ROUGHNESS = mix(ROUGHNESS, 0.34, in_); EMISSION = mix(EMISSION, vec3(0.05, 0.004, 0.003), in_); }
 		EMISSION += vec3(1.0, 0.24, 0.05) * heat * (crk * char_ * 0.9 + smoothstep(0.05, 0.0, abs(q - R)) * 1.3 + (lv < 1.5 ? in_ * nz * 0.7 : 0.0));
 	}
-	EMISSION = EMISSION * (1.0 - dead * 0.985) + vec3(1.0, 0.075, 0.035) * stag * (0.03 + 0.75 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 1.6)) * (0.6 + 0.9 * (0.5 + 0.5 * sin(TIME * 7.5))) * (id == 4 ? 2.0 : 1.0);   // 可處決：全身泛紅、輪廓最亮，遠遠就認得出來（T14）   // 屍體熄滅、破防時脈動
+	EMISSION = EMISSION * (1.0 - dead * 0.985) + vec3(0.85, 0.035, 0.018) * stag * (0.012 + 1.0 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.8)) * (0.6 + 0.9 * (0.5 + 0.5 * sin(TIME * 7.5))) * (id == 4 ? 2.0 : 1.0);   // 可處決：全身泛紅、輪廓最亮，遠遠就認得出來（T14）   // 屍體熄滅、破防時脈動
 }

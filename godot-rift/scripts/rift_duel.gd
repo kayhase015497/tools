@@ -15,7 +15,7 @@ const FEEL := {
 	"heavy": {"stop": .167, "shake": .80, "zoom": 6.0, "slow": [0.0, 1.0], "pose": .32},
 	"last": {"stop": .267, "shake": 1.0, "zoom": 10.0, "slow": [.20, .35], "pose": .42},
 	"counter": {"stop": .217, "shake": 1.0, "zoom": 13.0, "slow": [.17, .35], "pose": .46}}
-const RUSH := .55               # 連段越長，輕中招的停格越短（第 12 連時乘上這個數）
+const RUSH := .40               # 連段越長，輕中招的停格越短（第 12 連時乘上這個數）
 const FINISH_EVERY := 8         # 每打倒幾隻來一次收尾重擊（長停格＋大擊飛）
 const ASYM := [0.0, .012, .018, .03, .045]   # 非對稱停格：打的人比被打的早多少秒抽離（品種越硬越多）
 const SNAP := .033              # 受擊先維持原姿勢兩幀，再直接跳到最大後仰（中間不補間）
@@ -120,6 +120,8 @@ var rim_l: OmniLight3D
 func setup(game) -> void:
 	g = game
 	sam = RiftSam.make(g.world, 0, int(g.opt["skin"]))
+	for n in sam.find_children("*", "VisualInstance3D", true, false):
+		(n as VisualInstance3D).layers = 2
 	add_child(sam)
 	ghost = RiftSam.make(g.world, 1)
 	ghost.spring = false
@@ -150,12 +152,12 @@ func setup(game) -> void:
 	add_child(rm)
 	key_l = OmniLight3D.new()   # 演出打光：正面一盞偏冷、背後一盞火紅輪廓光
 	key_l.light_color = Color(.86, .90, 1.0)
-	key_l.light_energy = .9
+	key_l.light_energy = .6
 	key_l.omni_range = 11.0
 	add_child(key_l)
 	rim_l = OmniLight3D.new()
 	rim_l.light_color = Color(1.0, .30, .20)
-	rim_l.light_energy = 2.4
+	rim_l.light_energy = 1.7
 	rim_l.omni_range = 13.0
 	add_child(rim_l)
 	visible = false
@@ -488,6 +490,8 @@ func _rate() -> float:
 	var H: Array = sam.mv.get("hit", [])
 	if ph == 1:
 		return .9 if small else .7
+	if ph == 2 and now in PALM and not H.is_empty() and sam.mt < float(H[0][0]):
+		return .75   # 看得到光往掌心收
 	if ph == 2 and not H.is_empty():
 		if sam.mt < float(H[-1][0]):
 			return 1.8 if small else 1.5
@@ -551,7 +555,7 @@ func _hurt_step(dt: float) -> void:   # 凹陷彈回來一點、傷口慢慢冷�
 			w[2] = maxf(.30, float(w[2]) - dt * .22)
 	bmat.set_shader_parameter("dent", Vector4(dent_p.x, dent_p.y, dent_p.z, maxf(0.0, dent) / len_))
 	bmat.set_shader_parameter("dent_d", dent_d)
-	bmat.set_shader_parameter("flash_r", .8 if small else 1.3)
+	bmat.set_shader_parameter("flash_r", .7 if small else .9)
 	bmat.set_shader_parameter("wound_n", wounds.size())
 	var A: Array = []
 	for i in range(6):
@@ -582,7 +586,7 @@ func _close_cam() -> bool:
 	match cu:
 		"impact":   # 側面中景（T1）：兩邊的輪廓都完整，接觸點在畫面中央偏上；蟲越大退越遠
 			a = a.lerp(sam.global_position + Vector3(0, 1.0, 0), .30 if small else .48)
-			o = s * (3.15 + rad * 1.15) - F * (.55 + rad * .15) + Vector3(0, .05 if small else .35, 0)
+			o = s * (3.15 + rad * 1.15 + (0.0 if small else .8)) - F * (.55 + rad * .15) + Vector3(0, .05 if small else .35, 0)
 			f = 43.0 if small else 47.0
 		"face":
 			a = (sam.j["head"] as Node3D).global_transform * Vector3(0, .16, .05)
@@ -594,8 +598,13 @@ func _close_cam() -> bool:
 			f = 40.0
 		"palm":   # 右後方看手掌貼上去，光往掌心收
 			a = sam.tip("r_farm")
-			o = s * 1.15 - F * 1.35 + Vector3(0, .30, 0)
-			f = 48.0
+			o = s * 1.9 - F * .85 + Vector3(0, .28, 0)   # 側面近景：人在一邊、手掌在中央、蟲在另一邊
+			a += Vector3(0, .05, 0) - F * .25
+			f = 50.0
+		"beam":   # 正側面：人在一邊、蟲在中間、光束從背後穿出去
+			a = a.lerp(sam.global_position + Vector3(0, 1.1, 0), .5) + F * (rad * 1.3 + 1.0)
+			o = s * (4.6 + rad * 1.5) + Vector3(0, .9, 0)
+			f = 56.0
 		"foot":
 			a = (sam.j["l_shin" if side > 0 else "r_shin"] as Node3D).global_position
 			o = s * .95 + F * .5 - Vector3(0, .42, 0)
@@ -818,7 +827,9 @@ func _impact(h: Array, end_hit: bool, last: bool) -> void:
 			pre = true
 			buf = 0
 			_ask(beat + 1, hs + .25)
-	if cls in ["heavy", "last", "counter"] and (not small or cls != "heavy") and (cls != "heavy" or randf() < .55):   # 重擊的瞬間切到拳腳特寫
+	if now in PALM:
+		_close("beam", hs + .30, tp)
+	elif cls in ["heavy", "last", "counter"] and (not small or cls != "heavy") and (cls != "heavy" or randf() < .55):   # 重擊的瞬間切到拳腳特寫
 		_close("impact", hs + .05, tp)
 	if cls == "counter":
 		counter = false
@@ -833,17 +844,26 @@ func _impact(h: Array, end_hit: bool, last: bool) -> void:
 	hit_at = tp
 	var lvl: int = {"light": 0, "mid": 1}.get(cls, 2)
 	var hd := (lv * .75 + F * .6).normalized()
-	g.fx.hit(tp, hd, lvl, [.55, .95, 1.55][lvl] * (1.0 if small else 1.35), [.10, .17, .30][lvl] + hs * .55, c)
+	if not palm:
+		g.fx.hit(tp, hd, lvl, [.55, .95, 1.55][lvl] * (1.0 if small else 1.35), [.10, .17, .30][lvl] + hs * .55, c)
 	g.flash(tp, 1.7 + lvl * .6)
-	if palm:   # 環狀衝擊波一圈、光束十五公尺，地面跟著亮
-		g.fx.emit(tp, Vector3.ZERO, c * .9, .3, .22, 0.0, 2, 1.7)
-		g.flash(tp + F * 2.0, 2.4, Color(1.0, .8, .9))
-		for i in range(3):
-			g.fx.beam(tp, tp + FxCore.cone(F, 2.0) * 15.0, c * (2.6 - i * .8), .09 + i * .09, .13)
-		for i in range(10):
-			g.fx.puff(sam.tip(h[1]), -F * randf_range(.3, 1.2) + Vector3(0, .8, 0), Color(.20, .19, .2), randf_range(.15, .3), randf_range(.7, 1.3), .6, 1.6, 0, hs)
+	if palm:   # 一道直柱光束、一圈衝擊波；不疊花瓣與火團，才讀得懂
+		g.fx.emit(tp, Vector3.ZERO, Color(2.6, 2.3, 2.5), .5, .04, 0.0, 1)
+		g.fx.emit(tp, Vector3.ZERO, c * .6, .3, .22, 0.0, 2, 1.5)
+		g.flash(tp - F * .3 + Vector3(0, .5, 0), 1.6, Color(1.0, .8, .9))
+		var bk := tp + F * (rad * .8) + Vector3(0, .15, 0)   # 光束從背後穿出來：從正面畫會被蟲身擋住
+		for e in [[tp - F * .2, tp + F * .5], [bk, bk + F * 15.0]]:
+			g.fx.beam(e[0], e[1], c * 1.5, .19, .16)
+			g.fx.beam(e[0], e[1], Color(2.6, 2.4, 2.5), .08, .14)
+		g.fx.emit(bk + F * rad * .8, Vector3.ZERO, c * .6, .3, .22, 0.0, 2, 1.8)
+		if not small:
+			off_v = 15.0   # 被轟退三公尺
+		for i in range(14):
+			g.fx.puff(bk, FxCore.cone(F, 24.0) * randf_range(6, 16), Color(.30, .012, .016), randf_range(.06, .14), randf_range(.4, .8), .7, 0.0, 1)
+		for i in range(6):
+			g.fx.puff(sam.tip(h[1]), -F * randf_range(.3, 1.2) + Vector3(0, .8, 0), Color(.20, .19, .2), randf_range(.10, .2), randf_range(.6, 1.1), .6, 1.6, 0, hs)
 	elif lvl == 2:   # 重擊：停格結束才冒火，不遮住命中那一刻
-		g.fb(tp + hd * .8, hd * 8.0, .42 + pw * .28, .28 + pw * .08, 0, hs, 1.2)
+		g.burst(tp + hd * .5, hd, .55 + pw * .25, hs)
 		g.fx.emit(tp, Vector3.ZERO, c * .10, .3, .12, 0.0, 2, 1.0 + pw * .8, hs * .5)
 	if cls in ["last", "counter"]:
 		g.eye.dim(sam.global_position + Vector3(0, 1.0, 0), o, 2.3 + rad * .7)
@@ -856,9 +876,9 @@ func _impact(h: Array, end_hit: bool, last: bool) -> void:
 		g.fx.puff(tp, hd * 3.0, Color(.20, .012, .014), .5 + .3 * lvl, .45, 2.0, 1.6, 0)
 		g.deb.mark(tp + Vector3(hd.x, 0, hd.z) * 1.6, [.0, 1.2, 2.0][lvl], true, Vector3(hd.x, 0, hd.z))
 	_wound(tp, hd, cls)
-	if ph != 6 and (beats[beat] in ["point_blank", "palm_blast"] or (last and end_hit)):   # 貼身砲、雙掌、處決：整團炸開
-		if small and not beats[beat] in ["point_blank", "palm_blast"]:   # 小蟲收尾：停格時看清楚拳頭，之後才炸，火團也小
-			g.fb(o + F * 1.2, F * 9.0, 1.5, .5, 0, hs, 1.2)
+	if ph != 6 and not palm and last and end_hit:   # 貼身砲、雙掌、處決：整團炸開
+		if small:   # 小蟲收尾：停格時看清楚拳頭，之後才炸，火團也小
+			g.burst(o + F * 1.0, F, 1.1, hs)
 			g.sfx3("explosion_med", tp, -4.0, .06, 20.0)
 		else:
 			g.boom(tp + F * 1.5, 5.0 if not last else 8.0, 0.0)
@@ -1103,10 +1123,27 @@ func _camera(dt: float) -> void:
 	if in_t < IN:
 		in_t += dt
 		cam.global_transform = in_x.interpolate_with(cam.global_transform, smoothstep(0.0, IN, in_t))
+	if in_t > .09 and cu in ["", "impact"]:   # 保底：主角或蟲跑出畫面就轉回來（第 5 次審查：後空翻踢拍到空地）
+		var bp := bug_x.origin if id >= 0 else a
+		if not (_seen(a) and _seen(a.lerp(bp, .7))):
+			var mid := a.lerp(bp, .42)
+			var to := cam.global_position - mid
+			var need := maxf(2.6, a.distance_to(bp) * 1.15 + 1.3)
+			if to.length() < need:
+				cam.global_position = mid + to.normalized() * need
+				cam.global_position.y = maxf(cam.global_position.y, g.core.ground(cam.global_position.x, cam.global_position.z) + .3)
+			cam.look_at(mid, Vector3.UP)
+			clk = mid
 	zoom_on = (zoom + push_in) * (.5 if tight else 1.0)
 	cam.fov = clampf(cam.fov - zoom_on, 20.0, 110.0)
 	zoom_on = minf(zoom_on, 90.0)
 
+func _seen(p: Vector3) -> bool:   # 在畫面裡（四邊留一成）
+	var q := cam.global_transform.affine_inverse() * p
+	if q.z > -.3:
+		return false
+	var h := tan(deg_to_rad(clampf(cam.fov - (zoom + push_in), 20.0, 110.0)) * .5) * .88
+	return absf(q.y) < -q.z * h and absf(q.x) < -q.z * h * 1.7
 func back(dt: float) -> void:   # 連段結束：滑回第一人稱（每幀由 RiftGame 呼叫）
 	if on or back_t >= OUT:
 		return
@@ -1124,8 +1161,8 @@ func _cam(dt: float) -> void:
 		var want := sp0 - F * 2.15 + F.cross(Vector3.UP) * 2.5 * side + Vector3(0, .45, 0)   # T1：人佔畫面高五成以上
 		want.y = maxf(want.y, g.core.ground(want.x, want.z) + .5)
 		csm = csm.lerp(want, 1.0 - exp(-dt * 11.0))
-		if csm.distance_to(sp0) > 13.0:
-			csm = sp0 + (csm - sp0).normalized() * 13.0
+		if csm.distance_to(sp0) > 6.0:   # 鏡頭不可落後太多，人會縮成一點
+			csm = sp0 + (csm - sp0).normalized() * 6.0
 		clk = clk.lerp(sp0.lerp(bp0, .55), 1.0 - exp(-dt * 15.0))
 		var jj := Vector3(sin(g.rt * 67), sin(g.rt * 59 + 1), sin(g.rt * 71 + 2)) * shake * shake * .12
 		cam.position = csm + jj

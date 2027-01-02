@@ -71,6 +71,7 @@ var spots := [Vector3(-170, 0, 560), Vector3(150, 0, 540), Vector3(-20, 0, 440),
 var exit_at := Vector3(70, 0, 660)
 var dust_c := Color(.34, .24, .19)
 var lands: Array = []                    # 大型景物 [名稱, 位置, 轉角, 縮放]（rift_land.gd）
+var stones: Array = []                   # 貼地石堆、落石
 var fars: Array = []                     # 遠景剪影，不擋路
 var scape := true                       # 平原戰／森林戰：挖彈坑、壕溝，擺殘骸（劇情任務不要）
 var zlo := 230.0
@@ -781,7 +782,40 @@ func _light() -> void:
 
 # ───────────── 天上的蟲海 ─────────────
 var flock: ShaderMaterial
-func add_flock(n: int) -> void:
+var flock_vg: RiftVGeo
+var flock_t := 0.0
+func add_flock(n: int) -> void:   # 正式的蟲模型＋虛擬幾何；沒有運算著色器時退回簡化剪影
+	var A := {"gnaw": [], "true": [], "juvenile": []}
+	for i in range(n):
+		var z := randf_range(-760, 840)
+		var k: String = ["gnaw", "gnaw", "gnaw", "true", "true", "juvenile"][i % 6]
+		(A[k] as Array).append(PackedFloat32Array([randf_range(-330, 330) * (1.0 if z < 200 else 1.5), (88.0 if z < 200 else 46.0) + pow(randf(), 1.6) * 260.0, z, randf_range(3.0, 7.5) if randf() < .93 else randf_range(12.0, 24.0), randf(), randf(), randf_range(.3, 1.3), {"juvenile": 0.0, "gnaw": 1.0 if i % 2 else 2.0, "true": 3.0}[k], 0, 0, 0, 0, 0, 0, 0, 0]))
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/vg_flock.gdshader")
+	m.set_shader_parameter("pal", bug_mat.get_shader_parameter("pal"))
+	m.set_shader_parameter("gather", 0.0)
+	m.set_shader_parameter("burn", 0.0)
+	if forest:
+		m.set_shader_parameter("haze", Vector3(.030, .034, .100))
+	flock_vg = RiftVGeo.new()
+	flock_vg.cull = "res://shaders/vg_flock_cull.glsl"
+	flock_vg.tau = 1.6
+	flock_vg.shadow_far = 0.0
+	add_child(flock_vg)
+	if flock_vg.setup("res://data/rift/flock.vg", A, m):
+		flock = m
+	else:
+		flock_vg.queue_free()
+		flock_vg = null
+		_flock_far(n)
+func flock_step(c: Camera3D, h: float, dt: float) -> void:
+	if flock_vg == null:
+		return
+	flock_t += dt
+	var kp := Vector3(0, 210, -700)
+	flock_vg.extra = PackedFloat32Array([flock_t, flock.get_shader_parameter("gather"), flock.get_shader_parameter("burn"), 0, kp.x, kp.y, kp.z, 0])
+	flock_vg.step(c, h)
+func _flock_far(n: int) -> void:
 	flock = ShaderMaterial.new()
 	flock.shader = load("res://shaders/rift_flock.gdshader")
 	var mm := MultiMesh.new()

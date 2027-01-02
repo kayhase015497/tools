@@ -21,6 +21,7 @@ const POSE := {
 	"knee": {"drop": Vector3(0, .40, .34), "torso": Vector3(12, 20, 0), "head": Vector3(-10, -16, 0), "r_thigh": Vector3(-118, 0, -4), "r_shin": Vector3(136, 0, 0), "l_thigh": Vector3(26, 0, 6), "l_shin": Vector3(30, 0, 0), "l_foot": Vector3(46, 0, 0), "l_uarm": Vector3(-120, 0, 12), "l_farm": Vector3(-70, 0, 0), "r_uarm": Vector3(34, 0, -24), "r_farm": Vector3(-88, 0, 0), "wing": Vector3(0, 0, 18)},
 	"axe_up": {"drop": Vector3(0, .9, 0), "lie": Vector3(-14, 0, 0), "torso": Vector3(22, 0, 0), "head": Vector3(6, 0, 0), "r_thigh": Vector3(-126, 0, -8), "r_shin": Vector3(8, 0, 0), "l_thigh": Vector3(8, 0, 6), "l_shin": Vector3(40, 0, 0), "l_uarm": Vector3(-20, 0, 78), "l_farm": Vector3(-30, 0, 0), "r_uarm": Vector3(-20, 0, -78), "r_farm": Vector3(-30, 0, 0), "wing": Vector3(0, 0, 28)},
 	"axe": {"drop": Vector3(0, -.05, .3), "torso": Vector3(24, 10, 0), "head": Vector3(-14, -8, 0), "r_thigh": Vector3(-38, 0, -4), "r_shin": Vector3(6, 0, 0), "l_thigh": Vector3(-8, 0, 8), "l_shin": Vector3(50, 0, 0), "l_uarm": Vector3(20, 0, 48), "l_farm": Vector3(-60, 0, 0), "r_uarm": Vector3(30, 0, -46), "r_farm": Vector3(-50, 0, 0), "wing": Vector3(0, 0, -14)},
+	"rider": {"drop": Vector3(0, .45, .30), "lie": Vector3(-34, 0, 0), "torso": Vector3(4, -14, 0), "head": Vector3(34, 12, 0), "r_thigh": Vector3(-72, 0, -4), "r_shin": Vector3(0, 0, 0), "r_foot": Vector3(-34, 0, 0), "l_thigh": Vector3(-112, 0, 10), "l_shin": Vector3(132, 0, 0), "l_foot": Vector3(-20, 0, 0), "l_uarm": Vector3(54, 0, 58), "l_farm": Vector3(-18, 0, 0), "r_uarm": Vector3(54, 0, -58), "r_farm": Vector3(-18, 0, 0), "wing": Vector3(0, 0, 46)},
 	"tuck": {"drop": Vector3(0, .8, 0), "torso": Vector3(44, 0, 0), "head": Vector3(24, 0, 0), "l_thigh": Vector3(-116, 0, 8), "r_thigh": Vector3(-116, 0, -8), "l_shin": Vector3(128, 0, 0), "r_shin": Vector3(128, 0, 0), "l_uarm": Vector3(-74, 0, 14), "r_uarm": Vector3(-74, 0, -14), "l_farm": Vector3(-96, 0, 0), "r_farm": Vector3(-96, 0, 0), "wing": Vector3(0, 0, -20)},
 	"palms": {"drop": Vector3(0, -.16, .36), "torso": Vector3(18, 0, 0), "head": Vector3(-14, 0, 0), "l_uarm": Vector3(-96, 0, -4), "l_farm": Vector3(-6, 0, 0), "l_hand": Vector3(-56, 0, 0), "r_uarm": Vector3(-96, 0, 4), "r_farm": Vector3(-6, 0, 0), "r_hand": Vector3(-56, 0, 0), "l_thigh": Vector3(-66, 0, 10), "l_shin": Vector3(66, 0, 0), "r_thigh": Vector3(40, 0, -8), "r_shin": Vector3(18, 0, 0), "wing": Vector3(0, 0, 22)},
 	"palms_wind": {"drop": Vector3(0, -.30, -.12), "torso": Vector3(24, 0, 0), "head": Vector3(-20, 0, 0), "l_uarm": Vector3(40, 0, 16), "l_farm": Vector3(-134, 0, 0), "r_uarm": Vector3(40, 0, -16), "r_farm": Vector3(-134, 0, 0), "l_thigh": Vector3(-58, 0, 12), "l_shin": Vector3(84, 0, 0), "r_thigh": Vector3(6, 0, -14), "r_shin": Vector3(66, 0, 0), "wing": Vector3(0, 0, -10)},
@@ -172,7 +173,7 @@ func play_clip(id: int, t: float) -> Vector3:   # 直接套動作庫的一段（
 		(j[JN[i]] as Node3D).quaternion = Quaternion(d[4 + i * 4], d[5 + i * 4], d[6 + i * 4], d[7 + i * 4])
 	return Vector3(d[1], 0, d[2])
 # 補齊姿勢：腳掌自動放平或下壓；踩地的姿勢把骨盆高度調到腳底剛好貼地
-const AIR := ["steal", "steal_hand", "steal_two", "fly", "fly_punch", "hover", "dead", "dead_side", "dead_kneel", "reload", "help", "slam_up", "chamber", "flykick", "sidekick", "knee", "axe_up", "tuck", "stomp", "flip_kick", "hammer_up", "kick_wind", "kick", "upper"]
+const AIR := ["steal", "steal_hand", "steal_two", "fly", "fly_punch", "hover", "dead", "dead_side", "dead_kneel", "reload", "help", "slam_up", "chamber", "flykick", "rider", "sidekick", "knee", "axe_up", "tuck", "stomp", "flip_kick", "hammer_up", "kick_wind", "kick", "upper"]
 static func full(p: String) -> Dictionary:
 	if _full.has(p):
 		return _full[p]
@@ -537,6 +538,9 @@ func nozzle(n: String) -> Vector3:   # 噴口：手肘後、小腿後、背、�
 	var o := Vector3(.0, .06, -.05) if n.ends_with("farm") else Vector3(0, -.14, -.10)
 	return (j[n] as Node3D).global_transform * o
 
+func set_sil(k: float) -> void:   # 剪影：身體壓黑、只留一圈金邊
+	for m in mats:
+		m.set_shader_parameter("sil", k)
 func set_power(over: float, glow := 0.0) -> void:
 	for m in mats:
 		m.set_shader_parameter("overdrive", over)

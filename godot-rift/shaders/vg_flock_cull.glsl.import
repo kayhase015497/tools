@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://djxs27jj4jn3e"
+path="res://.godot/imported/vg_flock_cull.glsl-1c408ba202fe436b5ecec670012a4e2f.res"
+
+[deps]
+
+source_file="res://shaders/vg_flock_cull.glsl"
+dest_files=["res://.godot/imported/vg_flock_cull.glsl-1c408ba202fe436b5ecec670012a4e2f.res"]
+
+[params]
+
