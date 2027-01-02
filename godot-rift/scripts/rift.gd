@@ -127,6 +127,7 @@ func _ready() -> void:
 	bench.setup(self)
 	qte = RiftQte.new()
 	qte.sfx = func(n: String) -> void: sfx(n)
+	qte.easy = int(opt["qte_easy"]) == 1
 	pl = RiftPlayer.new()
 	add_child(pl)
 	pl.setup(self)
@@ -190,7 +191,7 @@ func _warm() -> void:
 	get_tree().create_timer(1.0).timeout.connect(c.queue_free)
 
 func _settings() -> void:
-	opt = {"preset": 1, "mouse_sens": 1.0, "invert_y": false, "pov_shake": 1.0, "pov_head": 1.0, "pov_fov": 1.0, "sfx": 1.0, "music": 1.0, "voice": 1.0, "aa": 1, "res_scale": 1.0, "vsync": false, "bloom": true, "rift_diff": 1, "skin": 0, "auto_res": true, "lens_fx": 1.0}
+	opt = {"preset": 1, "mouse_sens": 1.0, "invert_y": false, "pov_shake": 1.0, "pov_head": 1.0, "pov_fov": 1.0, "sfx": 1.0, "music": 1.0, "voice": 1.0, "aa": 1, "res_scale": 1.0, "vsync": false, "bloom": true, "rift_diff": 1, "skin": 0, "auto_res": true, "lens_fx": 1.0, "qte_easy": 0}
 	var cf := ConfigFile.new()
 	if cf.load("user://settings.cfg") == OK:
 		for k in opt.keys():
@@ -411,12 +412,12 @@ func tick(rdt: float) -> void:
 	stop_t = maxf(0.0, stop_t - rdt)
 	var want := 1.0
 	if duel.on:
-		want = .45 if duel.small or duel.ph == 5 else .12   # 連段時戰場繼續流動，蟲才會源源不絕
+		want = .09 if duel.waiting() else .85   # 等按鍵時周圍幾乎凝住，按下去恢復正常速度（R96，使用者指定）
 	elif parry_id >= 0:
 		want = .22
 	elif mission.slow_():
 		want = .35
-	slow = lerpf(slow, want, minf(1.0, rdt * 14.0))
+	slow = lerpf(slow, want, 1.0 - exp(-rdt * (34.0 if want > slow else 15.0)))
 	var dt := rdt * slow * (.04 if stop_t > 0 else 1.0)
 	time += dt
 	if auto_play:
@@ -447,7 +448,7 @@ func tick(rdt: float) -> void:
 		hud.bars = move_toward(hud.bars, .55 if duel.on and not duel.small and duel.ph != 5 else 0.0, rdt * 5.0)
 	core.set_near(2.7 if duel.on else .25)
 	pl.lamp.visible = not duel.on   # 第三人稱時槍口的綠光會把主角和蟲染成青綠
-	fx.update(rdt if duel.on or mission.cine else dt)
+	fx.update(rdt * duel.slk if duel.on else (rdt if mission.cine else dt))
 	var fpv: bool = get_viewport().get_camera_3d() == pl.cam and not duel.on   # 第三人稱演出時，第一人稱的手臂要收起來，不然會浮在半空
 	pl.arm_r.visible = fpv
 	pl.arm_l.visible = fpv
@@ -859,8 +860,8 @@ func shot_hit(id: int, p: Vector3, d: Vector3, lv: int, mul := 1.0, how := 0) ->
 		var c := Vector3(inf[0], inf[1], inf[2])
 		var head := c + face * (float([2.0, 1.9, 2.4, 4.6, 7.0][int(inf[3])]) * .40)
 		if int(inf[3]) == 2 and lv == 0 and d.dot(face) < -.55:   # 蝕蟲正面甲殼硬：小子彈會彈開，要打側面、集氣或近戰
-			k = .3 if pl.mode != 2 else 1.0
-			mk = 3
+			k = .3 * mul if how == 0 else mul   # 霰射與貫穿打得穿
+			mk = 3 if how == 0 else 0
 			for i in range(4):
 				fx.emit(p, FxCore.half(-d) * randf_range(6, 15), Color(2.4, 1.9, 1.0), .05, .3, 1.0, 3)
 			sfx3("rift_claw", p, -14.0, .08)

@@ -286,10 +286,10 @@ func _spawn(dt: float) -> void:
 		return
 	spawn_t = .22
 	var n: int = g.core.count()
-	if n >= alive:
+	if n * 3 >= alive:   # R96：蟲量縮到三分之一（使用者指定）
 		return
 	var P: Vector3 = g.pl.pos
-	var c := randi_range(4, 9)
+	var c := randi_range(2, 4)
 	var fz: float = minf(P.z, front.z + 60.0)
 	var z := clampf(fz - randf_range(45, 120), -455, 800)
 	if (ph >= CROSS or z > 230.0) and randf() < .3:

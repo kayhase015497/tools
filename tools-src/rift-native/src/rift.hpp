@@ -21,10 +21,12 @@ struct Spec { float len, rad, spd, acc, hp, poise, dmg, reach, hover; bool fly; 
 static const Spec &spec(int k) { static const Spec S[5] = {
 	{ 2.0f, .75f, 6.6f, 5.0f, 2.0f, 99.0f, 7.0f, 2.2f, 0.0f, false }, { 1.9f, .7f, 10.5f, 3.0f, 1.0f, 99.0f, 26.0f, 1.8f, 7.0f, true }, { 2.4f, .9f, 8.6f, 3.5f, 4.0f, 99.0f, 12.0f, 2.6f, 0.0f, false },
 	{ 4.6f, 1.7f, 7.4f, 2.4f, 26.0f, 14.0f, 16.0f, 4.0f, 3.6f, true }, { 7.0f, 2.6f, 5.6f, 2.0f, 90.0f, 34.0f, 26.0f, 5.6f, 0.0f, false } }; return S[k]; }
-struct Bug { Vector3 p, v, d, up; float gp = 0, am = 1; int8_t cut = 0; float hp, po, t, cd, ph, age, fl; int id, tg; int8_t k, s, mv; Vector3 pv, ac; float lf = 0; float wh = 7, hh = 9; bool gr = false, mute = false; };   // wh 翅膀耐久、hh 頭角與毒腺耐久；gr 翅膀斷了飛不起來、mute 毒腺破了不能噴毒   // tg：-1 玩家、0… 隊友
+struct Bug { Vector3 p, v, d, up; float gp = 0, am = 1; int8_t cut = 0; float hp, po, t, cd, ph, age, fl; int id, tg; int8_t k, s, mv; Vector3 pv, ac; float lf = 0; float wh = 7, hh = 9; bool gr = false, mute = false; float ld = 0, nl = -1; };   // ld 停在地上還剩幾秒、nl 幾秒後想落地（R96：大小蟲平常都用飛的，偶爾才落地）   // wh 翅膀耐久、hh 頭角與毒腺耐久；gr 翅膀斷了飛不起來、mute 毒腺破了不能噴毒   // tg：-1 玩家、0… 隊友
 // 鐵騎：0 前進 1 射擊 2 格鬥（揮拳） 3 倒下（可扶起） 4 陣亡 5 降落 6 集結
 struct Foot { Vector3 lk, n0, n1; float h0 = 0, h1 = 0, x = 0, z = 0; int8_t c = -1; }; struct Step { Foot f[2]; float Y = 0, Yv = 0, last = -9, ex = 0; };   // 一雙腳的狀態（R96）：lk 著地鎖點、h0／h1 離地與落點的地面高、x z 鎖點造成的水平偏移、c 觸地中；Y 骨盆參考高度
 struct Sam { Step st; float sf = 0, ss = 0; float rl = 0; int8_t mag = 0; int hp_ = -1; Vector3 p, v, iw, iv, iv0; float hy = 0; float gf = 0, gv = 0, yaw, t, cd, hp, ph, wk, bl, pb; int id, tg; int8_t s, pa, pc; float slot; float dcd = 0, hv = 0, ht = 9, stk = 0, chk = 0, sb = 1, bt = 0; Vector3 lp, dv, a0; float ay = 0, af = 0, ak = 1, ar = 1, acd = 0; int8_t ac = -1, cn = 0; int ct = -1, cm = 0; float ccd = 3, cl = 0; Vector3 cf; int sq = 0, tgt = 0; int8_t role = 0, duty = 0, bn = 0, hit = 0; bool mw = false; float ly = 0, pd = 0, ld = 0; bool rv = false; Vector3 pv, ac_; float jc = 0, du = 0, gd = 0; int8_t sk = 0; };   // sk 裝甲款式：0 Type-IV、1 重裝甲、2 Type-V、3 肩砲；gd 肩砲展開程度   // ly 下半身轉向、rv 倒退走、pd 骨盆下沉、ac_ 平滑後的加速度
+static constexpr float SLOW = .5f, WALK = .62f;   // R96（使用者指定）：蟲飛行與落地後的速度都減半；隊友改成一般人的速度
+static float hov(const Bug &b, float fd) { static const float H[5] = { 4.5f, 7.0f, 5.0f, 5.5f, 7.0f }; float k = (fd - 7) / 15; k = k < 0 ? 0 : k > 1 ? 1 : k; return spec(b.k).rad * .5f + .75f + (H[b.k] * (.6f + .9f * b.ph) - .6f) * k; }   // 遠的飛高、靠近獵物就壓低到胸口高度
 class RiftCore : public RefCounted {
 	std::vector<Sam> A; std::vector<float> PT; int rally = 0; Vector3 goal; float sk = 1; static constexpr int NJ = 19;
 	// ── 步態（動作力學）：步頻 SR＝0.31v＋1.58 步/秒、觸地 Tc＝0.78v^-0.89 秒（短跑研究的迴歸式）；走路站立期 62%；骨盆軸轉約 16°、胸廓約 23° 反向；頭部抵銷兩者保持穩定。
@@ -141,7 +143,7 @@ public:
 	void chain_(Sam &a, int i, float dt, const Vector3 &pl) {   // 隊友的連段（使用者指定要熱鬧）：推進器衝到蟲面前 → 功夫招式 → 打倒 → 衝向下一隻
 		auto it = ix.find(a.ct); Bug *b = it != ix.end() && B[it->second].s == 7 ? &B[it->second] : nullptr; nchain++; a.ht = std::max(a.ht, 1.0f); a.wk = 0;
 		if (a.ac < 0) {   // 衝刺
-			if (!b || a.t > 1.0f) { chain_end(a); return; } b->t = 0; Vector3 o = b->p - a.p; Vector3 f(o.x, 0, o.z); f = f.length() > .05f ? f.normalized() : a.cf; a.cf = f; const float stand = 1.35f + spec(b->k).rad * .8f; Vector3 to = b->p - f * stand; to.y = std::max(ground(to.x, to.z), b->p.y - 1.15f); const Vector3 d = to - a.p; const float l = d.length(), st = 30 * dt; a.yaw = std::atan2(f.x, f.z);
+			if (!b || a.t > 1.6f) { chain_end(a); return; } b->t = 0; Vector3 o = b->p - a.p; Vector3 f(o.x, 0, o.z); f = f.length() > .05f ? f.normalized() : a.cf; a.cf = f; const float stand = 1.35f + spec(b->k).rad * .8f; Vector3 to = b->p - f * stand; to.y = std::max(ground(to.x, to.z), b->p.y - 1.15f); const Vector3 d = to - a.p; const float l = d.length(), st = 30 * WALK * dt; a.yaw = std::atan2(f.x, f.z);
 			if (l <= st + .05f) { a.p = to; a.ac = (int8_t)(ru() % MV.size()); a.cm = a.ac; a.af = 0; a.hit = 0; b->d = -f; } else { a.p += d / l * st; a.p.y = std::max(a.p.y, ground(a.p.x, a.p.z)); }
 			if ((a.cl -= dt) <= 0) { a.cl = .035f; E(20, a.id, i, a.p, d / std::max(l, .01f)); } return; }
 		const Mv &m = MV[a.ac]; a.af += dt * 1.45f; if (b) { b->t = 0; }
@@ -205,7 +207,7 @@ public:
 					if (b.tg == i && (b.s == 1 || b.s == 2) && d < 11) { danger = true; dd = o; }
 					float sc = (bud.x != 0 || bud.z != 0 ? -6.5f * (o.x * bud.x + o.z * bud.z) / std::max(d, 1.0f) : 0.0f) + d + std::max(0, (int)crowd[k] - (b.k >= 3 ? 5 : 1)) * 7.0f - (b.tg == i ? 9 : 0) - (b.id == a.tg ? 5 : 0); if (a.duty == 2 && b.tg == -1) sc -= 16; if (a.role == 2) sc += b.k >= 3 ? -18 : d < 10 ? 12 : 0; if (a.role == 1) { sc += d * .6f; if (b.p.y - ground(b.p.x, b.p.z) > 6) sc += 15; } if (sc < bs) { bs = sc; id = b.id; } }
 				a.tg = id;
-				if (danger && a.dcd <= 0 && a.s != 2 && rf() < .35f + .3f * skill) { a.dcd = rr(1.3f, 2.4f); dd.y = 0; dd.normalize(); Vector3 sd(-dd.z, 0, dd.x); if (rf() < .5f) sd = -sd; if (clear_(a.p, sd, 5) < 5) sd = -sd; a.dv = (sd - dd * .35f).normalized() * 15; a.bt = .24f; E(15, a.id, i, a.p, a.dv); }   // 側向噴射閃避
+				if (danger && a.dcd <= 0 && a.s != 2 && rf() < .35f + .3f * skill) { a.dcd = rr(1.3f, 2.4f); dd.y = 0; dd.normalize(); Vector3 sd(-dd.z, 0, dd.x); if (rf() < .5f) sd = -sd; if (clear_(a.p, sd, 5) < 5) sd = -sd; a.dv = (sd - dd * .35f).normalized() * 10; a.bt = .24f; E(15, a.id, i, a.p, a.dv); }   // 側向噴射閃避
 				{ const float m = Vector2(a.p.x - a.lp.x, a.p.z - a.lp.z).length(); a.stk = a.tgt && m < .45f ? a.stk + 1 : 0; a.lp = a.p; }   // 卡住：想走卻沒動，連續三次就噴射跳開
 			}
 			auto it = ix.find(a.tg); const Bug *b = it != ix.end() && B[it->second].s != 9 && B[it->second].s != 5 ? &B[it->second] : nullptr; if (!b) a.tg = -1;
@@ -234,21 +236,21 @@ public:
 					else if (a.cd <= 0 && a.rl <= 0 && d < 56) {   // 點放：射手四發、其他人兩發
 						if (a.bn <= 0) a.bn = a.role == 0 ? 4 : 2; a.bn--; a.cd = a.bn > 0 ? .11f : rr(.55f, 1.25f) * (a.role == 0 ? 1 : 1.5f); ps(a, 1, .1f); a.s = 1; a.t = 0; if (a.bn <= 0 && ++a.mag >= 5) { a.mag = 0; a.rl = 1.5f; E(27, a.id, i, a.p, Vector3(std::sin(face), 0, std::cos(face))); }   // 打完五輪：手砲過熱，抬臂排氣、換能量匣
 						 const Vector3 mz = a.p + Vector3(std::sin(face) * .75f - std::cos(face) * .2f, 1.42f, std::cos(face) * .75f + std::sin(face) * .2f); E(10, i, b->id, mz, b->p);
-						if (rf() < (.10f + .34f * skill) * (d > 35 ? .7f : 1)) hit(b->id, 1.0f, od * 2, .22f); } }
+						if (rf() < .42f * (.10f + .34f * skill) * (d > 35 ? .7f : 1)) hit(b->id, 1.0f, od * 2, .22f); } }
 			} else if (a.s == 2 || a.s == 7) { a.s = 0; a.t = 0; ps(a, 0, .2f); }
 			if (fall >= 0 && (a.s == 0 || a.s == 1)) { Vector3 o = A[fall].p - a.p; o.y = 0; const float d = o.length(); if (d < 1.3f) { a.s = 11; a.t = 0; a.hp_ = fall; ps(a, 19, .22f); continue; } want = o / std::max(d, .01f) * 9.2f; if (!b) face = std::atan2(o.x, o.z); }
 			if (a.s == 1 && a.t > .7f) a.s = 0; a.rl -= dt; if (a.s == 0) ps(a, a.rl > 0 ? 18 : 0, a.rl > 0 ? .14f : .25f); if (!b && want.length_squared() > 1) face = std::atan2(want.x, want.z);
 			// ── 移動：繞路、閃避、分開站、脫困
 			if (a.s == 0 || a.s == 1) { const float sp = Vector2(a.v.x, a.v.z).length(), wl = want.length(); const Vector3 vd = sp > .1f ? a.v / sp : Vector3(0, 0, 1);
-				if (a.acd <= 0 && sp > 3.5f && !AC.empty()) {
+				if (a.acd <= 0 && sp > 2.3f && !AC.empty()) {
 					int hit_ = -1; if (wl > 4) { const Vector3 c = a.p + vd * 2.6f; const int x = (int)((c.x - X0) / 8), z = (int)((c.z - Z0) / 8); if (x >= 0 && z >= 0 && x < GW && z < GL) for (int q : bg[z * GW + x]) if (q < (int)vlt.size() && vlt[q]) { const float ox = blk[q].x - a.p.x, oz = blk[q].z - a.p.z, al = ox * vd.x + oz * vd.z, la = std::abs(ox * vd.z - oz * vd.x); if (al > 1.5f && al < 3.4f && la < 1.3f) { hit_ = q; break; } } }
 					if (hit_ >= 0) { const float k = std::min(2.4f, std::max(1.0f, sp / 5.4f)); if (clear_(a.p + vd * 5.5f * k, vd, 2) >= 1.9f) { a.acd = rr(2, 4); const int w = A_VA + (int)(rf() * 2.99f); act(a, w, k, std::min(1.3f, std::max(.95f, sp / 8)), std::atan2(vd.x, vd.z)); E(17, a.id, i, a.p, vd); continue; } }
 					else if (std::abs(a.ly) < .7f && !a.rv && sp < 13) {   // 慣性（R49，使用者指定）：高速變向一定要踩煞、蹬地再出去；戰鬥中也要看得到，不限沒有目標的時候
 						const float cs = wl > .1f ? want.dot(vd) / wl : 1, vy = std::atan2(vd.x, vd.z); const bool lf = want.cross(vd).y > 0, near_ = b && b->p.distance_to(a.p) < 7; const Vector3 wd_ = wl > .1f ? want / wl : vd;
 						if (near_) {}
-						else if (wl > 4 && sp > 4.2f && cs < -.62f && clear_(a.p + vd * 2.2f, vd, 1.5f) >= 1.4f) { a.acd = rr(1.2f, 2.6f); const bool u = rf() < .5f; act(a, lf ? (u ? A_REVL : A_REVL2) : (u ? A_REVR : A_REVR2), sp / 5.0f, 1.2f, vy); E(18, a.id, i, a.p, vd); continue; }
-						else if (wl > 4 && sp > 4.6f && cs < .42f && cs > -.45f && clear_(a.p, wd_, 4) >= 3.9f) { a.acd = rr(1.0f, 2.2f); act(a, lf ? A_CUTL : A_CUTR, sp / 4.0f, 1.25f, vy); E(18, a.id, i, a.p, vd); continue; }
-						else if (wl < 1.5f && sp > 4.6f) { a.acd = rr(1.2f, 2.5f); const float q_ = rf(); act(a, q_ < .4f ? A_STOP : q_ < .7f ? A_STOP2 : A_STOP3, std::min(2.0f, sp / (q_ < .4f ? 6.6f : 5.2f)), 1.2f, vy); E(18, a.id, i, a.p, vd); continue; } } }
+						else if (wl > 4 && sp > 2.8f && cs < -.62f && clear_(a.p + vd * 2.2f, vd, 1.5f) >= 1.4f) { a.acd = rr(1.2f, 2.6f); const bool u = rf() < .5f; act(a, lf ? (u ? A_REVL : A_REVL2) : (u ? A_REVR : A_REVR2), sp / 5.0f, 1.2f, vy); E(18, a.id, i, a.p, vd); continue; }
+						else if (wl > 4 && sp > 3.0f && cs < .42f && cs > -.45f && clear_(a.p, wd_, 4) >= 3.9f) { a.acd = rr(1.0f, 2.2f); act(a, lf ? A_CUTL : A_CUTR, sp / 4.0f, 1.25f, vy); E(18, a.id, i, a.p, vd); continue; }
+						else if (wl < 1.5f && sp > 3.0f) { a.acd = rr(1.2f, 2.5f); const float q_ = rf(); act(a, q_ < .4f ? A_STOP : q_ < .7f ? A_STOP2 : A_STOP3, std::min(2.0f, sp / (q_ < .4f ? 6.6f : 5.2f)), 1.2f, vy); E(18, a.id, i, a.p, vd); continue; } } }
 				else if (a.acd <= 0 && sp < .8f && wl > 6 && a.ht > .5f && !AC.empty() && std::abs(std::remainder(std::atan2(want.x, want.z) - a.yaw, 6.2831853f)) < .6f && clear_(a.p, want / wl, 4) >= 3.9f) { a.acd = rr(2, 4); act(a, rf() < .6f ? A_START : A_START2, 1.25f, 1.25f, std::atan2(want.x, want.z)); continue; }   // 起跑：先前傾蹬地
 				else if (a.acd <= 0 && sp < .6f && wl < 1 && !b && a.t > 2.5f && rf() < dt * .12f && !AC.empty()) { a.acd = rr(8, 20); act(a, A_KNEEL, 1, 1, a.yaw); continue; } }
 			// ── 陡坡（R44）：往下就滑，往上就開噴射飛上去
@@ -259,6 +261,7 @@ public:
 				if (wl > 3 && ground(a.p.x + wd.x * 5, a.p.z + wd.z * 5) - gy > 3.7f) {
 					float top = gy, td = 0, last = gy; for (float d = 2; d <= 40; d += 2) { const float h = ground(a.p.x + wd.x * d, a.p.z + wd.z * d); if (h > top) { top = h; td = d; } if (d > 5 && h - last < .9f) break; last = h; }
 					const float dh = top - gy; if (dh > 2.5f && dh < 30) { const float vy = std::sqrt(48 * (dh + 2.6f)), T = vy / 24 + std::sqrt(5.2f / 24); hop(a, i, wd, vy, std::min(20.0f, (td + 2.5f) / T)); a.jc = T + 1.6f; a.du = 0; continue; } } }
+			want *= WALK;
 			if (want.length_squared() > 1 && a.s != 2) { const Vector3 w0 = want / want.length(); want = steer(a, want); if (a.stk >= 3 || (a.stk >= 1 && clear_(a.p, w0, 3) < 2.5f)) { Vector3 h = w0; if (clear_(a.p + h * 9, h, 1.2f) < 1.2f) h = h.rotated(Vector3(0, 1, 0), a.sb * 1.1f); hop(a, i, h, 11.0f, 8.0f); continue; } }
 			a.tgt = want.length_squared() > 6 && a.s != 2 && a.s != 7; a.mw = a.tgt;
 			Vector3 sep; for (int k = 0; k < (int)A.size(); k++) if (k != i && A[k].s != 4) { Vector3 o = a.p - A[k].p; o.y = 0; const float d2 = o.length_squared(); if (d2 < 7.3f && d2 > 1e-4f) { const float d = std::sqrt(d2); sep += o / d * (2.7f - d) * 3; } } { Vector3 o = a.p - pl; o.y = 0; const float d = o.length(); if (d < 2.6f && d > .01f) sep += o / d * (2.6f - d) * 6; }
@@ -361,17 +364,17 @@ public:
 		{ int nd = 0; for (auto &b : B) nd += b.s == 9; DT = nd > 420 ? 7.0f : nd > 260 ? 12.0f : 26.0f; }   // 屍體留多久：不多就留久一點
 		const int mm = (int)(4 * aggr + .5f), ms = (int)(2.5f * aggr + .5f);
 		for (int i = 0; i < (int)B.size(); i++) {
-			Bug &b = B[i]; const Spec &q = spec(b.k); const bool fly_ = q.fly && !b.gr; b.age += dt; b.t += dt; b.cd -= dt; b.fl = std::max(0.0f, b.fl - dt * 5);
+			Bug &b = B[i]; const Spec &q = spec(b.k); if (b.nl < 0) b.nl = rr(6, 26); if (b.ld > 0) b.ld -= dt; else if (b.s == 0 && (b.nl -= dt) <= 0) { b.nl = rr(12, 28); b.ld = b.k == 1 ? 0 : rr(3, 6); } const bool fly_ = !b.gr && b.am >= 1 && b.ld <= 0; b.age += dt; b.t += dt; b.cd -= dt; b.fl = std::max(0.0f, b.fl - dt * 5);
 			if (b.s == 5) continue; const float gy = ground(b.p.x, b.p.z);
 			if (b.s == 7) { if (b.t > 1.3f) b.s = 0; continue; }   // 被隊友鎖定
 			if (b.s == 9 && b.cd > 0) { b.p.x += std::sin(b.t * 190) * .025f; b.p.y += std::cos(b.t * 230) * .02f; continue; }
 			if (b.s == 9 && b.v.length_squared() > 64 && b.t < 2.5f) fling_(b, q, gy);
 			if (b.s == 9) { b.v.y -= 22 * dt; b.p += b.v * dt; const float h = gy + q.len * .16f + b.lf; if (b.p.y < h) { if (b.hh > -5) { b.hh = -9; int c = 0; for (int j = head[key(ci(b.p.x), ci(b.p.z))], m = 0; j >= 0 && m < 40; j = nxt[j], m++) if (j != i && B[j].s == 9 && B[j].hh < -5) { const Vector3 o = B[j].p - b.p; if (o.x * o.x + o.z * o.z < (q.rad + .5f) * (q.rad + .5f)) c++; } b.lf = std::min(c, 4) * q.rad * .42f; } b.p.y += (h - b.p.y) * std::min(1.0f, dt * 12); b.v *= std::exp(-dt * 7); } else b.d = b.d.rotated(Vector3(0, 1, 0), dt * 3); if (b.t > DT - 2.5f) b.p.y -= (b.t - DT + 2.5f) * dt * 2; continue; }   // 屍體疊在屍體上（R53）
-			if (b.s == 6) { b.v.y -= 24 * dt; b.p += b.v * dt; if (b.p.y < gy + q.rad * .5f) { b.p.y = gy + q.rad * .5f; b.s = 3; b.t = 0; b.cd = .9f; E(8, b.k, 0, b.p, Vector3()); } continue; }
+			if (b.s == 6) { b.v.y -= 24 * dt; b.p += b.v * dt; if (b.p.y < gy + q.rad * .5f) { b.p.y = gy + q.rad * .5f; b.s = 3; b.t = 0; b.cd = .9f; b.ld = std::max(b.ld, rr(1.0f, 2.4f)); E(8, b.k, 0, b.p, Vector3()); } continue; }
 			if (b.s == 4) { b.v *= std::exp(-dt * 5); b.p += b.v * dt; const float h = gy + q.rad * .55f; b.p.y += (h - b.p.y) * std::min(1.0f, dt * 6); if (b.t > 6.5f) { b.s = 0; b.po = q.poise; b.cd = 1; } continue; }
 			// 目標：玩家優先；離隊友近得多就打隊友
 			if ((i + (int)(time * 4)) % 7 == 0 || b.tg >= al.size()) { float bd = alive ? b.p.distance_to(pp) * (.80f - .14f * aggr) : 1e9f; int bt = -1; for (int a = 0; a < al.size(); a++) { const float d = b.p.distance_to(al[a]) + (a % 3) * 3; if (d < bd) { bd = d; bt = a; } } if (b.s == 0) b.tg = bt; }
-			const Vector3 T = b.tg < 0 ? pp + Vector3(0, 1.0f, 0) : al[b.tg] + Vector3(0, 1, 0), tv = b.tg < 0 ? pv : Vector3(); Vector3 to = T - b.p; const float dist = to.length(); const Vector3 flat = Vector3(to.x, 0, to.z); const float fd = std::max(flat.length(), .01f); const Vector3 fn = flat / fd; Vector3 want; float sp = q.spd;
+			const Vector3 T = b.tg < 0 ? pp + Vector3(0, 1.0f, 0) : al[b.tg] + Vector3(0, 1, 0), tv = b.tg < 0 ? pv : Vector3(); Vector3 to = T - b.p; const float dist = to.length(); const Vector3 flat = Vector3(to.x, 0, to.z); const float fd = std::max(flat.length(), .01f); const Vector3 fn = flat / fd; Vector3 want; float sp = q.spd * SLOW * (!fly_ && b.am >= 1 ? .8f : 1.0f);
 			if (b.s == 0) {
 				const float w = std::sin(time * .9f + b.ph * 40) * std::min(1.0f, fd / 14); const Vector3 side(-fn.z, 0, fn.x); const float keep = b.k == 3 ? 11 + 7 * b.ph : b.k == 4 ? 6 : 0, ring = b.tg < 0 && melee >= mm && b.k != 1 ? 7 + 6 * b.ph : keep;
 				if (fd > ring + 2) want = fn + side * w * .8f; else if (fd < ring - 1.5f) want = -fn * .7f + side * (b.ph > .5f ? 1.0f : -1.0f); else want = side * (b.ph > .5f ? .7f : -.7f); if (fd > 40) sp *= 1.7f;
@@ -381,16 +384,16 @@ public:
 					else if (dist < (b.k == 4 ? 15 : b.k == 3 ? 17 : b.k == 2 ? 13 : 7) && (b.tg >= 0 || melee < mm) && rf() < dt * (3 + 3 * aggr)) { b.s = 1; b.t = 0; b.mv = 0; if (b.tg < 0) melee++; E(7, b.k, b.id, b.p, T); }
 				}
 			} else if (b.s == 1) {   // 預備：停住、對準、發光（玩家看得到要躲）
-				b.v *= std::exp(-dt * 6); const float wu = b.k == 4 ? .95f : b.k == 3 ? .75f : b.k == 1 ? .55f : .45f; if (b.t > wu) { b.s = 2; b.t = 0; if (b.mv) { E(4, b.k, 0, b.p + b.d * q.len * .42f + Vector3(0, q.len * .05f, 0), T + tv * std::min(1.0f, dist / 34) * .8f); b.s = 3; b.cd = rr(2.2f, 4.2f) / aggr; } else { const float js = b.k == 1 ? 30 : b.k == 4 ? 21 : b.k == 3 ? 24 : 17; const float ft = dist / js; Vector3 a = T + tv * ft * .45f - b.p; b.v = a.normalized() * js; if (!fly_) b.v.y += 5.5f + ft * 6; } }
+				b.v *= std::exp(-dt * 6); const float wu = b.k == 4 ? .95f : b.k == 3 ? .75f : b.k == 1 ? .55f : .45f; if (b.t > wu) { b.s = 2; b.t = 0; if (b.mv) { E(4, b.k, 0, b.p + b.d * q.len * .42f + Vector3(0, q.len * .05f, 0), T + tv * std::min(1.0f, dist / 34) * .8f); b.s = 3; b.cd = rr(2.2f, 4.2f) / aggr; } else { const float js = b.k == 1 ? 17 : b.k == 4 ? 13 : b.k == 3 ? 14 : 11; const float ft = dist / js; Vector3 a = T + tv * ft * .45f - b.p; b.v = a.normalized() * js; if (!fly_) b.v.y += 5.5f + ft * 6; } }
 			} else if (b.s == 2) {
-				if (!fly_) b.v.y -= 20 * dt; if (b.k == 1) b.v += (to / std::max(dist, .1f) * 34 - b.v) * std::min(1.0f, dt * 2.2f); b.fl = std::max(b.fl, .35f);
+				if (!fly_) b.v.y -= 20 * dt; if (b.k == 1) b.v += (to / std::max(dist, .1f) * 18 - b.v) * std::min(1.0f, dt * 2.2f); b.fl = std::max(b.fl, .35f);
 				if (dist < q.reach + (b.tg < 0 ? .5f : 0)) { if (b.k == 1) { die(b, Vector3(), 3); continue; } if (b.tg < 0) E(3, q.dmg, b.k, b.p, b.v); else E(5, b.tg, q.dmg, b.p, b.v); b.s = 3; b.t = 0; b.cd = rr(1.4f, 3.0f) / aggr; b.v = -fn * 5 + Vector3(0, fly_ ? 5 : 3, 0); }
-				else if (b.t > (b.k == 1 ? 2.2f : 1.0f) || (b.t > .25f && b.p.y < gy + q.rad * .4f)) { if (b.k == 1) { die(b, Vector3(), 3); continue; } b.s = 3; b.t = 0; b.cd = rr(1.0f, 2.4f) / aggr; if (b.k == 4) E(8, b.k, 1, b.p, Vector3()); }
+				else if (b.t > (b.k == 1 ? 3.6f : 1.5f) || (b.t > .25f && b.p.y < gy + q.rad * .4f)) { if (b.k == 1) { die(b, Vector3(), 3); continue; } b.s = 3; b.t = 0; b.cd = rr(1.0f, 2.4f) / aggr; if (b.k == 4) E(8, b.k, 1, b.p, Vector3()); }
 			} else if (b.s == 3) { want = -fn * .4f; sp *= .5f; if (b.t > .6f) b.s = 0; }
 			if (b.s == 0 || b.s == 3) {   // 移動與避讓
 				Vector3 sep; int c = 0; const int cx = ci(b.p.x), cz = ci(b.p.z); for (int x = cx - 1; x <= cx + 1; x++) for (int z = cz - 1; z <= cz + 1; z++) for (int j = head[key(x, z)]; j >= 0 && c < 18; j = nxt[j], c++) { if (j == i) continue; if (B[j].s == 9) { c--; continue; } Vector3 o = b.p - B[j].p; const float m = (q.rad + spec(B[j].k).rad) * 1.15f, d2 = o.length_squared(); if (d2 < m * m && d2 > 1e-5f) sep += o / std::sqrt(d2) * (1 - std::sqrt(d2) / m); }
 				if (!fly_ && b.k != 1 && b.k < 3) { float up = 0; if (!(b.id & 1)) { const int hk = key(cx, cz); for (int j = head[hk], m_ = 0; j >= 0 && m_ < 18; j = nxt[j], m_++) { if (j == i || B[j].s == 9 || !(B[j].id & 1) || B[j].k > 2) continue; const Vector3 o = b.p - B[j].p; const float d_ = std::sqrt(o.x * o.x + o.z * o.z), R2 = q.rad + spec(B[j].k).rad; up = std::max(up, 1 - d_ / R2); } } b.lf += ((up > .05f ? std::min(1.0f, up * 2.2f) * q.rad * 1.25f : 0) - b.lf) * std::min(1.0f, dt * 7); }
-				if (b.cut >= 1 && b.cut <= 3 && b.k < 3) sp *= .62f * (.75f + .25f * std::sin(b.age * 9)); Vector3 vv = want * sp + sep * 9; if (fly_) { const float hv = gy + q.hover * (.7f + .8f * b.ph) + std::sin(time * 1.6f + b.ph * 30) * .6f + (b.k == 3 && fd > 25 ? 4 : 0); vv.y = (hv - b.p.y) * 2.2f; } const float k = std::min(1.0f, dt * q.acc); b.v.x += (vv.x - b.v.x) * k; b.v.z += (vv.z - b.v.z) * k; if (fly_) b.v.y += (vv.y - b.v.y) * k; else b.v.y -= 22 * dt;
+				if (b.cut >= 1 && b.cut <= 3 && b.k < 3) sp *= .62f * (.75f + .25f * std::sin(b.age * 9)); Vector3 vv = want * sp + sep * 9; if (fly_) { const float hv = gy + hov(b, fd) + std::sin(time * 1.6f + b.ph * 30) * (fd < 9 ? .18f : .6f); vv.y = std::max(-9.0f, std::min(7.0f, (hv - b.p.y) * 1.6f)); } const float k = std::min(1.0f, dt * q.acc); b.v.x += (vv.x - b.v.x) * k; b.v.z += (vv.z - b.v.z) * k; if (fly_) b.v.y += (vv.y - b.v.y) * k; else { b.v.y -= 22 * dt; if (b.ld > 0 && !b.gr) b.v.y = std::max(b.v.y, -6.0f); }   // 收翅降落，不是直接摔下來
 			}
 			if (dt > 1e-5f) { b.ac = b.ac.lerp((b.v - b.pv) / dt, std::min(1.0f, dt * 7)); b.pv = b.v; }   // 慣性（R49）：轉彎往內傾、加速抬頭、煞車低頭
 			if (!fly_ || b.p.y < gy + q.rad * 1.3f) { b.gp += dt * Vector2(b.v.x, b.v.z).length() / (q.len * .34f); b.gp -= std::floor(b.gp); }   // 步態相位＝走過的距離，腳才不會打滑
@@ -420,7 +423,7 @@ public:
 		PackedFloat32Array O[7]; float *w[7]; int n[7] = { 0 }; for (int g = 0; g < 7; g++) { O[g].resize(caps[g] * 16); w[g] = O[g].ptrw(); } const int np = pl.size() / 4; static const int MD[5] = { 0, 0, 1, 2, 2 };
 		for (auto &b : B) { if (b.s == 5) continue; const Spec &q = spec(b.k); if (b.p.distance_to(cam) < q.rad + ncut) continue; bool out = false; for (int k = 0; k < np && !out; k++) out = pl[k * 4] * b.p.x + pl[k * 4 + 1] * b.p.y + pl[k * 4 + 2] * b.p.z - pl[k * 4 + 3] > q.len; if (out) continue; if (behind(cam, b.p, q.len)) continue; const float d = b.p.distance_to(cam) * 4.0f / q.len; int g = d < lod.x ? MD[b.k] : d < lod.y ? 3 + MD[b.k] : 6; if (g < 3 && n[g] >= caps[g]) g += 3; if (g < 6 && n[g] >= caps[g]) g = 6; if (n[g] >= caps[g]) continue;
 			Vector3 Z = b.d, U = b.up; if (b.s == 9) U = Vector3(std::sin(b.ph * 40) * .5f, -1, std::cos(b.ph * 30) * .4f).normalized(); else if (b.s == 4) { Z = (Z + Vector3(0, -.45f + .06f * std::sin(b.t * 9), 0)).normalized(); U = (U + Vector3(std::sin(b.t * 5) * .15f, 0, 0)).normalized(); } else if (b.s == 6) U = U.rotated(Vector3(1, 0, 0), b.t * 9); else if (b.s == 1) Z = (Z + Vector3(0, b.mv ? .1f : .32f, 0)).normalized(); else { const float pz = std::max(-.38f, std::min(.30f, b.ac.dot(b.d) * .016f)); Z = (Z + U * pz).normalized(); }
-			Vector3 X = U.cross(Z); if (X.length_squared() < 1e-4f) X = Vector3(1, 0, 0); X.normalize(); const Vector3 Y = Z.cross(X); const float s = q.len * (.94f + .12f * b.ph), bob = (!q.fly || b.gr) && b.s == 0 ? std::abs(std::sin(b.age * 11 + b.ph * 9)) * .10f * q.rad : 0; float *o = w[g] + n[g]++ * 16; const float st = b.s == 9 ? 9.0f : b.s == 1 || b.s == 2 ? 1.0f : b.s == 4 ? 4.0f : 0.0f; const float m[16] = { X.x * s, Y.x * s, Z.x * s, b.p.x, X.y * s, Y.y * s, Z.y * s, b.p.y + bob, X.z * s, Y.z * s, Z.z * s, b.p.z, std::floor(b.ph * 60) + b.gp * .995f, b.k + b.cut * .1f, b.fl * .16f, st }; std::copy(m, m + 16, o); }
+			Vector3 X = U.cross(Z); if (X.length_squared() < 1e-4f) X = Vector3(1, 0, 0); X.normalize(); const Vector3 Y = Z.cross(X); const float s = q.len * (.94f + .12f * b.ph), air_ = !b.gr && b.am >= 1 && b.ld <= 0 && b.s != 9 && b.s != 4 && b.s != 6 ? .25f : 0, bob = air_ == 0 && b.s == 0 ? std::abs(std::sin(b.age * 11 + b.ph * 9)) * .10f * q.rad : 0; float *o = w[g] + n[g]++ * 16; const float st = b.s == 9 ? 9.0f : b.s == 1 || b.s == 2 ? 1.0f : b.s == 4 ? 4.0f : 0.0f; const float m[16] = { X.x * s, Y.x * s, Z.x * s, b.p.x, X.y * s, Y.y * s, Z.y * s, b.p.y + bob, X.z * s, Y.z * s, Z.z * s, b.p.z, std::floor(b.ph * 60) + b.gp * .995f, b.k + b.cut * .1f, b.fl * .16f, st + air_ }; std::copy(m, m + 16, o); }
 		Array r; PackedInt32Array c; for (int g = 0; g < 7; g++) { c.push_back(n[g]); r.push_back(O[g]); } r.push_back(c); return r;
 	}
 };

@@ -2,9 +2,9 @@ class_name RiftField
 extends RiftMission
 ## 平原戰任務（R6～R8）：三個目標任選順序 → 撤離。蟲巢要炸掉、信標要守住、殘骸要輸入序列回收。導演系統控制壓力起伏。
 const DIFF := [   # aggr 蟲的積極度、alive 同時在場、dmg 玩家受傷倍率、army 隊友數、skill 隊友實力、lives 可重新空降次數、hold 守信標秒數
-	{"aggr": .80, "alive": 440, "dmg": .32, "army": 60, "skill": .75, "lives": 8, "hold": 35.0},
-	{"aggr": 1.25, "alive": 660, "dmg": .41, "army": 50, "skill": .58, "lives": 5, "hold": 45.0},
-	{"aggr": 1.9, "alive": 880, "dmg": .53, "army": 40, "skill": .48, "lives": 3, "hold": 55.0},
+	{"aggr": .80, "alive": 147, "dmg": .32, "army": 60, "skill": .75, "lives": 8, "hold": 35.0},
+	{"aggr": 1.25, "alive": 220, "dmg": .41, "army": 50, "skill": .58, "lives": 5, "hold": 45.0},
+	{"aggr": 1.9, "alive": 293, "dmg": .53, "army": 40, "skill": .48, "lives": 3, "hold": 55.0},
 ]
 enum { NEST, BEACON, WRECK, EXIT }
 var lv := 1
@@ -115,7 +115,7 @@ func _surge(dt: float) -> void:   # 每二十幾秒一波：一條三十公尺�
 		wave_t = randf_range(15, 21)
 		var c := _ridge()
 		var s := (g.pl.pos - c).cross(Vector3.UP).normalized()
-		for i in range([14, 18, 22][clampi(int(g.diff), 0, 2)]):
+		for i in range([5, 6, 8][clampi(int(g.diff), 0, 2)]):
 			wave.append([i * .055, c + s * randf_range(-16, 16) + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3)), 0 if randf() < .6 else 2])
 	var i := 0
 	while i < wave.size():
@@ -143,11 +143,11 @@ func _spawn(dt: float) -> void:
 	spawn_t -= dt
 	if spawn_t > 0.0 or g.core.count() >= alive - wave.size():   # 排隊中的蟲線算在總數裡，不另外加量
 		return
-	spawn_t = .11
+	spawn_t = .15
 	var c := _spot(randf() < .55)
 	var r := randf()
 	var big := .05 + g.diff * .07
-	for i in range(randi_range(6, 12)):
+	for i in range(randi_range(3, 6)):
 		var k := 0 if r < .44 else (2 if r < .74 else 1)
 		if r > 1.0 - big:
 			k = 3 if i == 0 else 0
@@ -261,7 +261,7 @@ func _director(dt: float) -> void:
 		prog += .2 * float(o["k"])
 	if exit_t >= 0.0:
 		k = 1.1
-	alive = mini(int(float(C["alive"]) * k * (1.0 + prog * .6)), 1250)
+	alive = mini(int(float(C["alive"]) * k * (1.0 + prog * .6)), 417)
 	g.diff = clampf(.15 + prog + .15 * lv, 0, 1)
 	g.core.set_aggr(float(C["aggr"]) * [.9, 1.2, .6][mood])
 	breach_t -= dt * (1.0 if mood != 2 else .3)
@@ -272,7 +272,7 @@ func _director(dt: float) -> void:
 		q.x = clampf(q.x, -340, 340)
 		q.z = clampf(q.z, g.world.zlo + 10.0, 790)
 		q.y = g.core.ground(q.x, q.z)
-		breach.append([q, 16 + lv * 7, 0.0])
+		breach.append([q, 6 + lv * 3, 0.0])
 		g.core.set_rally(q, 9.0)   # 突擊班去堵缺口
 		g.hud.warn("breach")
 		g.vox.say("breach")

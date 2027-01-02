@@ -21,11 +21,13 @@ varying flat vec4 v_i; varying vec4 v_a; varying vec3 v_o; varying vec3 v_on; va
 void vertex() {
 	vec4 I = INSTANCE_CUSTOM; if (view_kind >= 0.0) I = vec4(0.3, view_kind, 0.0, 0.0);
 	v_i = I; v_a = CUSTOM0; v_t = CUSTOM1.x; v_on = NORMAL; v_o = VERTEX; v_s = length(MODEL_MATRIX[2].xyz); v_m = mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX) / v_s; float part = CUSTOM0.a, w = CUSTOM1.x, sx = sign(VERTEX.x), sd = floor(I.x) * 0.618, dead = step(8.5, I.w), st = dead > 0.5 ? 9.0 : I.w, t = TIME * (1.0 - still) * (1.0 - dead) + sd * 40.0, atk = step(0.5, st) * step(st, 1.5);
-	if (part > 0.5 && part < 1.5) { float f = sin(t * 62.0 * rate + sd * 9.0) * (1.0 - still) * (1.0 - dead); VERTEX.y += f * w * w * 0.30 - dead * w * 0.10; VERTEX.x -= sx * abs(f) * w * w * 0.05; }   // 膜翅
-	else if (part < 2.5 && part > 1.5) { float a = (0.10 * sin(t * 3.1) - 0.22 * atk + dead * 0.16) * w; VERTEX.x += sx * a * 0.35; VERTEX.z += a * 0.25; }   // 甲翅開合
+	float air = view_kind >= 0.0 ? 1.0 : step(0.2, fract(I.w)) * (1.0 - dead);   // 飛著（R96）：翅膀猛拍、甲翅張開、腳收起；停在地上就收翅
+	if (part > 0.5 && part < 1.5) { float f = sin(t * 62.0 * rate + sd * 9.0) * (1.0 - still) * (1.0 - dead) * mix(0.06, 1.0, air); VERTEX.y += f * w * w * 0.30 - dead * w * 0.10; VERTEX.x -= sx * (1.0 - air) * (1.0 - dead) * w * 0.16; VERTEX.z -= (1.0 - air) * (1.0 - dead) * w * 0.14; VERTEX.x -= sx * abs(f) * w * w * 0.05; }   // 膜翅
+	else if (part < 2.5 && part > 1.5) { float a = (0.10 * sin(t * 3.1) - 0.22 * atk + dead * 0.16) * w; VERTEX.x += sx * a * 0.35; VERTEX.z += a * 0.25; if (view_kind < 0.0) { VERTEX.x += sx * air * w * 0.12; VERTEX.y += air * w * (0.13 + 0.03 * sin(t * 62.0 * rate)); } }   // 甲翅開合
 	else if (part < 3.5 && part > 2.5 && view_kind < 0.0) {   // 足：三角步態，踩地段相對地面不動；死亡時往內蜷曲
 		float leg = step(-0.05, VERTEX.z), ph = fract(I.x + 0.5 * step(0.0, sx) + 0.5 * leg), sw = smoothstep(0.58, 1.0, ph), u = ph < 0.58 ? mix(0.5, -0.5, ph / 0.58) : mix(-0.5, 0.5, sw * sw * (3.0 - 2.0 * sw)), k = w * w;
-		VERTEX.z += u * 0.20 * k * (1.0 - dead); VERTEX.y += sin(3.14159 * clamp((ph - 0.58) / 0.42, 0.0, 1.0)) * 0.13 * k * (1.0 - dead); VERTEX.x -= sx * dead * k * 0.16; VERTEX.y += dead * k * 0.10;
+		u *= 1.0 - air; VERTEX.z -= air * k * (0.10 + 0.02 * sin(t * 4.0 + leg * 2.0)); VERTEX.y += air * k * 0.07;
+		VERTEX.z += u * 0.20 * k * (1.0 - dead); VERTEX.y += (1.0 - air) * sin(3.14159 * clamp((ph - 0.58) / 0.42, 0.0, 1.0)) * 0.13 * k * (1.0 - dead); VERTEX.x -= sx * dead * k * 0.16; VERTEX.y += dead * k * 0.10;
 	} else if (part < 4.5 && part > 3.5) { VERTEX.x += sx * sin(t * (atk > 0.5 ? 13.0 : 3.6)) * w * (0.02 + 0.05 * atk); VERTEX.y -= atk * w * 0.05; }   // 顎：攻擊時張合
 	if (dent.w > 0.0 && part < 4.5) { float dr = distance(v_o, dent.xyz) * v_s, dk = exp(-dr * dr / 0.16); VERTEX += dent_d * dent.w * dk; VERTEX += normalize(v_o - dent.xyz + 1e-4) * dent.w * 0.35 * exp(-pow((dr - 0.62) / 0.20, 2.0)); NORMAL = normalize(NORMAL + normalize(v_o - dent.xyz + 1e-4) * dk * dent.w * 4.0); }   // 打到的地方凹進去、旁邊一圈鼓起來
 	if (view_kind < 0.0 && part < 0.5 && st < 3.5) VERTEX.y += sin(t * 2.3 + VERTEX.z * 5.0) * 0.006;   // 呼吸
