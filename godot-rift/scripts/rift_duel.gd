@@ -184,6 +184,8 @@ func start(bug_id: int) -> void:
 	dutch = 0.0
 	push_in = 0.0
 	in_t = 0.0
+	slk = 1.0
+	slow_min = 0.0
 	ka = Vector2.ZERO
 	cu = ""
 	cu_t = 0.0
@@ -241,7 +243,7 @@ func _engage(bug_id: int, from: Vector3, first := false) -> void:   # 鎖定一�
 	dash_a = from
 	dash_p = from
 	mow = 0
-	dash_d = clampf(from.distance_to(P + Vector3(0, alt, 0)) / 105.0, .07, .30)
+	dash_d = clampf(from.distance_to(P + Vector3(0, alt, 0)) / 63.0, .10, .50)
 	if small:
 		beats = [str(nx["k"]) if not nx.is_empty() else _quick(from.distance_to(P))]
 	else:
@@ -279,7 +281,7 @@ func _engage(bug_id: int, from: Vector3, first := false) -> void:   # 鎖定一�
 		dash_d = 0.0
 	elif small:
 		dash_b = (P + Vector3(0, alt, 0)).lerp(from, clampf(3.2 / maxf(far, .1), 0.0, .6))
-		dash_d = clampf(from.distance_to(dash_b) / 62.0, .07, .32)
+		dash_d = clampf(from.distance_to(dash_b) / 37.0, .10, .55)
 		sam.pose("rush", .09)
 		_face(0.0)
 	else:
@@ -317,7 +319,7 @@ func _find() -> int:   # 下一隻：近的、正前方的優先；每三隻小�
 			continue
 		var to := Vector3(i[0], i[1], i[2]) - e
 		var l := to.length()
-		var s := l + (1.0 - (to / maxf(l, .01)).dot(F)) * 6.0
+		var s := l + (1.0 - (to / maxf(l, .01)).dot(F)) * 10.0
 		if i[3] >= 3:
 			s += 30.0 if since_big < 3 and i[4] != 4 else -5.0
 		if s < bs and g.core.march(e, to / maxf(l, .01), l) > l - 2.5:
@@ -372,7 +374,7 @@ func _begin() -> void:   # 起手：姿勢、朝向、位置三樣都從「現�
 	app_a = sam.global_position
 	app_t = 0.0
 	var th := _t_hit()
-	app_d = clampf(app_a.distance_to(P) / 15.0, .09, maxf(.10, th - .045))
+	app_d = clampf(app_a.distance_to(P) / 11.0, .10, maxf(.10, th - .045))
 	yo_d = clampf(absf(yo0) / 720.0, .07, maxf(.08, th - .04))
 	sam.glide()
 	app_hop = clampf((app_a.distance_to(P) - 1.5) * .10, 0.0, .34)   # 遠的：雙腳離地噴射進場，不拖腳
@@ -447,9 +449,17 @@ func _kill_small() -> void:
 	id = -1
 	bug.visible = false
 
+var slk := 1.0                  # 主角的慢動作倍率（R96）：接招、等按鍵時慢，按下去瞬間恢復
+var slow_min := 0.0             # 命中之後至少慢這麼久，手快的人也看得到
+func waiting() -> bool:
+	return on and ph in [0, 1, 2, 5] and (slow_min > 0.0 or g.qte.on and g.qte.state == 1)
 func step(dt: float) -> void:   # dt＝真實時間
 	if not on:
 		return
+	if hs <= 0.0:
+		slow_min = maxf(0.0, slow_min - dt)
+	var sw := (.20 if g.qte.kind != "hold" else .45) if waiting() else 1.0
+	slk = lerpf(slk, sw, 1.0 - exp(-dt * (40.0 if sw > slk else 16.0)))
 	white = maxf(0.0, white - dt * 14.0)
 	if ph == 7:
 		_outro_step(dt)
@@ -486,6 +496,7 @@ func step(dt: float) -> void:   # dt＝真實時間
 	if sm_t > 0.0:
 		sm_t -= dt
 		dt *= sm_k
+	dt *= slk
 	t += dt
 	st += dt
 	flash = maxf(0.0, flash - dt * 5.0)
@@ -637,7 +648,7 @@ func _ask(b: int, extra: float) -> void:   # 出按鍵；extra＝提前出的話
 	else:
 		q.start("tap", lerpf(1.1, .72, hard) + extra, 1, "parry" if beats[b] == "parry_cross" else "")
 func _ask_small(extra: float) -> void:
-	g.qte.start("tap", extra + lerpf(.95, .52, clampf(chain / 24.0 + g.diff * .25, 0, 1)), 1)
+	g.qte.start("tap", extra + .55 + lerpf(.95, .60, clampf(chain / 24.0 + g.diff * .25, 0, 1)), 1)
 	g.qte.at = Vector2(.5 + randf_range(-.04, .04), .62)
 
 var now := ""                   # 正在播的招式名稱
@@ -919,6 +930,8 @@ func _impact(h: Array, end_hit: bool, last: bool) -> void:
 		hs += .033
 	hs = maxf(hs, .05)   # 再快也不低於三幀
 	hs0 = hs
+	if end_hit and not last:
+		slow_min = .17 if small else .10
 	g.stop_t = hs
 	sm_t = float(q["slow"][0])
 	sm_k = float(q["slow"][1])

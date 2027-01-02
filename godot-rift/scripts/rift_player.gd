@@ -181,8 +181,8 @@ func press(a: String) -> void:   # 單次動作
 					w = fwd()
 				lunge = -1
 				dash_n -= 1.0
-				dash_v = w.normalized() * (60.0 if over > 0 else 42.0)
-				dash_t = .15
+				dash_v = w.normalized() * (36.0 if over > 0 else 26.0)
+				dash_t = .18
 				g.eye.rush(.10)
 				dash_cd = .16
 				g.sfx("rift_dash")
@@ -242,14 +242,14 @@ func _swing() -> void:
 func _lunge_step(dt: float) -> void:
 	lunge_t += dt
 	var i: PackedFloat32Array = g.core.info(lunge)
-	if i.is_empty() or i[4] == 9 or lunge_t > .75:
+	if i.is_empty() or i[4] == 9 or lunge_t > 1.15:
 		lunge = -1
 		vel *= .35
 		return
 	var to := Vector3(i[0], i[1], i[2]) - eye()
 	var d := to.length()
 	var near := i[6] + 1.5
-	var sp := 150.0 if over > 0 else 125.0
+	var sp := 90.0 if over > 0 else 75.0
 	vel = to / maxf(d, .01) * minf(sp, maxf(0.0, d - near) / maxf(dt, .001) + 6.0)
 	if d < near + 1.4:
 		var id := lunge
@@ -319,9 +319,9 @@ func step(dt: float) -> void:
 	# 移動
 	var w := _wish()
 	var run := key("run") and w.dot(fwd()) > .3
-	var sp := 6.0   # 奧運選手水準（使用者 2027-01-02 指定）：小跑 6、全力衝刺 11 公尺／秒；高機動力留給閃避和連段
+	var sp := 3.8   # 一般人的速度（使用者 R95 試玩後指定：原本太快）：小跑 3.8、全力跑 6.6 公尺／秒；推進器也等比例放慢
 	if run:
-		sp = 11.0
+		sp = 6.6
 	if over > 0.0:
 		sp *= 1.35
 	if charge > .2:
@@ -509,19 +509,19 @@ func fire(lv: int) -> void:
 	if g.mission is RiftField:
 		(g.mission as RiftField).boss.shot(o, aim(), lv)
 	var sp: float = [190.0, 170.0, 150.0][lv]
-	if lv == 0 and mode == 1:   # 霰射：近距離七發，打幼蟲群與飛行的
-		for i in range(8):
-			shots.append([o, (d + FxCore.rdir() * .055).normalized() * sp, 0, 222.0, {}])
+	if lv == 0 and mode == 1:   # 霰射（R96）：一槍一發重砲，扇面內的小蟲一槍斃命、大隻貼臉直接破防
+		for i in range(14):
+			shots.append([o, (d + FxCore.rdir() * .075).normalized() * sp, 0, 222.0, {}])
 	elif lv == 0 and mode == 2:   # 貫穿：慢、穿透，打甲殼與大隻
-		shots.append([o, d * 260.0, 1, 0.0, {}, .62])
+		shots.append([o, d * 260.0, 1, 0.0, {}, 2.0])   # R96：威力三倍，一槍貫穿整排
 	else:
 		shots.append([o, d * sp, lv, 0.0, {}])
 	rec = [.45, .9, 1.3][lv] if mode == 0 or lv > 0 else 1.0
 	# 後座（R95）：速射約半度、霰射三度半、貫穿四度半、集氣四到六度；彈簧自己回正，不影響落點
 	var m_ := lv + 2 if lv > 0 else mode
-	kick_v += Vector2([1.3, 9.0, 11.5, 10.0, 15.0][m_] * randf_range(.88, 1.12), [3.0, 9.0, 10.0, 8.0, 13.0][m_])
+	kick_v += Vector2([1.3, 13.0, 13.0, 10.0, 15.0][m_] * randf_range(.88, 1.12), [3.0, 9.0, 10.0, 8.0, 13.0][m_])
 	roll_v += [.35, 1.3, .9, 1.2, 2.2][m_] * (1.0 if randf() < .5 else -1.0)
-	fire_cd = [.125, .52, .58][mode]
+	fire_cd = [.125, .88, .80][mode]
 	if mode > 0 and lv == 0:
 		shake = maxf(shake, .22)
 		g.sfx("sub_hit", -11.0, 1.25 if mode == 1 else .9)
@@ -590,7 +590,7 @@ func _shots(dt: float) -> void:
 		var dead := wall < len_ - .01
 		var left := wall
 		var q := p
-		for k in range(1 if lv == 0 else 6):   # 集氣砲貫穿
+		for k in range(1 if lv == 0 else 14):   # 集氣砲貫穿
 			var r: PackedFloat32Array = g.core.ray(q, d, left, [.42, .8, 1.7][lv])
 			if r[0] < 0:
 				break
@@ -598,7 +598,7 @@ func _shots(dt: float) -> void:
 			var hpnt := q + d * r[1]
 			if not (s[4] as Dictionary).has(id):
 				s[4][id] = 1
-				g.shot_hit(id, hpnt, d, lv, float(s[5]) if s.size() > 5 else 1.0, 3 + lv if s.size() <= 5 and lv > 0 else (2 if s.size() > 5 else (1 if s[3] >= 222.0 else 0)))
+				g.shot_hit(id, hpnt, d, lv, float(s[5]) if s.size() > 5 else (4.0 if s[3] >= 222.0 else 1.0), 3 + lv if s.size() <= 5 and lv > 0 else (2 if s.size() > 5 else (1 if s[3] >= 222.0 else 0)))
 			if lv == 0:
 				dead = true
 				wall = 0.0

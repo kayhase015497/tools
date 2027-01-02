@@ -397,9 +397,8 @@ func _keys(c: Vector2, s: String, sz: float, a: float, col: Color) -> void:   # 
 func _qte(W: float, H: float, u: float, _t: float) -> void:
 	var q: RiftQte = qte
 	var c := Vector2(W * q.at.x, H * q.at.y)
-	if g.duel.on:   # 肉搏中：跟著鏡頭裡的接觸點走，放在旁邊；不蓋住拳腳，也不碰下方台詞
-		c = g.duel.key_at(Vector2(W, H))
-		u *= .68
+	c = Vector2(W * (.15 + .035 * (q.keys.size() - 1)), H * .50)   # 所有按鍵提示固定在畫面左手邊（R96，使用者指定）
+	u *= .80
 	var st := q.state
 	var col := Color(1, .62, .22) if g.pl.over <= 0 else Color(.45, 1.0, .72)
 	if st == 1:

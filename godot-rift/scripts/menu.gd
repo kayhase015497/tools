@@ -8,6 +8,7 @@ const T := {
 	"gallery": ["Motion gallery (200 clips)", "動作展示（200 段）", "モーション一覧（200）", "모션 갤러리(200)"],
 	"settings": ["Settings", "設定", "設定", "설정"], "back": ["Back", "返回", "戻る", "뒤로"], "keybind": ["Controls", "操作與按鍵", "操作・キー", "조작·키"], "reset": ["Reset keys", "恢復預設按鍵", "初期設定に戻す", "키 초기화"],
 	"auto_res": ["Auto resolution (60 FPS)", "自動解析度（守 60 FPS）", "自動解像度（60 FPS）", "자동 해상도(60 FPS)"], "res": ["Resolution scale", "解析度比例", "解像度スケール", "해상도 배율"],
+	"qmode": ["Melee keys", "肉搏按鍵", "格闘キー", "격투 키"], "q0": ["Standard", "標準", "標準", "표준"], "q1": ["Simple (F only)", "簡易（只按 F）", "簡単（Fのみ）", "간단(F만)"],
 	"lens": ["Impact lens", "衝擊鏡頭效果", "衝撃レンズ効果", "충격 렌즈 효과"],
 	"inv": ["Invert Y", "上下反轉", "上下反転", "상하 반전"], "shake": ["Camera shake", "畫面晃動", "画面の揺れ", "화면 흔들림"], "voice": ["Voices", "語音", "ボイス", "음성"],
 	"k_run": ["Boost", "推進", "ブースト", "추진"], "k_jump": ["Jump / jet", "跳／噴射", "跳躍／噴射", "점프/분사"], "k_dash": ["Dodge", "閃避", "回避", "회피"], "k_melee": ["Chain combo", "連段格鬥", "連撃", "연격"], "k_slam": ["Meteor slam", "天火墜擊", "メテオ", "메테오"], "k_code": ["Support (hold)", "支援（按住）", "支援（長押し）", "지원(길게)"],
@@ -25,7 +26,7 @@ const T := {
 	"legal": ["Unofficial fan work, non-commercial. Human motion: Ajian Motion (MIT), CMU mocap (mocap.cs.cmu.edu).", "非官方同人作品，非營利。人體動作：Ajian Motion（MIT）、CMU 動作捕捉（mocap.cs.cmu.edu）。", "非公式ファン作品・非営利。モーション：Ajian Motion（MIT）、CMU モーションキャプチャ（mocap.cs.cmu.edu）。", "비공식 팬 작품, 비영리. 모션: Ajian Motion(MIT), CMU 모션 캡처(mocap.cs.cmu.edu)."],
 }
 const LANGS := ["en", "zh", "ja", "ko"]
-const BUILD := 95
+const BUILD := 96
 var cf := ConfigFile.new()
 var lang := "zh"
 var fn: SystemFont
@@ -120,6 +121,7 @@ func _main() -> void:
 			_label(S("best") % [r[0], int(r[1] / 60.0), int(r[1]) % 60, r[2]], 16, Color(1, .82, .4))
 	_label(S("field_d"), 17, Color(1, 1, 1, .6))
 	_pick("diff", ["d0", "d1", "d2"], "rift_diff", 1, true)
+	_pick("qmode", ["q0", "q1"], "qte_easy", 0)
 	_pick("skin", ["sk0", "sk1", "sk2", "sk3"], "skin", 0)
 	_button(S("story"), func() -> void: go("story"), 18)
 	_button(S("gallery"), func() -> void: get_tree().change_scene_to_file.call_deferred("res://gallery.tscn"), 18)
@@ -206,7 +208,7 @@ func _label(s: String, sz: int, c: Color) -> void:
 func _button(s: String, f: Callable, sz: int) -> Button:
 	var b := Button.new()
 	b.text = s
-	b.custom_minimum_size = Vector2(420, 52)
+	b.custom_minimum_size = Vector2(420, 42)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	b.add_theme_font_size_override("font_size", sz)
 	b.pressed.connect(f)

@@ -18,6 +18,7 @@ var label := ""
 var at := Vector2(.5, .62)
 var last := ""
 var sum := 0            # 連鍵中完美的次數
+var easy := false        # 簡易模式（R96，使用者指定）：只要按 F 或長按 F，其他鍵一律不算錯
 var auto := -1.0        # 測試：剩餘比例低於此值就自動按對
 var human := -1.0       # 測試：平均反應秒數（隨機加減），並有 4% 按錯
 var h_rt := .4
@@ -46,7 +47,12 @@ func start(k: String, d: float, n := 1, lab := "", fixed := "") -> void:
 			c = POOL[randi() % POOL.size()]
 		last = c
 		keys.append(c)
-	if fixed != "":
+	if easy:
+		keys = ["F"]
+		if k == "chain":   # 多鍵改成長按一次
+			kind = "hold"
+			dur = .45
+	if fixed != "" and not easy:
 		keys = [fixed]
 		at = Vector2(.5, .62)
 	if sfx.is_valid():
@@ -86,6 +92,8 @@ func press(k: String) -> bool:   # 回傳是否由 QTE 吃掉這個鍵
 		return on
 	if not k in POOL:
 		return false
+	if easy and k != "F":
+		return kind != "hold" or k in ["Q", "E", "R"]
 	match kind:
 		"hold":
 			if k == keys[0]:
