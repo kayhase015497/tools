@@ -4,7 +4,7 @@ extends Node3D
 ## 順序：plan()（在高度圖定案之前：選位置、把腳下壓平）→ blocks()（碰撞）→ setup()（畫面）
 const SINK := {"titanlow": 11.5, "ribs": 1.6, "hulk": 3.2}   # 半埋：往下沉幾公尺
 const MODEL := {"titanlow": "titan"}
-const FOOT := {   # 名稱: [[x, z, 半徑]…]（縮放 1）：碰撞圓柱
+const FOOT := {"stones0": [], "stones1": [],    # 名稱: [[x, z, 半徑]…]（縮放 1）：碰撞圓柱
 	"hive": [[0, 0, 5.0]], "tower0": [[4.4, 3.2, 5.0], [-4.4, 3.2, 5.0], [4.4, -3.2, 5.0], [-4.4, -3.2, 5.0]], "tower1": [[0, 0, 8.0]],
 	"viaduct": [[4.6, -15, 1.8], [-4.6, -15, 1.8], [4.6, 9, 1.8], [-4.6, 9, 1.8], [2.6, 29, 3.4], [-2.6, 29, 3.4], [2.6, 34, 3.4], [-2.6, 34, 3.4]],
 	"ring": [[27.5, 0, 4.4], [-27.5, 0, 4.4]], "arch": [[-18.5, 1, 6.2], [-19.0, 5.5, 4.8], [18.7, -1, 6.0], [19.5, -5.5, 4.8]], "karst": [[0, 0, 7.0], [-7.5, 4, 4.8], [6.5, 5.5, 4.4], [3.5, -7.5, 4.6], [-5.5, -6.5, 4.0]],
@@ -87,6 +87,21 @@ static func plan(w: RiftWorld) -> void:
 			var q := Vector2(r.randf_range(-280, 280), r.randf_range(265, 760))
 			for k in range(1 + i % 2):
 				tryput.call("ruin%d" % ((i + k) % 2), q + Vector2(k * 24.0, k * 9.0), 10.0, r.randf_range(.85, 1.1), 2.5, 8)
+		var stone: Array = []   # 貼地石堆（T20）：一百公尺內總有幾處，河床與主路淨空；不擋路所以不放碰撞
+		for i in range(150):
+			var q := Vector2(r.randf_range(-310, 310), r.randf_range(250, 790))
+			if absf(q.x - river(q.y)) > 14.0 and _free(w, q, 3.0):
+				stone.append(["stones%d" % (i % 2), Vector3(q.x, 0, q.y), r.randf() * TAU, r.randf_range(.11, .19)])
+		for e in w.lands:   # 崖腳落石：一到四公尺的大塊
+			if e[0] in ["butte", "mesa"]:
+				for f in FOOT[e[0]]:
+					for k in range(3):
+						var a := r.randf() * TAU
+						var d := float(f[2]) * float(e[3]) + r.randf_range(4.0, 11.0)
+						var c := _at(e, f[0], f[1]) + Vector2(cos(a), sin(a)) * d
+						if _free(w, c, 1.0) and not FOOT[e[0]].any(func(z: Array) -> bool: return _at(e, z[0], z[1]).distance_to(c) < float(z[2]) * float(e[3]) + 3.0):
+							stone.append(["stones1", Vector3(c.x, 0, c.y), r.randf() * TAU, r.randf_range(.26, .55)])
+		w.stones = stone
 		# 遠景：一層一層的桌山與方山，越遠越大越淡；正前方留給裂谷與一艘更大的殘骸
 		w.fars.append(["hulk", Vector3(-95, 0, 175), .8, 3.0])
 		for l in [[560.0, 9, 2.6, 3.6], [900.0, 11, 4.0, 5.6], [1450.0, 13, 6.5, 9.0]]:
@@ -133,6 +148,9 @@ static func plan(w: RiftWorld) -> void:
 			_skirt(w, e)
 		elif e[0] == "hulk":
 			_plough(w, e)
+	for e in w.stones:
+		e[1].y = w.height(e[1].x, e[1].z) - .5 * float(e[3])
+		w.lands.append(e)
 	for e in w.fars:
 		e[1].y = -34.0 - 7.0 * float(e[3]) if e[1].y < -900.0 else w.height(e[1].x, e[1].z) - 4.0 * float(e[3])
 const SKIRT := {"butte": 7.0, "mesa": 8.0, "spire": 3.0}   # 崖腳的碎石坡有多高（做在高度圖裡，走得上去、滑得下來）
@@ -225,6 +243,8 @@ static func _flatten(w: RiftWorld, e: Array) -> void:   # 腳下壓平：整件�
 
 static func blocks(w: RiftWorld) -> void:
 	for e in w.lands:
+		if e[0] == "stones1" and float(e[3]) > .24:   # 落石大到不能踩過去
+			w.block.append([e[1].x, e[1].z, 3.4 * float(e[3])])
 		for f in (ribs_feet() if e[0] == "ribs" else FOOT[e[0]]):
 			var q := _at(e, f[0], f[1])
 			w.block.append([q.x, q.y, float(f[2]) * float(e[3])])

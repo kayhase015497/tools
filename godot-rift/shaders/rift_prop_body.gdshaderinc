@@ -1,6 +1,7 @@
 #include "res://shaders/pbr.gdshaderinc"
 // 物件、機甲（R11、R14）：色票 7＝岩石，其餘是裝甲／工事。INSTANCE_CUSTOM＝(損毀 0～1, 亂數, 發光倍率−1, 溶解)
 // 裝甲：底漆＋邊角掉漆露出金屬＋刮痕＋凹處積塵；磨損位置由幾何曲率決定，不是亂撒
+uniform float sil = 0.0;
 uniform vec3 pal[16];
 uniform float use_custom = 1.0;
 uniform vec4 fixed_i = vec4(0.0);
@@ -49,11 +50,13 @@ void fragment() {
 		if (dmg > 0.3) { c = mix(c, ru.c * 0.8, smoothstep(0.3, 0.9, dmg) * smoothstep(0.3, 0.6, ru.h) * 0.7); }
 		if (arm) { float soot = smoothstep(0.56, 0.80, rfbm(v_o.xy * 3.1 + v_o.z * 1.7 + v_i.y * 31.0)) * 0.55 * wear_k; c *= 1.0 - soot; rough = mix(rough, 0.85, soot); }   // 焦黑
 		if (gore > 0.01) { float gn = rfbm(v_o.xy * 7.0 + v_o.z * 3.0) * 0.6 + rfbm(v_o.zy * 17.0 + 4.0) * 0.4, gk = smoothstep(0.80 - gore * 0.42, 0.84 - gore * 0.42, gn); c = mix(c, vec3(0.085, 0.004, 0.007) * (0.6 + 0.8 * gn), gk * 0.92); rough = mix(rough, 0.16, gk); met *= 1.0 - gk; }
+		if (arm) c = min(c, vec3(0.70));   // 白漆反照率上限：受光不過曝（第 4 次審查）
 		ALBEDO = c; METALLIC = met; ROUGHNESS = clamp(rough, 0.12, 1.0); SPECULAR = 0.5; if (arm && use_custom < 0.5) { CLEARCOAT = 0.35 * (1.0 - chip) * (1.0 - grime); CLEARCOAT_ROUGHNESS = 0.22; }
 		vec3 dn = v_m * (s.dn * 0.16 + ru.dn * grime * 0.25); NORMAL = normalize((VIEW_MATRIX * vec4(normalize(n + dn * smoothstep(40.0, 4.0, d)), 0.0)).xyz);
 		vec3 e = id == 4 ? mix(pal[4], vec3(1.0, 0.30, 0.05), overdrive) : pal[id]; if (id == 4 || id == 6) EMISSION = e * gl * glow_k * (1.0 - dmg) * (1.0 + v_i.z) * (1.0 + overdrive * 1.2);
 		if (heat > 0.01) { float rg = pow(1.0 - abs(rfbm(v_o.xy * 9.0 + v_o.z * 6.0) * 2.0 - 1.0), 9.0), hk = heat * clamp((metal ? rg * 1.1 : 0.0) + chip * 0.55, 0.0, 1.0); EMISSION += vec3(1.9, 0.36, 0.05) * hk * hk * (0.85 + 0.15 * sin(TIME * 23.0 + v_o.y * 30.0)); }
 		if (dmg > 0.5) EMISSION += vec3(1.0, 0.12, 0.02) * smoothstep(0.80, 0.9, ru.h) * 0.5 * (0.6 + 0.4 * sin(TIME * 1.3 + v_i.y * 20.0));
 	}
+	if (sil > 0.001) { float fr = 1.0 - clamp(dot(n, normalize(CAMERA_POSITION_WORLD - v_w)), 0.0, 1.0); ALBEDO *= 1.0 - 0.9 * sil; SPECULAR *= 1.0 - sil; METALLIC *= 1.0 - sil; EMISSION = EMISSION * (1.0 - 0.75 * sil) + vec3(1.0, 0.55, 0.20) * pow(fr, 5.0) * 1.5 * sil; AO = mix(AO, 0.25, sil); AO_LIGHT_AFFECT = sil * 0.8; }
 	if (v_i.w > 0.001) { float t = rn(v_o.xy * 23.0) * 0.6 + rn(v_o.yz * 41.0) * 0.4; if (t < v_i.w) discard; EMISSION += vec3(1.0, 0.25, 0.04) * smoothstep(0.12, 0.0, t - v_i.w) * 5.0; }
 }

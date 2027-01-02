@@ -65,5 +65,5 @@ void fragment() {
 		if (lv > 1.5) { ALBEDO = mix(ALBEDO, mix(vec3(0.085, 0.008, 0.008), vec3(0.30, 0.055, 0.040), nz), in_); ROUGHNESS = mix(ROUGHNESS, 0.34, in_); EMISSION = mix(EMISSION, vec3(0.05, 0.004, 0.003), in_); }
 		EMISSION += vec3(1.0, 0.24, 0.05) * heat * (crk * char_ * 0.9 + smoothstep(0.05, 0.0, abs(q - R)) * 1.3 + (lv < 1.5 ? in_ * nz * 0.7 : 0.0));
 	}
-	EMISSION = EMISSION * (1.0 - dead * 0.985) + vec3(1.0, 0.075, 0.035) * stag * (0.03 + 0.75 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 1.6)) * (0.6 + 0.9 * (0.5 + 0.5 * sin(TIME * 7.5))) * (id == 4 ? 2.0 : 1.0);   // 可處決：全身泛紅、輪廓最亮，遠遠就認得出來（T14）   // 屍體熄滅、破防時脈動
+	EMISSION = EMISSION * (1.0 - dead * 0.985) + vec3(0.85, 0.035, 0.018) * stag * (0.012 + 1.0 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.8)) * (0.6 + 0.9 * (0.5 + 0.5 * sin(TIME * 7.5))) * (id == 4 ? 2.0 : 1.0);   // 可處決：全身泛紅、輪廓最亮，遠遠就認得出來（T14）   // 屍體熄滅、破防時脈動
 }

@@ -130,8 +130,8 @@ func setup(game) -> void:
 		_fleet()
 func _fleet() -> void:   # 天邊的軌道艦隊：只看得到剪影與引擎光，隔幾秒往戰線另一頭開火
 	var hull := StandardMaterial3D.new()
-	hull.albedo_color = Color(.16, .075, .070)
-	hull.roughness = .7
+	hull.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED   # 平塗剪影：帶一點天色，邊緣乾淨
+	hull.albedo_color = Color(.25, .13, .14)
 	hull.disable_fog = true
 	var eng := StandardMaterial3D.new()
 	eng.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -144,7 +144,7 @@ func _fleet() -> void:   # 天邊的軌道艦隊：只看得到剪影與引擎�
 		n.rotation = Vector3(0, q[3] + PI * .5, 0)
 		n.scale = Vector3.ONE * float(q[4])
 		var mi := MeshInstance3D.new()
-		mi.mesh = _mesh("far%d" % (fleet.size() % 2))
+		mi.mesh = RiftScape.fleet_mesh(fleet.size() % 2)
 		mi.material_override = hull
 		mi.scale = Vector3.ONE * 30.0
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -159,7 +159,26 @@ func _fleet() -> void:   # 天邊的軌道艦隊：只看得到剪影與引擎�
 			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			n.add_child(e)
 		fleet.append(n)
+static func fleet_mesh(i: int) -> Mesh:   # 乾淨輪廓的艦影（tools-src/rift/sculpt/land.py 的 fleet）
+	var n := (load("res://assets/models/fleet%d.glb" % i) as PackedScene).instantiate()
+	var m: Mesh = (n.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
+	n.free()
+	return m
+var dust_t := 0.0
 func step(dt: float) -> void:
+	dust_t -= dt
+	if dust_t <= 0.0 and not g.world.forest:   # 貼地飄沙與遠處的塵捲：空曠處也有動靜
+		dust_t = .16
+		var a := randf() * TAU
+		var q: Vector3 = g.pl.pos + Vector3(cos(a), 0, sin(a)) * randf_range(8, 46)
+		q.y = g.core.ground(q.x, q.z) + .7
+		g.fx.puff(q, Vector3(randf_range(5, 9), .15, randf_range(1.5, 3.5)), Color(.20, .125, .080), randf_range(1.2, 2.4), randf_range(1.2, 2.2), .1, 1.6, 3)
+		for k in range(3):
+			var c := Vector3(cos(g.rt * .05 + k * 2.1) * 130.0 + k * 40.0 - 40.0, 0, 430.0 + sin(g.rt * .04 + k * 2.6) * 150.0)
+			var h := randf_range(0, 22)
+			c.y = g.core.ground(c.x, c.z) + h
+			var b := g.rt * 3.0 + h * .5
+			g.fx.puff(c + Vector3(cos(b), 0, sin(b)) * (1.0 + h * .14), Vector3(-sin(b), .5, cos(b)) * 5.0, Color(.17, .105, .068), 2.0 + h * .12, 1.6, .4, 1.4, 0)
 	for n in fleet:
 		(n as Node3D).position += (n as Node3D).basis.z.normalized() * dt * 1.6
 	smoke_t -= dt

@@ -446,6 +446,7 @@ func tick(rdt: float) -> void:
 	if not mission.cine:   # 電影黑邊只給大隻的格鬥
 		hud.bars = move_toward(hud.bars, .55 if duel.on and not duel.small and duel.ph != 5 else 0.0, rdt * 5.0)
 	core.set_near(2.7 if duel.on else .25)
+	pl.lamp.visible = not duel.on   # 第三人稱時槍口的綠光會把主角和蟲染成青綠
 	fx.update(rdt if duel.on or mission.cine else dt)
 	var fpv: bool = get_viewport().get_camera_3d() == pl.cam and not duel.on   # 第三人稱演出時，第一人稱的手臂要收起來，不然會浮在半空
 	pl.arm_r.visible = fpv
@@ -676,6 +677,17 @@ func _gore_fx(p: Vector3, v: Vector3, k: int, how: int) -> void:
 		deb.mark(p, .9 * s + randf() * .5, true)
 	sfx3("swarm_die", p, -4.0 if k < 3 else 2.0, .07)
 
+func burst(p: Vector3, d: Vector3, s: float, delay := 0.0) -> void:   # 命中的火與煙（T19）：沿打擊方向噴的火舌＋拉長的碎煙，不是一顆圓球
+	d = d.normalized()
+	for i in range(int(7 + s * 5)):
+		var v := FxCore.cone(d, 32.0) * randf_range(5, 15) * (.6 + s * .5)
+		fx.emit(p + v * .02, v, C_FLAME * randf_range(1.6, 2.8), randf_range(.16, .40) * s, randf_range(.14, .30), 3.2, 4, 0.0, delay)
+	for i in range(int(6 + s * 3)):
+		var v := FxCore.cone(d, 26.0) * randf_range(3, 9) * (.6 + s * .4) + Vector3(0, .8, 0)
+		fx.puff(p + d * .5 * s + v * .03, v, Color(.085, .070, .064) * randf_range(.7, 1.4), randf_range(.28, .5) * s, randf_range(.26, .42), 2.6, 1.3, 3, delay + randf_range(.02, .07))
+	for i in range(int(5 + s * 5)):
+		fx.emit(p, FxCore.cone(d, 40.0) * randf_range(8, 22), C_FLAME * 2.4, randf_range(.02, .05), randf_range(.3, .7), 1.6, 3, 0.0, delay)
+	flash(p, 1.7 + s)
 func fb(p: Vector3, v: Vector3, r: float, life: float, style := 0, delay := 0.0, amp := 1.0) -> void:   # 火球：離鏡頭太近就縮小變短，免得糊滿畫面
 	var c := get_viewport().get_camera_3d()
 	if c != null and not mission.cine:
@@ -685,6 +697,10 @@ func fb(p: Vector3, v: Vector3, r: float, life: float, style := 0, delay := 0.0,
 			life *= .42
 			amp *= .8
 			r = m
+	if r < 2.6 and style == 0 and c != null and c.global_position.distance_to(p) < 40.0:   # 小火團拆成三片錯開，輪廓才不會是一個圓
+		for i in range(3):
+			fx.boom(p + FxCore.rdir() * r * .5 + v.limit_length(1.0) * r * .3 * i, v * randf_range(.7, 1.3), r * randf_range(.45, .75), life * randf_range(.75, 1.1), style, delay + i * .025, amp)
+		return
 	fx.boom(p, v, r, life, style, delay, amp)
 
 # 爆炸的光（R52）：六盞燈輪流用，照亮地面、蟲與隊友；離鏡頭太遠或太小就不用燈
@@ -700,6 +716,7 @@ func flash(p: Vector3, r: float, col := Color(1.0, .55, .22)) -> void:
 	if fl.size() < 6:
 		var o := OmniLight3D.new()
 		o.light_specular = .6
+		o.light_cull_mask = 0xFFFFF ^ 2   # 不照主角：命中點離白甲不到一公尺，會整個過曝
 		o.omni_attenuation = 1.3
 		add_child(o)
 		fl.append([o, 0.0, 1.0, 1.0])

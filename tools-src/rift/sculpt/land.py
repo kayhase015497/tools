@@ -172,7 +172,20 @@ def _ruin(seed, nx, nz):   # 樓房只剩地基與及胸斷牆（最高約 3 公
     for i in range(12 * nx): S.box((r.uniform(-.6, .6) * nx * w, r.uniform(-.3, .12), r.uniform(-.6, .6) * nz * w), r.uniform(.15, .7, 3), STONE, rot('y', r.uniform(0, 90)) @ rot('x', r.uniform(-40, 40)), .05)
     for i in range(6): x, z = r.uniform(-.5, .5) * nx * w, r.uniform(-.5, .5) * nz * w; S.path([(x, -.3, z), (x + r.uniform(-.6, .6), r.uniform(.8, 1.9), z + r.uniform(-.6, .6))], [.08, .05], RUST, .03)
     S.box((r.uniform(-4, 4), .1, r.uniform(-4, 4)), (.32, .32, 3.6), GOLD, rot('y', 35) @ rot('x', 6), .05); X = nx * w / 2 + 4; Z = nz * w / 2 + 4; return S, (-X, -2.2, -Z), (X, 4, Z), .14, 110000
-M = dict(ringfall=(ringfall, 24), viafall=(viafall, 25), ruin0=(lambda: _ruin(31, 4, 3), 26), ruin1=(lambda: _ruin(47, 3, 2), 27), butte=(butte, 21), mesa=(mesa, 22), spire=(spire, 23), hulk=(hulk, 13), ribs=(ribs, 1), hive=(hive, 2), tower0=(lambda: tower(21, 17, 14, 58, 0), 3), tower1=(lambda: tower(22, 13, 13, 40, 7), 4), viaduct=(viaduct, 5), ring=(ring, 6), arch=(arch, 7), karst=(karst, 8), gtree0=(lambda: gtree(51), 9), gtree1=(lambda: gtree(63), 10), log=(log, 11), titan=(titan, 12))
+def stones(seed, big):   # 貼地石堆：用六倍尺寸雕（細節才對得上），擺放時縮成六分之一；縮小後最高約 0.8 公尺
+    S = Scene(); r = np.random.default_rng(seed)
+    for i in range(big):
+        a = i * 2.4 + r.uniform(-.5, .5); k = 19 * (i / big) ** .8 * r.uniform(.8, 1.1); q = r.uniform(1.6, 4.4) * (1.1 - k * .022); x, z = np.cos(a) * k, np.sin(a) * k
+        for _ in range(2): S.box((x, q * .22, z), (q * r.uniform(.8, 1.15), q * r.uniform(.5, .72), q * r.uniform(.6, 1.0)), ROCK, rot('y', r.uniform(0, 180)) @ rot('x', r.uniform(-22, 22)) @ rot('z', r.uniform(-22, 22)), q * .10, .6)
+    return S, (-27, -4, -27), (27, 8, 27), .33, 26000
+def fleet(seed):   # 天邊的完整戰艦：長軸 z，乾淨大塊輪廓
+    S = Scene(); r = np.random.default_rng(seed); L = 10
+    for i in range(12): t = i / 11; z = -L / 2 + L * t; S.box((0, 0, z), (1.5 * (1 - .8 * max(0, t - .45) ** 1.2 / .5) + .1, 1.05 * (1 - .5 * max(0, t - .5) / .5), L / 22 + .03), METAL, rnd=.06)
+    S.box((0, 1.35, -2.0), (.7, .75, 1.3), METAL, rnd=.1); S.box((0, 2.2, -2.2), (.45, .35, .8), METAL, rnd=.08); S.cap((0, 2.5, -2.4), (0, 3.7, -2.6), .08, .03, METAL); S.box((0, 0, -5.3), (1.7, 1.2, .5), METAL, rnd=.1)
+    for s in (-1, 1): S.box((s * 1.7, -.1, -2.2), (.35, .55, 2.4), METAL, rnd=.1); S.box((s * 1.2, .9, 1.0 + seed % 2), (.3, .3, .9), METAL, rnd=.06)
+    for z in (.6, 2.2): S.box((0, 1.15, z), (.5, .22, .5), METAL, rnd=.05); S.cap((0, 1.25, z + .4), (0, 1.35, z + 1.7), .08, .06, METAL)
+    return S, (-2.5, -1.8, -6.3), (2.5, 4, 5.9), .09, 9000
+M = dict(stones0=(lambda: stones(5, 15), 41), stones1=(lambda: stones(8, 10), 42), fleet0=(lambda: fleet(2), 43), fleet1=(lambda: fleet(3), 44), ringfall=(ringfall, 24), viafall=(viafall, 25), ruin0=(lambda: _ruin(31, 4, 3), 26), ruin1=(lambda: _ruin(47, 3, 2), 27), butte=(butte, 21), mesa=(mesa, 22), spire=(spire, 23), hulk=(hulk, 13), ribs=(ribs, 1), hive=(hive, 2), tower0=(lambda: tower(21, 17, 14, 58, 0), 3), tower1=(lambda: tower(22, 13, 13, 40, 7), 4), viaduct=(viaduct, 5), ring=(ring, 6), arch=(arch, 7), karst=(karst, 8), gtree0=(lambda: gtree(51), 9), gtree1=(lambda: gtree(63), 10), log=(log, 11), titan=(titan, 12))
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True); tp = {}
     for n, (f, s) in M.items():

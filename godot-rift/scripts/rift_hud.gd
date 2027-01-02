@@ -70,6 +70,7 @@ func _field(W: float, H: float, u: float, C: Color, t: float) -> void:   # 目�
 			var r := (64.0 - 26.0 * (1.0 - clampf(M.beam_t / 2.3, 0, 1)) + 4.0 * sin(t * 22.0)) * u
 			draw_arc(v, r, 0, TAU, 48, Color(.35, .95, 1, .95), 4 * u, true)
 			_tx(fn, v + Vector2(-150 * u, r + 28 * u), T("mouth"), 20 * u, Color(1, 1, 1, .95), HORIZONTAL_ALIGNMENT_CENTER, 300 * u)
+	var ka := .15 if g.duel.on else 1.0   # 肉搏時目標標記淡掉，不要疊在接觸點上
 	for i in range(M.obj.size()):
 		var o: Dictionary = M.obj[i]
 		var w: Vector3 = (o["pos"] as Vector3) + Vector3(0, 6.0, 0)
@@ -79,9 +80,9 @@ func _field(W: float, H: float, u: float, C: Color, t: float) -> void:   # 目�
 			v.x = clampf(v.x, 70 * u, W - 70 * u) if v.x >= 0 else (60 * u if (w - P.pos).dot(Vector3(cos(P.yaw), 0, -sin(P.yaw))) < 0 else W - 60 * u)
 			v.y = clampf(v.y, H * .27, H * .62)
 			var z := 11 * u
-			draw_colored_polygon(PackedVector2Array([v + Vector2(0, -z), v + Vector2(z, 0), v + Vector2(0, z), v + Vector2(-z, 0)]), Color(col, .9))
-			_tx(fn, v + Vector2(-100 * u, -18 * u), T("o%d" % int(o["kind"])), 17 * u, Color(1, 1, 1, .85), HORIZONTAL_ALIGNMENT_CENTER, 200 * u)
-			_tx(f1, v + Vector2(-60 * u, 30 * u), "%d m" % int(P.pos.distance_to(o["pos"])), 14 * u, Color(col, .9), HORIZONTAL_ALIGNMENT_CENTER, 120 * u)
+			draw_colored_polygon(PackedVector2Array([v + Vector2(0, -z), v + Vector2(z, 0), v + Vector2(0, z), v + Vector2(-z, 0)]), Color(col, .9 * ka))
+			_tx(fn, v + Vector2(-100 * u, -18 * u), T("o%d" % int(o["kind"])), 17 * u, Color(1, 1, 1, .85 * ka), HORIZONTAL_ALIGNMENT_CENTER, 200 * u)
+			_tx(f1, v + Vector2(-60 * u, 30 * u), "%d m" % int(P.pos.distance_to(o["pos"])), 14 * u, Color(col, .9 * ka), HORIZONTAL_ALIGNMENT_CENTER, 120 * u)
 		var y := (126 + i * 27) * u
 		draw_rect(Rect2(74 * u, y - 12 * u, 12 * u, 12 * u), Color(col, .9), o["done"])
 		_tx(fn, Vector2(96 * u, y), T("o%d" % int(o["kind"])), 18 * u, Color(1, 1, 1, .45 if o["done"] else .9))

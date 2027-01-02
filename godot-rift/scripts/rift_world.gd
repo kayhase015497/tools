@@ -71,6 +71,7 @@ var spots := [Vector3(-170, 0, 560), Vector3(150, 0, 540), Vector3(-20, 0, 440),
 var exit_at := Vector3(70, 0, 660)
 var dust_c := Color(.34, .24, .19)
 var lands: Array = []                    # 大型景物 [名稱, 位置, 轉角, 縮放]（rift_land.gd）
+var stones: Array = []                   # 貼地石堆、落石
 var fars: Array = []                     # 遠景剪影，不擋路
 var scape := true                       # 平原戰／森林戰：挖彈坑、壕溝，擺殘骸（劇情任務不要）
 var zlo := 230.0

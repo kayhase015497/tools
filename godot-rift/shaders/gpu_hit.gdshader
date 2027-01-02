@@ -29,5 +29,5 @@ void fragment() {
 	if (lv > 1.5) {   // 潑墨：往前噴的墨滴，留得比尖刺久
 		vec2 u = v_p * vec2(1.0, 1.25); for (int i = 0; i < 12; i++) { float q = float(i) + sd * 50.0, an = (h1(q) - 0.5) * 2.0, d = (0.35 + 0.62 * h1(q + 7.0)) * (gr * 0.8 + 0.25 * k); vec2 o = vec2(cos(an), sin(an)) * d, v = u - o; v = vec2(dot(v, normalize(o)), dot(v, vec2(-normalize(o).y, normalize(o).x))); float s = (0.022 + 0.05 * h1(q + 3.0)) * (1.0 - 0.7 * k); if (abs(v.y) * 1.5 + abs(v.x) * 0.30 + 0.35 * v.x * step(0.0, v.x) < s * (0.75 + 0.5 * h1(q + 2.0))) { c = mix(vec3(0.20, 0.008, 0.008), v_c * 1.3, h1(q + 9.0) * 0.8); al = 1.0; } }
 	}
-	float core = exp(-r * r * (lv > 1.5 ? 60.0 : 34.0)) * (1.0 - smoothstep(0.0, 0.28, k)); c = c * al + vec3(2.0, 1.8, 1.45) * core; al = max(al, core); if (al < 0.01) discard; ALBEDO = c; ALPHA = al;
+	float core = exp(-r * r * (lv > 1.5 ? 150.0 : 70.0)) * (1.0 - smoothstep(0.0, 0.16, k)); c = c * al + vec3(2.0, 1.8, 1.45) * core; al = max(al, core); if (al < 0.01) discard; ALBEDO = c; ALPHA = al;
 }
