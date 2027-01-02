@@ -283,7 +283,7 @@ func blast_hurt(d: float, from: Vector3) -> void:   # 爆炸：半秒內的第�
 func hurt(d: float, from: Vector3) -> void:
 	if g.duel.on and g.duel.small and not g.god:   # 小蟲連段中不是完全無敵，但也不會因此倒下
 		hp = maxf(minf(hp, 12.0), hp - d * .35)
-		g.hud.hit_from(from)
+		g.hud.hit_from(from, .5)
 		return
 	if g.god or g.phase_safe():
 		return
@@ -295,8 +295,10 @@ func hurt(d: float, from: Vector3) -> void:
 	d -= ab
 	hp -= d
 	hurt_t = 0.0
-	shake = minf(1.0, shake + .25 + d * .02)
-	g.hud.hit_from(from)
+	shake = minf(.5, shake + .06 + d * .01)   # 受傷不搖畫面，改成往反方向輕輕一頓（R95）
+	g.hud.hit_from(from, clampf(.55 + (d + ab) * .05, .55, 1.0), ab / maxf(.01, ab + d))
+	var fl := cam.global_basis.inverse() * (pos - from).normalized()
+	lag_v += Vector3(fl.x, 0, fl.z) * 1.1
 	g.sfx("rift_hurt")
 	if hp <= 0.0:
 		hp = 0.0
@@ -515,13 +517,21 @@ func fire(lv: int) -> void:
 	else:
 		shots.append([o, d * sp, lv, 0.0, {}])
 	rec = [.45, .9, 1.3][lv] if mode == 0 or lv > 0 else 1.0
-	kick_v += Vector2([.55, 1.9, 3.6][lv] * randf_range(.85, 1.15), [2.2, 5.0, 9.0][lv])
+	# 後座（R95）：速射約半度、霰射三度半、貫穿四度半、集氣四到六度；彈簧自己回正，不影響落點
+	var m_ := lv + 2 if lv > 0 else mode
+	kick_v += Vector2([1.3, 9.0, 11.5, 10.0, 15.0][m_] * randf_range(.88, 1.12), [3.0, 9.0, 10.0, 8.0, 13.0][m_])
+	roll_v += [.35, 1.3, .9, 1.2, 2.2][m_] * (1.0 if randf() < .5 else -1.0)
 	fire_cd = [.125, .52, .58][mode]
 	if mode > 0 and lv == 0:
-		kick_v += Vector2(1.6, 5.0)
 		shake = maxf(shake, .22)
+		g.sfx("sub_hit", -11.0, 1.25 if mode == 1 else .9)
+		vel -= d * (1.6 if ground else 3.0)
+		for i in range(5):   # 槍口煙
+			g.fx.puff(o + d * .2, d * randf_range(2, 6) + FxCore.rdir() * 1.2 + Vector3(0, .8, 0), Color(.10, .11, .11), randf_range(.05, .11), randf_range(.35, .7), 3.0, 2.2, 3)
+	_muzzle([0, 1, 2, 3, 3][m_], [.13, .27, .21, .30, .44][m_])
 	var c: Color = g.C_FLAME if over > 0 else g.C_TEAL
-	g.fx.emit(o, d * 2.0, c * [2.2, 2.2, 2.4][lv], [.30, .55, .8][lv], .07, 0.0, 1)
+	if lv > 0:
+		g.fx.emit(o, d * 2.0, c * 2.2, [.0, .45, .7][lv], .07, 0.0, 1)
 	if lv > 0:
 		g.fx.emit(o, d * 3.0, c * 1.2, .3, .35, 0.0, 2, [3.0, 6.0][lv - 1])
 		shake = maxf(shake, [.25, .5][lv - 1])
@@ -531,6 +541,40 @@ func fire(lv: int) -> void:
 	g.sfx(["rift_shot", "rift_shot_mid", "rift_shot_big"][lv if lv > 0 else mini(mode, 1)], [-5.0, -1.0, 1.0][lv] if lv > 0 or mode == 0 else -1.0, 1.0 if lv > 0 or mode != 1 else .82)
 	lamp.light_color = c
 	lamp.light_energy = [1.0, 1.8, 2.6][lv]
+
+var mz: Array = []              # 槍口焰：正面一片、沿槍管兩片交叉
+var mz_t := 9.0
+var roll_v := 0.0
+var roll_p := 0.0
+func _muzzle(k: int, r: float) -> void:
+	if mz.is_empty():
+		for i in range(3):
+			var q := MeshInstance3D.new()
+			q.mesh = QuadMesh.new()
+			var m := ShaderMaterial.new()
+			m.shader = load("res://shaders/muzzle.gdshader")
+			q.material_override = m
+			q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			muzzle.add_child(q)
+			mz.append(q)
+	mz_t = 0.0
+	var a := randf() * TAU
+	for i in range(3):
+		var q: MeshInstance3D = mz[i]
+		var m: ShaderMaterial = q.material_override
+		m.set_shader_parameter("kind", float(k))
+		m.set_shader_parameter("sd", randf())
+		m.set_shader_parameter("col", Vector3(1.0, .42, .10) if over > 0 else Vector3(.12, 1.0, .82))
+		(q.mesh as QuadMesh).size = Vector2.ONE * r * 2.0 if i == 0 else Vector2(r * [1.0, 1.5, .55, 1.6][k], r * [3.2, 2.4, 6.5, 4.0][k])
+		q.basis = Basis(Vector3(0, 0, 1), a) if i == 0 else Basis(Vector3(0, 0, 1), a + i * PI * .5) * Basis(Vector3(1, 0, 0), PI * .5)
+		q.position = Vector3(0, 0, .03) if i == 0 else Vector3(0, 0, (q.mesh as QuadMesh).size.y * .42)
+func _muzzle_step(dt: float) -> void:
+	mz_t += dt
+	for q in mz:
+		(q as MeshInstance3D).visible = mz_t < .050
+		((q as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("k", 1.0 - mz_t / .060)
+	roll_v += (-roll_p * 420.0 - roll_v * 24.0) * dt
+	roll_p += roll_v * dt
 
 func _shots(dt: float) -> void:
 	var c: Color = g.C_TEAL
@@ -554,7 +598,7 @@ func _shots(dt: float) -> void:
 			var hpnt := q + d * r[1]
 			if not (s[4] as Dictionary).has(id):
 				s[4][id] = 1
-				g.shot_hit(id, hpnt, d, lv, float(s[5]) if s.size() > 5 else 1.0)
+				g.shot_hit(id, hpnt, d, lv, float(s[5]) if s.size() > 5 else 1.0, 3 + lv if s.size() <= 5 and lv > 0 else (2 if s.size() > 5 else (1 if s[3] >= 222.0 else 0)))
 			if lv == 0:
 				dead = true
 				wall = 0.0
@@ -565,7 +609,8 @@ func _shots(dt: float) -> void:
 				break
 		var e := p + d * wall
 		if lv == 0:
-			g.fx.beam(p - d * 1.1, p + d * minf(len_, wall + .2), c * 2.6, .045, .045)
+			var sc: bool = s[3] >= 222.0   # 霰射八發疊在一起：細一點、暗一點，離槍口一公尺才開始畫
+			g.fx.beam(p - d * 1.1 if not sc or s[3] > 223.0 else p + d * 1.2, p + d * minf(len_, wall + .2), c * (2.6 if not sc else 1.1), .045 if not sc else .022, .045)
 			g.fx.emit(p + d * minf(len_, wall), Vector3.ZERO, c * 1.5, .26, .04)
 		else:
 			var near := clampf((float(s[3]) - 2.0) / 14.0, 0, 1)   # 剛出膛貼著鏡頭：細一點、暗一點，不刷白畫面
@@ -599,6 +644,7 @@ func _strike() -> void:   # 火焰拳腳：扇形範圍
 		g.fb(o + d * 1.2, d * 3.0, 2.2, .5, 0, 0.0, 1.2)
 
 func _view(dt: float, run: bool, hs: float) -> void:
+	_muzzle_step(minf(dt, .02))
 	shake = maxf(0.0, shake - dt * 2.6)
 	lines = lerpf(lines, clampf((vel.length() - 28.0) / 70.0, 0, 1), minf(1.0, dt * 10.0))
 	rec = maxf(0.0, rec - dt * (4.5 if rec > .5 else 6.0))
@@ -625,7 +671,7 @@ func _view(dt: float, run: bool, hs: float) -> void:
 	var sk := smoothstep(0.0, 1.0, slide_k)
 	_legs(dt)
 	cam.position = pos + Vector3(0, EYE + dip - .80 * sk, 0) + b + Vector3(sin(t * 61.0), sin(t * 73.0 + 1.0), sin(t * 57.0 + 2.0)) * k * .07
-	cam.rotation = Vector3(pitch + sin(t * 47.0) * k * .03 + rec * .004 + kick_p.x * .30, yaw + sin(t * 53.0) * k * .03, -clampf(vel.dot(cam.global_transform.basis.x), -40, 40) * .0024 + sin(t * 41.0) * k * .03)
+	cam.rotation = Vector3(pitch + sin(t * 47.0) * k * .03 + rec * .004 + kick_p.x * .30, yaw + sin(t * 53.0) * k * .03, -clampf(vel.dot(cam.global_transform.basis.x), -40, 40) * .0024 + sin(t * 41.0) * k * .03 + roll_p * .18)
 	fov_k = lerpf(fov_k, (7.0 if run and hs > 8 else 0.0) + (24.0 if dash_t > 0 or slam == 2 or lunge >= 0 else 0.0) + (4.0 if over > 0 else 0.0) - minf(charge, 1.4) * 3.0, minf(1.0, dt * 8.0))
 	cam.fov = 80.0 + fov_k * float(g.opt.get("pov_fov", 1.0))
 	# 右臂：手砲
@@ -693,7 +739,13 @@ func _legs(dt: float) -> void:   # 滑行時低頭看得到自己的腿：一腳
 		(legs.j["l_thigh"] as Node3D).visible = true
 		(legs.j["root"] as Node3D).position = Vector3(0, L[46] * k, 0)
 		var bs := Basis(Vector3.UP, yaw + PI + turn)
-		legs.global_transform = Transform3D(bs, pos - Basis(Vector3.UP, yaw + PI).z * .16 + Vector3(0, dip * .4 - (1.0 - low_) * .5, 0))
+		legs.global_transform = Transform3D(bs, pos - Basis(Vector3.UP, yaw + PI).z * .16)
+		var N_: Array = ["l_thigh", "r_thigh", "l_shin", "r_shin", "l_foot", "r_foot"]   # 腿配合地形：和隊友同一份解算（R96）
+		var o: Array = g.core.legs(N_.map(func(q: String) -> Transform3D: return (legs.j[q] as Node3D).global_transform), legs.global_position, hv, gait_f, clampf(sp, .6, 12.0), k if ground else 0.0, dt, not ground)
+		(legs.j["root"] as Node3D).position.y += float(o[6])
+		for i in 6:
+			(legs.j[N_[i]] as Node3D).global_transform = o[i]
+		legs.global_position += Vector3(0, dip * .4 - (1.0 - low_) * .5, 0)
 		return
 	var lp := "steal_two" if slide_s == "steal_two" else "steal"   # 第一人稱：單腿、單腿＋左手撐地、兩腳並伸
 	if legs.to != RiftSam.full(lp):

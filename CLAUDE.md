@@ -94,7 +94,7 @@ tools/
   - **隊友會自動連段**（同日指定，要熱鬧）：rift.hpp 的狀態 9（`chain_`），招式由 `RiftMotion.moves()` 在啟動時從 `rift_moves.gd` 取樣；同時人數 `set_chain`。玩家連段中按跳躍鍵可收招。
   - **QTE 不可有連打**（2027-01-02：鍵盤太吵）：一律用按住蓄力（`hold`）。F 肉搏依情況挑招（`rift_duel.gd` 的 HIGH／DASH／NEAR），拳頭不可佔多數；新招要過 `contact_test.gd`（擊中瞬間拳腳要貼到蟲）。**招式以真人武術為主**（R41，使用者同意導入 CMU 動捕）：`tools-src/rift/motion/kungfu.py` 的 `PICK` 挑片段 → `data/rift/kungfu.bin`，名稱 `k_` 開頭；先用 `find` 看人偶圖再挑；授權說明在 `MOTION-CREDITS.md`，原始 BVH 不可提交。真人動作的角度要用四元數融合（`RiftSam._mix`），直接內插會亂甩。
   - **薩姆裝甲款式**（R47，使用者 2027-01-02 指定並提供參考圖）：0＝Type-IV（原本普通常見的薩姆，`sam.py`）、1＝重裝甲型、2＝Firefly Type-V（最新型，鋼灰＋紅面罩金角紅飾帶）、3＝肩砲型（左肩大砲，平時收在背後、開火才架到肩上）。後三款在 `tools-src/rift/sam2.py`，色票在 `RiftSam.SKIN_PAL`；骨架共用，新動作不必另外處理。隊友配置在 rift.hpp `army_add` 的 `a.sk`（重砲手一律肩砲型；重裝甲減傷、Type-V 較會連段），數量上限 `CP` 與 `rift_army.gd` 要一致。改完用 `tools/skin_view.gd` 看轉面圖。參考圖（官方與同人）不可提交。
-  - **站姿要配合地形**（R42，使用者 2027-01-02 指定：斜坡上不可浮空立正或空中跑步）：隊友在 rift.hpp 的 `feet_`，主角第三人稱在 `RiftSam.feet`，兩邊一起改；地面著色器的頂點要對準高度圖像素中心（`rift_terrain.gdshader` 的 +0.5），否則畫面與物理地面會差幾公分。改完跑 `slope_test.gd`（`SLOPE OK`）。
+  - **站姿要配合地形**（R42，使用者 2027-01-02 指定：斜坡上不可浮空立正或空中跑步）：隊友與第一人稱的腿在 rift.hpp 的 `feet_`，QTE 中的主角在 `RiftSam.feet`；地面著色器的頂點要對準高度圖像素中心（`rift_terrain.gdshader` 的 +0.5），否則畫面與物理地面會差幾公分。改完跑 `slope_test.gd`（`SLOPE OK`）。
   - **慣性**（R48，使用者 2027-01-02 指定：折返、急停的慣性反應對玩家視覺回饋很重要）：隊友不可瞬間變向，高速變向要播折返／切步／急停片段，**戰鬥中也要看得到**；上半身用彈簧甩動、轉身頭先轉。規則在 `ROADMAP-2.md`「慣性規則」，之後蟲與新動作都照做。
   - **處決與特寫**（R48，使用者要更多超近距離特寫）：處決串在 `rift_moves.gd` 的 `FINISH`，特寫在 `rift_duel.gd` 的 `_close`；特寫要短、打完馬上切回，小蟲只在大收尾與反擊用，免得暈。手砲三模式用 1／2／3 或滾輪。機制改完跑 `mech_test.gd`（`MECH OK`）。
   - **隊友繪製**（R51）：整台機甲一個網格、零件編號放 UV.x，矩陣放貼圖，列號藏在實例位移 x（上下兩半張輪流寫，TAA 的動態向量才對）；`rift_army.gdshader` 和 `rift_prop.gdshader` 共用 `rift_prop_body.gdshaderinc`。加裝甲款式不會再增加四倍批次。
@@ -102,6 +102,7 @@ tools/
   - **鏡頭衝擊**（R59）：`rift_lens.gd`，選單可調到 0，不可拿掉這個選項。
   - **聲音**（R60～R63）：新音效加在 `tools-src/rift/sfx/build.py` 的 S 表，原始錄音用 `fetch.py` 重抓；配樂第四層「重型」要設環境變數 `SFXRAW`。濾波後要重新拉滿音量（`hi()`），不然高頻層聽不見。匯入新音檔要一分鐘以上，不可用短時限中斷。
   - **第三輪（T1～，2027-01-02 起，目標畫面 DOOM Eternal／Anthem、打擊感 快打旋風 6／魔物獵人）**：計畫與審查紀錄在 `docs/rift/ROADMAP-3.md`；每 5 項給審查 agent 看截圖再調整（使用者指定）。
+  - **第四輪（R95～，2027-01-02 起）**：計畫與規則在 `docs/rift/ROADMAP-4.md`。使用者指定：受傷時 HUD 不可晃動或歪斜（會妨礙叫支援）；QTE 按鍵跟著鏡頭裡的接觸點、不可被台詞擋到；衝刺路徑上的蟲一併撞死（難度略降沒關係）；連段要像快打旋風 6／DOA6，**換招不可回到預備姿勢或插入飛撲**，腰部以上要有扭轉和側傾。換 `kungfu.bin` 後重跑 `tools-src/rift/motion/links.py`；改招式、銜接、鏡頭跑 `flow_test.gd`（`FLOW OK`）。坡上腳步的公式在 rift.hpp 的 `feet_`，隊友與第一人稱的腿共用。效能優化等使用者開口再做。
   - **天上的裝飾蟲**（使用者 2027-01-02 指定）：用正式蟲模型＋虛擬幾何（`flock.vg`、`vg_flock_cull.glsl`）；改 `bugs.py` 後要重跑 `tools-src/rift/flock.py`＋`build_vgeo.mjs`。
   - 第三輪新增的檢查，每批都跑：`terrain_test.gd`（`TERRAIN OK`）、`frame_test.gd`（`FRAME OK`）、`rider_test.gd`（`RIDER OK`）。改地形後用 `field_bot.gd` 多種子和上一版比受傷量。
   - **飛踢處決**（R80，`rift_rider.gd`）：大蟲收尾時至少隔 20 秒播一次完整分鏡，跳躍鍵跳過；改完跑 `tools/rider_test.gd`（`RIDER OK`）。停格期間不可移動主角位置（`_touch` 的鎖定），否則特效會和拳腳分家。

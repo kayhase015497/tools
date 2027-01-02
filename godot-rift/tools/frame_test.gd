@@ -49,6 +49,8 @@ func _initialize() -> void:
 			if not d.on or d.id < 0:
 				continue
 			n += 1
+			d.zoom = 0.0   # cam.fov 已經扣過推近量，這裡不可再扣一次
+			d.push_in = 0.0
 			if not (d._seen(d.sam.global_position + Vector3(0, 1.2, 0)) and d._seen(d.bug_x.origin.lerp(d.sam.global_position + Vector3(0, 1.2, 0), .3))):
 				bad += 1
 				if bad < 9:

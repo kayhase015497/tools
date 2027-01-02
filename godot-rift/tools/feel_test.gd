@@ -44,7 +44,7 @@ func _initialize() -> void:
 		var h0 := Vector3.ZERO
 		var was := 0.0
 		var ch := 0
-		while d.on and n < 900:
+		while d.on and n < 1800:
 			n += 1
 			g.god = true
 			g.tick(1.0 / 60.0)
