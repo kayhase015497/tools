@@ -974,7 +974,7 @@ func _final(dt: float) -> void:
 		if q.state == 2:
 			a1.pose(["r_punch", "l_hook", "kick", "slam"][randi() % 4], .10)
 			g.sfx("rift_blade", 3.0)
-			g.sfx("rift_punch_big", 2.0)
+			g.sfx("m_heavy", 2.0)
 			var c := p + d * 5.0
 			for i in range(24):
 				var a := lerpf(-1.3, 1.3, i / 23.0)

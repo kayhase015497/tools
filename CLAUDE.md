@@ -100,6 +100,7 @@ tools/
   - **隊友繪製**（R51）：整台機甲一個網格、零件編號放 UV.x，矩陣放貼圖，列號藏在實例位移 x（上下兩半張輪流寫，TAA 的動態向量才對）；`rift_army.gdshader` 和 `rift_prop.gdshader` 共用 `rift_prop_body.gdshaderinc`。加裝甲款式不會再增加四倍批次。
   - **戰場佈景**（R57、R58）：`rift_scape.gd`。彈坑與壕溝在地形、物理、擺放物件之前就挖進高度圖；劇情任務不挖（`world.scape`）。墜毀艦與天邊艦隊的模型由 `tools-src/rift/wreck/build.py` 從太空戰的艦模減面產生。
   - **鏡頭衝擊**（R59）：`rift_lens.gd`，選單可調到 0，不可拿掉這個選項。
+  - **音效第二版**（R97，使用者要求誇張、慢動作要有低頻變音）：`build2.py`＋`pack2.sh`，播放規則在 `docs/rift/ROADMAP-4.md`；慢動作變音在 `rift_slowmo.gd`、蟲翅膀在 `rift_wings.gd`。
   - **聲音**（R60～R63）：新音效加在 `tools-src/rift/sfx/build.py` 的 S 表，原始錄音用 `fetch.py` 重抓；配樂第四層「重型」要設環境變數 `SFXRAW`。濾波後要重新拉滿音量（`hi()`），不然高頻層聽不見。匯入新音檔要一分鐘以上，不可用短時限中斷。
   - **第三輪（T1～，2027-01-02 起，目標畫面 DOOM Eternal／Anthem、打擊感 快打旋風 6／魔物獵人）**：計畫與審查紀錄在 `docs/rift/ROADMAP-3.md`；每 5 項給審查 agent 看截圖再調整（使用者指定）。
   - **第四輪（R95～，2027-01-02 起）**：計畫與規則在 `docs/rift/ROADMAP-4.md`。使用者指定：受傷時 HUD 不可晃動或歪斜（會妨礙叫支援）；QTE 按鍵提示一律固定在**畫面左手邊**（R96 改，取代原本跟著接觸點的做法）；**接招與等按鍵時主角和周圍都慢動作，按下去恢復正常，下一次接招再慢**（`rift_duel.gd` 的 `slk`／`waiting()`、`rift.gd` 的 `want`）；選單有簡易模式（只按 F 或長按 F，`RiftQte.easy`）；衝刺路徑上的蟲一併撞死（難度略降沒關係）；連段要像快打旋風 6／DOA6，**換招不可回到預備姿勢或插入飛撲**，腰部以上要有扭轉和側傾。換 `kungfu.bin` 後重跑 `tools-src/rift/motion/links.py`；改招式、銜接、鏡頭跑 `flow_test.gd`（`FLOW OK`）。坡上腳步的公式在 rift.hpp 的 `feet_`，隊友與第一人稱的腿共用。效能優化等使用者開口再做。

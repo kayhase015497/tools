@@ -237,7 +237,7 @@ func _swing() -> void:
 	melee_t = 0.0
 	melee_i = (melee_i + 1) % 3
 	melee_hit = false
-	g.sfx("rift_swing")
+	g.sfx("m_whoosh_m")
 
 func _lunge_step(dt: float) -> void:
 	lunge_t += dt
@@ -463,12 +463,20 @@ func step(dt: float) -> void:
 		var c0 := charge
 		charge += dt * (1.7 if over > 0 else 1.0)
 		if c0 < .12 and charge >= .12:
-			g.sfx("rift_charge")
+			g.sfx("g_charge", -4.0)
+			chg_p = g.last_p
 		for m in [.55, 1.35]:
 			if c0 < m and charge >= m:
-				g.sfx("rift_ready", -4.0 if m < 1 else 0.0)
 				shake = maxf(shake, .12)
+		if c0 < 1.8 and charge >= 1.8:   # 集滿後按住：低沉的循環嗡鳴
+			g.sfx("g_charge_hold", -6.0)
+			chg_h = g.last_p
 	elif charge > 0.0:
+		for q_ in [chg_p, chg_h]:
+			if q_ != null:
+				(q_ as AudioStreamPlayer).stop()
+		chg_p = null
+		chg_h = null
 		if charge > .3:
 			fire(1 if charge < 1.35 else 2)
 		charge = 0.0
@@ -524,7 +532,6 @@ func fire(lv: int) -> void:
 	fire_cd = [.125, .88, .80][mode]
 	if mode > 0 and lv == 0:
 		shake = maxf(shake, .22)
-		g.sfx("sub_hit", -11.0, 1.25 if mode == 1 else .9)
 		vel -= d * (1.6 if ground else 3.0)
 		for i in range(5):   # 槍口煙
 			g.fx.puff(o + d * .2, d * randf_range(2, 6) + FxCore.rdir() * 1.2 + Vector3(0, .8, 0), Color(.10, .11, .11), randf_range(.05, .11), randf_range(.35, .7), 3.0, 2.2, 3)
@@ -538,10 +545,13 @@ func fire(lv: int) -> void:
 		vel -= d * [2.0, 5.0][lv - 1]
 		for i in range(14 * lv):
 			g.fx.emit(o, d * randf_range(6, 26) + FxCore.rdir() * 5.0, c * 1.8, .09, .3, 3.0, 3)
-	g.sfx(["rift_shot", "rift_shot_mid", "rift_shot_big"][lv if lv > 0 else mini(mode, 1)], [-5.0, -1.0, 1.0][lv] if lv > 0 or mode == 0 else -1.0, 1.0 if lv > 0 or mode != 1 else .82)
+	g.slowmo.press([0.0, 3.0, 3.0, 4.0, 6.0][m_])
+	g.sfx(["g_rapid", "g_shotgun", "g_pierce", "g_cfire", "g_cfire"][m_], [-4.0, 1.5, 1.0, -3.0, 1.5][m_], [1.0, 1.0, 1.0, 1.28, 1.0][m_])
 	lamp.light_color = c
 	lamp.light_energy = [1.0, 1.8, 2.6][lv]
 
+var chg_h: AudioStreamPlayer
+var chg_p: AudioStreamPlayer    # 集氣聲：放開就停
 var mz: Array = []              # 槍口焰：正面一片、沿槍管兩片交叉
 var mz_t := 9.0
 var roll_v := 0.0
@@ -637,8 +647,7 @@ func _strike() -> void:   # 火焰拳腳：扇形範圍
 		g.fx.emit(o + FxCore.rdir() * .5, d * randf_range(4, 16) + FxCore.rdir() * 4.0, c * 1.5, randf_range(.18, .5), randf_range(.2, .45), 3.0, 4)
 	var n: int = g.punch(o + d * .8, d, 3.4 if melee_i < 2 else 4.4)
 	if n > 0:
-		g.sfx("rift_punch")
-		g.sfx("sub_hit", -5.0)
+		g.sfx("m_heavy" if melee_i >= 2 else "m_mid", -1.0)
 		g.stop_t = .055
 		shake = maxf(shake, .55)
 		g.fb(o + d * 1.2, d * 3.0, 2.2, .5, 0, 0.0, 1.2)

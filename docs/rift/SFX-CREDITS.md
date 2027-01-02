@@ -143,3 +143,103 @@
 - `sub_hit.mp3`：本專案自製的低頻重擊層（75→34 Hz 下滑音），不是錄音素材。
 
 第二輪（R60～R63）新增的遠爆、打擊疊層、蟲群底噪與叫聲，以及配樂第四層的鼓組，用的都是上表同一批 CC0 錄音。配樂第四層旋律樂器同前（VSCO 2 CE，CC0）。
+
+## 第二版（R97 重作：槍聲、肉搏、翅膀、慢動作）
+程式 `tools-src/rift/sfx/build2.py` → `pack2.sh`（循環聲一定用 ogg）。授權依 FSD50K 資料集的逐段欄位，全部 CC0 1.0。第一版的 rift_shot、rift_punch、hit_bone、hit_flesh、sub_hit、swarm_near／far 已由下列取代並移除。
+
+| 編號 | 作者 | 原檔名 | 授權 | 用在 |
+|---|---|---|---|---|
+| [49512](https://freesound.org/people/Jon285/sounds/49512/) | Jon285 | 357Mag.wav | CC0 1.0 | g_shotgun、a_rapid、a_shotgun |
+| [60002](https://freesound.org/people/qubodup/sounds/60002/) | qubodup | Swoosh 15 Windy | CC0 1.0 | m_whoosh_m、w_near、w_pass_s、w_pass_b、w_ear、s_exit |
+| [60003](https://freesound.org/people/qubodup/sounds/60003/) | qubodup | Loud Swosh 16 | CC0 1.0 | m_whoosh_l、m_whoosh_h、s_enter、s_exit、s_whoosh |
+| [60005](https://freesound.org/people/qubodup/sounds/60005/) | qubodup | Sharp Swosh 18 | CC0 1.0 | m_whoosh_l |
+| [60006](https://freesound.org/people/qubodup/sounds/60006/) | qubodup | Swoosh Metal Rod Swing Sound made with Bamboo Stick | CC0 1.0 | m_whoosh_m |
+| [60007](https://freesound.org/people/qubodup/sounds/60007/) | qubodup | Swipe Whoosh | CC0 1.0 | m_whoosh_m、w_near、w_pass_s、w_pass_b、w_ear、s_whoosh |
+| [60013](https://freesound.org/people/qubodup/sounds/60013/) | qubodup | Clean Whoosh Sound | CC0 1.0 | m_whoosh_l、w_near、w_pass_s、w_pass_b、w_ear |
+| [60023](https://freesound.org/people/qubodup/sounds/60023/) | qubodup | swosh windy 36.flac | CC0 1.0 | m_whoosh_m、w_near、w_pass_s、w_pass_b、w_ear |
+| [60027](https://freesound.org/people/qubodup/sounds/60027/) | qubodup | Slow Swosh 40 | CC0 1.0 | m_whoosh_h、s_whoosh |
+| [67522](https://freesound.org/people/qubodup/sounds/67522/) | qubodup | m1a1_abrams_canon_shot_3.flac | CC0 1.0 | g_cfire、a_cfire |
+| [71274](https://freesound.org/people/qubodup/sounds/71274/) | qubodup | Dull Decompression Punch Impact Explodes 96kHz | CC0 1.0 | g_shotgun、a_shotgun、m_heavy、m_finish、s_exit、s_hit |
+| [94891](https://freesound.org/people/Faceonmars/sounds/94891/) | Faceonmars | beehive1.mp3 | CC0 1.0 | g_charge、w_near、w_far |
+| [125521](https://freesound.org/people/krissyeliot/sounds/125521/) | krissyeliot | chopping-lettuce.wav | CC0 1.0 | m_light、m_heavy、m_finish、m_shell、m_burst |
+| [144890](https://freesound.org/people/Adam_N/sounds/144890/) | Adam_N | Crack_of_branch.wav | CC0 1.0 | m_light、m_heavy、m_finish、m_shell、m_burst |
+| [148836](https://freesound.org/people/cedarstudios/sounds/148836/) | cedarstudios | 12gauge gunside.mp3 | CC0 1.0 | g_shotgun、a_shotgun、m_heavy、m_finish、m_counter、s_exit、s_hit |
+| [148972](https://freesound.org/people/Adam_N/sounds/148972/) | Adam_N | Squelch_4.wav | CC0 1.0 | m_burst |
+| [153277](https://freesound.org/people/gerardcatala/sounds/153277/) | gerardcatala | Beating wings of a pigeon | CC0 1.0 | w_big、w_near、w_pass_b、w_ear |
+| [156904](https://freesound.org/people/duesto/sounds/156904/) | duesto | SPAS-12 | CC0 1.0 | g_shotgun、g_cfire、a_shotgun、a_cfire、m_heavy、m_finish、m_counter、s_enter、s_exit、s_hit |
+| [159710](https://freesound.org/people/AnthonyChan0/sounds/159710/) | AnthonyChan0 | Mossberg 500A - 1 shot and pump | CC0 1.0 | g_shotgun、a_shotgun |
+| [160828](https://freesound.org/people/animationIsaac/sounds/160828/) | animationIsaac | Bone slowly being broken.wav | CC0 1.0 | m_mid、m_heavy、m_finish、m_shell、m_burst、s_hit |
+| [162258](https://freesound.org/people/qubodup/sounds/162258/) | qubodup | Mk 46 30mm gun - single shot | CC0 1.0 | g_cfire、a_cfire |
+| [162260](https://freesound.org/people/qubodup/sounds/162260/) | qubodup | Railgun - Extremely LOUD Cannon | CC0 1.0 | g_shotgun、g_pierce、g_cfire、a_shotgun、a_pierce、a_cfire |
+| [164472](https://freesound.org/people/Adam_N/sounds/164472/) | Adam_N | Crack of branch 3.wav | CC0 1.0 | m_light、m_heavy、m_finish、m_shell、m_burst |
+| [166963](https://freesound.org/people/jamesabels/sounds/166963/) | jamesabels | Small_Slap_001.wav | CC0 1.0 | m_burst |
+| [166970](https://freesound.org/people/jamesabels/sounds/166970/) | jamesabels | Slap_004.wav | CC0 1.0 | m_burst |
+| [166971](https://freesound.org/people/jamesabels/sounds/166971/) | jamesabels | Slap_003.wav | CC0 1.0 | m_burst |
+| [182051](https://freesound.org/people/qubodup/sounds/182051/) | qubodup | Sniper Rifle Shot [FpR3Ni1LSBg].flac | CC0 1.0 | g_pierce、g_cfire、a_pierce、a_cfire |
+| [182431](https://freesound.org/people/qubodup/sounds/182431/) | qubodup | Explosive 1 v2 [DOD 130303].flac | CC0 1.0 | g_shotgun、a_shotgun、m_finish、m_counter、s_exit、s_hit |
+| [182435](https://freesound.org/people/qubodup/sounds/182435/) | qubodup | Sniper Shots [DOD 56706 & DOD 146324].flac | CC0 1.0 | g_rapid、g_pierce、g_cfire、a_rapid、a_pierce、a_cfire |
+| [184418](https://freesound.org/people/qubodup/sounds/184418/) | qubodup | Shotgun Shots.flac | CC0 1.0 | g_shotgun、a_shotgun、m_heavy、m_finish、m_counter、s_exit、s_hit |
+| [197177](https://freesound.org/people/Jaturo/sounds/197177/) | Jaturo | bee dynamik fly | CC0 1.0 | w_small、w_near、w_pass_s、w_ear、w_takeoff |
+| [201613](https://freesound.org/people/peachmaster/sounds/201613/) | peachmaster | Bees.wav | CC0 1.0 | w_far |
+| [203369](https://freesound.org/people/C_Rogers/sounds/203369/) | C_Rogers | glass-in-bucket_3thumps.ogg | CC0 1.0 | m_counter |
+| [209392](https://freesound.org/people/peridactyloptrix/sounds/209392/) | peridactyloptrix | Kung Fu punch 1 | CC0 1.0 | m_light、m_mid、m_heavy、m_counter |
+| [209490](https://freesound.org/people/peridactyloptrix/sounds/209490/) | peridactyloptrix | Kung Fu punch 3 | CC0 1.0 | m_light、m_mid、m_heavy、m_counter |
+| [210897](https://freesound.org/people/peridactyloptrix/sounds/210897/) | peridactyloptrix | Kung Fu punch 5 | CC0 1.0 | m_light、m_mid、m_heavy、m_counter |
+| [219042](https://freesound.org/people/JarredGibb/sounds/219042/) | JarredGibb | Cracks.wav | CC0 1.0 | m_finish、m_shell、m_burst |
+| [233044](https://freesound.org/people/klangfabrik/sounds/233044/) | klangfabrik | UTS-15 Shotgun with pump action 4takes.wav | CC0 1.0 | g_shotgun、a_shotgun、m_finish、m_counter |
+| [239138](https://freesound.org/people/qubodup/sounds/239138/) | qubodup | 50 Cal MG | CC0 1.0 | g_rapid、a_rapid |
+| [244978](https://freesound.org/people/ani_music/sounds/244978/) | ani_music | Wing Flap (Flag Flapping) 2a | CC0 1.0 | m_whoosh_h、w_big、w_near、w_pass_b、w_ear |
+| [256857](https://freesound.org/people/Kodack/sounds/256857/) | Kodack | Punching a Door | CC0 1.0 | m_heavy、m_finish、s_hit |
+| [266105](https://freesound.org/people/Marregheriti/sounds/266105/) | Marregheriti | shotgun.wav | CC0 1.0 | g_cfire、a_cfire |
+| [280205](https://freesound.org/people/memuse/sounds/280205/) | memuse | flapping cloth.wav | CC0 1.0 | m_whoosh_h |
+| [328398](https://freesound.org/people/bajko/sounds/328398/) | bajko | insect_bee_fly_buzz.wav | CC0 1.0 | w_small、w_near、w_pass_s、w_ear、w_takeoff |
+| [329744](https://freesound.org/people/humanoide7000/sounds/329744/) | humanoide7000 | Ice break | CC0 1.0 | m_finish、m_shell、m_burst |
+| [330963](https://freesound.org/people/Adam_N/sounds/330963/) | Adam_N | Bird Flap B 04.wav | CC0 1.0 | w_big、w_near、w_pass_b、w_ear、w_takeoff |
+| [330965](https://freesound.org/people/Adam_N/sounds/330965/) | Adam_N | Bird Flap B 02.wav | CC0 1.0 | w_big、w_near、w_pass_b、w_ear、w_takeoff |
+| [330966](https://freesound.org/people/Adam_N/sounds/330966/) | Adam_N | Bird Flap B 01.wav | CC0 1.0 | w_big、w_near、w_pass_b、w_ear、w_takeoff |
+| [345793](https://freesound.org/people/Christinesguitar/sounds/345793/) | Christinesguitar | bees.aif | CC0 1.0 | g_charge、w_near |
+| [346692](https://freesound.org/people/Adam_N/sounds/346692/) | Adam_N | Body fall_04.wav | CC0 1.0 | m_light、m_mid、m_counter、m_shell、m_burst |
+| [346693](https://freesound.org/people/Adam_N/sounds/346693/) | Adam_N | Body fall_03.wav | CC0 1.0 | m_light、m_mid、m_counter、m_shell、m_burst |
+| [346694](https://freesound.org/people/Adam_N/sounds/346694/) | Adam_N | Body fall_02.wav | CC0 1.0 | m_burst |
+| [346695](https://freesound.org/people/Adam_N/sounds/346695/) | Adam_N | Body fall_01.wav | CC0 1.0 | m_light、m_mid、m_heavy、m_finish、m_counter、m_shell、s_hit |
+| [348204](https://freesound.org/people/konstantinusz/sounds/348204/) | konstantinusz | scarab.wav | CC0 1.0 | w_near |
+| [348243](https://freesound.org/people/newagesoup/sounds/348243/) | newagesoup | PUNCH-BOXING-02.wav | CC0 1.0 | m_light、m_mid、m_finish、m_counter、m_shell、s_loop、s_heart |
+| [348244](https://freesound.org/people/newagesoup/sounds/348244/) | newagesoup | PUNCH-BOXING-01.wav | CC0 1.0 | m_light、m_mid、m_counter、m_shell、s_loop、s_heart |
+| [352075](https://freesound.org/people/Kinoton/sounds/352075/) | Kinoton | House Fly, Take Of, Fly By | CC0 1.0 | w_takeoff |
+| [361592](https://freesound.org/people/Dasgoat/sounds/361592/) | Dasgoat | Explosion drop.mp3 | CC0 1.0 | m_counter |
+| [372595](https://freesound.org/people/simongray/sounds/372595/) | simongray | More Buzzing.aiff | CC0 1.0 | g_charge、w_near、w_far、s_enter、s_loop、s_drone |
+| [379342](https://freesound.org/people/Leafs67/sounds/379342/) | Leafs67 | Bone Crunching.wav | CC0 1.0 | m_mid、m_heavy、m_finish、m_shell、s_hit |
+| [379343](https://freesound.org/people/Leafs67/sounds/379343/) | Leafs67 | Carrot Crunching.wav | CC0 1.0 | m_light、m_heavy、m_finish、m_shell、m_burst |
+| [386102](https://freesound.org/people/ldezem/sounds/386102/) | ldezem | Anvil - Lokomo A 100 kg - Hammer on horn 1 time | CC0 1.0 | g_pierce、g_charge、a_pierce、m_mid、m_heavy、m_finish、m_counter |
+| [386113](https://freesound.org/people/ldezem/sounds/386113/) | ldezem | Anvil - Lokomo 125 kg - Hammer on 3mm steel 1 time short | CC0 1.0 | g_rapid、a_rapid、m_mid、m_heavy、m_finish |
+| [386117](https://freesound.org/people/ldezem/sounds/386117/) | ldezem | Anvil - Lokomo A 100 kg - Forging hot steel 1 time short | CC0 1.0 | g_shotgun、g_charge、a_shotgun、m_mid、m_heavy、m_finish |
+| [386119](https://freesound.org/people/ldezem/sounds/386119/) | ldezem | Anvil - Lokomo A 100 kg - Forging very hot steel 1 time | CC0 1.0 | g_pierce、g_cfire、a_pierce、a_cfire、m_mid、m_heavy、m_finish、m_counter |
+| [386129](https://freesound.org/people/ldezem/sounds/386129/) | ldezem | Anvil - Lokomo 125 kg - Hammer on 6mm steel 1 time | CC0 1.0 | g_pierce、a_pierce、m_mid、m_heavy、m_finish、m_counter |
+| [386842](https://freesound.org/people/nioczkus/sounds/386842/) | nioczkus | M1 Garand Rifle | CC0 1.0 | g_pierce、g_cfire、a_pierce、a_cfire |
+| [388281](https://freesound.org/people/deleted_user_6479820/sounds/388281/) | deleted_user_6479820 | Single Swish | CC0 1.0 | m_whoosh_l |
+| [388329](https://freesound.org/people/morganpurkis/sounds/388329/) | morganpurkis | Explosion.wav | CC0 1.0 | g_cfire、a_cfire、m_finish |
+| [389170](https://freesound.org/people/akennedybrewer/sounds/389170/) | akennedybrewer | Fabric Flap.wav | CC0 1.0 | m_whoosh_m、m_whoosh_h |
+| [394103](https://freesound.org/people/deleted_user_6479820/sounds/394103/) | deleted_user_6479820 | Multi- Swish | CC0 1.0 | m_whoosh_l |
+| [395339](https://freesound.org/people/ihitokage/sounds/395339/) | ihitokage | Woosh 4 | CC0 1.0 | m_whoosh_l |
+| [395341](https://freesound.org/people/ihitokage/sounds/395341/) | ihitokage | Woosh 6 | CC0 1.0 | m_whoosh_m |
+| [395342](https://freesound.org/people/ihitokage/sounds/395342/) | ihitokage | Woosh 7 | CC0 1.0 | m_whoosh_h |
+| [395353](https://freesound.org/people/ihitokage/sounds/395353/) | ihitokage | Woosh 9 | CC0 1.0 | m_whoosh_m |
+| [395356](https://freesound.org/people/ihitokage/sounds/395356/) | ihitokage | Hand 2 | CC0 1.0 | m_light、m_mid、m_heavy、m_counter |
+| [395357](https://freesound.org/people/ihitokage/sounds/395357/) | ihitokage | Hand 1 | CC0 1.0 | m_light、m_mid、m_heavy、m_counter |
+| [395418](https://freesound.org/people/deleted_user_6479820/sounds/395418/) | deleted_user_6479820 | Multiple Swish | CC0 1.0 | m_whoosh_l |
+| [396316](https://freesound.org/people/morganpurkis/sounds/396316/) | morganpurkis | Meaty Gunshot.wav | CC0 1.0 | g_cfire、a_cfire |
+| [400653](https://freesound.org/people/LampEight/sounds/400653/) | LampEight | Wood panel small snap crack prise | CC0 1.0 | m_finish、m_shell、m_burst |
+| [401609](https://freesound.org/people/1histori/sounds/401609/) | 1histori | Air Explosion.wav | CC0 1.0 | g_rapid、a_rapid、m_burst、s_exit、s_suck |
+| [402204](https://freesound.org/people/s-cheremisinov/sounds/402204/) | s-cheremisinov | Simple Swoosh_27.wav | CC0 1.0 | m_whoosh_m、s_suck |
+| [402238](https://freesound.org/people/s-cheremisinov/sounds/402238/) | s-cheremisinov | Simple Swoosh_04.wav | CC0 1.0 | m_whoosh_h、s_suck、s_whoosh |
+| [402260](https://freesound.org/people/s-cheremisinov/sounds/402260/) | s-cheremisinov | Live Swoosh_30.wav | CC0 1.0 | s_exit |
+| [402262](https://freesound.org/people/s-cheremisinov/sounds/402262/) | s-cheremisinov | Live Swoosh_28.wav | CC0 1.0 | m_whoosh_h、s_exit |
+| [402402](https://freesound.org/people/MattLeschuck/sounds/402402/) | MattLeschuck | splatter.wav | CC0 1.0 | m_burst |
+| [403714](https://freesound.org/people/romancito/sounds/403714/) | romancito | bug.wav | CC0 1.0 | w_near |
+| [413292](https://freesound.org/people/Timmeh515/sounds/413292/) | Timmeh515 | Fist Hitting Hand | CC0 1.0 | m_light、m_mid |
+| [414827](https://freesound.org/people/SuperPhat/sounds/414827/) | SuperPhat | Gun Version 2 with forward bolt | CC0 1.0 | g_shotgun、a_shotgun |
+| [425704](https://freesound.org/people/moogy73/sounds/425704/) | moogy73 | Woosh_Low_Short_01.wav | CC0 1.0 | m_whoosh_h、s_exit、s_suck |
+| [430977](https://freesound.org/people/AudioPapkin/sounds/430977/) | AudioPapkin | Big impact.wav | CC0 1.0 | g_shotgun、g_pierce、g_cfire、a_shotgun、a_pierce、a_cfire、m_finish、m_counter、s_enter、s_suck、s_hit |
+| [431831](https://freesound.org/people/moosegravy/sounds/431831/) | moosegravy | Sauer 404 close shot 3.wav | CC0 1.0 | g_rapid |
+| [435414](https://freesound.org/people/V-ktor/sounds/435414/) | V-ktor | explosion11.wav | CC0 1.0 | g_shotgun、g_cfire、a_shotgun、a_cfire、m_finish、m_counter、s_enter、s_suck、s_hit |
+| [435415](https://freesound.org/people/V-ktor/sounds/435415/) | V-ktor | explosion10.wav | CC0 1.0 | g_cfire、a_cfire、m_finish、m_counter、s_hit |

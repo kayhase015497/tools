@@ -567,7 +567,7 @@ func step(dt: float) -> void:   # dt＝真實時間
 					g.fx.emit(pp, Vector3.ZERO, Color(2.2, 1.8, 2.0), .22, .034, 0.0, 1)
 				if wh < H.size() and sam.mt >= float(H[wh][0]) - .05:   # 風切聲比命中早一點
 					wh = maxi(wh, struck) + 1
-					g.sfx("rift_swing", -3.0, randf_range(.92, 1.08))
+					g.sfx(["m_whoosh_l", "m_whoosh_m", "m_whoosh_h"][tmpo if small else 2], [-4.0, -3.0, -2.0][tmpo if small else 2])
 				while struck < H.size() and sam.mt >= float(H[struck][0]):
 					_impact(H[struck], struck == H.size() - 1, last and fin_q.is_empty())
 					if struck == H.size() - 1 and last and RiftMoves.RIP.has(now):
@@ -946,17 +946,20 @@ func _impact(h: Array, end_hit: bool, last: bool) -> void:
 	zoom_v = 0.0
 	re_p = Vector3(clampf(lv.y + .5, -1, 1), -sv, sv * .8).limit_length(1.0) * float(q["pose"]) * (1.0 if small else 1.45)   # 先擺到被打歪的姿勢定住，再飛出去
 	var hi := 1.0 + minf(chain, 12) * .022 if small else 1.0   # 連段越長音越高
-	g.sfx("rift_hit", -5.0, hi * 1.1)
-	g.sfx("rift_punch_big" if pw >= 1.2 else "rift_punch", clampf((pw - 1.0) * 4.0, -4, 4), hi)
-	# 依打到的部位與出招的肢體疊一層（R61）：甲殼、骨、肉；有噴口的招加火焰爆發
+	# R97 重作：每一級一套完整的重擊聲（起音、骨肉、低頻、尾音已混好），再依部位疊殼裂；小蟲被打爆另外疊肉爆
 	var hard := kind in [2, 3, 4]
-	g.sfx("hit_bone" if fly == -1 or end_hit and last else ("hit_shell" if hard or str(h[1]).ends_with("shin") else "hit_flesh"), {"light": -8.0, "mid": -4.0, "heavy": -1.0, "last": 2.0, "counter": 2.0}[cls], hi)
+	g.sfx({"light": "m_light", "mid": "m_mid", "heavy": "m_heavy", "last": "m_finish", "counter": "m_counter"}[cls], {"light": -2.0, "mid": -1.0, "heavy": 1.0, "last": 3.0, "counter": 2.5}[cls], hi)
+	if hard or str(h[1]).ends_with("shin") or not small:
+		g.sfx("m_shell", {"light": -9.0, "mid": -6.0, "heavy": -3.0, "last": -1.0, "counter": -2.0}[cls], hi)
+	if small and end_hit:
+		g.sfx("m_burst", -4.0 if cls != "light" else -7.0, hi)
 	if pw >= 1.0 and sam.mv.has("jet"):
-		g.sfx("hit_flame", {"light": -10.0, "mid": -7.0, "heavy": -4.0, "last": -2.0, "counter": -2.0}[cls], hi)
-	if cls != "light":   # 低頻重擊層：不隨連段或距離減弱
-		g.sfx("sub_hit", {"mid": -7.0, "heavy": -2.0, "last": 2.0, "counter": 2.0}[cls])
+		g.sfx("hit_flame", {"light": -12.0, "mid": -9.0, "heavy": -6.0, "last": -4.0, "counter": -4.0}[cls], hi)
 	if cls in ["last", "counter"]:
-		g.sfx("explosion_med", -6.0, .52)
+		g.sfx("explosion_med", -15.0, .52)
+		g.slowmo.press(6.0)
+	if end_hit and not last:   # 接招：慢動作版的重擊疊在上面，低頻拖得很長
+		g.sfx_raw("s_hit", {"light": -7.0, "mid": -4.0, "heavy": -1.0, "last": 0.0, "counter": 0.0}[cls])
 	if end_hit and (small or not last):   # 小蟲只有一拍，也要出。停格一開始就先出下一個按鍵
 		if small:
 			pre_id = -1 if leave or g.mission.cut_chain() else _find()
@@ -1400,8 +1403,8 @@ func _plow(a: Vector3, b: Vector3) -> void:
 			g.fx.puff(p, (F + s).normalized() * randf_range(5, 13) + Vector3(0, randf_range(1, 5), 0), Color(.32, .011, .018), randf_range(.06, .15), randf_range(.5, .8), .8, 0.0, 1)
 		shake = maxf(shake, .28)
 		if mow < 6:   # 一路撞過去，聲音一聲接一聲往上
-			g.sfx("hit_shell", -4.0, .9 + mow * .07)
-			g.sfx("rift_punch", -7.0, 1.0 + mow * .05)
+			g.sfx("m_burst", -5.0, .9 + mow * .07)
+			g.sfx("m_light", -5.0, 1.0 + mow * .05)
 		mow += 1
 func back(dt: float) -> void:   # 連段結束：滑回第一人稱（每幀由 RiftGame 呼叫）
 	if on or back_t >= OUT:
