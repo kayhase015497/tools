@@ -391,6 +391,9 @@ func _keys(c: Vector2, s: String, sz: float, a: float, col: Color) -> void:   # 
 func _qte(W: float, H: float, u: float, _t: float) -> void:
 	var q: RiftQte = qte
 	var c := Vector2(W * q.at.x, H * q.at.y)
+	if g.duel.on:   # 肉搏中：縮小、放到下方中央，不蓋住拳腳接觸點
+		c = Vector2(W * .5, H * .815)
+		u *= .62
 	var st := q.state
 	var col := Color(1, .62, .22) if g.pl.over <= 0 else Color(.45, 1.0, .72)
 	if st == 1:

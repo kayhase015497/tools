@@ -12,8 +12,8 @@ var time := 0.0
 var sun := Vector3(0.5, 0.7, 0.4)
 var _mm := {}
 var _mat := {}
-var _i := {"beam": 0, "part": 0, "boom": 0, "puff": 0}
-var _hi := {"beam": 0, "part": 0, "boom": 0, "puff": 0}
+var _i := {"hit": 0, "beam": 0, "part": 0, "boom": 0, "puff": 0}
+var _hi := {"hit": 0, "beam": 0, "part": 0, "boom": 0, "puff": 0}
 var booms: Array = []     # 最近的爆炸 [位置, 半徑, 風格]，座艙用來打光
 var _q: Array = []        # 延遲事件 [時間, Callable]
 
@@ -21,6 +21,7 @@ func _ready() -> void:
 	_make("beam", N_BEAM, "res://shaders/gpu_beam.gdshader", 5)
 	_make("part", N_PART, "res://shaders/gpu_particle.gdshader", 6)
 	_make("boom", N_BOOM, "res://shaders/gpu_boom.gdshader", 4)
+	_make("hit", 96, "res://shaders/gpu_hit.gdshader", 9)
 	_make("puff", N_PUFF, "res://shaders/gpu_puff.gdshader", 3)
 	(_mat["boom"] as ShaderMaterial).set_shader_parameter("atlas_a", load("res://assets/tex/boom_a.webp"))
 	(_mat["boom"] as ShaderMaterial).set_shader_parameter("atlas_b", load("res://assets/tex/boom_b.webp"))
@@ -69,6 +70,9 @@ func emit(p: Vector3, v: Vector3, col: Color, size: float, life: float, drag: fl
 		return
 	_put("part", N_PART, v, Vector3(time + delay, life, drag), Vector3(size, float(type), grow), p, col)
 
+## 命中圖形（T2）：dir＝打擊方向；lv 0 輕 1 中 2 重
+func hit(p: Vector3, dir: Vector3, lv: int, r: float, life: float, col: Color, delay := 0.0) -> void:
+	_put("hit", 96, dir.normalized(), Vector3(time + delay, life, r), Vector3(lv, randf(), 0), p, col)
 ## 煙塵 0、體液 1、水花 2
 func puff(p: Vector3, v: Vector3, col: Color, size: float, life: float, drag: float = 0.0, grow: float = 0.0, type: int = 0, delay: float = 0.0) -> void:
 	_put("puff", N_PUFF, v, Vector3(time + delay, life, drag), Vector3(size, float(type), grow), p, col)

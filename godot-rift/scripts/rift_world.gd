@@ -59,6 +59,7 @@ func build(q: int) -> void:
 	_props()
 	if scape:
 		RiftScape.blocks(self)
+		RiftLand.blocks(self)
 	if forest:
 		_light_forest()
 	else:
@@ -69,6 +70,8 @@ var start := Vector3(4, 0, 690)        # 平原戰：出生點、目標候選位
 var spots := [Vector3(-170, 0, 560), Vector3(150, 0, 540), Vector3(-20, 0, 440), Vector3(-190, 0, 360), Vector3(180, 0, 350), Vector3(10, 0, 300)]
 var exit_at := Vector3(70, 0, 660)
 var dust_c := Color(.34, .24, .19)
+var lands: Array = []                    # 大型景物 [名稱, 位置, 轉角, 縮放]（rift_land.gd）
+var fars: Array = []                     # 遠景剪影，不擋路
 var scape := true                       # 平原戰／森林戰：挖彈坑、壕溝，擺殘骸（劇情任務不要）
 var zlo := 230.0
 func _mi(par: Node3D, m: Mesh, mat: Material, p := Vector3.ZERO, r := Vector3.ZERO, s := Vector3.ONE) -> MeshInstance3D:
@@ -240,12 +243,16 @@ func _terrain(dir: String) -> void:
 	var mk := _img(dir + "mask.dat")
 	if scape and not forest:
 		RiftScape.carve(self, mk)
+	if scape:
+		RiftLand.plan(self)
 	var im := Image.create_from_data(W, L, false, Image.FORMAT_RF, hf.to_byte_array())
 	terrain.set_shader_parameter("height_tex", ImageTexture.create_from_image(im))
 	mask = mk.duplicate()
 	mk.generate_mipmaps()
 	terrain.set_shader_parameter("mask_tex", ImageTexture.create_from_image(mk))
 	RiftKit.bind(terrain)
+	if scape and not forest:
+		terrain.set_shader_parameter("strata_k", 1.0)
 	if forest:
 		for q in [["lay", Vector4(3, 1, 9, 3)], ["t_ground", Vector3(.16, .22, .24)], ["t_rock", Vector3(.15, .18, .24)], ["t_rub", Vector3(.20, .24, .30)], ["t_alt", Vector3(.05, .19, .11)], ["sat", Vector4(.35, .4, .5, .35)], ["lava_k", 0.0], ["wet", .6], ["alt_k", 1.5]]:
 			terrain.set_shader_parameter(q[0], q[1])
@@ -543,7 +550,7 @@ func _scatter() -> void:   # 草與碎石：固定數量，跟著鏡頭走
 		m.set_shader_parameter("mask_tex", mk)
 		m.set_shader_parameter("kind", q[0])
 		m.set_shader_parameter("span", q[2])
-		m.set_shader_parameter("t_rock", Vector3(.16, .19, .25) if forest else Vector3(.46, .38, .35))
+		m.set_shader_parameter("t_rock", Vector3(.085, .105, .13) if forest else Vector3(.17, .115, .095))
 		if forest:
 			m.set_shader_parameter("water", float(J["water"]))
 		var mesh: Mesh = _tuft() if q[0] == 0 else (_fern() if q[0] == 2 else models["rock1"][1])
@@ -627,8 +634,8 @@ func _light_forest() -> void:   # 藍紫夜空＋冷月光；地面靠菌菇、�
 	env.background_mode = Environment.BG_SKY
 	env.sky = s
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(.26, .38, .56)
-	env.ambient_light_energy = 1.25
+	env.ambient_light_color = Color(.30, .42, .50)
+	env.ambient_light_energy = 1.7
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.35
@@ -640,14 +647,14 @@ func _light_forest() -> void:   # 藍紫夜空＋冷月光；地面靠菌菇、�
 	env.glow_bloom = .06
 	env.glow_hdr_threshold = 1.0
 	env.fog_enabled = true
-	env.fog_light_color = Color(.045, .070, .165)
-	env.fog_density = .0026
+	env.fog_light_color = Color(.026, .052, .098)
+	env.fog_density = .0024
 	env.fog_height = 1.0
 	env.fog_height_density = .05
 	env.fog_sky_affect = .0
 	if quality < 2:
 		env.volumetric_fog_enabled = true
-		env.volumetric_fog_density = .012
+		env.volumetric_fog_density = .0065
 		env.volumetric_fog_albedo = Color(.45, .62, .85)
 		env.volumetric_fog_emission = Color(.002, .006, .012)
 		env.volumetric_fog_length = 120.0 if quality == 0 else 80.0
@@ -665,7 +672,7 @@ func _light_forest() -> void:   # 藍紫夜空＋冷月光；地面靠菌菇、�
 	add_child(we)
 	sun = DirectionalLight3D.new()
 	sun.light_color = Color(.66, .80, 1.0)
-	sun.light_energy = 1.0
+	sun.light_energy = 1.5
 	sun.shadow_enabled = quality < 2
 	sun.directional_shadow_max_distance = 130.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality == 0 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
@@ -701,8 +708,8 @@ func _light() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = s
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(.46, .46, .54)
-	env.ambient_light_energy = 1.75   # R56：拉開明暗
+	env.ambient_light_color = Color(.50, .45, .60)
+	env.ambient_light_energy = 2.1   # R56：拉開明暗
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.25
@@ -715,16 +722,16 @@ func _light() -> void:
 	env.glow_hdr_threshold = 1.1
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	env.fog_light_color = Color(.170, .098, .082)
+	env.fog_light_color = Color(.125, .066, .054)
 	env.fog_light_energy = 1.0
-	env.fog_density = .0042
-	env.fog_sun_scatter = .06
+	env.fog_density = .0027
+	env.fog_sun_scatter = .025
 	env.fog_height = 2.0
 	env.fog_height_density = .012
 	env.fog_sky_affect = .0
 	if quality < 2:
 		env.volumetric_fog_enabled = true
-		env.volumetric_fog_density = .010
+		env.volumetric_fog_density = .0065
 		env.volumetric_fog_albedo = Color(.62, .50, .48)
 		env.volumetric_fog_emission = Color(.010, .0028, .0022)
 		env.volumetric_fog_length = 150.0 if quality == 0 else 96.0
@@ -749,7 +756,7 @@ func _light() -> void:
 	sun.shadow_enabled = quality < 2
 	sun.directional_shadow_max_distance = 150.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality == 0 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.light_volumetric_fog_energy = .42
+	sun.light_volumetric_fog_energy = .15
 	sun.light_angular_distance = .6 if quality == 0 else 0.0   # 影子越遠越柔
 	add_child(sun)
 	sun.look_at_from_position(Vector3(.45, .62, -1.0) * 100, Vector3.ZERO)

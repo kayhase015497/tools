@@ -77,7 +77,7 @@ static func blocks(w: RiftWorld) -> void:   # 殘骸的碰撞
 static func _ships(w: RiftWorld) -> Array:
 	if w.forest:
 		return [[Vector3(w.start.x + 46.0, 0, w.start.z - 62.0), .8]]
-	return [[Vector3(-62, 0, 628), .7], [Vector3(96, 0, 455), 2.3], [Vector3(-128, 0, 470), -1.1], [Vector3(40, 0, 352), 1.6]]
+	return [[Vector3(-128, 0, 470), -1.1]]
 
 static func _mesh(nm: String) -> Mesh:
 	var s: Node = (load("res://assets/models/%s.glb" % nm) as PackedScene).instantiate()

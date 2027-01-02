@@ -107,6 +107,9 @@ func _ready() -> void:
 		scape = RiftScape.new()
 		add_child(scape)
 		scape.setup(self)
+		land = RiftLand.new()
+		add_child(land)
+		land.setup(self)
 	eye = RiftLens.new()
 	add_child(eye)
 	eye.setup(self)
@@ -477,6 +480,8 @@ func _draw_all() -> void:
 	army.draw(core, cam.global_position, P)
 	if world.vg != null:
 		world.vg.step(cam, get_viewport().get_visible_rect().size.y * get_viewport().scaling_3d_scale)
+	if land != null:
+		land.step(cam, get_viewport().get_visible_rect().size.y * get_viewport().scaling_3d_scale)
 
 func _events(e: PackedFloat32Array) -> void:
 	for i in range(0, e.size(), 9):
@@ -684,6 +689,7 @@ func fb(p: Vector3, v: Vector3, r: float, life: float, style := 0, delay := 0.0,
 
 # 爆炸的光（R52）：六盞燈輪流用，照亮地面、蟲與隊友；離鏡頭太遠或太小就不用燈
 var scape: RiftScape
+var land: RiftLand
 var eye: RiftLens
 var fl: Array = []
 var fli := 0

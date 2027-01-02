@@ -20,6 +20,38 @@ func setup(game) -> void:
 	r.material = m
 	r.visible = false
 	add_child(r)
+# 背景褪色（T5）：大招命中後約九幀，再六幀恢復；至少隔六秒，不會一直閃
+var dimq: MeshInstance3D
+var dimm: ShaderMaterial
+var dim_t := 9.0
+var dim_gap := 0.0
+func dim(a: Vector3, b: Vector3, rad: float) -> void:
+	if dim_gap > 0.0 or float(g.opt["lens_fx"]) < .05:
+		return
+	if dimq == null:
+		dimq = MeshInstance3D.new()
+		var q := QuadMesh.new()
+		dimq.mesh = q
+		dimq.extra_cull_margin = 16000.0
+		dimq.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		dimm = ShaderMaterial.new()
+		dimm.shader = load("res://shaders/dim.gdshader")
+		dimm.render_priority = -120
+		dimq.material_override = dimm
+		g.add_child(dimq)
+	dim_gap = 6.0
+	dim_t = 0.0
+	dimm.set_shader_parameter("pa", a)
+	dimm.set_shader_parameter("pb", b)
+	dimm.set_shader_parameter("rad", rad)
+func _dim(dt: float) -> void:
+	dim_gap -= dt
+	if dimq == null:
+		return
+	dim_t += dt
+	var k := smoothstep(0.0, .03, dim_t) * (1.0 - smoothstep(.20, .32, dim_t))
+	dimq.visible = k > .003
+	dimm.set_shader_parameter("k", k)
 func hit(p: Vector3, k: float) -> void:   # 重擊：以命中點為中心往外模糊
 	blur = maxf(blur, k)
 	chroma = maxf(chroma, k * .10)
@@ -33,6 +65,7 @@ func wave(p: Vector3, rad: float, k: float) -> void:
 	if waves.size() < 2:
 		waves.append([p, 0.0, rad, k])
 func step(dt: float) -> void:
+	_dim(dt)
 	blur = move_toward(blur, 0.0, dt * (.35 + blur * 3.0))
 	chroma = move_toward(chroma, 0.0, dt * .12)
 	for i in range(waves.size() - 1, -1, -1):
