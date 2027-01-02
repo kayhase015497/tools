@@ -27,11 +27,27 @@ def flower():
     m.ball((0, .645, .05), (.022, .03, .022), n=5, k=6, pal=5, glow=1., w=.8); return m
 def pad():
     m = Mesh(); k = 22; a = np.linspace(.22, 2 * np.pi - .22, k); vs = [V(0, .02, 0)] + [V(np.cos(t) * .5, .03, np.sin(t) * .5) for t in a] + [V(np.cos(t) * .52, .06, np.sin(t) * .52) for t in a]; m.add(vs, [(0, j + 2, j + 1) for j in range(k - 1)] + [q for j in range(k - 1) for q in ((1 + j, 2 + j, 2 + k + j), (1 + j, 2 + k + j, 1 + k + j))], 7, 1.); return m
+def crown():   # 巨樹的葉團（第三輪 T4）：扁圓、外密內疏，每棵巨樹掛十幾團
+    r = np.random.default_rng(7); m = Mesh(); hi = K.Q > .6
+    for j in range(64 if hi else 18):
+        v = unit(r.normal(size=3)) * V(1, .5, 1); q = v * 4.6 * r.uniform(.55, 1.) + V(0, .6, 0); n = unit(v * V(.6, 1, .6) + V(0, .35, 0) + r.normal(size=3) * .25); card(m, q, r.uniform(.95, 1.5) * (1 if hi else 1.9), n, 1, V(0, 1, 0), .6, np.clip(.62 + q[1] * .13 + .2 * (np.linalg.norm(q / V(1, .5, 1)) / 4.6 - .7), .25, 1.2))
+    return m
+def vine():   # 垂藤：三股長短不一，沿路掛小葉
+    r = np.random.default_rng(5); m = Mesh(); hi = K.Q > .6
+    for s in range(3):
+        L = (9.5, 6.5, 7.8)[s]; o = V(s * .5 - .5, 0, r.uniform(-.3, .3)); P = [o + V(np.sin(i * 1.3 + s) * .22, -L * i / 5, np.cos(i * 1.1 + s) * .22) for i in range(6)]; m.blade(P, [.035] * 6, th=[.035] * 6, n=5 if hi else 3, k=2, pal=6, w=(0, 1.))
+        for i in range(26 if hi else 9): t = r.uniform(.03, 1); p = o + V(np.sin(t * 6.5 + s) * .22, -L * t, np.cos(t * 5.5 + s) * .22); a = r.uniform(0, 6.28); card(m, p + V(np.cos(a), 0, np.sin(a)) * .16, r.uniform(.20, .34) * (1 if hi else 1.7), unit(V(np.cos(a), .5, np.sin(a))), 1, V(0, 1, 0), .3 + t * .7, r.uniform(.5, 1.05))
+    return m
+def broad():   # 大葉：膝到胸高，葉片寬，中肋明顯
+    r = np.random.default_rng(11); m = Mesh()
+    for i in range(9):
+        a = i * 2.4 + r.uniform(-.2, .2); d = V(np.cos(a), 0, np.sin(a)); L = r.uniform(.9, 1.5); h = r.uniform(.5, 1.05); m.blade([d * .04, d * L * .35 + V(0, h * .8, 0), d * L * .5 + V(0, h, 0)], [.022, .016, .013], th=[.022, .016, .013], nrm=(0, 1, 0), n=5, k=2, pal=6, w=(0, .4)); m.blade([d * L * .45 + V(0, h, 0), d * L * .68 + V(0, h * 1.08, 0), d * L * .9 + V(0, h * .88, 0), d * L * 1.12 + V(0, h * .5, 0)], [.05, .30, .25, .0], th=.008, nrm=(0, 1, 0), cam=.06, n=9, k=3, pal=6, w=(.4, .9))
+    return m
 if __name__ == '__main__':
     import json; M = []; sc = {}
     def add(n, f): L = []; [(setattr(K, 'Q', q), L.append(f())) for q in (1., .45)]; K.Q = 1.; M.append((n, L))
     for i in range(3): add(f'tree{i}', lambda: tree(90 + i))
-    for n in ('shroom', 'flower', 'pad'): add(n, globals()[n])
+    for n in ('shroom', 'flower', 'pad', 'crown', 'vine', 'broad'): add(n, globals()[n])
     for n, L in M:
         mx = max(np.abs(np.vstack(q.v)).max() for q in L); k = 1.5 / mx; sc[n] = round(1 / k, 5)
         for q in L: q.v = [np.asarray(v) * k for v in q.v]
