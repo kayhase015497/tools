@@ -61,6 +61,7 @@ static func _static_init() -> void:
 	for k in J["moves"]:
 		var m: Dictionary = J["moves"][k]
 		m["clip"] = [int(m["at"]), int(m["n"])]
+		m["name"] = k
 		for h in m["hit"]:
 			h[3] = int(h[3])
 		var r: Array = []

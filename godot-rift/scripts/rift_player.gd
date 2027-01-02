@@ -739,7 +739,13 @@ func _legs(dt: float) -> void:   # 滑行時低頭看得到自己的腿：一腳
 		(legs.j["l_thigh"] as Node3D).visible = true
 		(legs.j["root"] as Node3D).position = Vector3(0, L[46] * k, 0)
 		var bs := Basis(Vector3.UP, yaw + PI + turn)
-		legs.global_transform = Transform3D(bs, pos - Basis(Vector3.UP, yaw + PI).z * .16 + Vector3(0, dip * .4 - (1.0 - low_) * .5, 0))
+		legs.global_transform = Transform3D(bs, pos - Basis(Vector3.UP, yaw + PI).z * .16)
+		var N_: Array = ["l_thigh", "r_thigh", "l_shin", "r_shin", "l_foot", "r_foot"]   # 腿配合地形：和隊友同一份解算（R96）
+		var o: Array = g.core.legs(N_.map(func(q: String) -> Transform3D: return (legs.j[q] as Node3D).global_transform), legs.global_position, hv, gait_f, clampf(sp, .6, 12.0), k if ground else 0.0, dt, not ground)
+		(legs.j["root"] as Node3D).position.y += float(o[6])
+		for i in 6:
+			(legs.j[N_[i]] as Node3D).global_transform = o[i]
+		legs.global_position += Vector3(0, dip * .4 - (1.0 - low_) * .5, 0)
 		return
 	var lp := "steal_two" if slide_s == "steal_two" else "steal"   # 第一人稱：單腿、單腿＋左手撐地、兩腳並伸
 	if legs.to != RiftSam.full(lp):

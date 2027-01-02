@@ -118,6 +118,7 @@ static func skin_mat(m: ShaderMaterial, k_: int) -> void:
 	m.set_shader_parameter("pal", p)
 var skin := 0
 var gun: MeshInstance3D
+var waist: MeshInstance3D
 const GUN_STOW := Vector3(108, 0, -14)
 func aim_gun(k: float) -> void:
 	if gun != null:
@@ -149,6 +150,8 @@ func _build(w: RiftWorld, lod: int) -> void:
 				gun = mi
 				aim_gun(0.0)
 			mi.material_override = m
+			if nm == "torso":
+				waist = mi
 			if flip:
 				mi.scale.x = -1.0
 			n.add_child(mi)
@@ -320,8 +323,105 @@ func _clip(t: float) -> Dictionary:   # 真人武術片段：取樣、鏡像、�
 			o["lie"] = Vector3(e.x, 0, e.z)
 		else:
 			o[n] = e
+	if verve > 0.0:
+		_verve(o, t)
 	var w := smoothstep(0.0, bl, t - e0)
 	return o if w >= 1.0 else _mix(from, o, w)
+
+# 上半身的勁（R97，使用者：腰部以上太直太僵）：動捕片段的軀幹動得保守，這裡依命中時刻疊一層——蓄勢先反向擰、命中時腰胸肩甩出去、踢腿時上身往反方向倒、沒出招的手拉回或甩開、頭盯著目標
+# [命中扭轉, 側傾（遠離出腿側）, 前後傾（正＝往前）, 蓄勢反擰, 蓄勢沉身]，單位度
+const VERVE := {"k_mawashi": [22, 24, -10, 28, 12], "k_mae": [21, 8, -20, 24, 12], "k_yoko": [11, 18, -6, 24, 12], "k_bassai": [25, 18, -14, 20, 12], "k_high": [26, 14, -20, 24, 10], "k_low": [30, 16, 8, 24, 14], "k_punt": [15, 6, -22, 16, 16], "k_punt2": [24, 6, -22, 20, 16], "k_fly": [21, 16, -18, 20, 16], "k_crescent": [21, 16, -10, 9, 10], "k_crescent2": [24, 16, -10, 11, 10], "k_butterfly": [6, 0, 0, 6, 4], "k_butterfly2": [6, 0, 0, 6, 4], "k_flash": [0, 0, -8, 0, 14], "k_kicks": [20, 16, -12, 20, 8], "k_combo": [25, 10, -14, 18, 8], "k_cross": [14, -8, 4, 27, 6], "k_lunge": [17, -6, 6, 32, 10], "k_hook": [30, -12, 4, 34, 8], "k_oiduki": [28, -6, 8, 22, 8], "k_onetwo": [24, -6, 8, 22, 6], "k_shuto": [-31, -6, 6, -18, 6], "k_smash": [0, 0, -6, 0, -36]}
+const SPIN := ["k_crescent", "k_crescent2", "k_butterfly", "k_butterfly2", "k_flash", "k_fly"]
+var verve := 1.0
+var vw := .12                   # 反擰窗口（片段秒）：播放快時由 RiftDuel 加長，畫面上才看得到
+# 支撐腳踩定的時段（60 fps 幀號，未鏡像）；由動捕量出
+const STAND := {"k_mawashi": {"l_": [[0, 12], [17, 38]]}, "k_mae": {"l_": [[0, 35]]}, "k_bassai": {"l_": [[0, 37]]}, "k_yoko": {"l_": [[17, 35]]}, "k_low": {"l_": [[2, 32]]}, "k_punt": {"l_": [[10, 20]]}, "k_punt2": {"l_": [[10, 34]]}, "k_cross": {"l_": [[8, 30]]}, "k_hook": {"l_": [[4, 33]]}, "k_oiduki": {"l_": [[15, 36]]}, "k_high": {"r_": [[0, 36]]}, "k_shuto": {"r_": [[0, 26]]}, "k_smash": {"l_": [[0, 37]], "r_": [[0, 37]]}}
+func stands(s: String, hf: float) -> bool:   # 這隻腳現在該不該釘住
+	var nm := str(mv.get("name", ""))
+	if not STAND.has(nm):
+		return hf < .15
+	var D: Dictionary = STAND[nm]
+	var s0 := RiftMoves.flip(s) if mv.has("mir") else s
+	if not D.has(s0):
+		return hf < .12
+	for q in D[s0]:
+		if mt * 60.0 >= float(q[0]) and mt * 60.0 <= float(q[1]):
+			return true
+	return false
+# 滑步靠近＝真的踏一步：支撐腳抬起、跨到預定點；另一腳先留在原地再跟上
+var gl_u := 1.0
+var gl_rem := Vector3.ZERO
+var gl_s := {}
+func glide() -> void:
+	gl_u = 0.0
+	gl_s = {"l_": (j["l_foot"] as Node3D).global_position, "r_": (j["r_foot"] as Node3D).global_position}
+	lock_p.clear()
+	lock_o.clear()
+static func _ax(d: Vector3) -> Quaternion:   # 依序：側傾、前後傾，最外層是扭轉（都在骨盆座標）
+	return Quaternion(Vector3.UP, deg_to_rad(d.y)) * Quaternion(Vector3(0, 0, 1), deg_to_rad(d.z)) * Quaternion(Vector3.RIGHT, deg_to_rad(d.x))
+func _verve(o: Dictionary, t: float) -> void:
+	var V: Array = VERVE.get(str(mv.get("name", "")), [22, 10, -4, 18, 8])
+	var H: Array = mv["hit"]
+	var tw := Vector3.ZERO      # 胸的附加角（x 前後、y 扭、z 側）
+	var arm := {"l_": Vector3.ZERO, "r_": Vector3.ZERO}   # x＝往後甩、y＝往外張、z＝護臉
+	for i in range(H.size()):
+		var h := float(H[i][0])
+		var a := 0.0 if i == 0 else float(H[i - 1][0]) + .03
+		var c := maxf(a + .02, h - vw)
+		var wd := smoothstep(a, c, t) * (1.0 - smoothstep(c, h - .01, t))
+		var sk := smoothstep(maxf(a, h - .10), h, t) * (1.0 + .12 * smoothstep(h, h + .05, t)) * (1.0 - smoothstep(h + .07, h + .30, t))
+		if i < H.size() - 1:   # 下一擊開始蓄勢：前一擊的餘勢馬上讓開，不然兩下會互相抵消
+			var h2 := float(H[i + 1][0])
+			sk *= 1.0 - smoothstep(maxf(h + .01, h2 - .11), maxf(h + .04, h2 - .05), t)
+		var nm: String = H[i][1]
+		var sd := 1.0 if nm.begins_with("l_") else -1.0
+		var ot := "r_" if sd > 0.0 else "l_"
+		var me := "l_" if sd > 0.0 else "r_"
+		if nm.ends_with("farm"):   # 拳：出拳側的肩往前送，另一手收到腰際
+			tw += Vector3(float(V[2]) * sk + float(V[4]) * wd, -sd * (float(V[0]) * sk - float(V[3]) * wd), sd * float(V[1]) * sk)
+			arm[ot] += Vector3(34.0 * sk, 10.0 * sk, .35 * wd)
+			arm[me] += Vector3(26.0 * wd, 12.0 * wd, 0)
+		else:   # 腿：上身往反方向倒、胸和髖反著擰，同側手往後甩開，另一手護臉
+			tw += Vector3(float(V[2]) * sk + float(V[4]) * wd, sd * (float(V[0]) * sk - float(V[3]) * wd), sd * float(V[1]) * sk)
+			arm[me] += Vector3(42.0 * sk - 16.0 * wd, 30.0 * sk, 0)
+			arm[ot] += Vector3(0, 8.0 * sk, .65 * sk + .45 * wd)
+	tw *= verve
+	o["drop"] = (o["drop"] as Vector3) - Vector3(0, minf(.10, tw.length() * .0032), 0)   # 重心壓低：支撐腿由 feet() 自動彎
+	var q := _ax(tw)
+	var T0 := _e(o["torso"]).get_rotation_quaternion()
+	var T1 := q * T0
+	var x0 := T1 * Vector3.RIGHT   # 肩髖差封頂 48 度：動捕招不走關節上限，這裡自己擋
+	var a_ := atan2(-x0.z, x0.x)
+	var mx := deg_to_rad(48.0)
+	if absf(a_) > mx:
+		T1 = Quaternion(Vector3.UP, (signf(a_) * mx - a_)) * T1
+	o["torso"] = T1.get_euler() * (180.0 / PI)
+	# 頭：直接瞄準對手（移動方向的正前方、略低），不跟著胸轉；旋身招等打中後才甩回來
+	var near_ := 0.0
+	for h_ in H:
+		near_ = maxf(near_, smoothstep(float(h_[0]) + .01, float(h_[0]) + .17, t))
+	var hw := (near_ if str(mv.get("name", "")) in SPIN else 1.0) * .85 * verve
+	var B := _e(Vector3((o["lie"] as Vector3).x, (o["turn"] as Vector3).y, (o["lie"] as Vector3).z)).get_rotation_quaternion() * T1
+	var want := B.inverse() * Quaternion(Vector3.RIGHT, .12)
+	var an := want.get_angle()
+	if an > PI:
+		an = TAU - an
+	if mv.get("name", "") in ["k_butterfly", "k_butterfly2", "k_flash"]:   # 整個人翻轉的招：頭跟著身體
+		hw *= .3
+	hw *= 1.0 - smoothstep(1.3, 2.3, an)   # 背對時放掉瞄準，頭跟著身體轉過去，不會從左邊瞬間翻到右邊
+	if an > 1.15:   # 脖子最多轉 66 度
+		want = Quaternion.IDENTITY.slerp(want, 1.15 / an)
+	o["head"] = _e(o["head"]).get_rotation_quaternion().slerp(want, hw).get_euler() * (180.0 / PI)
+	for s in ["l_", "r_"]:
+		var v: Vector3 = arm[s] * verve * (.4 if mv.get("name", "") in ["k_butterfly", "k_butterfly2"] else 1.0)   # 蝶旋兩腳只隔四幀，手臂來不及大甩
+		var x := 1.0 if s == "l_" else -1.0
+		var u := Quaternion(Vector3.RIGHT, deg_to_rad(v.x)) * Quaternion(Vector3(0, 0, 1), deg_to_rad(x * v.y)) * _e(o[s + "uarm"]).get_rotation_quaternion()
+		var f := _e(o[s + "farm"]).get_rotation_quaternion()
+		if v.z > .01:
+			u = u.slerp(_e(Vector3(-46, 0, x * 16)).get_rotation_quaternion(), minf(.8, v.z))
+			f = f.slerp(_e(Vector3(-118, 0, 0)).get_rotation_quaternion(), minf(.8, v.z))
+		o[s + "uarm"] = u.get_euler() * (180.0 / PI)
+		o[s + "farm"] = f.get_euler() * (180.0 / PI)
 
 func lib(id: int, a: float, b: float, blend := .16) -> void:   # 播動作庫（Ajian）的一段，從目前姿勢融合進去；位移由呼叫端處理
 	mv = {"lib": id, "end": b, "root": [[0.0, 0, 0, 0]], "jet": [], "out": "guard"}
@@ -489,6 +589,9 @@ func _apply(P: Dictionary, dt: float) -> void:
 	var flat := absf((P["lie"] as Vector3).x) < .5 and absf((P["lie"] as Vector3).z) < .5
 	r.transform = Transform3D(b2, (P["drop"] as Vector3) + (Vector3.ZERO if flat else piv - b2 * piv))
 	ang = P
+	if waist != null:   # 腰分段彎：腰帶跟骨盆、胸甲跟胸，中間漸變（著色器依高度分配）
+		var wq := (j["torso"] as Node3D).quaternion.inverse()
+		waist.set_instance_shader_parameter("waist", Vector4(wq.x, wq.y, wq.z, wq.w))
 	_plant()
 	if terrain:
 		feet(dt)
@@ -501,6 +604,9 @@ func _apply(P: Dictionary, dt: float) -> void:
 # 配合地形（R42，和 rift.hpp 的 feet_ 同一套）：骨盆下沉、兩腳各自踩到坡面、腳掌貼坡；騰空時只保證腳不插進地裡
 var terrain := false           # 站在戰場上的才開（替身、展示頁不開）
 var sink := 0.0
+var lock_on := false
+var lock_p := {}
+var lock_o := {}
 func feet(dt: float) -> void:
 	if core == null:
 		return
@@ -515,6 +621,30 @@ func feet(dt: float) -> void:
 		var gy: float = core.ground(A.x, A.z)
 		var n := Vector3(core.ground(A.x - .5, A.z) - core.ground(A.x + .5, A.z), 1.0, core.ground(A.x, A.z - .5) - core.ground(A.x, A.z + .5)).normalized()
 		var hf := maxf(.10, A.y - o.y)
+		# 出招時著地的腳釘在原地，離地才放開（換腳只在騰空時）；滑步靠近的那一小段不釘
+		var lo: Vector3 = lock_o.get(s, Vector3.ZERO)
+		if gl_u < 1.0 and gl_s.has(s) and not air:
+			var S0: Vector3 = gl_s[s]
+			if stands(s, hf):
+				var k := smoothstep(.05, .80, gl_u)
+				A = Vector3(lerpf(S0.x, A.x + gl_rem.x, k), A.y, lerpf(S0.z, A.z + gl_rem.z, k))
+				hf += sin(PI * k) * .11
+			else:
+				var k := smoothstep(.0, .55, gl_u)
+				A = Vector3(lerpf(S0.x, A.x, k), A.y, lerpf(S0.z, A.z, k))
+		if lock_on and not air and stands(s, hf) and dt > 0.0:
+			if not lock_p.has(s):
+				lock_p[s] = A + lo
+			lo = ((lock_p[s] as Vector3) - A) * Vector3(1, 0, 1)
+			if lo.length() > .32:
+				lo = lo.limit_length(.32)
+				lock_p[s] = A + lo
+		elif dt > 0.0:
+			lock_p.erase(s)
+			lo *= exp(-dt * 15.0)
+		lock_o[s] = lo
+		A += lo
+		gy = core.ground(A.x, A.z)
 		var cw := 1.0 - smoothstep(.16, .40, hf if not air else A.y - gy)
 		var y := maxf(A.y, gy + .10) if air else gy + (o.y - g0) + hf + .105 * (1.0 / n.y - 1.0) * cw
 		var d := Vector3(A.x, y, A.z) - (j[s + "thigh"] as Node3D).global_position

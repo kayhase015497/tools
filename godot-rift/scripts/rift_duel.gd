@@ -200,6 +200,16 @@ func start(bug_id: int) -> void:
 	orb = 0.0
 	whip_t = -9.0
 	_engage(bug_id, g.pl.pos, true)
+	var bk := -F   # 從玩家背後那一側開始，再慢慢繞到側面
+	caz = atan2(bk.x, bk.z) - .45 * side
+	cav = 0.0
+	chg = .75
+	cds = 3.4
+	cfv = 58.0
+	col = 1.0
+	far_c = 0.0
+	pk = 0.0
+	clk = g.pl.pos + Vector3(0, 1.2, 0)
 	cam.make_current()
 	g.sfx("rift_duel")
 
@@ -328,6 +338,9 @@ var yo_d := .1
 var app_a := Vector3.ZERO       # 滑步過去的起點
 var app_t := 9.0
 var app_d := .1
+var app_hop := 0.0
+var frz := Vector3.ZERO
+var frz_on := false
 var dash_b := Vector3.ZERO
 var wyaw := 0.0                 # 身體實際朝向（度）
 func _next_move() -> void:   # 命中的瞬間就決定下一招：看下一隻在哪個方向、這一招會怎麼收
@@ -361,6 +374,9 @@ func _begin() -> void:   # 起手：姿勢、朝向、位置三樣都從「現�
 	var th := _t_hit()
 	app_d = clampf(app_a.distance_to(P) / 15.0, .09, maxf(.10, th - .045))
 	yo_d = clampf(absf(yo0) / 720.0, .07, maxf(.08, th - .04))
+	sam.glide()
+	app_hop = clampf((app_a.distance_to(P) - 1.5) * .10, 0.0, .34)   # 遠的：雙腳離地噴射進場，不拖腳
+	sam.vw = clampf([.10, .133, .24][tmpo] * (float(sam.mv["hit"][0][0]) - sam.e0) / th, .09, .26)
 	sam.step(0.0)
 func _face(entry: float) -> void:   # 把「現在朝向」和「新招起手朝向」的差額存進 yo，再慢慢轉掉
 	var y1 := rad_to_deg(atan2(F.x, F.z))
@@ -1146,6 +1162,9 @@ func _finish() -> void:   # 連段結束，回到第一人稱
 		if not small:
 			g.core.hit(id, 3.0, F * 6.0, 6.0)
 	g.qte.on = false
+	if small:   # 人現在在哪就從哪裡回第一人稱，不跳回原本的站位
+		P = Vector3(sam.global_position.x, P.y, sam.global_position.z)
+		P.y = g.core.ground(P.x, P.z)
 	g.pl.pos = g.core.solid(P, .6) + Vector3(0, alt, 0)
 	g.pl.vel = Vector3.ZERO
 	g.pl.ground = alt < .3
@@ -1194,16 +1213,31 @@ func _place(_dt: float) -> void:
 	var tc := _touch(gap)
 	var sp: Vector3 = P + F * (rr.x + gap) + F.cross(Vector3.UP) * (rr.y * side * (1.0 - float(tc[1]))) + tc[0]
 	sp.y = maxf(g.core.ground(sp.x, sp.z), P.y - .4) + rr.z + alt + (maxf((tc[0] as Vector3).y, -rr.z) if rr.z > .12 or alt > .5 else 0.0)
+	if small and ph == 2 and con.size() > 0 and struck >= con.size():   # 打中之後人留在原地，只保留招式自己的位移：腳才不會被拖著滑
+		if not frz_on:
+			frz_on = true
+			frz = sp - F * rr.x
+		sp.x = frz.x + F.x * rr.x
+		sp.z = frz.z + F.z * rr.x
+		sp.y = maxf(g.core.ground(sp.x, sp.z), P.y - .4) + rr.z + alt
+	else:
+		frz_on = false
 	app_t += _dt
 	if small and app_t < app_d and ph in [1, 2]:   # 滑步：從上一招結束的地方平順移到出招位置，第一幀不跳位
 		var e := smoothstep(0.0, 1.0, app_t / app_d)
 		var q2 := app_a.lerp(sp, e)
 		q2.y = maxf(lerpf(app_a.y, sp.y, e), g.core.ground(q2.x, q2.z))
+		q2.y += sin(PI * e) * app_hop
 		_plow(dash_p, q2)
 		dash_p = q2
+		sam.gl_u = app_t / app_d
+		sam.gl_rem = (sp - q2) * Vector3(1, 0, 1)
 		sp = q2
+	else:
+		sam.gl_u = 1.0
 	if ph != 5:
 		sam.global_transform = Transform3D(Basis(Vector3.UP, atan2(F.x, F.z) + deg_to_rad(yo)), sp)
+		sam.lock_on = ph in [1, 2, 7] and app_t >= app_d
 		sam.feet(_dt)
 	wyaw = rad_to_deg(atan2(F.x, F.z)) + yo + float((sam.ang.get("turn", Vector3.ZERO) as Vector3).y)
 	var o := P + F * (1.35 + rad * .8 + off)
@@ -1238,7 +1272,7 @@ func _place(_dt: float) -> void:
 	_hurt_step(_dt)
 	bug.multimesh.set_instance_custom_data(0, Color(.37, float(kind) + rip * .1, flash * .10 + white * .22, 1.0 if ph == 3 else 0.0))
 
-const IN := .18                 # 進、出連段的鏡頭過渡秒數
+const IN := .26                 # 進、出連段的鏡頭過渡秒數
 const OUT := .20
 func _camera(dt: float) -> void:
 	cam.fov += zoom_on
@@ -1285,8 +1319,8 @@ func _camera(dt: float) -> void:
 		var bp := bug_x.origin if id >= 0 and ph != 5 else a
 		var soft := small or ph == 5
 		if soft:   # 連段：快出鏡時先慢慢拉遠、把中心移過去
-			far_c = lerpf(far_c, 0.0 if _seen(a, .78) and _seen(a.lerp(bp, .7), .78) else 1.3, 1.0 - exp(-dt * 7.0))
-		if not (_seen(a, .93 if soft else .80) and _seen(a.lerp(bp, .7), .93 if soft else .80)):
+			far_c = lerpf(far_c, 0.0 if _seen(a, .72) and _seen(a.lerp(bp, .7), .72) else 1.3, 1.0 - exp(-dt * 7.0))
+		if not (_seen(a, .86 if soft else .80) and _seen(a.lerp(bp, .7), .86 if soft else .80)):
 			var mid := a.lerp(bp, .42)
 			var to := cam.global_position - mid
 			var need := maxf(2.6, a.distance_to(bp) * 1.15 + 1.3)
@@ -1359,7 +1393,7 @@ func _plow(a: Vector3, b: Vector3) -> void:
 func back(dt: float) -> void:   # 連段結束：滑回第一人稱（每幀由 RiftGame 呼叫）
 	if on or back_t >= OUT:
 		return
-	back_t += dt * clampf(5.0 / maxf(.1, back_x.origin.distance_to(g.pl.cam.global_position)), .55, 1.0)   # 離得遠就久一點
+	back_t += dt * clampf(5.0 / maxf(.1, back_x.origin.distance_to(g.pl.cam.global_position)), .38, 1.0)   # 離得遠就久一點
 	var k := smoothstep(0.0, OUT, back_t)
 	cam.global_transform = back_x.interpolate_with(g.pl.cam.global_transform, k)
 	cam.fov = lerpf(back_f, g.pl.cam.fov, k)

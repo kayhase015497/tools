@@ -22,10 +22,16 @@ uniform sampler2D bones : filter_nearest, repeat_disable;
 void vertex() {
 	int q = int(UV.x + 0.5) * 4, r = int(MODEL_MATRIX[3].x + 0.5); vec4 a = texelFetch(bones, ivec2(q, r), 0), b = texelFetch(bones, ivec2(q + 1, r), 0), c = texelFetch(bones, ivec2(q + 2, r), 0);
 	v_i = texelFetch(bones, ivec2(q + 3, r), 0); v_a = CUSTOM0; v_o = VERTEX; v_on = NORMAL; vec4 p = vec4(VERTEX, 1.0); vec3 w = vec3(dot(a, p), dot(b, p), dot(c, p)); mat3 m = transpose(mat3(a.xyz, b.xyz, c.xyz));
+	if (q == 4) {   // 腰分段彎（R97）：胸腹這塊零件，低的部分跟骨盆、高的部分跟胸
+		vec4 e = texelFetch(bones, ivec2(0, r), 0), f = texelFetch(bones, ivec2(1, r), 0), h = texelFetch(bones, ivec2(2, r), 0), s = vec4(VERTEX + vec3(0.0, 0.08, 0.0), 1.0); float k = smoothstep(0.02, 0.24, VERTEX.y);
+		w = mix(vec3(dot(e, s), dot(f, s), dot(h, s)), w, k); m = transpose(mat3(mix(e.xyz, a.xyz, k), mix(f.xyz, b.xyz, k), mix(h.xyz, c.xyz, k))); }
 	v_m = m / length(m[1]); v_w = w; v_n = normalize(v_m * NORMAL); VERTEX = w - vec3(MODEL_MATRIX[3].x, 0.0, 0.0); NORMAL = v_n;
 }
 #else
-void vertex() { v_i = mix(fixed_i, INSTANCE_CUSTOM, use_custom); v_a = CUSTOM0; v_o = VERTEX * o_i.w + o_i.xyz; v_on = NORMAL; v_m = mat3(MODEL_MATRIX) / length(MODEL_MATRIX[1].xyz); v_w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; v_n = normalize(mat3(MODEL_MATRIX) * NORMAL); }
+instance uniform vec4 waist = vec4(0.0, 0.0, 0.0, 1.0);   // 胸的反旋轉；只有機甲的胸腹零件會設（R97）
+vec3 unq(vec4 q, vec3 v) { vec3 t = 2.0 * cross(q.xyz, v); return v + q.w * t + cross(q.xyz, t); }
+void vertex() { if (waist.w < 0.99999) { float k = smoothstep(0.02, 0.24, VERTEX.y); VERTEX = mix(unq(waist, VERTEX), VERTEX, k); NORMAL = normalize(mix(unq(waist, NORMAL), NORMAL, k)); }
+	v_i = mix(fixed_i, INSTANCE_CUSTOM, use_custom); v_a = CUSTOM0; v_o = VERTEX * o_i.w + o_i.xyz; v_on = NORMAL; v_m = mat3(MODEL_MATRIX) / length(MODEL_MATRIX[1].xyz); v_w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; v_n = normalize(mat3(MODEL_MATRIX) * NORMAL); }
 #endif
 void fragment() {
 	int id = int(v_a.x + 0.5); float sh = v_a.y * 1.275, gl = v_a.z; vec3 n = normalize(v_n); float d = length(VERTEX), dmg = v_i.x;
