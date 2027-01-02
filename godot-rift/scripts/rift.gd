@@ -234,7 +234,7 @@ func _auto_res(d: float) -> void:
 
 # ───────────── 聲音 ─────────────
 func _audio() -> void:
-	for nm in ["Music", "SFX", "Voice"]:
+	for nm in ["Music", "SFX", "Voice", "SlowFX"]:
 		if AudioServer.get_bus_index(nm) < 0:
 			AudioServer.add_bus()
 			AudioServer.set_bus_name(AudioServer.bus_count - 1, nm)
@@ -243,7 +243,7 @@ func _audio() -> void:
 			_sfx_bus(AudioServer.get_bus_index(nm))
 		elif nm == "SFX":
 			lp_ = AudioServer.get_bus_effect(AudioServer.get_bus_index(nm), 0)
-		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(nm), linear_to_db(maxf(.0001, float(opt[{"Music": "music", "SFX": "sfx", "Voice": "voice"}[nm]]))))
+		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(nm), linear_to_db(maxf(.0001, float(opt[{"Music": "music", "SFX": "sfx", "Voice": "voice", "SlowFX": "sfx"}[nm]]))))
 	for i in range(20):
 		var p := AudioStreamPlayer.new()
 		p.bus = "SFX"
@@ -257,6 +257,10 @@ func _audio() -> void:
 		p.attenuation_filter_cutoff_hz = 9000
 		add_child(p)
 		pool3.append(p)
+	slowmo = RiftSlowmo.new()
+	slowmo.setup(self)
+	wings = RiftWings.new()
+	wings.setup(self)
 
 func _sfx_bus(i: int) -> void:   # 音效匯流排：悶耳濾波 → 戶外殘響 → 壓縮 → 限幅；音樂另外用音效當側鏈自動讓路
 	lp_ = AudioEffectLowPassFilter.new()
@@ -271,7 +275,7 @@ func _sfx_bus(i: int) -> void:   # 音效匯流排：悶耳濾波 → 戶外殘�
 	rv.predelay_msec = 90
 	AudioServer.add_bus_effect(i, rv)
 	var co := AudioEffectCompressor.new()
-	co.threshold = -14
+	co.threshold = -10   # 重砲與重擊要衝得出來
 	co.ratio = 3.0
 	co.attack_us = 4000
 	co.release_ms = 180
@@ -297,6 +301,13 @@ func _stream(n: String) -> AudioStream:
 		for i in range(1, 11):
 			if ResourceLoader.exists("res://assets/sfx/%s_%d.mp3" % [n, i]):
 				L.append(load("res://assets/sfx/%s_%d.mp3" % [n, i]))
+			if ResourceLoader.exists("res://assets/sfx/%s_%d.ogg" % [n, i]):   # 循環聲用 ogg：頭尾接得起來
+				L.append(load("res://assets/sfx/%s_%d.ogg" % [n, i]))
+		if ResourceLoader.exists("res://assets/sfx/%s.ogg" % n):
+			L.append(load("res://assets/sfx/%s.ogg" % n))
+		for a_ in L:
+			if a_ is AudioStreamOggVorbis:
+				(a_ as AudioStreamOggVorbis).loop = true
 		bank[n] = L
 	var a: Array = bank[n]
 	return null if a.is_empty() else a[randi() % a.size()]
@@ -309,8 +320,42 @@ func sfx(n: String, db := 0.0, pitch := 1.0) -> void:
 	pi2 = (pi2 + 1) % pool2.size()
 	p.stream = s
 	p.volume_db = db
-	p.pitch_scale = pitch * randf_range(.95, 1.05)
+	var b := pitch * randf_range(.95, 1.05)
+	base2[p] = 0.0 if n.begins_with("rift_qte") or n == "rift_tick" else b   # 按鍵提示不受慢動作變音影響
+	last_p = p
+	p.pitch_scale = b * (slowmo.bend if base2[p] > 0.0 and slowmo != null else 1.0)
 	p.play()
+var last_p: AudioStreamPlayer
+var slowmo: RiftSlowmo
+var wings: RiftWings
+var base2 := {}
+var base3 := {}
+var raws: Array = []
+var ri := 0
+func sfx_raw(n: String, db := 0.0) -> void:   # 已經做成慢動作版的聲音：不再變調，走自己的匯流排（不被悶掉）
+	var s := _stream(n)
+	if s == null:
+		return
+	if raws.is_empty():
+		for i in 5:
+			var q := AudioStreamPlayer.new()
+			q.bus = "SlowFX"
+			add_child(q)
+			raws.append(q)
+	var p: AudioStreamPlayer = raws[ri]
+	ri = (ri + 1) % raws.size()
+	p.stream = s
+	p.volume_db = db
+	p.play()
+func rebend(k: float) -> void:   # 正在響的全部跟著慢下來
+	for p in base2:
+		if (p as AudioStreamPlayer).playing and base2[p] > 0.0:
+			(p as AudioStreamPlayer).pitch_scale = maxf(.05, base2[p] * k)
+	for p in base3:
+		if (p as AudioStreamPlayer3D).playing:
+			(p as AudioStreamPlayer3D).pitch_scale = maxf(.05, base3[p] * k)
+	for q in hz:
+		(q[0] as AudioStreamPlayer).pitch_scale = lerpf(1.0, k, .9)
 
 func sfx3(n: String, at: Vector3, db := 0.0, every := .05, unit := 14.0) -> void:
 	if rt < float(gap.get(n, 0.0)):
@@ -331,11 +376,9 @@ var hz: Array = []
 var call_t := 1.0
 func _horde(dt: float) -> void:
 	if hz.is_empty():
-		for q in ["swarm_near", "swarm_far"]:
+		for q in ["w_near", "w_far"]:
 			var p := AudioStreamPlayer.new()
-			var m: AudioStreamMP3 = (load("res://assets/sfx/%s.mp3" % q) as AudioStreamMP3).duplicate()
-			m.loop = true
-			p.stream = m
+			p.stream = _stream(q)
 			p.bus = "SFX"
 			p.volume_db = -60.0
 			add_child(p)
@@ -346,10 +389,10 @@ func _horde(dt: float) -> void:
 		hz_t = .25
 		hz_n = n
 	hz_t -= dt
-	var w := [smoothstep(1.0, 26.0, n), smoothstep(30.0, 400.0, core.count())]
+	var w := [smoothstep(1.0, 9.0, n), smoothstep(8.0, 130.0, core.count())]
 	for i in range(2):
 		hz[i][1] = lerpf(float(hz[i][1]), float(w[i]), minf(1.0, dt * 1.6))
-		(hz[i][0] as AudioStreamPlayer).volume_db = linear_to_db(maxf(.001, float(hz[i][1]))) + [0.0, -1.0][i]
+		(hz[i][0] as AudioStreamPlayer).volume_db = linear_to_db(maxf(.001, float(hz[i][1]))) + [-2.0, -2.0][i]
 	call_t -= dt
 	if call_t <= 0.0:
 		call_t = randf_range(.25, .9) / (.6 + float(hz[0][1]))
@@ -392,7 +435,8 @@ func _play3(s: AudioStream, at: Vector3, db: float, unit: float, top: float) -> 
 	p.attenuation_filter_cutoff_hz = 1500.0 if hid else top
 	if hid:
 		p.volume_db = db - 5.0
-	p.pitch_scale = randf_range(.92, 1.08)
+	base3[p] = randf_range(.92, 1.08)
+	p.pitch_scale = base3[p] * (slowmo.bend if slowmo != null else 1.0)
 	p.play()
 
 # ───────────── 主迴圈 ─────────────
@@ -534,7 +578,7 @@ func _events(e: PackedFloat32Array) -> void:
 				if p.distance_squared_to(pl.pos) < 3600.0:
 					fx.emit(p, Vector3.ZERO, Color(3, 1.3, .5), .45, .06, 0.0, 1)
 				if p.distance_squared_to(pl.pos) < 6400.0:
-					sfx3("rift_ally", p, -9.0, .045)
+					sfx3("a_rapid", p, -4.0, .045)
 				else:   # 遠方的槍聲另一種錄音（R60）
 					sfx3("rift_ally_far", p, -5.0, .12, 40.0)
 			11:
@@ -546,6 +590,7 @@ func _events(e: PackedFloat32Array) -> void:
 					lost.pop_front()
 				boom(p + Vector3(0, 1, 0), 2.6)
 			14:   # 重砲：粗曳光＋爆破
+				sfx3("a_cfire", p, -3.0, .2, 30.0)
 				fx.beam(p, q, Color(3.2, 1.5, .5), .14, clampf(p.distance_to(q) / 300.0, .05, .25), 12.0, 0.0, 3.0)
 				boom(q, 3.6, -5.0)
 			20:   # 隊友連段衝刺的推進火焰
@@ -582,7 +627,7 @@ func _events(e: PackedFloat32Array) -> void:
 				fx.emit(p, Vector3.ZERO, C_FLAME * 1.3, .5, .28, 0.0, 2, 7.0)
 				for k in range(8):
 					fx.emit(p, q * 8.0 + FxCore.rdir() * 7.0, C_FLAME * 1.8, .07, .4, 2.0, 3)
-				sfx3("rift_punch", p, -5.0, .08)
+				sfx3("m_mid", p, -5.0, .08)
 			25:   # 隊友倒下（還救得起來）：紅色信號光
 				fx.beam(p, p + Vector3(0, 9, 0), Color(2.2, .25, .15), .05, 2.5)
 				fx.puff(p + Vector3(0, .5, 0), Vector3(0, 1.5, 0), Color(.12, .11, .11), .6, 1.4, 1.0)
@@ -791,8 +836,10 @@ func _hearing(rdt: float) -> void:
 			wait_s.remove_at(i)
 	if lp_ != null:
 		var c := lerpf(20000.0, 900.0, pow(ear, .6)) if ear > .02 else 20000.0
-		if slow < .5:
-			c = minf(c, 6500.0)
+		if slowmo != null:
+			slowmo.step(rdt)
+			wings.step(rdt)
+			c = minf(c, lerpf(20000.0, 1500.0, pow(slowmo.k, .5)))
 		lp_.cutoff_hz = lerpf(lp_.cutoff_hz, c, minf(1.0, rdt * 9.0))
 var lp_: AudioEffectLowPassFilter
 func big_boom(p: Vector3, r: float) -> void:
@@ -1041,7 +1088,7 @@ func _parry() -> void:   # 真蟄蟲撲上來的瞬間：按對就反擊
 		fb(pl.eye() + d * 2.4, d * 5.0, 3.0, .5, 0, 0.0, 1.5)
 		for k in range(40):
 			fx.emit(pl.eye() + d * 1.6, FxCore.cone(d, 45.0) * randf_range(6, 22), C_FLAME * 1.8, .09, .5, 1.5, 3)
-		sfx("rift_punch_big")
+		sfx("m_heavy")
 	parry_id = -1
 	parry_cd = lerpf(9.0, 5.5, diff)
 
