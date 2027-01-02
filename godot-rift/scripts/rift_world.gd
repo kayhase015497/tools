@@ -323,6 +323,8 @@ func far_ground() -> void:   # 地圖外的大地：空降時從高空看才不�
 	mi.position.y = -30.0
 	add_child(mi)
 
+func sky_dir() -> Vector3:   # 天空最亮的方向：剪影鏡頭對著它拍
+	return Vector3(.5, .6, -.55).normalized() if forest else Vector3(0, .16, -1).normalized()
 func prop_mat(custom := 1.0) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/rift_prop.gdshader")
